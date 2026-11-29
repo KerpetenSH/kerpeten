@@ -57,6 +57,7 @@ import { CommentWriteStep } from "../workflow/review/step/CommentWriteStep.ts";
 import { JudgeStep } from "../workflow/review/step/JudgeStep.ts";
 import { MergeRequestStep } from "../workflow/review/step/MergeRequestStep.ts";
 import { ReviewerStep } from "../workflow/review/step/ReviewerStep.ts";
+import { ReviewScopeStep } from "../workflow/review/step/ReviewScopeStep.ts";
 import { ScoreStep } from "../workflow/review/step/ScoreStep.ts";
 import { WrittenCommentStep } from "../workflow/review/step/WrittenCommentStep.ts";
 import { ModelKeys } from "../workflow/review-command/ModelKeys.ts";
@@ -100,6 +101,7 @@ export class KerpetenApp {
     MergeRequestStep,
     ChangeStep,
     WrittenCommentStep,
+    ReviewScopeStep,
     ReviewerStep,
     CandidateStep,
     JudgeStep,

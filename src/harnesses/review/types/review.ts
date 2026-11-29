@@ -40,14 +40,25 @@ export type RuleFileText =
   | { readonly ok: false; readonly reason: string };
 
 /**
- * What the reviewer is given. `patch` and `changedFiles` are of the files that are reviewed. `skippedFiles` are the
- * changed files that are left out as mechanical: the reviewer is told their paths and rules, never their diff.
+ * What the reviewer of an incremental review is told beside the diff: the last reviewed commit, which is the old side
+ * of the diff, and the messages of the commits after it, which are outside data.
+ */
+export interface ReviewedSince {
+  readonly sha: string;
+  readonly commitMessages: string;
+}
+
+/**
+ * What the reviewer is given. `patch` and `changedFiles` are of the files that are reviewed: of the whole change, or
+ * with `since` of the commits after the last reviewed one. `skippedFiles` are the changed files that are left out as
+ * mechanical: the reviewer is told their paths and rules, never their diff.
  */
 export interface ReviewerRequest {
   readonly title: string;
   readonly description: string;
   readonly patch: string;
   readonly changedFiles: readonly string[];
+  readonly since?: ReviewedSince;
   readonly skippedFiles: readonly SkippedFile[];
   readonly known: readonly DiscussedFinding[];
   readonly rules: readonly RuleFile[];
@@ -56,10 +67,15 @@ export interface ReviewerRequest {
   readonly promptVersion: string;
 }
 
+/**
+ * What one run of the reviewer gave. `diffCutAt` is the limit the diff was cut at in the reviewer's input, when it
+ * was cut: the reviewer then did not read the whole diff, so the run is not whole, as a partial run is not.
+ */
 export interface ReviewerRun {
   readonly completed: boolean;
   readonly findings: readonly ReviewerFinding[];
   readonly partialReason: PartialReason | undefined;
+  readonly diffCutAt: number | undefined;
   readonly error: string | undefined;
   readonly usage: UsageEntry;
   readonly unknownUsageCalls: number;
@@ -87,6 +103,10 @@ export interface ReviewerContextSpec {
 
 export type DropReason = "bad_path" | "no_file" | "unreadable_file" | "bad_range" | "line_outside" | "blank_range";
 
+/**
+ * The result of a review of a change. `diffCutAt` is there when the diff the reviewer got was cut at its input limit
+ * of that many characters: the reviewer did not read the rest of it.
+ */
 export interface LocalReviewResult {
   readonly baseSha: string;
   readonly headSha: string;
@@ -99,6 +119,7 @@ export interface LocalReviewResult {
   readonly partialReason?: PartialReason;
   readonly reviewerPartialReason?: PartialReason;
   readonly judgePartialReason?: FlowStepLimitReason;
+  readonly diffCutAt?: number;
   readonly failure?: string;
   readonly usage: readonly UsageEntry[];
   readonly toolCalls: number;

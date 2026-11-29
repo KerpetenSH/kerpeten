@@ -11,6 +11,7 @@ import { RepoJail } from "../../src/capability/repo/RepoJail.ts";
 import { Harnesses } from "../../src/harnesses/Harnesses.ts";
 import { CommentWriteStep } from "../../src/workflow/review/step/CommentWriteStep.ts";
 import { MergeRequestStep } from "../../src/workflow/review/step/MergeRequestStep.ts";
+import { ReviewScopeStep } from "../../src/workflow/review/step/ReviewScopeStep.ts";
 import { WrittenCommentStep } from "../../src/workflow/review/step/WrittenCommentStep.ts";
 
 const root = join(import.meta.dir, "..", "..");
@@ -22,8 +23,8 @@ const IMPORT =
 const READERS = ["src/app/KerpetenApp.ts", "src/workflow/review/", "src/workflow/review-command/"];
 
 const PLATFORMS = [
-  { capability: GitHubPlatform, file: "GitHubPlatform.ts" },
-  { capability: GitLabPlatform, file: "GitLabPlatform.ts" },
+  { capability: GitHubPlatform, file: "GitHubPlatform.ts", reads: ["account", "comments", "mergeRequest"] },
+  { capability: GitLabPlatform, file: "GitLabPlatform.ts", reads: ["comments", "mergeRequest"] },
 ];
 
 const WRITER = { capability: GitHubCommentWriter, file: "GitHubCommentWriter.ts" };
@@ -56,6 +57,7 @@ test("only the review workflows and the composition root import the platform cap
   expect(importing).toContain("src/workflow/review/step/MergeRequestStep.ts");
   expect(importing).toContain("src/workflow/review/step/WrittenCommentStep.ts");
   expect(importing).toContain("src/workflow/review/step/CommentWriteStep.ts");
+  expect(importing).toContain("src/workflow/review/step/ReviewScopeStep.ts");
   expect(importing.filter((path) => !READERS.some((reader) => path.startsWith(reader)))).toEqual([]);
 });
 
@@ -73,6 +75,11 @@ test("no workflow names a platform capability: the flow steps take the platform 
   expect(CapabilityUses.of(MergeRequestStep).map((use) => use.capability)).toEqual([PlatformChoice]);
   expect(CapabilityUses.of(WrittenCommentStep).map((use) => use.capability)).toEqual([PlatformChoice]);
   expect(CapabilityUses.of(CommentWriteStep).map((use) => use.capability)).toEqual([PlatformChoice]);
+  expect(CapabilityUses.of(ReviewScopeStep).map((use) => use.capability)).toContain(PlatformChoice);
+
+  for (const { capability } of PLATFORMS) {
+    expect(CapabilityUses.of(ReviewScopeStep).map((use) => use.capability)).not.toContain(capability);
+  }
 });
 
 /** Every class the tools of the harnesses take with `@Use`, and what those take in turn. */
@@ -105,11 +112,11 @@ test("the platform capabilities, the writer among them, declare no permission, s
   }
 });
 
-for (const { capability, file } of PLATFORMS) {
+for (const { capability, file, reads } of PLATFORMS) {
   test(`every public method of ${capability.name} is one of its typed reads, and nothing in it writes`, () => {
     const source = platformSource(file);
 
-    expect(published(capability, file)).toEqual(["comments", "mergeRequest"]);
+    expect(published(capability, file)).toEqual(reads);
     expect(source).not.toMatch(/^ {2}public (?:async )?\w+\([^)]*(?:args|string\[\])/m);
     expect(source).not.toMatch(WRITES);
   });

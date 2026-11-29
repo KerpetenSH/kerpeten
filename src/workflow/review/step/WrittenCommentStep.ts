@@ -13,7 +13,8 @@ import type { ChangeStep } from "./ChangeStep.ts";
 /**
  * Reads the comments that are already on the merge request and keeps the ones Kerpeten wrote, so the comment plan
  * knows which findings are written. A comment is Kerpeten's by the hidden marker that ends its text, never by its
- * author: a local run writes from the user's own account.
+ * author: a local run writes from the user's own account. The author is kept beside the marker all the same, because
+ * the last reviewed commit is read only from a summary comment the account of the run wrote.
  *
  * It runs after the change is read and before the reviewer, so the cheap checks of the working copy come first and a
  * platform that cannot give the comments stops the review before any model is called. The platform is the one the
@@ -34,7 +35,9 @@ export class WrittenCommentStep extends FlowStepBase {
     return comments.flatMap((comment) => {
       const marker = CommentMarker.read(comment.body);
 
-      return marker === undefined ? [] : [{ kind: comment.kind, mark: marker.mark, ref: comment.ref }];
+      return marker === undefined
+        ? []
+        : [{ kind: comment.kind, mark: marker.mark, ref: comment.ref, author: comment.author }];
     });
   }
 

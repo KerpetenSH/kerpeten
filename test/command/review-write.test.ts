@@ -193,7 +193,8 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
     expect(result.code).toBe(ExitCode.OK);
     expect(result.calls.length).toBeGreaterThan(0);
 
-    expect(result.out.split("\n").slice(2, 7)).toEqual([
+    expect(result.out.split("\n").slice(2, 8)).toEqual([
+      "scope: full",
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
       "comments written: 1 line comments, summary comment github:issue_comment/9003",
@@ -249,7 +250,14 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
 
     const printed = JSON.parse(result.out);
 
-    expect(Object.keys(printed)).toEqual(["merge_request", "skipped_files", "findings", "comment_plan", "usage"]);
+    expect(Object.keys(printed)).toEqual([
+      "merge_request",
+      "review_scope",
+      "skipped_files",
+      "findings",
+      "comment_plan",
+      "usage",
+    ]);
 
     expect(
       printed.findings.map((item: { action: string; comment_ref?: string }) => [item.action, item.comment_ref]),
@@ -281,18 +289,20 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
     expect(gitHubWrites(result.bin).length).toBe(1);
   });
 
-  test("a second run writes no line comment twice and updates the same summary comment", async () => {
+  test("a second run of the whole change, with --full, writes no line comment twice and updates the same summary comment", async () => {
     const { dir, base, head } = repo();
     const first = await run(dir, ["review", "--mr", "12"], { head, base });
 
     expect(first.code).toBe(ExitCode.OK);
 
     const before = gitHub(first.bin);
-    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin });
+    const second = await run(dir, ["review", "--mr", "12", "--full"], { bin: first.bin });
 
     expect(second.code).toBe(ExitCode.OK);
 
-    expect(second.out.split("\n").slice(3, 7)).toEqual([
+    expect(second.out.split("\n").slice(2, 8)).toEqual([
+      "scope: full",
+      "findings: 1",
       "comment plan: 0 line comments, 0 in the summary, 1 already written, 0 stored",
       "comments written: 0 line comments, summary comment github:issue_comment/9003",
       "- src/a.ts:2-2 [bug] Division by zero",
@@ -363,7 +373,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
 
     expect(result.code).toBe(ExitCode.OK);
 
-    expect(result.out.split("\n").slice(3, 7)).toEqual([
+    expect(result.out.split("\n").slice(4, 8)).toEqual([
       "comment plan: 0 line comments, 1 in the summary, 0 already written, 0 stored",
       "comments written: 0 line comments, summary comment github:issue_comment/9001",
       "- src/a.ts:2-2 [bug] Division by zero",
@@ -382,14 +392,14 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
     );
   });
 
-  test("a line comment that fails leaves its finding stored: the findings are printed, one line on stderr says what was not written, the summary counts it and does not say that nothing was found, and the review ends with 1", async () => {
+  test("a line comment that fails leaves its finding stored: the findings are printed, one line on stderr says what was not written, the summary counts it, does not say that nothing was found and keeps the base as the last reviewed commit, and the review ends with 1", async () => {
     const { dir, base, head } = repo();
     const rules = { review: FakeGitHub.refusal(502, "Server Error") };
     const result = await run(dir, ["review", "--mr", "12"], { head, base, rules });
 
     expect(result.code).toBe(ExitCode.FAILED);
 
-    expect(result.out.split("\n").slice(3, 7)).toEqual([
+    expect(result.out.split("\n").slice(4, 8)).toEqual([
       "comment plan: 0 line comments, 0 in the summary, 0 already written, 1 stored",
       "comments written: 0 line comments, summary comment github:issue_comment/9001",
       "- src/a.ts:2-2 [bug] Division by zero",
@@ -409,7 +419,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
         "## Kerpeten review",
         `Reviewed commit ${head}. Line comments in this run: 0.`,
         UNWRITTEN,
-        `<!-- kerpeten:summary v1 head=${head} -->`,
+        `<!-- kerpeten:summary v1 head=${base} -->`,
       ].join("\n\n"),
     ]);
 
@@ -466,7 +476,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
     expect(gitHub(result.bin).conversation[0]?.body).not.toContain("nothing to report");
   });
 
-  test("a summary comment of another account that GitHub does not let this account change is left: a new summary is written, and the next run updates that one", async () => {
+  test("a summary comment of another account that GitHub does not let this account change is left: a new summary is written, and the next run of the whole change updates that one", async () => {
     const { dir, base, head } = repo();
 
     const theirs = {
@@ -505,7 +515,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
     expect(gitHub(first.bin).conversation[0]).toEqual(theirs);
 
     const before = gitHubWrites(first.bin).length;
-    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin });
+    const second = await run(dir, ["review", "--mr", "12", "--full"], { bin: first.bin });
 
     expect(second.code).toBe(ExitCode.OK);
     expect(second.out).toContain("comments written: 0 line comments, summary comment github:issue_comment/9003");
@@ -537,7 +547,10 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
 });
 
 describe("kerpeten review --mr: a review that writes nothing at all", () => {
-  /** A summary comment of an earlier run that is on the pull request at `head`. */
+  /**
+   * A summary comment of an earlier run that is on the pull request at `head`. The runs below ask for the whole change
+   * with `--full`: without it nothing is new since that summary, and no review is made.
+   */
   function goodSummary(head: string): FakeIssueComment {
     return {
       id: 77,
@@ -550,7 +563,7 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
   test("when the judge could not judge any finding, no comment is written and the summary that is there stays: one line says so, the findings are printed, and the review ends with 1", async () => {
     const { dir, base, head } = repo();
     const conversation = [goodSummary(head)];
-    const result = await run(dir, ["review", "--mr", "12"], { head, base, conversation, judgeScript: [] });
+    const result = await run(dir, ["review", "--mr", "12", "--full"], { head, base, conversation, judgeScript: [] });
 
     expect(result.code).toBe(ExitCode.FAILED);
 
@@ -565,7 +578,12 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
     expect(gitHub(result.bin).calls.map((call) => call.args)).toEqual(READS);
     expect(gitHub(result.bin).conversation).toEqual(conversation);
 
-    const dry = await run(dir, ["review", "--dry-run", "--mr", "12"], { head, base, conversation, judgeScript: [] });
+    const dry = await run(dir, ["review", "--dry-run", "--mr", "12", "--full"], {
+      head,
+      base,
+      conversation,
+      judgeScript: [],
+    });
 
     expect(dry.code).toBe(ExitCode.OK);
     expect(reported(dry.err)).toEqual([]);
@@ -574,7 +592,7 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
     expect(gitHubWrites(dry.bin)).toEqual([]);
   });
 
-  test("when the judge could not judge one finding and refuted the other, the summary is written and counts the one it could not judge: it does not say that nothing was found", async () => {
+  test("when the judge could not judge one finding and refuted the other, the summary is written and counts the one it could not judge: it does not say that nothing was found, and keeps the base as the last reviewed commit", async () => {
     const { dir, base } = repo();
 
     write(dir, { ".kerpeten.yml": `${CONFIG}limits: { max_judge_parallel: 1 }\n` });
@@ -596,7 +614,7 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
         "## Kerpeten review",
         `Reviewed commit ${head}. Line comments in this run: 0.`,
         "Findings that could not be checked, so they are not written here: 1. The output of the review run lists them.",
-        `<!-- kerpeten:summary v1 head=${head} -->`,
+        `<!-- kerpeten:summary v1 head=${base} -->`,
       ].join("\n\n"),
     ]);
   });
@@ -605,7 +623,13 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
     const { dir, base, head } = repo();
     const moved = "d".repeat(40);
     const conversation = [goodSummary(head)];
-    const result = await run(dir, ["review", "--mr", "12"], { head, base, conversation, rules: { movesTo: moved } });
+
+    const result = await run(dir, ["review", "--mr", "12", "--full"], {
+      head,
+      base,
+      conversation,
+      rules: { movesTo: moved },
+    });
 
     expect(result.code).toBe(ExitCode.FAILED);
 
@@ -613,7 +637,7 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
       `kerpeten review: no comment was written: pull request 12 moved to commit ${moved} during the review, which is of commit ${head}; run again to review the new commit`,
     ]);
 
-    expect(result.out.split("\n").slice(3, 7)).toEqual([
+    expect(result.out.split("\n").slice(4, 8)).toEqual([
       "comment plan: 0 line comments, 0 in the summary, 0 already written, 1 stored",
       "comments written: 0 line comments, summary comment not written",
       "- src/a.ts:2-2 [bug] Division by zero",
@@ -634,7 +658,8 @@ describe("kerpeten review: what is never written", () => {
 
     expect(result.code).toBe(ExitCode.OK);
 
-    expect(result.out.split("\n").slice(2, 6)).toEqual([
+    expect(result.out.split("\n").slice(2, 7)).toEqual([
+      "scope: full",
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
       "- src/a.ts:2-2 [bug] Division by zero",

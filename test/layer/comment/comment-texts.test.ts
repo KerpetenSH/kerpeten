@@ -2,13 +2,27 @@ import { describe, expect, test } from "bun:test";
 import { CommentMarker } from "../../../src/layer/comment/CommentMarker.ts";
 import { CommentTexts } from "../../../src/layer/comment/CommentTexts.ts";
 import { CommentWords } from "../../../src/layer/comment/CommentWords.ts";
-import { finding, findingMarker, HEAD, NOTE, rendered, renderProblems, TURKISH_NOTE } from "./comment-utils.ts";
+import {
+  BASE,
+  finding,
+  findingMarker,
+  HEAD,
+  NOTE,
+  OTHER_HEAD,
+  rendered,
+  renderProblems,
+  TURKISH_NOTE,
+  unjudged,
+  WHOLE_CHANGE,
+} from "./comment-utils.ts";
 
-const english = new CommentTexts(CommentWords.ENGLISH, HEAD);
+const english = new CommentTexts(CommentWords.ENGLISH, HEAD, WHOLE_CHANGE);
 
-const turkish = new CommentTexts(CommentWords.TURKISH, HEAD);
+const turkish = new CommentTexts(CommentWords.TURKISH, HEAD, WHOLE_CHANGE);
 
 const SUMMARY_MARKER = `<!-- kerpeten:summary v1 head=${HEAD} -->`;
+
+const HELD_MARKER = `<!-- kerpeten:summary v1 head=${BASE} -->`;
 
 const CUT_NOTE = "_This text was cut: it is too long for one comment._";
 
@@ -333,7 +347,7 @@ describe("comment texts: the summary comment", () => {
         "## Kerpeten review",
         `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
         "Findings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.",
-        SUMMARY_MARKER,
+        HELD_MARKER,
       ].join("\n\n"),
     );
 
@@ -342,7 +356,7 @@ describe("comment texts: the summary comment", () => {
         "## Kerpeten incelemesi",
         `İncelenen commit: ${HEAD}. Bu çalıştırmadaki satır yorumları: 0.`,
         "Yazılması başarısız olduğu için yorumu burada eksik olabilecek bulgular: 1. İnceleme çalıştırmasının çıktısında listelenir.",
-        SUMMARY_MARKER,
+        HELD_MARKER,
       ].join("\n\n"),
     );
 
@@ -363,7 +377,7 @@ describe("comment texts: the summary comment", () => {
         "## Kerpeten review",
         `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
         "Findings that could not be checked, so they are not written here: 2. The output of the review run lists them.",
-        SUMMARY_MARKER,
+        HELD_MARKER,
       ].join("\n\n"),
     );
 
@@ -372,7 +386,7 @@ describe("comment texts: the summary comment", () => {
         "## Kerpeten incelemesi",
         `İncelenen commit: ${HEAD}. Bu çalıştırmadaki satır yorumları: 0.`,
         "Doğrulanamadığı için buraya yazılmayan bulgular: 1. İnceleme çalıştırmasının çıktısında listelenir.",
-        SUMMARY_MARKER,
+        HELD_MARKER,
       ].join("\n\n"),
     );
 
@@ -396,13 +410,35 @@ describe("comment texts: the summary comment", () => {
         `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
         "**Partial review:** the review stopped early (`time_budget`), so it may have missed findings.",
         "The review found nothing to report.",
-        SUMMARY_MARKER,
+        HELD_MARKER,
       ].join("\n\n"),
     );
 
     expect(turkish.summary([finding()], facts).body).toContain(
       "\n\n**Kısmi inceleme:** inceleme erken durdu (`time_budget`); gözden kaçan bulgular olabilir.\n\n### Division",
     );
+  });
+
+  test("a diff cut at the reviewer's input limit is said after the note of a partial review, in English in both languages", () => {
+    const note = "**Partial review:** the diff was too long to be read whole, so findings may be missing.";
+
+    expect(english.summary([], { lineComments: 0, alreadyWritten: 0, diffCut: true }).body).toBe(
+      [
+        "## Kerpeten review",
+        `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
+        note,
+        "The review found nothing to report.",
+        HELD_MARKER,
+      ].join("\n\n"),
+    );
+
+    const both = { lineComments: 0, alreadyWritten: 0, partialReason: "time_budget", diffCut: true };
+
+    expect(turkish.summary([finding()], both).body).toContain(
+      `olabilir.\n\n${note}\n\n### Division by zero is not handled`,
+    );
+
+    expect(english.summary([], { lineComments: 0, alreadyWritten: 0, diffCut: false }).body).not.toContain(note);
   });
 
   for (const [name, attack] of Object.entries(ATTACKS)) {
@@ -466,6 +502,113 @@ describe("comment texts: the summary comment", () => {
   });
 
   test("a commit that is no commit id is refused before any text is written", () => {
-    expect(() => new CommentTexts(CommentWords.ENGLISH, "HEAD")).toThrow("a commit of 40 hex characters");
+    expect(() => new CommentTexts(CommentWords.ENGLISH, "HEAD", WHOLE_CHANGE)).toThrow("a commit of 40 hex characters");
+
+    expect(() => new CommentTexts(CommentWords.ENGLISH, HEAD, { fromSha: "main", incremental: true })).toThrow(
+      "a commit of 40 hex characters",
+    );
+  });
+});
+
+describe("comment texts: the summary of an incremental review", () => {
+  const since = new CommentTexts(CommentWords.ENGLISH, HEAD, { fromSha: OTHER_HEAD, incremental: true });
+
+  const sinceTurkish = new CommentTexts(CommentWords.TURKISH, HEAD, { fromSha: OTHER_HEAD, incremental: true });
+
+  const SHORT = OTHER_HEAD.slice(0, 12);
+
+  test("says after the reviewed commit that only the commits after the last reviewed one were reviewed, by its first 12 characters", () => {
+    expect(since.summary([], { lineComments: 2, alreadyWritten: 0 }).body).toBe(
+      [
+        "## Kerpeten review",
+        `Reviewed commit ${HEAD}. Line comments in this run: 2.`,
+        `Reviewed only the commits after ${SHORT}. Earlier findings are not listed again.`,
+        SUMMARY_MARKER,
+      ].join("\n\n"),
+    );
+
+    expect(since.summary([], { lineComments: 0, alreadyWritten: 0 }).body).toBe(
+      [
+        "## Kerpeten review",
+        `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
+        `Reviewed only the commits after ${SHORT}. Earlier findings are not listed again.`,
+        "The review found nothing to report.",
+        SUMMARY_MARKER,
+      ].join("\n\n"),
+    );
+  });
+
+  test("says it in Turkish for the comment language tr", () => {
+    expect(sinceTurkish.summary([], { lineComments: 1, alreadyWritten: 0 }).body).toBe(
+      [
+        "## Kerpeten incelemesi",
+        `İncelenen commit: ${HEAD}. Bu çalıştırmadaki satır yorumları: 1.`,
+        `Yalnızca ${SHORT} sonrasındaki commit'ler incelendi. Önceki bulgular yeniden listelenmez.`,
+        SUMMARY_MARKER,
+      ].join("\n\n"),
+    );
+  });
+
+  test("lists the findings of the run after the note, and a full review has no such note", () => {
+    const body = since.summary([finding({ title: "New" })], { lineComments: 0, alreadyWritten: 0 }).body;
+
+    expect(body).toContain("Earlier findings are not listed again.\n\n### New\n");
+    expect(english.summary([], { lineComments: 0, alreadyWritten: 0 }).body).not.toContain("Reviewed only");
+    expect(rendered(body)).toContain(`<p>Reviewed only the commits after ${SHORT}. Earlier findings are not`);
+  });
+});
+
+describe("comment texts: the commit the marker of the summary names", () => {
+  const since = new CommentTexts(CommentWords.ENGLISH, HEAD, { fromSha: OTHER_HEAD, incremental: true });
+
+  const HELD_SINCE = `<!-- kerpeten:summary v1 head=${OTHER_HEAD} -->`;
+
+  const listed = [finding({ title: "Listed" })];
+
+  test("a whole run names the reviewed commit, with and without findings, full or incremental", () => {
+    for (const texts of [english, turkish, since]) {
+      expect(texts.summary([], { lineComments: 0, alreadyWritten: 0 }).body).toEndWith(`\n\n${SUMMARY_MARKER}`);
+      expect(texts.summary(listed, { lineComments: 3, alreadyWritten: 1 }).body).toEndWith(`\n\n${SUMMARY_MARKER}`);
+
+      expect(texts.summary(listed, { lineComments: 0, alreadyWritten: 0, unwritten: 0, unjudged: 0 }).body).toEndWith(
+        `\n\n${SUMMARY_MARKER}`,
+      );
+    }
+  });
+
+  test("a partial run, a run with a finding the judge could not judge, a run with a failed write and a run with a cut diff name the commit the run started from: the base of a full run", () => {
+    const notWhole = [
+      { lineComments: 1, alreadyWritten: 0, partialReason: "time_budget" },
+      { lineComments: 1, alreadyWritten: 0, unjudged: 1 },
+      { lineComments: 1, alreadyWritten: 0, unwritten: 1 },
+      { lineComments: 0, alreadyWritten: 0, unwritten: 2, unjudged: 3, partialReason: "tool_call_budget" },
+      { lineComments: 1, alreadyWritten: 0, diffCut: true },
+    ];
+
+    for (const facts of notWhole) {
+      for (const texts of [english, turkish]) {
+        expect(texts.summary(listed, facts).body).toEndWith(`\n\n${HELD_MARKER}`);
+        expect(texts.summary([], facts).body).not.toContain(HEAD.concat(" -->"));
+      }
+    }
+  });
+
+  test("an incremental run that was not whole names the last reviewed commit it started from, so the marker does not move", () => {
+    expect(since.summary(listed, { lineComments: 0, alreadyWritten: 0, partialReason: "time_budget" }).body).toEndWith(
+      `\n\n${HELD_SINCE}`,
+    );
+
+    expect(since.summary([], { lineComments: 0, alreadyWritten: 0, unjudged: 1 }).body).toEndWith(`\n\n${HELD_SINCE}`);
+
+    expect(since.summary([], { lineComments: 0, alreadyWritten: 0, unwritten: 1 }).body).toEndWith(`\n\n${HELD_SINCE}`);
+
+    expect(since.summary(listed, { lineComments: 1, alreadyWritten: 0, diffCut: true }).body).toEndWith(
+      `\n\n${HELD_SINCE}`,
+    );
+  });
+
+  test("the marker of a line comment names the reviewed commit, whatever became of the run", () => {
+    expect(since.lineComment(finding()).body).toEndWith(findingMarker(finding()));
+    expect(since.lineComment(unjudged()).body).toEndWith(findingMarker(unjudged()));
   });
 });

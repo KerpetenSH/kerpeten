@@ -52,7 +52,7 @@ export abstract class GitHubCli extends ProcessCapability {
   private readonly origin!: OriginProject;
 
   @Inject(Names.ENV)
-  private readonly env!: Instances[Names.ENV];
+  protected readonly env!: Instances[Names.ENV];
 
   @RunValue("repo")
   private readonly repo!: string;

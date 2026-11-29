@@ -84,7 +84,13 @@ With `--dry-run` nothing is written anywhere: the findings are printed. Without 
 kerpeten review --mr 12
 ```
 
-It writes one comment on the lines of each finding that earns one, and one summary comment, which a later run updates. A second run does not write a comment twice. Writing to a GitLab merge request is not built yet.
+It writes one comment on the lines of each finding that earns one, and one summary comment, which a later run updates. Writing to a GitLab merge request is not built yet.
+
+The first run reviews the whole pull request. A later run reviews only the commits that came after the last reviewed one, and its summary lists only what it found in them; the comments of earlier runs stay where they are. When no commit is new, the run says so, calls no model and writes nothing. Kerpeten reads the last reviewed commit from the summary comment that your own account wrote, and keeps it nowhere else. In a GitHub Actions job that account is the one of the workflow's token, `github-actions[bot]`. When it cannot use that commit, for example after a rebase, it reviews the whole pull request and says why. A run that did not read everything, because it stopped early or because its diff was longer than the reviewer's input limit, says so in its summary and leaves the last reviewed commit where it was, so the next run reviews the same commits again. `--full` reviews the whole pull request again:
+
+```sh
+kerpeten review --mr 12 --full
+```
 
 ## Models
 
@@ -99,7 +105,7 @@ Another endpoint that speaks the API of one of these providers works too, with `
 
 ## How it works
 
-1. **Change.** Kerpeten takes the diff between the base and `HEAD`. It leaves out mechanical files (lockfiles, generated, minified, snapshot and binary files) and lists them as skipped; `ignore` and `include` in `.kerpeten.yml` add files to that list or bring them back.
+1. **Change.** Kerpeten takes the diff between the base and `HEAD`. It leaves out mechanical files (lockfiles, generated, minified, snapshot and binary files) and lists them as skipped; `ignore` and `include` in `.kerpeten.yml` add files to that list or bring them back. For a pull request that was reviewed before, the reviewer gets the diff between the last reviewed commit and `HEAD`.
 2. **Reviewer.** The reviewer model reads the diff and the rule files, looks into the repository with its read-only tools and reports findings. Each one names a file, lines, a category, the evidence and a fix.
 3. **Filter.** Findings that point to a file or to lines that do not exist are dropped.
 4. **Judge.** Each finding goes to the judge model in its own call. The judge checks it against the code and labels it: `verified`, `unverified` or `refuted`, with a priority, a nature and the effort of the fix.
@@ -112,8 +118,8 @@ Another endpoint that speaks the API of one of these providers works too, with `
 | Command | What it does |
 | --- | --- |
 | `kerpeten init` | Asks for the models and the comment language, writes `.kerpeten.yml` and checks the setup |
-| `kerpeten review --dry-run [--base <rev>] [--mr <n>] [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews the change and prints the findings; writes nothing |
-| `kerpeten review --mr <n> [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews GitHub pull request `n`, writes its comments to the pull request and prints the findings |
+| `kerpeten review --dry-run [--base <rev>] [--mr <n>] [--full] [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews the change and prints the findings; writes nothing |
+| `kerpeten review --mr <n> [--full] [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews GitHub pull request `n`, or with a last reviewed commit only the commits after it, writes its comments to the pull request and prints the findings; `--full` reviews the whole pull request |
 | `kerpeten auth login \| logout \| status [--models]` | Signs in with ChatGPT for models with `provider: chatgpt` |
 | `kerpeten self-check` | Checks the build without the network |
 | `kerpeten capabilities` | Lists what the build can reach (git, the file system, other processes) with the permission each one needs, the permission groups, and the harnesses with the permissions they list |

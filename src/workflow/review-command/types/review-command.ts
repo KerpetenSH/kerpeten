@@ -4,6 +4,7 @@ import type { MergeRequestState, PlatformKind } from "../../../capability/platfo
 import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
 import type { SkipRule } from "../../../layer/change/types/change.ts";
 import type { PlannedFinding } from "../../../layer/comment/types/comment.ts";
+import type { FullFallbackReason, ReviewScope } from "../../review/types/review-workflow.ts";
 
 /** What the `review` command line asks for: the input of the review command workflow. */
 export interface ReviewFlags {
@@ -57,6 +58,18 @@ export interface CommentPlanJson {
 }
 
 /**
+ * The scope of a review in the JSON output, under the names the run record of the backend uses. `review_scope` is
+ * always there. `reviewed_from_sha` is the last reviewed commit of an incremental review, the one its diff starts
+ * from; when it is the head commit, nothing was new and nothing was reviewed. `full_fallback_reason` is there when a
+ * review that could have been incremental covers the whole change, and says why.
+ */
+export interface ReviewScopeJson {
+  readonly review_scope: ReviewScope["kind"];
+  readonly reviewed_from_sha?: string;
+  readonly full_fallback_reason?: FullFallbackReason;
+}
+
+/**
  * A changed file the review skipped as mechanical, in the JSON output: its path, its rule and, for the rule `ignore`,
  * the glob of the project's `ignore` list that matched.
  */
@@ -66,9 +79,14 @@ export interface SkippedFileJson {
   readonly pattern?: string;
 }
 
-/** The JSON output of a review. `skipped_files` is always there, and empty when no changed file was skipped. */
-export interface ReviewJson {
+/**
+ * The JSON output of a review, with its scope. `skipped_files` is always there, and empty when no changed file was
+ * skipped. `diff_cut_at` is there when the diff was cut at the reviewer's input limit, and is that limit in
+ * characters: the reviewer did not read the rest of the diff.
+ */
+export interface ReviewJson extends ReviewScopeJson {
   readonly merge_request?: MergeRequestJson;
+  readonly diff_cut_at?: number;
   readonly skipped_files: readonly SkippedFileJson[];
   readonly findings: readonly PlannedFinding[];
   readonly comment_plan?: CommentPlanJson;

@@ -10,18 +10,31 @@ import type {
 /**
  * A platform choice that is GitHub with the writer it was given, or a platform without a writer when it was given
  * none. Its platform reads one merge request, the one it was given as `current`, or fails with the error it was given
- * in its place; `reads` counts those reads.
+ * in its place; `reads` counts those reads. Its account is the `login` it was given, none when it was given none, or
+ * the read fails with the error it was given in its place; `accountReads` counts those reads.
  */
 export class GivenPlatformChoice extends PlatformChoice implements Platform {
   public reads = 0;
 
+  public accountReads = 0;
+
   private readonly given: PlatformWriter | undefined;
   private readonly current: MergeRequest | Error | undefined;
+  private readonly login: string | Error | undefined;
 
-  public constructor(given?: PlatformWriter, current?: MergeRequest | Error) {
+  public constructor(given?: PlatformWriter, current?: MergeRequest | Error, login?: string | Error) {
     super();
     this.given = given;
     this.current = current;
+    this.login = login;
+  }
+
+  public override async account(): Promise<string | undefined> {
+    this.accountReads++;
+
+    if (this.login instanceof Error) throw this.login;
+
+    return this.login;
   }
 
   public override async kind(): Promise<PlatformKind> {

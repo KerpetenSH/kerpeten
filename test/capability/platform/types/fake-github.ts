@@ -50,6 +50,7 @@ export interface FakeIssueComment {
  *   refused with HTTP 403 and changes nothing.
  * - `movesTo`: the commit the pull request is at from its second read on, as when a commit is pushed while a review
  *   runs.
+ * - `account`: the answer gh gives in place of the account it is signed in with, as for a token that cannot read it.
  */
 export interface FakeGitHubRules {
   readonly refusedLines?: readonly number[];
@@ -60,6 +61,7 @@ export interface FakeGitHubRules {
   readonly keepsReview?: boolean;
   readonly foreignComments?: readonly number[];
   readonly movesTo?: string;
+  readonly account?: CliAnswer;
 }
 
 /** One call of the fake gh: its arguments, and what it read from its standard input when it was told to read it. */
@@ -68,9 +70,13 @@ export interface FakeGitHubCall {
   readonly input?: string;
 }
 
-/** What the fake GitHub holds, kept in a file between the calls of the fake gh: one pull request and its comments. */
+/**
+ * What the fake GitHub holds, kept in a file between the calls of the fake gh: one pull request and its comments, and
+ * `user`, the login of the account gh is signed in with, which is the author of every comment it takes.
+ */
 export interface FakeGitHubState {
-  readonly pull: string;
+  readonly user: string;
+  pull: string;
   pullReads: number;
   nextId: number;
   readonly reviews: FakeReview[];
@@ -80,8 +86,12 @@ export interface FakeGitHubState {
   readonly calls: FakeGitHubCall[];
 }
 
-/** What a test gives the fake GitHub at its start; the pull request is an open one of `Acme/Shop` when none is given. */
+/**
+ * What a test gives the fake GitHub at its start; the pull request is an open one of `Acme/Shop` when none is given,
+ * and the account gh is signed in with is `FakeGitHub.USER` when no `user` is given.
+ */
 export interface FakeGitHubStart {
+  readonly user?: string;
   readonly pull?: string;
   readonly rules?: FakeGitHubRules;
   readonly lineComments?: readonly FakeLineComment[];

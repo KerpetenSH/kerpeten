@@ -66,10 +66,47 @@ describe("comment plan flow step", () => {
     expect(limited.commentPlan?.summary.body).toStartWith("## Kerpeten incelemesi\n");
 
     const mark = CommentMarker.finding(head, "src/a.ts", 2, 2).mark;
-    const written = [{ kind: "line" as const, mark, ref: "github:review_comment/7" }];
+    const written = [{ kind: "line" as const, mark, ref: "github:review_comment/7", author: "the-user" }];
     const again = step.execute({ ...state, written });
 
     expect(again.commentPlan?.findings.map((finding) => finding.action)).toEqual(["suppressed_duplicate"]);
+  });
+
+  test("an incremental review plans its line comments on the lines of the whole change, says in the summary which commits it reviewed, and a run that was not whole keeps the marker at the commit it started from", async () => {
+    const { repo, head } = repoWithBranch();
+    const step = await reviewComponent(CommentPlanStep);
+    const state = await scoredState(repo, []);
+    const last = "c".repeat(40);
+
+    const reviewed = {
+      scope: { kind: "incremental" as const, fromSha: last },
+      fromSha: last,
+      patch: "",
+      changedFiles: [],
+      skippedFiles: [],
+      commitMessages: "",
+    };
+
+    const { commentPlan } = step.execute({ ...state, reviewed });
+
+    expect(commentPlan?.findings.map((finding) => finding.action)).toEqual(["inline"]);
+
+    expect(commentPlan?.summary.body).toContain(
+      `Reviewed only the commits after ${last.slice(0, 12)}. Earlier findings are not listed again.`,
+    );
+
+    expect(CommentMarker.read(commentPlan?.summary.body ?? "")?.mark).toEqual(CommentMarker.summary(head).mark);
+
+    const review = { ...reviewerRun([good]), partialReason: "tool_call_budget" as const };
+    const partial = step.execute({ ...state, reviewed, review }).commentPlan;
+
+    expect(CommentMarker.read(partial?.summary.body ?? "")?.mark).toEqual(CommentMarker.summary(last).mark);
+
+    const whole = step.execute({ ...state, review }).commentPlan;
+
+    expect(CommentMarker.read(whole?.summary.body ?? "")?.mark).toEqual(
+      CommentMarker.summary(state.change.baseSha).mark,
+    );
   });
 
   test("a review that ended early says so in the summary, with the reviewer's reason before the judge's", async () => {
@@ -96,6 +133,18 @@ describe("comment plan flow step", () => {
     );
 
     expect(step.execute(state).commentPlan?.summary.body).not.toContain("Partial review");
+  });
+
+  test("a review whose diff was cut at the reviewer's input limit says so in the summary and keeps the marker at the base", async () => {
+    const { repo } = repoWithBranch();
+    const step = await reviewComponent(CommentPlanStep);
+    const state = await scoredState(repo, []);
+    const review = { ...reviewerRun([good]), diffCutAt: 400_000 };
+    const body = step.execute({ ...state, review }).commentPlan?.summary.body ?? "";
+
+    expect(body).toContain("**Partial review:** the diff was too long to be read whole, so findings may be missing.");
+    expect(body).toEndWith(`<!-- kerpeten:summary v1 head=${state.change.baseSha} -->`);
+    expect(step.execute(state).commentPlan?.summary.body).toEndWith(`head=${state.change.headSha} -->`);
   });
 
   test("a review that is to write and whose judge could not judge any of its findings has no comment plan; a dry run of it and a review with a judged finding have, and the summary counts the others", async () => {

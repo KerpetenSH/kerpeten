@@ -138,7 +138,7 @@ describe("kerpeten review with provider chatgpt", () => {
     expect(leaks(result.out + result.err)).toEqual([]);
   });
 
-  test("a review the plan stopped writes nothing to the pull request: the summary comment that is there stays as it is", async () => {
+  test("a review of the whole change that the plan stopped writes nothing to the pull request: the summary comment that is there stays as it is", async () => {
     const home = await signedInHome();
     const cwd = repo();
     const head = sh(cwd, ["rev-parse", "HEAD"]);
@@ -166,7 +166,7 @@ describe("kerpeten review with provider chatgpt", () => {
         () => FakeChatGpt.limit(),
       );
 
-      const result = await review(home, ["review", "--mr", "12"], { cwd, bin });
+      const result = await review(home, ["review", "--mr", "12", "--full"], { cwd, bin });
 
       expect({ stopped, code: result.code, out: result.out }).toEqual({ stopped, code: ExitCode.FAILED, out: "" });
       expect(result.err).toContain("the ChatGPT plan usage limit is reached");

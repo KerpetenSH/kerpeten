@@ -250,6 +250,7 @@ describe("kerpeten review --dry-run: skipped files", () => {
     expect(json.calls.length).toBe(0);
 
     expect(JSON.parse(json.out)).toEqual({
+      review_scope: "full",
       skipped_files: [
         { file: "bun.lock", rule: "lockfile" },
         { file: "dist/app.min.js", rule: "minified" },
@@ -820,14 +821,6 @@ describe("kerpeten review --dry-run", () => {
       "cannot use nope",
     ],
     [
-      "--full",
-      CONFIG,
-      ["--base", "main", "--full"],
-      { ...TRUSTED, KIMI_API_KEY: SECRET },
-      2,
-      "--full is not supported in this build",
-    ],
-    [
       "a scoring weight above 100",
       `${CONFIG}scoring: { priority: { P0: 101 } }\n`,
       ["--base", "main"],
@@ -1081,6 +1074,7 @@ describe("kerpeten review --dry-run", () => {
     expect(result.judgeCalls.length).toBe(0);
 
     expect(JSON.parse(result.out)).toEqual({
+      review_scope: "full",
       skipped_files: [],
       findings: [],
       usage: [expect.objectContaining({ role: "reviewer" })],

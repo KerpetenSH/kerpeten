@@ -11,6 +11,7 @@ import { PlatformLimits } from "../../../src/capability/platform/PlatformLimits.
 import { SlurpedPages } from "../../../src/capability/platform/SlurpedPages.ts";
 import type { PlatformFailure, PlatformReadLimits } from "../../../src/capability/platform/types/platform.ts";
 import { runComponent } from "../../app/app-utils.ts";
+import { capturingLogger } from "../../harnesses/harnesses-utils.ts";
 import { sh } from "../git/git-utils.ts";
 import {
   cliDirs,
@@ -235,6 +236,209 @@ describe("GitHub platform: the pull request", () => {
       await expect(github.comments(number)).rejects.toThrow("not a pull request number");
     }
 
+    expect(ghCalls(dir)).toEqual([]);
+  });
+});
+
+describe("GitHub platform: the account", () => {
+  test("asks gh for the account it is signed in with, with one GET on the host of the origin remote, and gives its login as it is written", async () => {
+    const dir = tempDir();
+    const github = await platform(dir, { user: { stdout: JSON.stringify({ login: "Ada-L", id: 7, type: "User" }) } });
+
+    expect(await github.account()).toBe("Ada-L");
+    expect(ghCalls(dir)).toEqual([[...READ, "user"]]);
+    expect(cliDirs(dir, "gh")).toEqual([dir]);
+
+    const enterprise = tempDir("https://ghe.example.com/Acme/Shop.git");
+
+    await (await platform(enterprise, { user: { stdout: '{"login":"ada"}' } })).account();
+
+    expect(ghCalls(enterprise)).toEqual([["api", "--method", "GET", "--hostname", "ghe.example.com", "user"]]);
+  });
+
+  test("a sign-in that cannot read its account is a platform error with what gh said, outside GitHub Actions also when GitHub refuses the read with 403", async () => {
+    const cases: [GhAnswer, string][] = [
+      [
+        {
+          exitCode: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)\n",
+          stdout: '{"message":"Resource not accessible by integration","status":"403"}',
+        },
+        "the account gh is signed in to github.com with was not read: gh api failed (exit 1): gh: Resource not accessible by integration (HTTP 403)",
+      ],
+      [
+        { exitCode: 4, stderr: "To get started with GitHub CLI, please run:  gh auth login\n" },
+        "the account gh is signed in to github.com with was not read: gh api failed (exit 4): To get started with GitHub CLI, please run: gh auth login",
+      ],
+      [
+        { exitCode: 3 },
+        "the account gh is signed in to github.com with was not read: gh api failed (exit 3): it gave no error text",
+      ],
+    ];
+
+    for (const [answer, message] of cases) {
+      const error = await failure((await platform(tempDir(), { user: answer })).account());
+
+      expect({ kind: error.kind, message: error.message }).toEqual({ kind: "failed", message });
+    }
+  });
+
+  const FORBIDDEN: GhAnswer = {
+    exitCode: 1,
+    stderr: "gh: Resource not accessible by integration (HTTP 403)\n",
+    stdout: '{"message":"Resource not accessible by integration","status":"403"}',
+  };
+
+  const FORBIDDEN_SAID = "gh api failed (exit 1): gh: Resource not accessible by integration (HTTP 403)";
+
+  /**
+   * Reads the account in a program whose environment is `env`, with a fake gh that answers `answer` for it. Gives the
+   * login or the platform's error, and the lines the platform logged.
+   */
+  async function accountIn(env: Record<string, string>, answer: GhAnswer) {
+    const dir = tempDir();
+    const captured = capturingLogger();
+    const { app } = await KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env }, COMPONENTS);
+
+    try {
+      const run = new Run(
+        { group: PermissionGroupSet.ALL, every: true },
+        {
+          values: { repo: dir, ghCommand: fakeGh(dir, { user: answer }), ghLimits: LIMITS, log: captured.log },
+          container: app.container,
+          test: true,
+        },
+      );
+
+      const github = await run.ready(TestGitHubPlatform);
+
+      try {
+        return { login: await github.account(), lines: captured.lines, calls: ghCalls(dir) };
+      } catch (error) {
+        if (!(error instanceof PlatformError)) throw error;
+
+        return { error, lines: captured.lines, calls: ghCalls(dir) };
+      }
+    } finally {
+      await app.stop();
+    }
+  }
+
+  test("inside GitHub Actions a read that GitHub refuses with 403 gives the account of the workflow's token, github-actions[bot], and the log says that the name was taken", async () => {
+    const read = await accountIn({ GITHUB_ACTIONS: "true" }, FORBIDDEN);
+
+    expect(read.login).toBe("github-actions[bot]");
+    expect(read.error).toBeUndefined();
+    expect(read.calls).toEqual([[...READ, "user"]]);
+
+    expect(read.lines).toEqual([
+      {
+        level: "warn",
+        message:
+          "the account of gh could not be read; the run is inside GitHub Actions, so the account of the workflow's token is taken",
+        fields: { account: "github-actions[bot]", error: FORBIDDEN_SAID },
+      },
+    ]);
+  });
+
+  test("inside GitHub Actions an account that can be read is the one gh gives, and nothing is logged", async () => {
+    const read = await accountIn({ GITHUB_ACTIONS: "true" }, { stdout: '{"login":"kerpeten-ci"}' });
+
+    expect(read.login).toBe("kerpeten-ci");
+    expect(read.lines).toEqual([]);
+  });
+
+  test("a 403 outside GitHub Actions fails as before: only the value true of GITHUB_ACTIONS counts", async () => {
+    const message = `the account gh is signed in to github.com with was not read: ${FORBIDDEN_SAID}`;
+
+    for (const env of [
+      {},
+      { GITHUB_ACTIONS: "" },
+      { GITHUB_ACTIONS: "false" },
+      { GITHUB_ACTIONS: "1" },
+      { CI: "true" },
+    ]) {
+      const read = await accountIn(env, FORBIDDEN);
+
+      expect({ env, login: read.login, kind: read.error?.kind, message: read.error?.message }).toEqual({
+        env,
+        login: undefined,
+        kind: "failed",
+        message,
+      });
+
+      expect(read.lines).toEqual([]);
+    }
+  });
+
+  test("inside GitHub Actions every other failure of the read fails as before: a missing sign-in, a server error, no connection, an unreadable answer", async () => {
+    const start = "the account gh is signed in to github.com with was not read: gh api failed ";
+
+    const cases: [GhAnswer, string][] = [
+      [{ exitCode: 1, stderr: "gh: Bad credentials (HTTP 401)\n", stdout: '{"message":"Bad credentials"}' }, start],
+      [{ exitCode: 4, stderr: "To get started with GitHub CLI, please run:  gh auth login\n" }, start],
+      [{ exitCode: 1, stderr: "gh: Server Error (HTTP 502)\n" }, start],
+      [{ exitCode: 1, stderr: "error connecting to github.com\n" }, start],
+      [{ exitCode: 3 }, start],
+      [{ stdout: "<html>busy</html>" }, "the answer of gh for the account it is signed in with cannot be read: "],
+      [{ stdout: "{}" }, "the answer of gh for the account it is signed in with cannot be read: "],
+    ];
+
+    for (const [answer, message] of cases) {
+      const read = await accountIn({ GITHUB_ACTIONS: "true" }, answer);
+
+      expect(read.login).toBeUndefined();
+      expect(read.error?.kind).toBe("failed");
+      expect(read.error?.message).toStartWith(message);
+      expect(read.lines).toEqual([]);
+    }
+  });
+
+  test("an answer that names no login is a platform error, not a guess", async () => {
+    const unreadable = "the answer of gh for the account it is signed in with cannot be read: ";
+
+    const cases: [string, string][] = [
+      ["<html>busy</html>", `${unreadable}it is no JSON`],
+      ["{}", `${unreadable}login: `],
+      ['{"login":""}', `${unreadable}login: `],
+      ['{"login":7}', `${unreadable}login: `],
+      ['["ada"]', `${unreadable}: `],
+    ];
+
+    for (const [stdout, message] of cases) {
+      const error = await failure((await platform(tempDir(), { user: { stdout } })).account());
+
+      expect(error.kind).toBe("failed");
+      expect(error.message).toStartWith(message);
+    }
+  });
+
+  test("an account read that reaches a limit is a platform error that names the limit", async () => {
+    const cases: [GhAnswer, PlatformReadLimits, string][] = [
+      [
+        { stdout: '{"login":"ada"}', hangs: true },
+        { bytes: LIMITS.bytes, ms: 300 },
+        "the account of gh was not read: gh did not finish within 0.3 seconds, and the read stopped there",
+      ],
+      [
+        { stdout: JSON.stringify({ login: "ada", bio: "x".repeat(200) }) },
+        { bytes: 100, ms: LIMITS.ms },
+        "the account of gh was not read: gh printed more than 100 bytes, and the read stopped there",
+      ],
+    ];
+
+    for (const [answer, limits, message] of cases) {
+      const error = await failure((await platform(tempDir(), { user: answer }, limits)).account());
+
+      expect({ kind: error.kind, message: error.message }).toEqual({ kind: "failed", message });
+    }
+  });
+
+  test("a repository without an origin remote stops before gh is called", async () => {
+    const dir = tempDir("no origin");
+    const github = await platform(dir, {});
+
+    await expect(github.account()).rejects.toThrow("this repository has no origin remote");
     expect(ghCalls(dir)).toEqual([]);
   });
 });

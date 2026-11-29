@@ -5,16 +5,20 @@ import type { Instances } from "../../../app/types/app.ts";
 import { deadlines } from "../../../harnesses/harnesses-utils.ts";
 import { ReviewerHarness } from "../../../harnesses/review/ReviewerHarness.ts";
 import { RuleFiles } from "../../../harnesses/review/RuleFiles.ts";
-import type { WrittenCommentStep } from "./WrittenCommentStep.ts";
+import type { ReviewScopeStep } from "./ReviewScopeStep.ts";
 
 /**
- * Reads the project's rule files and runs the reviewer on the change and the rules in the run of the permission group,
- * in the time counted from the start. A rule file that is tracked but cannot be read is logged as a warning.
+ * Reads the project's rule files and runs the reviewer on the reviewed part of the change and the rules in the run of
+ * the permission group, in the time counted from the start. The reviewed part is the whole change, or for an
+ * incremental review the commits after the last reviewed one: the reviewer then gets the diff from that commit, its
+ * changed files, the names of its skipped files and the messages of those commits, and is told which commit the diff
+ * starts from. A rule file that is
+ * tracked but cannot be read is logged as a warning.
  */
 @FlowStep({
   name: "reviewer",
   description:
-    "Reads the project's rule files and runs the reviewer model on the change with the tools of the permission group, within the time counted from the start of the review.",
+    "Reads the project's rule files and runs the reviewer model on the reviewed part of the change, the whole change or the commits after the last reviewed one, with the tools of the permission group, within the time counted from the start of the review.",
 })
 export class ReviewerStep extends FlowStepBase {
   @Inject(Names.NOW)
@@ -26,8 +30,8 @@ export class ReviewerStep extends FlowStepBase {
   @Use(RuleFiles)
   private readonly ruleFiles!: RuleFiles;
 
-  public async execute(state: After<typeof WrittenCommentStep>) {
-    const { config, reviewerClient, log, change } = state;
+  public async execute(state: After<typeof ReviewScopeStep>) {
+    const { config, reviewerClient, log, change, reviewed } = state;
     const { grant } = this.run;
     const permissions = HarnessWiring.given(ReviewerHarness, grant);
 
@@ -41,9 +45,12 @@ export class ReviewerStep extends FlowStepBase {
       {
         title: change.title,
         description: change.description,
-        patch: change.patch,
-        changedFiles: change.changedFiles,
-        skippedFiles: change.skippedFiles,
+        patch: reviewed.patch,
+        changedFiles: reviewed.changedFiles,
+        skippedFiles: reviewed.skippedFiles,
+        ...(reviewed.scope.kind === "incremental"
+          ? { since: { sha: reviewed.scope.fromSha, commitMessages: reviewed.commitMessages } }
+          : {}),
         known: change.known,
         rules: rules.files,
         ...(change.extraContext === undefined ? {} : { extraContext: change.extraContext }),
@@ -68,6 +75,7 @@ export class ReviewerStep extends FlowStepBase {
       tool_calls: review.toolCalls,
       ms: this.now() - change.start,
       partial: review.partialReason,
+      diff_cut_at: review.diffCutAt,
     });
 
     return { review };

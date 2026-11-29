@@ -5,6 +5,7 @@ import type { WrittenComment } from "../../../src/layer/comment/types/comment.ts
 import { component } from "../../harnesses/harnesses-utils.ts";
 import {
   actions,
+  BASE,
   finding,
   findingMarker,
   HEAD,
@@ -13,12 +14,15 @@ import {
   planInput,
   TURKISH_NOTE,
   unjudged,
+  WHOLE_CHANGE,
   writtenLine,
 } from "./comment-utils.ts";
 
 const planner = await component(CommentPlanner, [CommentPlanner]);
 
 const SUMMARY_MARKER = `<!-- kerpeten:summary v1 head=${HEAD} -->`;
+
+const HELD_MARKER = `<!-- kerpeten:summary v1 head=${BASE} -->`;
 
 const REF = "github:review_comment/501";
 
@@ -48,7 +52,7 @@ describe("comment planner: stored findings", () => {
         "## Kerpeten review",
         `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
         "Findings that could not be checked, so they are not written here: 1. The output of the review run lists them.",
-        SUMMARY_MARKER,
+        HELD_MARKER,
       ].join("\n\n"),
       omitted: 0,
     });
@@ -62,7 +66,13 @@ describe("comment planner: stored findings", () => {
 
     expect(plan.summary.body).toContain(`Line comments in this run: 1.\n\n${counted}`);
 
-    const after = planner.afterLineComments({ plan, results: [{ kind: "failed" }], headSha: HEAD, language: "en" });
+    const after = planner.afterLineComments({
+      plan,
+      results: [{ kind: "failed" }],
+      headSha: HEAD,
+      reviewed: WHOLE_CHANGE,
+      language: "en",
+    });
 
     expect(after.summary.body).toContain(
       `Line comments in this run: 0.\n\nFindings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.\n\n${counted}`,
@@ -128,9 +138,22 @@ describe("comment planner: findings that are already written", () => {
 
   test("a marker in a comment that sits on no line, and a summary marker, make no duplicate", () => {
     const finding66 = CommentMarker.finding(HEAD, "src/a.ts", 6, 6).mark;
-    const general: WrittenComment = { kind: "general", mark: finding66, ref: "github:issue_comment/1" };
-    const summaryOnLine: WrittenComment = { kind: "line", mark: CommentMarker.summary(HEAD).mark, ref: REF };
-    const summary: WrittenComment = { kind: "general", mark: CommentMarker.summary(HEAD).mark, ref: SUMMARY_REF };
+    const general: WrittenComment = { kind: "general", mark: finding66, ref: "github:issue_comment/1", author: "ada" };
+
+    const summaryOnLine: WrittenComment = {
+      kind: "line",
+      mark: CommentMarker.summary(HEAD).mark,
+      ref: REF,
+      author: "ada",
+    };
+
+    const summary: WrittenComment = {
+      kind: "general",
+      mark: CommentMarker.summary(HEAD).mark,
+      ref: SUMMARY_REF,
+      author: "ada",
+    };
+
     const plan = planner.plan(planInput([finding()], { written: [general, summaryOnLine, summary] }));
 
     expect(plan.findings.map((planned) => planned.action)).toEqual(["inline"]);
@@ -388,6 +411,26 @@ describe("comment planner: the summary of a review", () => {
     expect(planner.plan(planInput([])).summary.body).not.toContain("Partial review");
   });
 
+  test("a cut diff is said in the plan and again after the line comments, and both keep the marker at the base", () => {
+    const note = "**Partial review:** the diff was too long to be read whole, so findings may be missing.";
+    const plan = planner.plan(planInput([finding()], { diffCut: true }));
+
+    expect(plan.summary.body).toContain(note);
+    expect(plan.summary.body).toEndWith(HELD_MARKER);
+
+    const after = planner.afterLineComments({
+      plan,
+      results: [{ kind: "written", ref: REF }],
+      headSha: HEAD,
+      reviewed: WHOLE_CHANGE,
+      language: "en",
+      diffCut: true,
+    });
+
+    expect(after.summary.body).toContain(note);
+    expect(after.summary.body).toEndWith(HELD_MARKER);
+  });
+
   test("the comment language tr gives the Turkish texts, every other the English ones", () => {
     for (const language of ["tr", "tr-TR"]) {
       const plan = planner.plan(planInput([finding()], { language }));
@@ -419,7 +462,7 @@ describe("comment planner: the plan after the comments were written", () => {
   const listed = finding({ title: "Listed", start_line: 4, end_line: 4, score: 40, action: "summary" });
   const low = finding({ title: "Low", score: 15, action: "stored" });
   const before = planner.plan(planInput([third, low, first, listed, second, unjudged({ title: "Unjudged" })]));
-  const basis = { headSha: HEAD, language: "en" };
+  const basis = { headSha: HEAD, reviewed: WHOLE_CHANGE, language: "en" };
 
   test("the plan before the write has its line comments in the order of their scores", () => {
     expect(before.lineComments.map((comment) => comment.startLine)).toEqual([6, 22, 1]);
@@ -467,7 +510,7 @@ describe("comment planner: the plan after the comments were written", () => {
     expect(after.summary.body).toContain(`Reviewed commit ${HEAD}. Line comments in this run: 1.`);
     expect(after.summary.body.match(/^### .*$/gm)).toEqual(["### Second", "### Listed"]);
     expect(after.summary.body).not.toContain("### Third");
-    expect(after.summary.body).toEndWith(SUMMARY_MARKER);
+    expect(after.summary.body).toEndWith(HELD_MARKER);
     expect(after.summary.omitted).toBe(0);
   });
 
@@ -479,6 +522,7 @@ describe("comment planner: the plan after the comments were written", () => {
         plan,
         results: [{ kind: "failed" }, { kind: "failed" }],
         headSha: HEAD,
+        reviewed: WHOLE_CHANGE,
         language,
       });
 
@@ -547,6 +591,7 @@ describe("comment planner: the plan after the comments were written", () => {
       plan,
       results: [{ kind: "refused" }],
       headSha: HEAD,
+      reviewed: WHOLE_CHANGE,
       language: "tr",
       partialReason: "time_budget",
     });
@@ -720,5 +765,75 @@ describe("comment planner: the plan after the comments were written", () => {
       ...empty,
       summary: { body: NOTHING, omitted: 0, ref: SUMMARY_REF },
     });
+  });
+});
+
+describe("comment planner: the last reviewed commit in the marker of the summary", () => {
+  const since = { fromSha: OTHER_HEAD, incremental: true };
+
+  const basis = { headSha: HEAD, reviewed: WHOLE_CHANGE, language: "en" };
+
+  const SINCE_MARKER = `<!-- kerpeten:summary v1 head=${OTHER_HEAD} -->`;
+
+  const NOTE_SINCE = `Reviewed only the commits after ${OTHER_HEAD.slice(0, 12)}. Earlier findings are not listed again.`;
+
+  test("a whole run moves the marker to the reviewed commit, in the plan and after every line comment was written", () => {
+    const plan = planner.plan(planInput([finding(), finding({ title: "Listed", score: 40, action: "summary" })]));
+    const after = planner.afterLineComments({ plan, results: [{ kind: "written", ref: REF }], ...basis });
+    const refused = planner.afterLineComments({ plan, results: [{ kind: "refused" }], ...basis });
+
+    expect(plan.summary.body).toEndWith(SUMMARY_MARKER);
+    expect(after.summary.body).toEndWith(SUMMARY_MARKER);
+    expect(refused.summary.body).toEndWith(SUMMARY_MARKER);
+  });
+
+  test("a line comment whose write failed keeps the marker at the commit the run started from", () => {
+    const plan = planner.plan(planInput([finding()]));
+    const after = planner.afterLineComments({ plan, results: [{ kind: "failed" }], ...basis });
+
+    expect(plan.summary.body).toEndWith(SUMMARY_MARKER);
+    expect(after.summary.body).toEndWith(HELD_MARKER);
+  });
+
+  test("a partial run and a run with a finding the judge could not judge keep it there too", () => {
+    expect(planner.plan(planInput([finding()], { partialReason: "time_budget" })).summary.body).toEndWith(HELD_MARKER);
+    expect(planner.plan(planInput([finding(), unjudged()])).summary.body).toEndWith(HELD_MARKER);
+  });
+
+  test("an incremental run says so in its summary and lists only its own findings, in the plan and after the line comments", () => {
+    const listed = finding({ title: "Listed", score: 40, action: "summary" });
+    const plan = planner.plan(planInput([finding(), listed], { reviewed: since }));
+
+    const after = planner.afterLineComments({
+      plan,
+      results: [{ kind: "written", ref: REF }],
+      headSha: HEAD,
+      reviewed: since,
+      language: "en",
+    });
+
+    for (const body of [plan.summary.body, after.summary.body]) {
+      expect(body).toContain(`Line comments in this run: 1.\n\n${NOTE_SINCE}\n\n### Listed\n`);
+      expect(body).toEndWith(SUMMARY_MARKER);
+    }
+
+    expect(plan.lineComments[0]?.body).toEndWith(findingMarker(finding()));
+  });
+
+  test("an incremental run that was not whole leaves the marker at the last reviewed commit", () => {
+    const partial = planner.plan(planInput([finding()], { reviewed: since, partialReason: "time_budget" }));
+    const plan = planner.plan(planInput([finding()], { reviewed: since }));
+
+    const failed = planner.afterLineComments({
+      plan,
+      results: [{ kind: "failed" }],
+      headSha: HEAD,
+      reviewed: since,
+      language: "en",
+    });
+
+    expect(partial.summary.body).toEndWith(SINCE_MARKER);
+    expect(failed.summary.body).toEndWith(SINCE_MARKER);
+    expect(failed.summary.body).toContain(NOTE_SINCE);
   });
 });

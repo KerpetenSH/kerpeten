@@ -1,6 +1,33 @@
-import type { ReportBasis, ReportHead, ReviewOutcome, ReviewResult } from "./types/review-workflow.ts";
+import type {
+  ReportBasis,
+  ReportHead,
+  ReviewedChange,
+  ReviewOutcome,
+  ReviewResult,
+  ReviewScope,
+} from "./types/review-workflow.ts";
 
 export class ReviewReport {
+  private static readonly WHOLE_CHANGE: ReviewScope = { kind: "full" };
+
+  /**
+   * The basis of the report of a run that reviews the part `reviewed` of `change`: with its scope, and with the
+   * reviewed and the skipped files of that part.
+   */
+  public static basis(change: ReportBasis, reviewed: ReviewedChange): ReportBasis {
+    const { baseSha, headSha, promptVersion, mergeRequest } = change;
+
+    return {
+      baseSha,
+      headSha,
+      changedFiles: reviewed.changedFiles,
+      skippedFiles: reviewed.skippedFiles,
+      promptVersion,
+      ...(mergeRequest === undefined ? {} : { mergeRequest }),
+      scope: reviewed.scope,
+    };
+  }
+
   public static empty(basis: ReportBasis): ReviewResult {
     return { ...ReviewReport.head(basis), findings: [], partial: false, usage: [], toolCalls: 0, judgeToolCalls: 0 };
   }
@@ -22,6 +49,7 @@ export class ReviewReport {
       ...(partialReason === undefined ? {} : { partialReason }),
       ...(review.partialReason === undefined ? {} : { reviewerPartialReason: review.partialReason }),
       ...(judged?.partialReason === undefined ? {} : { judgePartialReason: judged.partialReason }),
+      ...(review.diffCutAt === undefined ? {} : { diffCutAt: review.diffCutAt }),
       ...(review.completed ? {} : { failure: review.error ?? "no structured result" }),
       usage: judged === undefined ? [review.usage] : [review.usage, judged.usage],
       toolCalls: review.toolCalls,
@@ -40,6 +68,7 @@ export class ReviewReport {
       dropped: {},
       clipped: 0,
       promptVersion,
+      scope: basis.scope ?? ReviewReport.WHOLE_CHANGE,
       ...(mergeRequest === undefined ? {} : { mergeRequest }),
     };
   }

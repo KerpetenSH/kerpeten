@@ -2,7 +2,7 @@ import { Inject } from "@asenajs/ioc";
 import { type After, FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
 import { CommentableLines } from "../../../layer/comment/CommentableLines.ts";
 import { CommentPlanner } from "../../../layer/comment/CommentPlanner.ts";
-import { judgedNothing } from "../review-utils.ts";
+import { judgedNothing, reviewedCommits } from "../review-utils.ts";
 import type { ScoreStep } from "./ScoreStep.ts";
 
 /**
@@ -16,6 +16,11 @@ import type { ScoreStep } from "./ScoreStep.ts";
  * comment and the summary that is on the merge request stays. A dry run of such a review has a plan, in which every
  * finding is stored, and so has a review in which the judge judged some findings; the summary counts the findings
  * that were not judged.
+ *
+ * The findings are those of the reviewed part of the change, which for an incremental review is the commits after the
+ * last reviewed one; the summary then says so. The lines a comment can sit on are always those of the whole change of
+ * the merge request, because the platform takes a line comment on that diff. The plan is told which commit the run
+ * started from, so the marker of the summary can name the last reviewed commit.
  */
 @FlowStep({
   name: "comment-plan",
@@ -46,9 +51,11 @@ export class CommentPlanStep extends FlowStepBase {
       lines: CommentableLines.of(change.patch),
       written,
       headSha: change.headSha,
+      reviewed: reviewedCommits(state.reviewed),
       maxInlineComments: config.limits.max_inline_comments,
       language: config.comment_language,
       ...(partialReason === undefined ? {} : { partialReason }),
+      ...(review.diffCutAt === undefined ? {} : { diffCut: true }),
     });
 
     const cut = commentPlan.lineComments.filter((comment) => comment.cut).length;

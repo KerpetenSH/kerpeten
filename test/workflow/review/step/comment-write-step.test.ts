@@ -267,13 +267,19 @@ describe("comment write flow step", () => {
   /** Comments that are on the pull request of `head`: copies of the summary's marker, and two summary comments, 77 and 78. */
   function twoSummaries(head: string): WrittenComment[] {
     const other = "c".repeat(40);
+    const author = "the-user";
 
     return [
-      { kind: "line", mark: CommentMarker.finding(other, "src/a.ts", 2, 2).mark, ref: "github:review_comment/5" },
-      { kind: "general", mark: CommentMarker.summary(head).mark, ref: "github:review/6" },
-      { kind: "line", mark: CommentMarker.summary(head).mark, ref: "github:review_comment/7" },
-      { kind: "general", mark: CommentMarker.summary(other).mark, ref: "github:issue_comment/77" },
-      { kind: "general", mark: CommentMarker.summary(head).mark, ref: "github:issue_comment/78" },
+      {
+        kind: "line",
+        mark: CommentMarker.finding(other, "src/a.ts", 2, 2).mark,
+        ref: "github:review_comment/5",
+        author,
+      },
+      { kind: "general", mark: CommentMarker.summary(head).mark, ref: "github:review/6", author },
+      { kind: "line", mark: CommentMarker.summary(head).mark, ref: "github:review_comment/7", author },
+      { kind: "general", mark: CommentMarker.summary(other).mark, ref: "github:issue_comment/77", author },
+      { kind: "general", mark: CommentMarker.summary(head).mark, ref: "github:issue_comment/78", author },
     ];
   }
 
