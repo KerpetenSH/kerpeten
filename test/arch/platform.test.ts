@@ -31,6 +31,8 @@ const WRITER = { capability: GitHubCommentWriter, file: "GitHubCommentWriter.ts"
 
 const GITHUB_CLI = "GitHubCli.ts";
 
+const GITLAB_CLI = "GitLabCli.ts";
+
 const CONCRETE = /\bfrom\s*["'][^"']*capability\/platform\/Git(?:Hub|Lab)(?:Platform|CommentWriter|Cli)\.ts["']/;
 
 const WRITES = /\b(?:POST|PATCH|PUT|DELETE)\b|--input|--field|--raw-field|"-[fFX]"/;
@@ -136,6 +138,20 @@ test("the GitHub reader starts gh only through the shared GET: neither it nor wh
   expect(published({ prototype: Object.getPrototypeOf(GitHubPlatform.prototype) }, GITHUB_CLI)).toEqual([]);
 });
 
+test("the GitLab reader starts glab only through the shared GET: neither it nor the base it extends can write", () => {
+  const reader = platformSource("GitLabPlatform.ts");
+  const shared = platformSource(GITLAB_CLI);
+
+  expect(reader).toContain("export class GitLabPlatform extends GitLabCli ");
+  expect(reader).not.toMatch(/this\.(?:stream|collect)\(|--method/);
+
+  expect(shared).not.toMatch(WRITES);
+  expect([...shared.matchAll(/"--method", "(\w+)"/g)].map((match) => match[1])).toEqual(["GET"]);
+  expect(shared.match(/this\.(?:stream|collect)\(/g)).toEqual(["this.stream("]);
+  expect(shared).toContain('const read = [...GitLabCli.READ, "--hostname", project.host, ...args];');
+  expect(published({ prototype: Object.getPrototypeOf(GitLabPlatform.prototype) }, GITLAB_CLI)).toEqual([]);
+});
+
 test("the GitHub writer has two typed methods and makes three fixed requests, with the text on standard input", () => {
   const source = platformSource(WRITER.file);
 
@@ -178,7 +194,7 @@ test("the platform capabilities, the writer and the platform choice take the pro
 
   expect(reading).toEqual(["src/capability/git/Git.ts", "src/capability/platform/OriginProject.ts"]);
 
-  for (const file of [GITHUB_CLI, "GitLabPlatform.ts", WRITER.file]) {
+  for (const file of [GITHUB_CLI, GITLAB_CLI, WRITER.file]) {
     const source = platformSource(file);
 
     expect(source).not.toMatch(/\{owner\}\/\{repo\}|:fullpath/);
