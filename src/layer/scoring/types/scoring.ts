@@ -28,6 +28,15 @@ export interface JudgeFacts {
 }
 
 /**
+ * The verdict a scored finding carries. `verdict` is the one that counted, which the score and the action came from.
+ * `judge_verdict` is the judge's own verdict, and is there only when it differs from the one that counted.
+ */
+export interface CountedVerdict {
+  readonly verdict: Verdict;
+  readonly judge_verdict?: Verdict;
+}
+
+/**
  * The sentences the judge gives beside a fact: the narrow condition of an `unusual` trigger, and what shows that a
  * `pre_existing` defect was there before the change. Each is left out when the judge gave none.
  */

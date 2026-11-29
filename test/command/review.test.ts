@@ -840,6 +840,46 @@ describe("kerpeten review --dry-run", () => {
     );
   });
 
+  test("a verified finding whose trigger is unknown shows the verdict that counted, unverified, with a note in the text and judge_verdict in the JSON; an ordinary finding has neither", async () => {
+    const findings = ["Unknown callers", "Ordinary"].map((title) => ({ ...finding, title }));
+    const facts = { rationale: "The code shows it.", evidence: [{ location: "src/a.ts:2" }] };
+    const broken = { ...facts, impact: "broken", fix_effort: "easy", origin: "introduced", verdict: "verified" };
+
+    const answers = [
+      { ...broken, trigger: "unknown", open_question: "Who calls div?" },
+      { ...broken, trigger: "normal" },
+    ];
+
+    const config = `${CONFIG}limits: { max_judge_parallel: 1 }\n`;
+    const reviewer = [{ text: "done" }, { text: JSON.stringify({ findings }) }];
+    const judge = answers.flatMap((answer) => [{ text: "done" }, { text: JSON.stringify(answer) }]);
+    const env = { ...TRUSTED, KIMI_API_KEY: SECRET };
+    const text = await run(repo(config), ["review", "--dry-run", "--base", "main"], env, reviewer, judge);
+
+    expect(text.code).toBe(0);
+
+    expect(text.out.split("\n").filter((line) => line.startsWith("  verdict "))).toEqual([
+      "  verdict unverified (the judge said verified, but the trigger is unknown), impact broken, trigger unknown, fix_effort easy, origin introduced, priority P2, score 35, action summary",
+      "  verdict verified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 75, action inline",
+    ]);
+
+    const json = await run(repo(config), ["review", "--dry-run", "--base", "main", "--json"], env, reviewer, judge);
+    const [counted, ordinary] = JSON.parse(json.out).findings;
+
+    expect(json.code).toBe(0);
+
+    expect([counted.verdict, counted.judge_verdict, counted.score, counted.action]).toEqual([
+      "unverified",
+      "verified",
+      35,
+      "summary",
+    ]);
+
+    expect(Object.keys(counted).slice(8, 11)).toEqual(["verdict", "judge_verdict", "impact"]);
+    expect(ordinary.verdict).toBe("verified");
+    expect(ordinary).not.toHaveProperty("judge_verdict");
+  });
+
   test("the judge runs on its own client built from models.judge", async () => {
     const labels = {
       impact: "degraded",

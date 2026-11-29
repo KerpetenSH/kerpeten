@@ -2,6 +2,7 @@ import { Inject, Service } from "@asenajs/ioc";
 import { type KitInstances, KitNames } from "@kerpetensh/harness-kit";
 import { PlatformWords } from "../../capability/platform/PlatformWords.ts";
 import { CandidateFilter } from "../../harnesses/review/CandidateFilter.ts";
+import type { JudgeLabelFields } from "../../harnesses/review/types/review.ts";
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding } from "../../layer/comment/types/comment.ts";
@@ -28,6 +29,9 @@ import type {
  * as `verdict`, `impact`, `trigger`, `fix_effort` and `origin`, followed by `priority`, `score` and `action`, and in
  * the JSON under the same names. The sentences the judge gave beside a fact, `trigger_condition`, `open_question` and
  * `origin_evidence`, are there when the judge gave them: in the text each on its own line after the rationale.
+ *
+ * `verdict` is the verdict that counted, which the score and the action came from. When the judge said another, the
+ * text says so in brackets after it, and the JSON has the judge's own as `judge_verdict` after `verdict`.
  *
  * A review that wrote its comments shows the plan as it was carried out. Every finding shows its action and, when a
  * comment stands for it, the ref of that comment as `comment_ref`: its own line comment for `inline`, the summary
@@ -97,11 +101,12 @@ export class ReviewPrinter {
     if ("judge_error" in finding) return { ...reviewer, judge_error: finding.judge_error, action: finding.action };
 
     const { verdict, impact, trigger, fix_effort, origin, rationale, priority, score, action, comment_ref } = finding;
-    const { trigger_condition, open_question, origin_evidence } = finding;
+    const { judge_verdict, trigger_condition, open_question, origin_evidence } = finding;
 
     const judged = {
       ...reviewer,
       verdict,
+      ...(judge_verdict === undefined ? {} : { judge_verdict }),
       impact,
       trigger,
       fix_effort,
@@ -242,9 +247,21 @@ export class ReviewPrinter {
 
     const ref = finding.comment_ref === undefined ? "" : `, comment_ref ${terminalLine(finding.comment_ref)}`;
 
-    const facts = `verdict ${finding.verdict}, impact ${finding.impact}, trigger ${finding.trigger}, fix_effort ${finding.fix_effort}, origin ${finding.origin}`;
+    const facts = `verdict ${ReviewPrinter.verdict(finding)}, impact ${finding.impact}, trigger ${finding.trigger}, fix_effort ${finding.fix_effort}, origin ${finding.origin}`;
 
     return `${facts}, priority ${finding.priority}, score ${finding.score}, action ${finding.action}${ref}`;
+  }
+
+  /**
+   * The verdict that counted for `finding`, and after it, when the judge said another, a note that names the judge's
+   * verdict and, for the trigger `unknown`, why it did not count.
+   */
+  private static verdict(finding: Pick<JudgeLabelFields, "verdict" | "judge_verdict" | "trigger">): string {
+    if (finding.judge_verdict === undefined) return finding.verdict;
+
+    const reason = finding.trigger === "unknown" ? ", but the trigger is unknown" : "";
+
+    return `${finding.verdict} (the judge said ${finding.judge_verdict}${reason})`;
   }
 
   private usageSummary(entry: UsageEntry): string {

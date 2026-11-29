@@ -38,6 +38,44 @@ describe("score flow step", () => {
     ]);
   });
 
+  test("a verified finding whose trigger is unknown carries the verdict that counted, unverified, and the judge's own as judge_verdict; an ordinary one has no judge_verdict", async () => {
+    const { repo } = repoWithBranch();
+    const ordinary = { ...good, title: "Ordinary" };
+    const state = await candidates(repo, [good, ordinary]);
+
+    const unknown = {
+      ...labels,
+      impact: "broken",
+      trigger: "unknown",
+      open_question: "Who calls div?",
+    } as const;
+
+    const added = (await reviewComponent(ScoreStep)).execute({
+      ...state,
+      judged: {
+        outcomes: [{ labels: unknown }, { labels }],
+        usage: USAGE,
+        toolCalls: 0,
+        unknownUsageCalls: 0,
+        partialReason: undefined,
+      },
+    });
+
+    expect(added.findings[0]).toEqual(
+      expect.objectContaining({
+        verdict: "unverified",
+        judge_verdict: "verified",
+        trigger: "unknown",
+        priority: "P2",
+        score: 35,
+        action: "summary",
+      }),
+    );
+
+    expect(added.findings[1]).toEqual(expect.objectContaining({ title: "Ordinary", verdict: "verified" }));
+    expect(Object.keys(added.findings[1] ?? {})).not.toContain("judge_verdict");
+  });
+
   test("a finding carries the sentences the judge gave, and none for a sentence that is left out or null", async () => {
     const { repo } = repoWithBranch();
     const second = { ...good, title: "Second" };
