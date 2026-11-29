@@ -105,9 +105,9 @@ const finding: ReviewerFinding = {
   start_line: 1,
   end_line: 1,
   category: "bug",
-  title: "Sıfıra bölme",
-  body: "b 0 olabilir",
-  fix: "b 0 ise hata ver.",
+  title: "Division by zero",
+  body: "b can be 0",
+  fix: "Throw when b is 0.",
   evidence: [{ location: "src/a.ts:1" }],
 };
 

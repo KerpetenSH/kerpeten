@@ -12,7 +12,6 @@ import {
   NOTE,
   OTHER_HEAD,
   planInput,
-  TURKISH_NOTE,
   unjudged,
   WHOLE_CHANGE,
   writtenLine,
@@ -71,7 +70,6 @@ describe("comment planner: stored findings", () => {
       results: [{ kind: "failed" }],
       headSha: HEAD,
       reviewed: WHOLE_CHANGE,
-      language: "en",
     });
 
     expect(after.summary.body).toContain(
@@ -282,7 +280,6 @@ describe("comment planner: line comments", () => {
       results: [{ kind: "written", ref: REF }],
       headSha: HEAD,
       reviewed: WHOLE_CHANGE,
-      language: "en",
     });
 
     expect(after.summary.body).toContain(listed);
@@ -453,23 +450,11 @@ describe("comment planner: the summary of a review", () => {
     expect(planner.plan(planInput([])).summary.body).not.toContain("Partial review");
   });
 
-  test("the comment language tr gives the Turkish texts, every other the English ones", () => {
-    for (const language of ["tr", "tr-TR"]) {
-      const plan = planner.plan(planInput([finding()], { language }));
+  test("the fixed texts are the English ones", () => {
+    const plan = planner.plan(planInput([finding()]));
 
-      expect(plan.lineComments[0]?.body).toContain(
-        `\n\n**Düzeltme:** Check b before dividing.\n\n${TURKISH_NOTE}\n<!--`,
-      );
-
-      expect(plan.summary.body).toStartWith("## Kerpeten incelemesi\n\nİncelenen commit: ");
-    }
-
-    for (const language of ["en", "de", "pt-BR"]) {
-      const plan = planner.plan(planInput([finding()], { language }));
-
-      expect(plan.lineComments[0]?.body).toContain(`\n\n**Fix:** Check b before dividing.\n\n${NOTE}\n<!--`);
-      expect(plan.summary.body).toStartWith("## Kerpeten review\n\nReviewed commit ");
-    }
+    expect(plan.lineComments[0]?.body).toContain(`\n\n**Fix:** Check b before dividing.\n\n${NOTE}\n<!--`);
+    expect(plan.summary.body).toStartWith("## Kerpeten review\n\nReviewed commit ");
   });
 
   test("a commit that is no commit id is refused", () => {
@@ -484,7 +469,7 @@ describe("comment planner: the plan after the comments were written", () => {
   const listed = finding({ title: "Listed", start_line: 4, end_line: 4, score: 40, action: "summary" });
   const low = finding({ title: "Low", score: 15, action: "stored" });
   const before = planner.plan(planInput([third, low, first, listed, second, unjudged({ title: "Unjudged" })]));
-  const basis = { headSha: HEAD, reviewed: WHOLE_CHANGE, language: "en" };
+  const basis = { headSha: HEAD, reviewed: WHOLE_CHANGE };
 
   test("the plan before the write has its line comments in the order of their scores", () => {
     expect(before.lineComments.map((comment) => comment.startLine)).toEqual([6, 22, 1]);
@@ -537,28 +522,22 @@ describe("comment planner: the plan after the comments were written", () => {
   });
 
   test("when every line comment fails, the summary counts the findings and does not say that nothing was found", () => {
-    for (const language of ["en", "tr"]) {
-      const plan = planner.plan(planInput([first, second], { language }));
+    const plan = planner.plan(planInput([first, second]));
 
-      const after = planner.afterLineComments({
-        plan,
-        results: [{ kind: "failed" }, { kind: "failed" }],
-        headSha: HEAD,
-        reviewed: WHOLE_CHANGE,
-        language,
-      });
+    const after = planner.afterLineComments({
+      plan,
+      results: [{ kind: "failed" }, { kind: "failed" }],
+      headSha: HEAD,
+      reviewed: WHOLE_CHANGE,
+    });
 
-      expect(actions(after.findings)).toEqual(["First: stored", "Second: stored"]);
-      expect(after.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, stored: 2 });
-      expect(after.summary.body).not.toContain("nothing to report");
-      expect(after.summary.body).not.toContain("bir şey bulmadı");
+    expect(actions(after.findings)).toEqual(["First: stored", "Second: stored"]);
+    expect(after.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, stored: 2 });
+    expect(after.summary.body).not.toContain("nothing to report");
 
-      expect(after.summary.body).toContain(
-        language === "en"
-          ? "Line comments in this run: 0.\n\nFindings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.\n\n<!--"
-          : "Bu çalıştırmadaki satır yorumları: 0.\n\nYazılması başarısız olduğu için yorumu burada eksik olabilecek bulgular: 2. İnceleme çalıştırmasının çıktısında listelenir.\n\n<!--",
-      );
-    }
+    expect(after.summary.body).toContain(
+      "Line comments in this run: 0.\n\nFindings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.\n\n<!--",
+    );
   });
 
   test("a failed line comment is counted in the summary beside the ones that are written and refused, and a refused one is not", () => {
@@ -604,9 +583,9 @@ describe("comment planner: the plan after the comments were written", () => {
     expect([refOf("First"), refOf("Second"), refOf("Third")]).toEqual(refs);
   });
 
-  test("the language, the duplicates and the reason of a partial review are in the new summary as in the first", () => {
+  test("the duplicates and the reason of a partial review are in the new summary as in the first", () => {
     const written = [writtenLine("src/a.ts", 22, 23)];
-    const input = planInput([first, second], { written, language: "tr", partialReason: "time_budget" });
+    const input = planInput([first, second], { written, partialReason: "time_budget" });
     const plan = planner.plan(input);
 
     const after = planner.afterLineComments({
@@ -614,13 +593,12 @@ describe("comment planner: the plan after the comments were written", () => {
       results: [{ kind: "refused" }],
       headSha: HEAD,
       reviewed: WHOLE_CHANGE,
-      language: "tr",
       partialReason: "time_budget",
     });
 
-    expect(after.summary.body).toStartWith("## Kerpeten incelemesi\n\nİncelenen commit: ");
-    expect(after.summary.body).toContain("Bu çalıştırmadaki satır yorumları: 0. Satır yorumu zaten olan bulgular: 1.");
-    expect(after.summary.body).toContain("**Kısmi inceleme:** inceleme erken durdu (`time_budget`)");
+    expect(after.summary.body).toStartWith("## Kerpeten review\n\nReviewed commit ");
+    expect(after.summary.body).toContain("Line comments in this run: 0. Findings that already had a line comment: 1.");
+    expect(after.summary.body).toContain("**Partial review:** the review stopped early (`time_budget`)");
     expect(after.summary.body).toContain("### First");
     expect(after.counts).toEqual({ inline: 0, summary: 1, duplicate: 1, stored: 0 });
   });
@@ -793,7 +771,7 @@ describe("comment planner: the plan after the comments were written", () => {
 describe("comment planner: the last reviewed commit in the marker of the summary", () => {
   const since = { fromSha: OTHER_HEAD, incremental: true };
 
-  const basis = { headSha: HEAD, reviewed: WHOLE_CHANGE, language: "en" };
+  const basis = { headSha: HEAD, reviewed: WHOLE_CHANGE };
 
   const SINCE_MARKER = `<!-- kerpeten:summary v1 head=${OTHER_HEAD} -->`;
 
@@ -831,7 +809,6 @@ describe("comment planner: the last reviewed commit in the marker of the summary
       results: [{ kind: "written", ref: REF }],
       headSha: HEAD,
       reviewed: since,
-      language: "en",
     });
 
     for (const body of [plan.summary.body, after.summary.body]) {
@@ -851,7 +828,6 @@ describe("comment planner: the last reviewed commit in the marker of the summary
       results: [{ kind: "failed" }],
       headSha: HEAD,
       reviewed: since,
-      language: "en",
     });
 
     expect(partial.summary.body).toEndWith(SINCE_MARKER);

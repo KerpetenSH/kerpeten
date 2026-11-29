@@ -931,7 +931,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     expect(result.out).toContain("score 90, action summary");
   });
 
-  test("the comment language tr writes the fixed texts in Turkish", async () => {
+  test("the fixed texts are English whatever the comment language is", async () => {
     const { dir, base, head } = repo(GITHUB_ORIGIN, "comment_language: tr\n");
 
     const result = await run(
@@ -944,10 +944,10 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     const plan = JSON.parse(result.out).comment_plan;
 
     expect(plan.line_comments[0].body).toContain(
-      "\n\n**Düzeltme:** Throw when y is 0.\n\n👎 Bu bulgu tekrar gelmesin istiyorsan 👎 bas; nedenini cevap olarak yazabilirsin.\n<!-- kerpeten:finding v1 ",
+      "\n\n**Fix:** Throw when y is 0.\n\n👎 If you do not want this finding again, react with 👎; you can reply with the reason.\n<!-- kerpeten:finding v1 ",
     );
 
-    expect(plan.summary.body).toStartWith(`## Kerpeten incelemesi\n\nİncelenen commit: ${head}. `);
+    expect(plan.summary.body).toStartWith(`## Kerpeten review\n\nReviewed commit ${head}. `);
   });
 
   test("text of a model that tries to hide the note or forge a marker is made safe, and its control characters reach no output raw", async () => {

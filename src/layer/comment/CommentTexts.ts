@@ -2,6 +2,7 @@ import { cut, oneLine, shortLine } from "../../text/text-utils.ts";
 import type { CutText } from "../../text/types/text.ts";
 import { countedVerdict } from "../scoring/scoring-utils.ts";
 import { CommentMarker } from "./CommentMarker.ts";
+import { CommentWords } from "./CommentWords.ts";
 import { SafeMarkdown } from "./SafeMarkdown.ts";
 import type {
   CommentWordSet,
@@ -13,9 +14,9 @@ import type {
 } from "./types/comment.ts";
 
 /**
- * Writes the texts of the comments of one review, in the words of one language: the comment on the lines of a finding
- * and the one summary comment. Every text ends with its hidden marker as the last line, and the text a model wrote
- * goes through `SafeMarkdown` first.
+ * Writes the texts of the comments of one review: the comment on the lines of a finding and the one summary comment.
+ * Its fixed texts are those of `CommentWords`, English in every comment language. Every text ends with its hidden
+ * marker as the last line, and the text a model wrote goes through `SafeMarkdown` first.
  *
  * No text is longer than `MAX_COMMENT`, counted as a string's length, which is never less than its characters; GitHub
  * takes 65,536 characters. A text that would be longer is cut where a reader sees it: a title ends with `…`, a body
@@ -55,14 +56,13 @@ export class CommentTexts {
 
   private static readonly SHORT_COMMIT = 12;
 
-  private readonly words: CommentWordSet;
+  private readonly words: CommentWordSet = CommentWords.ENGLISH;
   private readonly headSha: string;
   private readonly reviewed: ReviewedCommits;
   private readonly wholeMarker: string;
   private readonly heldMarker: string;
 
-  public constructor(words: CommentWordSet, headSha: string, reviewed: ReviewedCommits) {
-    this.words = words;
+  public constructor(headSha: string, reviewed: ReviewedCommits) {
     this.headSha = headSha;
     this.reviewed = reviewed;
     this.wholeMarker = CommentMarker.summary(headSha).line();

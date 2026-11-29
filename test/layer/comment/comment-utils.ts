@@ -20,8 +20,6 @@ export const WHOLE_CHANGE: ReviewedCommits = { fromSha: BASE, incremental: false
 
 export const NOTE = "👎 If you do not want this finding again, react with 👎; you can reply with the reason.";
 
-export const TURKISH_NOTE = "👎 Bu bulgu tekrar gelmesin istiyorsan 👎 bas; nedenini cevap olarak yazabilirsin.";
-
 /**
  * A patch as git writes it with three lines of context. `src/a.ts` has two hunks, whose new lines are 3 to 9 and 20
  * to 26. `src/new name.ts` was renamed and changed, with the new lines 1 to 4. `src/added.ts` is new, with the lines 1
@@ -141,7 +139,6 @@ export function planInput(
     headSha: HEAD,
     reviewed: WHOLE_CHANGE,
     maxInlineComments: 10,
-    language: "en",
     ...fields,
   };
 }

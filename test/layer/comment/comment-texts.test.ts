@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CommentMarker } from "../../../src/layer/comment/CommentMarker.ts";
 import { CommentTexts } from "../../../src/layer/comment/CommentTexts.ts";
-import { CommentWords } from "../../../src/layer/comment/CommentWords.ts";
 import {
   BASE,
   finding,
@@ -11,14 +10,11 @@ import {
   OTHER_HEAD,
   rendered,
   renderProblems,
-  TURKISH_NOTE,
   unjudged,
   WHOLE_CHANGE,
 } from "./comment-utils.ts";
 
-const english = new CommentTexts(CommentWords.ENGLISH, HEAD, WHOLE_CHANGE);
-
-const turkish = new CommentTexts(CommentWords.TURKISH, HEAD, WHOLE_CHANGE);
+const english = new CommentTexts(HEAD, WHOLE_CHANGE);
 
 const SUMMARY_MARKER = `<!-- kerpeten:summary v1 head=${HEAD} -->`;
 
@@ -67,29 +63,10 @@ describe("comment texts: the line comment", () => {
     );
   });
 
-  test("the Turkish texts replace the fixed parts and leave the model's text as it is", () => {
-    expect(turkish.lineComment(finding({ start_line: 3, end_line: 5 })).body).toBe(
-      [
-        "**Division by zero is not handled** · bug · P1",
-        "",
-        "`div(a, b)` returns Infinity when b is 0.",
-        "",
-        "**Düzeltme:** Check b before dividing.",
-        "",
-        TURKISH_NOTE,
-        `<!-- kerpeten:finding v1 head=${HEAD} file=c3JjL2EudHM lines=3-5 -->`,
-      ].join("\n"),
+  test("a finding on several lines names them in its marker", () => {
+    expect(english.lineComment(finding({ start_line: 3, end_line: 5 })).body).toEndWith(
+      `\n<!-- kerpeten:finding v1 head=${HEAD} file=c3JjL2EudHM lines=3-5 -->`,
     );
-  });
-
-  test("Turkish is the language tr with or without a region, every other language is English", () => {
-    for (const language of ["tr", "tr-TR", "tr-CY"]) expect(CommentWords.of(language)).toBe(CommentWords.TURKISH);
-
-    for (const language of ["en", "en-US", "de", "pt-BR", "trv", "az"]) {
-      expect(CommentWords.of(language)).toBe(CommentWords.ENGLISH);
-    }
-
-    expect(Object.keys(CommentWords.TURKISH)).toEqual(Object.keys(CommentWords.ENGLISH));
   });
 
   test("a fix of several lines starts under its label, so its list is a list", () => {
@@ -122,9 +99,9 @@ describe("comment texts: the line comment", () => {
   test("every attack at once, in the title, the body and the fix, changes nothing of that", () => {
     const all = Object.values(ATTACKS).join("\n");
     const attacked = finding({ title: all, body: all, fix: all });
-    const comment = turkish.lineComment(attacked);
+    const comment = english.lineComment(attacked);
 
-    expect(renderProblems(comment.body, TURKISH_NOTE, findingMarker(attacked))).toEqual([]);
+    expect(renderProblems(comment.body, NOTE, findingMarker(attacked))).toEqual([]);
     expect(CommentMarker.read(comment.body)?.mark).toEqual(CommentMarker.finding(HEAD, "src/a.ts", 6, 6).mark);
   });
 
@@ -312,15 +289,6 @@ describe("comment texts: the summary comment", () => {
         SUMMARY_MARKER,
       ].join("\n\n"),
     );
-
-    expect(turkish.summary([], { lineComments: 0, alreadyWritten: 0 }).body).toBe(
-      [
-        "## Kerpeten incelemesi",
-        `İncelenen commit: ${HEAD}. Bu çalıştırmadaki satır yorumları: 0.`,
-        "İnceleme bildirilecek bir şey bulmadı.",
-        SUMMARY_MARKER,
-      ].join("\n\n"),
-    );
   });
 
   test("with line comments or findings already written it does not say that nothing was found", () => {
@@ -335,10 +303,6 @@ describe("comment texts: the summary comment", () => {
         SUMMARY_MARKER,
       ].join("\n\n"),
     );
-
-    expect(turkish.summary([], { lineComments: 1, alreadyWritten: 2 }).body).toContain(
-      "Bu çalıştırmadaki satır yorumları: 1. Satır yorumu zaten olan bulgular: 2.",
-    );
   });
 
   test("findings whose comment failed to be written are counted, and the summary never says that nothing was found beside them", () => {
@@ -347,15 +311,6 @@ describe("comment texts: the summary comment", () => {
         "## Kerpeten review",
         `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
         "Findings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.",
-        HELD_MARKER,
-      ].join("\n\n"),
-    );
-
-    expect(turkish.summary([], { lineComments: 0, alreadyWritten: 0, unwritten: 1 }).body).toBe(
-      [
-        "## Kerpeten incelemesi",
-        `İncelenen commit: ${HEAD}. Bu çalıştırmadaki satır yorumları: 0.`,
-        "Yazılması başarısız olduğu için yorumu burada eksik olabilecek bulgular: 1. İnceleme çalıştırmasının çıktısında listelenir.",
         HELD_MARKER,
       ].join("\n\n"),
     );
@@ -381,15 +336,6 @@ describe("comment texts: the summary comment", () => {
       ].join("\n\n"),
     );
 
-    expect(turkish.summary([], { lineComments: 0, alreadyWritten: 0, unjudged: 1 }).body).toBe(
-      [
-        "## Kerpeten incelemesi",
-        `İncelenen commit: ${HEAD}. Bu çalıştırmadaki satır yorumları: 0.`,
-        "Doğrulanamadığı için buraya yazılmayan bulgular: 1. İnceleme çalıştırmasının çıktısında listelenir.",
-        HELD_MARKER,
-      ].join("\n\n"),
-    );
-
     const both = english.summary([finding()], { lineComments: 1, alreadyWritten: 0, unwritten: 1, unjudged: 3 }).body;
 
     expect(both).toContain(
@@ -401,7 +347,7 @@ describe("comment texts: the summary comment", () => {
     );
   });
 
-  test("a partial review is said with its reason, in both languages", () => {
+  test("a partial review is said with its reason, before the findings", () => {
     const facts = { lineComments: 0, alreadyWritten: 0, partialReason: "time_budget" };
 
     expect(english.summary([], facts).body).toBe(
@@ -414,8 +360,8 @@ describe("comment texts: the summary comment", () => {
       ].join("\n\n"),
     );
 
-    expect(turkish.summary([finding()], facts).body).toContain(
-      "\n\n**Kısmi inceleme:** inceleme erken durdu (`time_budget`); gözden kaçan bulgular olabilir.\n\n### Division",
+    expect(english.summary([finding()], facts).body).toContain(
+      "\n\n**Partial review:** the review stopped early (`time_budget`), so it may have missed findings.\n\n### Division",
     );
   });
 
@@ -436,7 +382,7 @@ describe("comment texts: the summary comment", () => {
     });
   }
 
-  test("an unverified finding shows its open question between its body and its fix, in both languages", () => {
+  test("an unverified finding shows its open question between its body and its fix", () => {
     const asked = finding({
       verdict: "unverified",
       open_question: "Can a caller pass 0 for b?",
@@ -467,10 +413,6 @@ describe("comment texts: the summary comment", () => {
 
     expect(rendered(english.summary([asked], facts).body)).toContain(
       "<p><strong>Open question:</strong> Can a caller pass 0 for b?</p>\n<p><strong>Fix:</strong> Check b before dividing.</p>",
-    );
-
-    expect(turkish.summary([asked], facts).body).toContain(
-      "b is 0.\n\n**Açık soru:** Can a caller pass 0 for b?\n\n**Düzeltme:** Check b before dividing.",
     );
   });
 
@@ -586,10 +528,6 @@ describe("comment texts: the summary comment", () => {
 
     expect(english.summary(oneMore, { lineComments: 0, alreadyWritten: 0 }).omitted).toBeGreaterThan(0);
     expect(english.summary(listed.slice(0, shown), { lineComments: 0, alreadyWritten: 0 }).omitted).toBe(0);
-
-    expect(turkish.summary(listed, { lineComments: 0, alreadyWritten: 0 }).body).toContain(
-      "\n\nYorum çok uzun olacağı için burada gösterilmeyen bulgular: ",
-    );
   });
 
   test("a finding whose body is too long is cut inside the summary, and the findings after it are still listed", () => {
@@ -604,18 +542,16 @@ describe("comment texts: the summary comment", () => {
   });
 
   test("a commit that is no commit id is refused before any text is written", () => {
-    expect(() => new CommentTexts(CommentWords.ENGLISH, "HEAD", WHOLE_CHANGE)).toThrow("a commit of 40 hex characters");
+    expect(() => new CommentTexts("HEAD", WHOLE_CHANGE)).toThrow("a commit of 40 hex characters");
 
-    expect(() => new CommentTexts(CommentWords.ENGLISH, HEAD, { fromSha: "main", incremental: true })).toThrow(
+    expect(() => new CommentTexts(HEAD, { fromSha: "main", incremental: true })).toThrow(
       "a commit of 40 hex characters",
     );
   });
 });
 
 describe("comment texts: the summary of an incremental review", () => {
-  const since = new CommentTexts(CommentWords.ENGLISH, HEAD, { fromSha: OTHER_HEAD, incremental: true });
-
-  const sinceTurkish = new CommentTexts(CommentWords.TURKISH, HEAD, { fromSha: OTHER_HEAD, incremental: true });
+  const since = new CommentTexts(HEAD, { fromSha: OTHER_HEAD, incremental: true });
 
   const SHORT = OTHER_HEAD.slice(0, 12);
 
@@ -640,17 +576,6 @@ describe("comment texts: the summary of an incremental review", () => {
     );
   });
 
-  test("says it in Turkish for the comment language tr", () => {
-    expect(sinceTurkish.summary([], { lineComments: 1, alreadyWritten: 0 }).body).toBe(
-      [
-        "## Kerpeten incelemesi",
-        `İncelenen commit: ${HEAD}. Bu çalıştırmadaki satır yorumları: 1.`,
-        `Yalnızca ${SHORT} sonrasındaki commit'ler incelendi. Önceki bulgular yeniden listelenmez.`,
-        SUMMARY_MARKER,
-      ].join("\n\n"),
-    );
-  });
-
   test("lists the findings of the run after the note, and a full review has no such note", () => {
     const body = since.summary([finding({ title: "New" })], { lineComments: 0, alreadyWritten: 0 }).body;
 
@@ -661,14 +586,14 @@ describe("comment texts: the summary of an incremental review", () => {
 });
 
 describe("comment texts: the commit the marker of the summary names", () => {
-  const since = new CommentTexts(CommentWords.ENGLISH, HEAD, { fromSha: OTHER_HEAD, incremental: true });
+  const since = new CommentTexts(HEAD, { fromSha: OTHER_HEAD, incremental: true });
 
   const HELD_SINCE = `<!-- kerpeten:summary v1 head=${OTHER_HEAD} -->`;
 
   const listed = [finding({ title: "Listed" })];
 
   test("a whole run names the reviewed commit, with and without findings, full or incremental", () => {
-    for (const texts of [english, turkish, since]) {
+    for (const texts of [english, since]) {
       expect(texts.summary([], { lineComments: 0, alreadyWritten: 0 }).body).toEndWith(`\n\n${SUMMARY_MARKER}`);
       expect(texts.summary(listed, { lineComments: 3, alreadyWritten: 1 }).body).toEndWith(`\n\n${SUMMARY_MARKER}`);
 
@@ -687,10 +612,8 @@ describe("comment texts: the commit the marker of the summary names", () => {
     ];
 
     for (const facts of notWhole) {
-      for (const texts of [english, turkish]) {
-        expect(texts.summary(listed, facts).body).toEndWith(`\n\n${HELD_MARKER}`);
-        expect(texts.summary([], facts).body).not.toContain(HEAD.concat(" -->"));
-      }
+      expect(english.summary(listed, facts).body).toEndWith(`\n\n${HELD_MARKER}`);
+      expect(english.summary([], facts).body).not.toContain(HEAD.concat(" -->"));
     }
   });
 

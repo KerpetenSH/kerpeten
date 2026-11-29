@@ -2,7 +2,6 @@ import { Service } from "@asenajs/ioc";
 import type { JudgedFinding } from "../../harnesses/review/types/review.ts";
 import type { CommentableLines } from "./CommentableLines.ts";
 import { CommentTexts } from "./CommentTexts.ts";
-import { CommentWords } from "./CommentWords.ts";
 import type {
   CommentPlan,
   CommentPlanInput,
@@ -63,7 +62,7 @@ export class CommentPlanner {
       throw new RangeError(`not a count of line comments: ${String(maxInlineComments)}`);
     }
 
-    const texts = new CommentTexts(CommentWords.of(input.language), headSha, input.reviewed);
+    const texts = new CommentTexts(headSha, input.reviewed);
     const written = new WrittenFindings(input.written);
 
     const first = findings.map((finding) => ({
@@ -144,7 +143,7 @@ export class CommentPlanner {
       return written?.kind === "written" ? [{ ...comment, ref: written.ref }] : [];
     });
 
-    const texts = new CommentTexts(CommentWords.of(input.language), input.headSha, input.reviewed);
+    const texts = new CommentTexts(input.headSha, input.reviewed);
 
     return {
       findings,
