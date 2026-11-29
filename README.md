@@ -27,7 +27,7 @@ Two of the four findings of a real run on a small test repository. The comments 
 review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v4
 findings: 4
 - src/flows/partialRefund.ts:10-10 [bug] The handling fee is not rounded down to whole cents.
-  verdict verified, priority P1, nature critical, fix_effort easy, score 70, action inline
+  verdict verified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 75, action inline
   For a request of 100 cents the 1.5% fee is taken as 1.5 cents instead of being rounded down to 1 cent. The flow returns 98.5 cents instead of 99.
   fix Round the handling fee down to whole cents before you take it from the refund.
   rationale A request of 100 cents passes the check for a positive amount, and the fee of 1.5 cents is taken without rounding, so the flow returns 98.5 cents instead of 99.
@@ -35,7 +35,7 @@ findings: 4
   evidence src/flows/partialRefund.ts:12: The fee is taken from the requested amount as it is.
   evidence AGENTS.md:6: Money must be a whole number of cents.
 - src/flows/partialRefund.ts:6-6 [convention] The id of the partial refund flow is not in snake_case.
-  verdict verified, priority P2, nature critical, fix_effort easy, score 45, action summary
+  verdict verified, impact cosmetic, trigger n/a, fix_effort n/a, origin introduced, priority P2, score 45, action summary
   The `id` of the new flow is `partialRefund`; the project rule says that flow ids are written in snake_case.
   fix Change the `id` to `partial_refund`.
   rationale `AGENTS.md` says that the ids of the flows under `src/flows/` are in snake_case; the `id` of the new flow is `partialRefund`, which is camelCase.
@@ -108,8 +108,8 @@ Another endpoint that speaks the API of one of these providers works too, with `
 1. **Change.** Kerpeten takes the diff between the base and `HEAD`. It leaves out mechanical files (lockfiles, generated, minified, snapshot and binary files) and lists them as skipped; `ignore` and `include` in `.kerpeten.yml` add files to that list or bring them back. For a pull request that was reviewed before, the reviewer gets the diff between the last reviewed commit and `HEAD`.
 2. **Reviewer.** The reviewer model reads the diff and the rule files, looks into the repository with its read-only tools and reports findings. Each one names a file, lines, a category, the evidence and a fix.
 3. **Filter.** Findings that point to a file or to lines that do not exist are dropped.
-4. **Judge.** Each finding goes to the judge model in its own call. The judge checks it against the code and labels it: `verified`, `unverified` or `refuted`, with a priority, a nature and the effort of the fix.
-5. **Scorer.** The labels become a score from 0 to 100. The score decides what a posted review would do with the finding: a comment on its line, a line in the summary, or nothing.
+4. **Judge.** Each finding goes to the judge model in its own call. The judge checks it against the code and marks facts: whether the code shows the defect (`verified`, `unverified` or `refuted`), what goes wrong (`impact`), under which conditions (`trigger`), how big the fix is (`fix_effort`) and whether the change brought it (`origin`). It never gives a priority or a score.
+5. **Scorer.** Kerpeten derives the rest from those facts with fixed rules: a score from 0 to 100, a priority from `P0` to `P3`, and what a posted review would do with the finding: a comment on its line, a line in the summary, or nothing. The same facts always give the same result.
 6. **Comment plan.** For a pull request or merge request, Kerpeten decides what it would write: which findings become comments on lines of the diff, which go to the one summary comment and which are already written.
 7. **Comments.** Without `--dry-run`, Kerpeten writes the plan to the pull request or merge request: the comments on lines as one review, then the summary comment. A comment the platform does not take on its lines goes to the summary.
 
