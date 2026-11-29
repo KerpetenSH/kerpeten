@@ -8,7 +8,7 @@ import type { CommentRefKind, PlatformKind } from "./types/platform.ts";
  * - `github:review_comment/<id>`: a comment on lines of a pull request.
  * - `github:issue_comment/<id>`: a comment of the conversation of a pull request, which the summary comment is.
  * - `github:review/<id>`: the body of a review.
- * - `gitlab:note/<id>`: a note of a merge request.
+ * - `gitlab:note/<id>`: a note of a merge request, in its diff or in its conversation; the summary comment is one.
  *
  * The id is digits without a leading zero, and the whole text is 1 to `MAX_LENGTH` characters. Anything else is no
  * reference: `parse` and `of` throw a `RangeError` for it.
@@ -82,10 +82,12 @@ export class CommentRef {
   }
 
   /**
-   * Whether the comment is one of the conversation of a pull request, the only kind the summary comment of a review
-   * is written as. A review body or a line comment that ends with the summary's marker is somebody's copy of it.
+   * Whether the comment can be one of the conversation of a merge request, the only kind the summary comment of a
+   * review is written as. On GitHub the ref says it: a review body or a line comment that ends with the summary's
+   * marker is somebody's copy. On GitLab every comment is a note, one of the conversation and one in the diff alike, so
+   * the ref of a note can be one and the comment has to be a general one too, which its kind says.
    */
   public get inConversation(): boolean {
-    return this.kind === "issue_comment";
+    return this.kind === "issue_comment" || this.kind === "note";
   }
 }

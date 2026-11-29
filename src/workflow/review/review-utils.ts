@@ -32,15 +32,16 @@ export function mergeRequestReadError(number: number, error: unknown): unknown {
 }
 
 /**
- * The summary comments of Kerpeten that are on the merge request: the comments of its conversation that end with the
- * summary's marker, in the order they were read. Any other comment with that marker, the body of a review or a comment
- * on lines, is somebody's copy. The flow step that reads the last reviewed commit and the one that writes the summary
- * both take them from here, so one rule says what a summary comment is.
+ * The summary comments of Kerpeten that are on the merge request: the general comments of its conversation that end
+ * with the summary's marker, in the order they were read. Any other comment with that marker is somebody's copy: the
+ * body of a review or a comment on lines on GitHub, a note in the diff on GitLab, where the ref of a note does not
+ * tell the two apart and the kind of the comment does. The flow step that reads the last reviewed commit and the one
+ * that writes the summary both take them from here, so one rule says what a summary comment is.
  */
 export function summaryComments(written: readonly WrittenComment[]): WrittenSummary[] {
   return written.filter(
     (comment): comment is WrittenSummary =>
-      comment.mark.kind === "summary" && CommentRef.parse(comment.ref).inConversation,
+      comment.mark.kind === "summary" && comment.kind === "general" && CommentRef.parse(comment.ref).inConversation,
   );
 }
 

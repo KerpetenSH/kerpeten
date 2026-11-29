@@ -28,11 +28,11 @@ describe("comment ref", () => {
     });
   });
 
-  test("only a comment of the conversation of a pull request can be the summary comment", () => {
+  test("only a comment of the conversation of a pull request, and a note of a merge request, can be the summary comment", () => {
     expect(CommentRef.parse("github:issue_comment/77").inConversation).toBe(true);
     expect(CommentRef.parse("github:review_comment/77").inConversation).toBe(false);
     expect(CommentRef.parse("github:review/77").inConversation).toBe(false);
-    expect(CommentRef.parse("gitlab:note/77").inConversation).toBe(false);
+    expect(CommentRef.parse("gitlab:note/77").inConversation).toBe(true);
   });
 
   test("an id is digits without a leading zero, and a kind belongs to its platform", () => {
