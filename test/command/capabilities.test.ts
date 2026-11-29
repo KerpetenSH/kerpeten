@@ -31,6 +31,7 @@ describe("capabilities", () => {
       "chatgpt-auth-file",
       "chatgpt-oauth",
       "chatgpt-sign-in",
+      "ci-merge-request",
       "config-file",
       "config-file-writer (permission: config:write)",
       "context-pack-file",
@@ -77,6 +78,7 @@ describe("capabilities", () => {
       "chatgpt-auth-file": undefined,
       "chatgpt-oauth": undefined,
       "chatgpt-sign-in": undefined,
+      "ci-merge-request": undefined,
       "config-file": undefined,
       "config-file-writer": "config:write",
       "context-pack-file": undefined,
@@ -99,7 +101,7 @@ describe("capabilities", () => {
       /^@Capability\(/m.test(readFileSync(join(root, path), "utf8")),
     );
 
-    expect(marked.length).toBe(18);
+    expect(marked.length).toBe(19);
     expect((await registered()).length).toBe(marked.length);
   });
 });

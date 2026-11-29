@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
@@ -121,7 +121,8 @@ function repo(origin: string = GITHUB_ORIGIN): { dir: string; base: string; head
 /**
  * Runs the command in `cwd` with the fake GitHub first on the PATH, and a fake glab without answers beside it. With
  * `bin`, the folder of an earlier run, the GitHub of that run is used as that run left it; without it a new one
- * starts with pull request 12 at `head`, with `rules` and with the comments `conversation` in its conversation.
+ * starts with pull request 12 at `head`, with `rules` and with the comments `conversation` in its conversation. `env`
+ * is added to the environment of the program.
  */
 async function run(
   cwd: string,
@@ -134,6 +135,7 @@ async function run(
     bin?: string;
     script?: Parameters<typeof mockClient>[0];
     judgeScript?: Parameters<typeof mockClient>[0];
+    env?: Record<string, string>;
   } = {},
 ) {
   const out: string[] = [];
@@ -161,7 +163,7 @@ async function run(
   const code = await KerpetenApp.run(
     {
       io: { out: (line) => out.push(line), err: (line) => err.push(line) },
-      env: { ...ENV, PATH: `${bin}:${process.env.PATH ?? ""}` },
+      env: { ...ENV, ...options.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
       cwd,
       now: () => 0,
       createClient: () => (created++ === 0 ? reviewerMock.client : judgeMock.client),
@@ -239,6 +241,32 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
     expect(result.err).toContain(
       '"comments written" command=review line_comments=1 refused=0 failed=0 summary=created summary_ref=github:issue_comment/9003',
     );
+  });
+
+  test("a GitHub Actions job for a pull request writes to the pull request of its event file without --mr, as with --mr", async () => {
+    const { dir, base, head } = repo();
+    const event = join(tempDir(), "event.json");
+
+    writeFileSync(event, JSON.stringify({ action: "synchronize", pull_request: { number: 12 } }));
+
+    const result = await run(dir, ["review"], {
+      head,
+      base,
+      env: { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: event },
+    });
+
+    expect(result.code).toBe(ExitCode.OK);
+    expect(reported(result.err)).toEqual([]);
+    expect(result.err).toContain('"merge request number from CI" command=review mr=12 source=GITHUB_EVENT_PATH');
+    expect(result.out).toContain("comments written: 1 line comments, summary comment github:issue_comment/9003");
+
+    expect(gitHub(result.bin).calls.map((call) => call.args)).toEqual([
+      ...READS,
+      [...GH_READ, PULL],
+      [...POST, `${PULL}/reviews`, ...FROM_STDIN],
+      [...GH_ALL, `${PULL}/reviews/9001/comments?per_page=100`],
+      [...POST, CONVERSATION, ...FROM_STDIN],
+    ]);
   });
 
   test("--json gives every written finding and comment its comment_ref, and keeps the shape of a dry run", async () => {

@@ -6,12 +6,15 @@ import type { SkipRule } from "../../../layer/change/types/change.ts";
 import type { PlannedFinding } from "../../../layer/comment/types/comment.ts";
 import type { FullFallbackReason, ReviewScope } from "../../review/types/review-workflow.ts";
 
-/** What the `review` command line asks for: the input of the review command workflow. */
+/**
+ * What the `review` command line asks for: the input of the review command workflow. `mrFlag` is the number `--mr`
+ * gives; the review's own `mr` is added after it, from the flag or from the CI environment.
+ */
 export interface ReviewFlags {
   readonly dryRun: boolean;
   readonly full: boolean;
   readonly base?: string;
-  readonly mr?: number;
+  readonly mrFlag?: number;
   readonly contextFile?: string;
   readonly extraContext?: string;
   readonly group: string;

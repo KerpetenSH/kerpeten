@@ -27,7 +27,7 @@ export interface ReviewInput {
   readonly dryRun: boolean;
   readonly full?: boolean;
   readonly base?: string;
-  readonly mr?: number;
+  readonly mr?: number | undefined;
   readonly contextFile?: string;
   readonly extraContext?: string;
   readonly group?: string;

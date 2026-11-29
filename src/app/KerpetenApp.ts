@@ -6,6 +6,7 @@ import { ChatGptOAuth } from "../capability/chatgpt/ChatGptOAuth.ts";
 import { ChatGptPlan } from "../capability/chatgpt/ChatGptPlan.ts";
 import { ChatGptSignIn } from "../capability/chatgpt/ChatGptSignIn.ts";
 import { ChatGptTokens } from "../capability/chatgpt/ChatGptTokens.ts";
+import { CiMergeRequest } from "../capability/ci/CiMergeRequest.ts";
 import { ConfigFileWriter } from "../capability/config/ConfigFileWriter.ts";
 import { ConfigLoader } from "../capability/config/ConfigLoader.ts";
 import { ContextPackFile } from "../capability/context-pack/ContextPackFile.ts";
@@ -133,6 +134,7 @@ export class KerpetenApp {
     GitRoot,
     ContextPackFile,
     ExtraContextFile,
+    CiMergeRequest,
     AnswerReader,
     Git,
     GitDiff,
