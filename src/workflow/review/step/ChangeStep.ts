@@ -11,6 +11,7 @@ import { PlatformWords } from "../../../capability/platform/PlatformWords.ts";
 import { Prompts } from "../../../harnesses/Prompts.ts";
 import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
 import type { DiscussedFinding } from "../../../harnesses/review/types/review.ts";
+import { ChangeFilter } from "../../../layer/change/ChangeFilter.ts";
 import { errorMessage } from "../../../text/text-utils.ts";
 import { ReviewReport } from "../ReviewReport.ts";
 import type { ReportBasis, ReviewChange, ReviewedMergeRequest } from "../types/review-workflow.ts";
@@ -18,7 +19,8 @@ import type { MergeRequestStep } from "./MergeRequestStep.ts";
 
 /**
  * Reads the change between the merge base and the run's HEAD, the known findings of the context file and the extra
- * context. An empty diff ends the review.
+ * context. The change filter takes the mechanical files out of the diff: the review is of the files that are left, and
+ * the result names the skipped ones. A change with no file left, an empty diff among them, ends the review.
  *
  * A review of a merge request is of the merge request's last commit: HEAD must be that commit, and this is checked
  * first, before the uncommitted changes and before the diff, so a working copy at another commit costs no model call.
@@ -29,7 +31,7 @@ import type { MergeRequestStep } from "./MergeRequestStep.ts";
 @FlowStep({
   name: "change",
   description:
-    "Reads the change between the merge base and HEAD, the known findings of the context file and the extra context; for a merge request it first requires HEAD to be its last commit; an empty change ends the review.",
+    "Reads the change between the merge base and HEAD without its mechanical files, the known findings of the context file and the extra context; for a merge request it first requires HEAD to be its last commit; a change with no file left to review ends the review.",
 })
 export class ChangeStep extends FlowStepBase {
   private static readonly LISTED_FILES = 10;
@@ -45,6 +47,9 @@ export class ChangeStep extends FlowStepBase {
 
   @Inject(ExtraContextFile)
   private readonly extraContexts!: ExtraContextFile;
+
+  @Inject(ChangeFilter)
+  private readonly filter!: ChangeFilter;
 
   @Use(Git)
   private readonly git!: Git;
@@ -114,7 +119,7 @@ export class ChangeStep extends FlowStepBase {
       extraContext = read.text;
     }
 
-    const changes = await this.diff.between(baseSha, head, config.ignore);
+    const changes = this.filter.apply(await this.diff.between(baseSha, head), config);
     const changedFiles = GitDiff.changedPaths(changes.files);
     const prompts = this.prompts.current;
 
@@ -122,12 +127,13 @@ export class ChangeStep extends FlowStepBase {
       baseSha,
       headSha: head,
       changedFiles,
+      skippedFiles: changes.skipped,
       promptVersion: prompts.reviewer,
       ...(mergeRequest === undefined ? {} : { mergeRequest }),
     };
 
     if (changes.patch.trim() === "") {
-      log.info("nothing to review", { base: baseSha, head });
+      log.info("nothing to review", { base: baseSha, head, skipped_files: changes.skipped.length });
 
       return this.end(ReviewReport.empty(basis));
     }

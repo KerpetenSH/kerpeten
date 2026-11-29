@@ -3,7 +3,7 @@ import { chmodSync, rmSync, symlinkSync } from "node:fs";
 import { Git } from "../../../src/capability/git/Git.ts";
 import { GitDiff } from "../../../src/capability/git/GitDiff.ts";
 import { runComponent } from "../../app/app-utils.ts";
-import { commit, sh, tempRepo, write } from "./git-utils.ts";
+import { commit, sh, submoduleCommit, tempRepo, write } from "./git-utils.ts";
 
 const git = (dir: string) => runComponent(Git, { repo: dir });
 
@@ -119,23 +119,28 @@ describe("diff", () => {
     ]);
   });
 
-  test("drops ignored files from the list and the patch", async () => {
-    const result = await (await diff(repo)).between(base, head, ["**/*.lock", "*.lock", "**/*.dat"]);
-
-    expect(GitDiff.changedPaths(result.files)).toEqual(["gone.ts", 'naïve "q".ts', "new name.ts", "src/a.ts"]);
-    expect(result.patch).not.toContain("yarn.lock");
-    expect(result.patch).not.toContain("bin.dat");
-    expect(result.patch).toContain("rename from old name.ts");
-    expect(result.patch).toContain("+++ b/src/a.ts");
-    expect(result.patch).toContain("--- a/gone.ts");
-    expect(result.patch).toContain('+++ "b/naïve \\"q\\".ts"');
-
+  test("gives the whole patch, lockfiles and binary files included, and cuts it by the path of each section", async () => {
     const full = await (await diff(repo)).between(base, head);
 
     expect(GitDiff.filterPatch(full.patch, (path) => GitDiff.changedPaths(full.files).includes(path))).toBe(full.patch);
     expect(GitDiff.filterPatch(full.patch, () => false)).toBe("");
     expect(full.patch).toContain("yarn.lock");
     expect(full.patch).toContain("Binary files /dev/null and b/bin.dat differ");
+
+    const cut = GitDiff.filterPatch(full.patch, (path) => !path.endsWith(".lock") && !path.endsWith(".dat"));
+
+    expect(
+      GitDiff.sections(cut)
+        .map((section) => section.path)
+        .sort(),
+    ).toEqual(["gone.ts", 'naïve "q".ts', "new name.ts", "src/a.ts"]);
+
+    expect(cut).not.toContain("yarn.lock");
+    expect(cut).not.toContain("bin.dat");
+    expect(cut).toContain("rename from old name.ts");
+    expect(cut).toContain("+++ b/src/a.ts");
+    expect(cut).toContain("--- a/gone.ts");
+    expect(cut).toContain('+++ "b/naïve \\"q\\".ts"');
   });
 
   test("the sections of a patch are its files in order, each with its path, and together the whole patch", async () => {
@@ -151,14 +156,20 @@ describe("diff", () => {
     expect(GitDiff.sections("")).toEqual([]);
   });
 
-  test("returns an empty patch when every file is ignored", async () => {
-    const result = await (await diff(repo)).between(base, head, ["**"]);
+  test("tells a binary file by git's line before the hunks of its section", async () => {
+    const full = await (await diff(repo)).between(base, head);
+    const binary = GitDiff.sections(full.patch).filter((section) => GitDiff.isBinary(section));
 
-    expect(result.files).toEqual([]);
-    expect(result.patch).toBe("");
+    expect(binary.map((section) => section.path)).toEqual(["bin.dat"]);
+
+    const text = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n one\n+Binary files a/y and b/y differ\n";
+
+    expect(GitDiff.isBinary({ path: "x", text })).toBe(false);
+    expect(GitDiff.isBinary({ path: "x", text: text.replace(" one\n+", " one\n") })).toBe(false);
+    expect(GitDiff.isBinary({ path: "y", text: "diff --git a/y b/y\nBinary files a/y and b/y differ\n" })).toBe(true);
   });
 
-  test("drops every section of an ignored type change, mode change or empty file", async () => {
+  test("a type change has two sections under one path, and a mode change and an empty file have one without a hunk", async () => {
     const other = tempRepo("kerpeten-git-kinds-");
 
     try {
@@ -183,11 +194,10 @@ describe("diff", () => {
 
       expect(GitDiff.filterPatch(full.patch, () => false)).toBe("");
 
-      const result = await (await diff(other)).between(from, to, ["*.gen"]);
+      const cut = GitDiff.filterPatch(full.patch, (path) => !path.endsWith(".gen"));
 
-      expect(GitDiff.changedPaths(result.files)).toEqual(["keep.ts"]);
-      expect(result.patch.startsWith("diff --git a/keep.ts b/keep.ts\n")).toBe(true);
-      expect(result.patch).not.toContain(".gen");
+      expect(cut.startsWith("diff --git a/keep.ts b/keep.ts\n")).toBe(true);
+      expect(cut).not.toContain(".gen");
     } finally {
       rmSync(other, { recursive: true, force: true });
     }
@@ -215,34 +225,27 @@ describe("diff", () => {
     }
   });
 
-  test("keeps an ignored submodule out of the patch when diff.submodule is log", async () => {
+  test("a changed submodule has a section of its own under its path, also when diff.submodule is log", async () => {
     const other = tempRepo("kerpeten-git-submodule-");
 
-    const snapshot = (text: string, gitlink: string): string => {
-      write(other, { "a.ts": text });
-      sh(other, ["add", "a.ts"]);
-      sh(other, ["update-index", "--add", "--cacheinfo", `160000,${gitlink},vendor/x`]);
-      sh(other, ["commit", "-q", "-m", text]);
-
-      return sh(other, ["rev-parse", "HEAD"]);
-    };
-
     try {
-      const from = snapshot("one\n", "1".repeat(40));
-      const to = snapshot("two\n", "2".repeat(40));
+      const from = submoduleCommit(other, "one\n", "1".repeat(40));
+      const to = submoduleCommit(other, "two\n", "2".repeat(40));
 
       sh(other, ["config", "diff.submodule", "log"]);
 
-      const result = await (await diff(other)).between(from, to, ["vendor/**"]);
+      const result = await (await diff(other)).between(from, to);
 
-      expect(result.files.map((file) => file.path)).toEqual(["a.ts"]);
-      expect(result.patch).not.toContain("vendor/x");
+      expect(result.files.map((file) => file.path)).toEqual(["a.ts", "vendor/x"]);
+      expect(GitDiff.sections(result.patch).map((section) => section.path)).toEqual(["a.ts", "vendor/x"]);
       expect(result.patch).not.toContain("Submodule");
-      expect(result.patch.startsWith("diff --git a/a.ts b/a.ts\n")).toBe(true);
+      expect(result.patch).toContain(`+Subproject commit ${"2".repeat(40)}`);
 
-      const only = await (await diff(other)).between(from, to, ["vendor/**", "a.ts"]);
+      const cut = GitDiff.filterPatch(result.patch, (path) => path !== "vendor/x");
 
-      expect(only.patch).toBe("");
+      expect(cut.startsWith("diff --git a/a.ts b/a.ts\n")).toBe(true);
+      expect(cut).not.toContain("vendor/x");
+      expect(GitDiff.filterPatch(result.patch, () => false)).toBe("");
     } finally {
       rmSync(other, { recursive: true, force: true });
     }
@@ -342,26 +345,5 @@ describe("diff parsing", () => {
 
     expect(() => GitDiff.parseNameStatus("X\0a\0")).toThrow();
     expect(() => GitDiff.parseNameStatus("R100\0a\0")).toThrow();
-  });
-
-  test("the default ignore globs also match files at the repository root", () => {
-    const files = [
-      { status: "modified" as const, path: "bun.lock" },
-      { status: "added" as const, path: "generated/x.ts" },
-      { status: "modified" as const, path: "src/keep.ts" },
-    ];
-
-    expect(GitDiff.applyIgnore(files, ["**/*.lock", "**/generated/**"]).map((f) => f.path)).toEqual(["src/keep.ts"]);
-  });
-
-  test("ignore globs match repo-relative paths", () => {
-    const files = [
-      { status: "modified" as const, path: "a/b/generated/x.ts" },
-      { status: "modified" as const, path: "a/bun.lock" },
-      { status: "modified" as const, path: "src/keep.ts" },
-    ];
-
-    expect(GitDiff.applyIgnore(files, ["**/*.lock", "**/generated/**"]).map((f) => f.path)).toEqual(["src/keep.ts"]);
-    expect(GitDiff.applyIgnore(files, []).length).toBe(3);
   });
 });

@@ -43,6 +43,7 @@ export class ReviewerStep extends FlowStepBase {
         description: change.description,
         patch: change.patch,
         changedFiles: change.changedFiles,
+        skippedFiles: change.skippedFiles,
         known: change.known,
         rules: rules.files,
         ...(change.extraContext === undefined ? {} : { extraContext: change.extraContext }),

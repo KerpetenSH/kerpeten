@@ -10,6 +10,7 @@ import type {
   ReviewerRun,
 } from "../../../harnesses/review/types/review.ts";
 import type { ProviderLlm } from "../../../harnesses/types/harnesses.ts";
+import type { SkippedFile } from "../../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 
@@ -68,17 +69,22 @@ export interface CommentWrite {
   readonly failures: readonly string[];
 }
 
+/**
+ * What every result of a review says about its change, the empty result too: the two commits, the files that are
+ * reviewed, and the changed files that are skipped as mechanical, each with its rule.
+ */
 export interface ReportBasis {
   readonly baseSha: string;
   readonly headSha: string;
   readonly changedFiles: readonly string[];
+  readonly skippedFiles: readonly SkippedFile[];
   readonly promptVersion: string;
   readonly mergeRequest?: ReviewedMergeRequest;
 }
 
 export type ReportHead = Pick<
   ReviewResult,
-  "baseSha" | "headSha" | "changedFiles" | "dropped" | "clipped" | "promptVersion" | "mergeRequest"
+  "baseSha" | "headSha" | "changedFiles" | "skippedFiles" | "dropped" | "clipped" | "promptVersion" | "mergeRequest"
 >;
 
 export interface ReviewOutcome {

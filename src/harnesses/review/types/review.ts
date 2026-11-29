@@ -1,6 +1,7 @@
 import type { PartialReason } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { Finding } from "../../../api/types/api.generated.ts";
+import type { SkippedFile } from "../../../layer/change/types/change.ts";
 import type { JudgeLabels, Scored, ScoredAction } from "../../../layer/scoring/types/scoring.ts";
 import type { FlowStepLimitReason, JudgeOutput } from "../../judge/types/judge.ts";
 import type { UsageEntry } from "../../types/harnesses.ts";
@@ -38,11 +39,16 @@ export type RuleFileText =
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly reason: string };
 
+/**
+ * What the reviewer is given. `patch` and `changedFiles` are of the files that are reviewed. `skippedFiles` are the
+ * changed files that are left out as mechanical: the reviewer is told their paths and rules, never their diff.
+ */
 export interface ReviewerRequest {
   readonly title: string;
   readonly description: string;
   readonly patch: string;
   readonly changedFiles: readonly string[];
+  readonly skippedFiles: readonly SkippedFile[];
   readonly known: readonly DiscussedFinding[];
   readonly rules: readonly RuleFile[];
   readonly extraContext?: string;
@@ -74,6 +80,8 @@ export interface ReviewerContextSpec {
   readonly MAX_TEXT_CHARS: number;
   readonly MAX_CHANGED_FILES: number;
   readonly MAX_CHANGED_FILES_CHARS: number;
+  readonly MAX_SKIPPED_FILES: number;
+  readonly MAX_SKIPPED_FILES_CHARS: number;
   readonly MAX_RULE_FILE_CHARS: number;
 }
 
@@ -83,6 +91,7 @@ export interface LocalReviewResult {
   readonly baseSha: string;
   readonly headSha: string;
   readonly changedFiles: readonly string[];
+  readonly skippedFiles: readonly SkippedFile[];
   readonly findings: readonly JudgedFinding[];
   readonly dropped: Readonly<Partial<Record<DropReason, number>>>;
   readonly clipped: number;

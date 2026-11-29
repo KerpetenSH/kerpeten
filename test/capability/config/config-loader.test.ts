@@ -56,7 +56,8 @@ describe("config", () => {
       max_judge_duration_minutes: 60,
     });
 
-    expect(config.ignore).toEqual(["**/*.lock", "**/generated/**"]);
+    expect(config.ignore).toEqual([]);
+    expect(config.include).toEqual([]);
     expect(config.comment_language).toBe("en");
     expect(config.openrouter).toEqual({ zdr: true });
     expect(config.platform).toBeUndefined();
@@ -72,12 +73,15 @@ describe("config", () => {
   });
 
   test("keeps partially given sections and fills the rest", () => {
-    const config = ok(`${MODELS}scoring:\n  priority: { P0: 70 }\nlimits: { max_tool_calls: 5 }\nignore: []\n`);
+    const config = ok(
+      `${MODELS}scoring:\n  priority: { P0: 70 }\nlimits: { max_tool_calls: 5 }\nignore: ["vendor/**"]\ninclude: ["**/bun.lock", "docs/*.md"]\n`,
+    );
 
     expect(config.scoring.priority).toEqual({ P0: 70, P1: 35, P2: 10 });
     expect(config.limits.max_tool_calls).toBe(5);
     expect(config.limits.max_judge_tool_calls).toBeUndefined();
-    expect(config.ignore).toEqual([]);
+    expect(config.ignore).toEqual(["vendor/**"]);
+    expect(config.include).toEqual(["**/bun.lock", "docs/*.md"]);
   });
 
   test("takes the judge limits apart from the reviewer limits", () => {
@@ -199,6 +203,13 @@ describe("config", () => {
     ["an absolute ignore glob", `${MODELS}ignore: ["/etc/**"]\n`, "/ignore/0"],
     ["an ignore glob that is not a string", `${MODELS}ignore: [1]\n`, "/ignore/0"],
     ["a negated ignore glob", `${MODELS}ignore: ["**/*.lock", "!vendor/**"]\n`, "/ignore/1"],
+    ["an ignore glob that starts at the working directory", `${MODELS}ignore: ["./vendor/**"]\n`, "/ignore/0"],
+    ["an absolute include glob", `${MODELS}include: ["/x"]\n`, "/include/0"],
+    ["an include glob that starts at the working directory", `${MODELS}include: ["x", "./x"]\n`, "/include/1"],
+    ["a negated include glob", `${MODELS}include: ["!x"]\n`, "/include/0"],
+    ["an include glob that is not a string", `${MODELS}include: [1]\n`, "/include/0"],
+    ["an empty include glob", `${MODELS}include: [""]\n`, "/include/0"],
+    ["an include that is no list", `${MODELS}include: "**"\n`, "/include"],
     ["a backend URL without a scheme", `${MODELS}backend: { url: kerpeten.internal }\n`, "/backend/url"],
     ["zdr as a string", `${MODELS}openrouter: { zdr: "yes" }\n`, "/openrouter/zdr"],
     ["a list at the root", "- a\n- b\n", "must be a mapping"],
@@ -285,10 +296,13 @@ describe("config_hash", () => {
 
     expect(ok(reordered).hash).toBe(base);
     expect(ok(`${MODELS}thresholds: { inline: 60 }\ncomment_language: en\n`).hash).toBe(base);
+    expect(ok(`${MODELS}ignore: []\ninclude: []\n`).hash).toBe(base);
   });
 
   test("changes when a value changes", () => {
     expect(ok(`${MODELS}thresholds: { inline: 61 }\n`).hash).not.toBe(ok(MODELS).hash);
+    expect(ok(`${MODELS}ignore: ["vendor/**"]\n`).hash).not.toBe(ok(MODELS).hash);
+    expect(ok(`${MODELS}include: ["vendor/**"]\n`).hash).not.toBe(ok(`${MODELS}ignore: ["vendor/**"]\n`).hash);
     expect(ok(MODELS.replace("k3.1-pro", "k3.2-pro")).hash).not.toBe(ok(MODELS).hash);
   });
 });
