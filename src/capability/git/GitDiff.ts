@@ -225,6 +225,20 @@ export class GitDiff extends CapabilityBase {
     });
   }
 
+  /**
+   * Whether a patch section is of a file git calls binary: git writes a `Binary files ... differ` line in place of
+   * the hunks, so the line stands before any hunk. The same words inside a hunk are a line of a text file.
+   */
+  public static isBinary(section: PatchSection): boolean {
+    for (const line of section.text.split("\n").slice(1)) {
+      if (line.startsWith("@@ ")) return false;
+
+      if (line.startsWith("Binary files ") && line.endsWith(" differ")) return true;
+    }
+
+    return false;
+  }
+
   private static sectionStarts(patch: string): number[] {
     const starts: number[] = [];
 

@@ -151,6 +151,19 @@ describe("diff", () => {
     expect(GitDiff.sections("")).toEqual([]);
   });
 
+  test("tells a binary file by git's line before the hunks of its section", async () => {
+    const full = await (await diff(repo)).between(base, head);
+    const binary = GitDiff.sections(full.patch).filter((section) => GitDiff.isBinary(section));
+
+    expect(binary.map((section) => section.path)).toEqual(["bin.dat"]);
+
+    const text = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n one\n+Binary files a/y and b/y differ\n";
+
+    expect(GitDiff.isBinary({ path: "x", text })).toBe(false);
+    expect(GitDiff.isBinary({ path: "x", text: text.replace(" one\n+", " one\n") })).toBe(false);
+    expect(GitDiff.isBinary({ path: "y", text: "diff --git a/y b/y\nBinary files a/y and b/y differ\n" })).toBe(true);
+  });
+
   test("returns an empty patch when every file is ignored", async () => {
     const result = await (await diff(repo)).between(base, head, ["**"]);
 

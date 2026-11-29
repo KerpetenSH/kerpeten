@@ -31,6 +31,7 @@ import { JudgePool } from "../harnesses/judge/JudgePool.ts";
 import { Prompts } from "../harnesses/Prompts.ts";
 import { CandidateFilter } from "../harnesses/review/CandidateFilter.ts";
 import { RuleFiles } from "../harnesses/review/RuleFiles.ts";
+import { ChangeFilter } from "../layer/change/ChangeFilter.ts";
 import { CommentPlanner } from "../layer/comment/CommentPlanner.ts";
 import { Scorer } from "../layer/scoring/Scorer.ts";
 import { Logger } from "../log/Logger.ts";
@@ -106,6 +107,7 @@ export class KerpetenApp {
     CommentPlanStep,
     CommentWriteStep,
     Scorer,
+    ChangeFilter,
     CommentPlanner,
     Prompts,
     JudgePool,
