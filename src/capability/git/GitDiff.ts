@@ -4,7 +4,7 @@ import type { ChangedFile, ChangeStatus, DiffResult, PatchSection } from "./type
 
 @Capability({
   name: "git-diff",
-  description: "Builds the diff between two commits: the changed files, the ignore globs and the filtered patch.",
+  description: "Builds the diff between two commits: the changed files and the whole patch.",
   scope: "run",
 })
 export class GitDiff extends CapabilityBase {
@@ -49,7 +49,11 @@ export class GitDiff extends CapabilityBase {
   @Use(Git)
   private readonly git!: Git;
 
-  public async between(base: string, head: string, ignore: readonly string[] = []): Promise<DiffResult> {
+  /**
+   * The whole diff from `base` to `head`: every changed file and the patch with a section for each, binary files
+   * among them. Nothing is left out here; the change filter decides what a review reads.
+   */
+  public async between(base: string, head: string): Promise<DiffResult> {
     Git.assertRevision(base);
     Git.assertRevision(head);
 
@@ -64,22 +68,11 @@ export class GitDiff extends CapabilityBase {
       "--",
     ]);
 
-    const fullPatch = await this.git.outputText([
-      "diff",
-      ...GitDiff.DIFF_OPTIONS,
-      "--end-of-options",
-      base,
-      head,
-      "--",
-    ]);
-
-    const files = GitDiff.applyIgnore(GitDiff.parseNameStatus(names), ignore);
-    const kept = new Set(files.map((file) => file.path));
-    const patch = GitDiff.filterPatch(fullPatch, (path) => kept.has(path));
+    const patch = await this.git.outputText(["diff", ...GitDiff.DIFF_OPTIONS, "--end-of-options", base, head, "--"]);
 
     GitDiff.assertComplete(patch);
 
-    return { files, patch };
+    return { files: GitDiff.parseNameStatus(names), patch };
   }
 
   public static assertComplete(patch: string): void {
@@ -189,14 +182,11 @@ export class GitDiff extends CapabilityBase {
     return Buffer.from(bytes).toString("utf8");
   }
 
-  public static applyIgnore(files: readonly ChangedFile[], globs: readonly string[]): ChangedFile[] {
-    return files.filter((file) => !GitDiff.isIgnored(file.path, globs));
-  }
-
   public static changedPaths(files: readonly ChangedFile[]): string[] {
     return [...new Set(files.map((file) => file.path))].sort();
   }
 
+  /** The patch without the sections of the files `keep` refuses, by the path the patch gives each file. */
   public static filterPatch(patch: string, keep: (path: string) => boolean): string {
     const starts = GitDiff.sectionStarts(patch);
 
@@ -300,9 +290,5 @@ export class GitDiff extends CapabilityBase {
     if (path === undefined) throw new Error(`cannot tell the path of diff section ${lines[0] ?? ""}`);
 
     return path;
-  }
-
-  private static isIgnored(path: string, globs: readonly string[]): boolean {
-    return globs.some((pattern) => new Bun.Glob(pattern).match(path));
   }
 }

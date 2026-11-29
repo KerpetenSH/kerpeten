@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { chmodSync, rmSync, symlinkSync } from "node:fs";
 import { GitDiff } from "../../../src/capability/git/GitDiff.ts";
 import type { DiffResult } from "../../../src/capability/git/types/git.ts";
 import { ChangeFilter } from "../../../src/layer/change/ChangeFilter.ts";
 import { runComponent } from "../../app/app-utils.ts";
-import { commit, tempRepo, write } from "../../capability/git/git-utils.ts";
+import { commit, sh, submoduleCommit, tempRepo, write } from "../../capability/git/git-utils.ts";
 import { component } from "../../harnesses/harnesses-utils.ts";
 import {
   binarySection,
@@ -19,6 +19,18 @@ import {
 const filter = await component(ChangeFilter, [ChangeFilter]);
 
 const dirs: string[] = [];
+
+function repo(prefix: string): string {
+  const dir = tempRepo(prefix);
+
+  dirs.push(dir);
+
+  return dir;
+}
+
+async function diffOf(dir: string, base: string, head: string): Promise<DiffResult> {
+  return (await runComponent(GitDiff, { repo: dir })).between(base, head);
+}
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -207,6 +219,19 @@ describe("change filter", () => {
     });
   });
 
+  test("an ignore glob is matched against the path from the repository root", () => {
+    const paths = ["a/docs/x.md", "a/notes.txt", "docs/x.md", "notes.txt", "src/keep.ts"];
+    const result = filter.apply(textDiff(paths), { ignore: ["**/*.txt", "docs/**"], include: [] });
+
+    expect(result.skipped).toEqual([
+      { path: "a/notes.txt", rule: "ignore", pattern: "**/*.txt" },
+      { path: "docs/x.md", rule: "ignore", pattern: "docs/**" },
+      { path: "notes.txt", rule: "ignore", pattern: "**/*.txt" },
+    ]);
+
+    expect(result.files.map((file) => file.path)).toEqual(["a/docs/x.md", "src/keep.ts"]);
+  });
+
   test("a patch section of a file the diff does not list is refused", () => {
     const diff: DiffResult = {
       files: [{ status: "modified", path: "a.ts" }],
@@ -220,23 +245,132 @@ describe("change filter", () => {
 });
 
 describe("change filter on a diff of git", () => {
+  test("drops the mechanical and the ignored files from the list and the patch, and keeps renames and unusual names", async () => {
+    const dir = repo("kerpeten-change-diff-");
+
+    write(dir, {
+      "src/a.ts": "one\ntwo\n",
+      "old name.ts": "keep 1\nkeep 2\n",
+      "gone.ts": "bye\n",
+      "yarn.lock": "v1\n",
+    });
+
+    const base = commit(dir, "base");
+
+    write(dir, {
+      "src/a.ts": "one\ntwo changed\n",
+      'naïve "q".ts': "new\nfile\n",
+      "bin.dat": new Uint8Array([0, 1, 2, 3]),
+      "docs/x.md": "doc\n",
+      "yarn.lock": "v2\n",
+    });
+
+    sh(dir, ["mv", "old name.ts", "new name.ts"]);
+    rmSync(`${dir}/gone.ts`);
+
+    const head = commit(dir, "feature");
+    const full = await diffOf(dir, base, head);
+    const result = filter.apply(full, { ignore: ["docs/**", "*.lock"], include: [] });
+
+    expect(GitDiff.changedPaths(result.files)).toEqual(["gone.ts", 'naïve "q".ts', "new name.ts", "src/a.ts"]);
+
+    expect(result.skipped).toEqual([
+      { path: "bin.dat", rule: "binary" },
+      { path: "docs/x.md", rule: "ignore", pattern: "docs/**" },
+      { path: "yarn.lock", rule: "lockfile" },
+    ]);
+
+    expect(result.patch).not.toContain("yarn.lock");
+    expect(result.patch).not.toContain("bin.dat");
+    expect(result.patch).not.toContain("docs/x.md");
+    expect(result.patch).toContain("rename from old name.ts");
+    expect(result.patch).toContain("+++ b/src/a.ts");
+    expect(result.patch).toContain("--- a/gone.ts");
+    expect(result.patch).toContain('+++ "b/naïve \\"q\\".ts"');
+
+    const kept = new Set(result.files.map((file) => file.path));
+
+    expect(result.patch).toBe(
+      GitDiff.sections(full.patch)
+        .filter((section) => kept.has(section.path))
+        .map((section) => section.text)
+        .join(""),
+    );
+
+    const none = filter.apply(full, { ignore: ["**"], include: [] });
+
+    expect(none.files).toEqual([]);
+    expect(none.patch).toBe("");
+    expect(none.skipped.length).toBe(full.files.length);
+    expect(filter.apply(full, { ignore: ["**"], include: ["**"] })).toEqual({ ...full, skipped: [] });
+  });
+
+  test("drops every section of an ignored type change, mode change or empty file", async () => {
+    const dir = repo("kerpeten-change-kinds-");
+
+    write(dir, { "kind.gen": "x\n", "mode.gen": "m\n", "keep.ts": "k\n" });
+
+    const from = commit(dir, "base");
+
+    rmSync(`${dir}/kind.gen`);
+    symlinkSync("keep.ts", `${dir}/kind.gen`);
+    chmodSync(`${dir}/mode.gen`, 0o755);
+    write(dir, { "empty.gen": "", "keep.ts": "k2\n" });
+
+    const to = commit(dir, "kinds");
+    const full = await diffOf(dir, from, to);
+
+    expect(full.patch.match(/^diff --git a\/kind\.gen/gm)?.length).toBe(2);
+    expect(filter.apply(full, NO_LISTS)).toEqual({ ...full, skipped: [] });
+
+    const result = filter.apply(full, { ignore: ["*.gen"], include: [] });
+
+    expect(GitDiff.changedPaths(result.files)).toEqual(["keep.ts"]);
+    expect(result.patch.startsWith("diff --git a/keep.ts b/keep.ts\n")).toBe(true);
+    expect(result.patch).not.toContain(".gen");
+
+    expect(result.skipped).toEqual([
+      { path: "empty.gen", rule: "ignore", pattern: "*.gen" },
+      { path: "kind.gen", rule: "ignore", pattern: "*.gen" },
+      { path: "mode.gen", rule: "ignore", pattern: "*.gen" },
+    ]);
+  });
+
+  test("keeps an ignored submodule out of the patch when diff.submodule is log", async () => {
+    const dir = repo("kerpeten-change-submodule-");
+    const from = submoduleCommit(dir, "one\n", "1".repeat(40));
+    const to = submoduleCommit(dir, "two\n", "2".repeat(40));
+
+    sh(dir, ["config", "diff.submodule", "log"]);
+
+    const full = await diffOf(dir, from, to);
+    const result = filter.apply(full, { ignore: ["vendor/**"], include: [] });
+
+    expect(result.files.map((file) => file.path)).toEqual(["a.ts"]);
+    expect(result.skipped).toEqual([{ path: "vendor/x", rule: "ignore", pattern: "vendor/**" }]);
+    expect(result.patch).not.toContain("vendor/x");
+    expect(result.patch).not.toContain("Submodule");
+    expect(result.patch.startsWith("diff --git a/a.ts b/a.ts\n")).toBe(true);
+    expect(filter.apply(full, { ignore: ["vendor/**", "a.ts"], include: [] }).patch).toBe("");
+    expect(filter.apply(full, NO_LISTS)).toEqual({ ...full, skipped: [] });
+  });
+
   test("a file with a NUL byte is skipped as binary; a text file that holds git's words for one is reviewed", async () => {
-    const repo = tempRepo("kerpeten-change-binary-");
+    const dir = repo("kerpeten-change-binary-");
 
-    dirs.push(repo);
-    write(repo, { "notes.txt": "one\n", "old.dat": new Uint8Array([7, 0, 7]) });
+    write(dir, { "notes.txt": "one\n", "old.dat": new Uint8Array([7, 0, 7]) });
 
-    const base = commit(repo, "base");
+    const base = commit(dir, "base");
 
-    write(repo, {
+    write(dir, {
       "blob.dat": new Uint8Array([1, 2, 0, 3]),
       "old.dat": new Uint8Array([7, 0, 8]),
       "notes.txt": "one\nBinary files a/blob.dat and b/blob.dat differ\n",
       "words.txt": "Binary files /dev/null and b/words.txt differ\n",
     });
 
-    const head = commit(repo, "change");
-    const diff = await (await runComponent(GitDiff, { repo })).between(base, head);
+    const head = commit(dir, "change");
+    const diff = await diffOf(dir, base, head);
     const result = filter.apply(diff, NO_LISTS);
 
     expect(result.skipped).toEqual([
