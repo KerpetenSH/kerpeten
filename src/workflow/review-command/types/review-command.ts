@@ -81,10 +81,12 @@ export interface SkippedFileJson {
 
 /**
  * The JSON output of a review, with its scope. `skipped_files` is always there, and empty when no changed file was
- * skipped.
+ * skipped. `diff_cut_at` is there when the diff was cut at the reviewer's input limit, and is that limit in
+ * characters: the reviewer did not read the rest of the diff.
  */
 export interface ReviewJson extends ReviewScopeJson {
   readonly merge_request?: MergeRequestJson;
+  readonly diff_cut_at?: number;
   readonly skipped_files: readonly SkippedFileJson[];
   readonly findings: readonly PlannedFinding[];
   readonly comment_plan?: CommentPlanJson;

@@ -137,6 +137,18 @@ describe("comment plan flow step", () => {
     expect(step.execute(state).commentPlan?.summary.body).not.toContain("Partial review");
   });
 
+  test("a review whose diff was cut at the reviewer's input limit says so in the summary and keeps the marker at the base", async () => {
+    const { repo } = repoWithBranch();
+    const step = await reviewComponent(CommentPlanStep);
+    const state = await scoredState(repo, []);
+    const review = { ...reviewerRun([good]), diffCutAt: 400_000 };
+    const body = step.execute({ ...state, review }).commentPlan?.summary.body ?? "";
+
+    expect(body).toContain("**Partial review:** the diff was too long to be read whole, so findings may be missing.");
+    expect(body).toEndWith(`<!-- kerpeten:summary v1 head=${state.change.baseSha} -->`);
+    expect(step.execute(state).commentPlan?.summary.body).toEndWith(`head=${state.change.headSha} -->`);
+  });
+
   test("a review that is to write and whose judge could not judge any of its findings has no comment plan; a dry run of it and a review with a judged finding have, and the summary counts the others", async () => {
     const { repo } = repoWithBranch();
     const step = await reviewComponent(CommentPlanStep);

@@ -653,6 +653,149 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
   });
 });
 
+describe("kerpeten review --mr: a diff cut at the reviewer's input limit does not move the last reviewed commit", () => {
+  const CUT_LINE =
+    "review: DIFF CUT at 400000 characters, the reviewer's input limit; the rest of the diff was not read";
+
+  const CUT_NOTE = "**Partial review:** the diff was too long to be read whole, so findings may be missing.";
+
+  const CUT_REPORT = "kerpeten review: diff cut at 400000 characters, the reviewer's input limit";
+
+  /** A file of more than 400,000 characters, whose diff alone is longer than the reviewer's input limit. */
+  function bigFile(): string {
+    return Array.from({ length: 20_000 }, (_, index) => `export const value${index} = ${index};\n`).join("");
+  }
+
+  /** The repository of `repo` whose head commit also adds the big file `src/big.ts`. */
+  function repoWithBigDiff(): { dir: string; base: string; head: string } {
+    const { dir, base } = repo();
+
+    write(dir, { "src/big.ts": bigFile() });
+
+    return { dir, base, head: commit(dir, "add div and a big file") };
+  }
+
+  test("a full run whose diff is cut keeps the marker at the base, says so in the text, on stderr and in the summary, and the next run reviews the whole pull request again", async () => {
+    const { dir, base, head } = repoWithBigDiff();
+    const first = await run(dir, ["review", "--mr", "12"], { head, base });
+
+    expect(first.code).toBe(ExitCode.OK);
+
+    expect(first.lines.slice(1, 6)).toEqual([
+      `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v4`,
+      "scope: full",
+      CUT_LINE,
+      "findings: 1",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+    ]);
+
+    expect(reported(first.err)).toEqual([CUT_REPORT]);
+
+    expect(summaryBody(first.bin)).toBe(
+      [
+        "## Kerpeten review",
+        `Reviewed commit ${head}. Line comments in this run: 1.`,
+        CUT_NOTE,
+        `<!-- kerpeten:summary v1 head=${base} -->`,
+      ].join("\n\n"),
+    );
+
+    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin });
+
+    expect(second.code).toBe(ExitCode.OK);
+
+    expect(second.lines.slice(1, 4)).toEqual([
+      `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v4`,
+      `scope: full, fallback: the last review was not whole (last reviewed commit ${short(base)})`,
+      CUT_LINE,
+    ]);
+
+    expect(promptText(second.reviewerCalls[0])).toContain("+export const div");
+    expect(summaryBody(first.bin)).toEndWith(`<!-- kerpeten:summary v1 head=${base} -->`);
+  });
+
+  test("--json gives diff_cut_at with the limit and the note in the summary it plans; a diff that fits has no diff_cut_at", async () => {
+    const { dir, base, head } = repoWithBigDiff();
+    const cut = await run(dir, ["review", "--dry-run", "--mr", "12", "--json"], { head, base });
+    const printed = JSON.parse(cut.out);
+
+    expect(cut.code).toBe(ExitCode.OK);
+
+    expect(Object.keys(printed)).toEqual([
+      "merge_request",
+      "review_scope",
+      "diff_cut_at",
+      "skipped_files",
+      "findings",
+      "comment_plan",
+      "usage",
+    ]);
+
+    expect(printed.diff_cut_at).toBe(400_000);
+    expect(printed.comment_plan.summary.body).toContain(`\n\n${CUT_NOTE}\n\n`);
+    expect(printed.comment_plan.summary.body).toEndWith(`<!-- kerpeten:summary v1 head=${base} -->`);
+
+    const small = repo();
+    const whole = await run(small.dir, ["review", "--dry-run", "--mr", "12", "--json"], small);
+    const plain = JSON.parse(whole.out);
+
+    expect(plain).not.toHaveProperty("diff_cut_at");
+    expect(plain.comment_plan.summary.body).not.toContain(CUT_NOTE);
+    expect(plain.comment_plan.summary.body).toEndWith(`<!-- kerpeten:summary v1 head=${small.head} -->`);
+    expect(reported(whole.err)).toEqual([]);
+  });
+
+  test("an incremental run whose diff is cut leaves the marker at the last reviewed commit, so the next run reviews the same commits again", async () => {
+    const { dir, base, head } = repo();
+    const first = await run(dir, ["review", "--mr", "12"], { head, base });
+
+    expect(summaryBody(first.bin)).toEndWith(`<!-- kerpeten:summary v1 head=${head} -->`);
+
+    write(dir, { "src/b.ts": "export const mod = (x: number, y: number) => x % y;\n", "src/big.ts": bigFile() });
+
+    const pushed = commit(dir, "add mod and a big file");
+
+    pushToGitHub(first.bin, pushed);
+
+    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: LATER_REVIEW });
+
+    expect(second.code).toBe(ExitCode.OK);
+
+    expect(second.lines.slice(1, 4)).toEqual([
+      `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v4`,
+      `scope: incremental, since last reviewed commit ${short(head)}`,
+      CUT_LINE,
+    ]);
+
+    expect(reported(second.err)).toEqual([CUT_REPORT]);
+
+    expect(summaryBody(first.bin)).toBe(
+      [
+        "## Kerpeten review",
+        `Reviewed commit ${pushed}. Line comments in this run: 1.`,
+        `Reviewed only the commits after ${short(head)}. Earlier findings are not listed again.`,
+        CUT_NOTE,
+        `<!-- kerpeten:summary v1 head=${head} -->`,
+      ].join("\n\n"),
+    );
+
+    const third = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: LATER_REVIEW });
+
+    expect(third.lines.slice(1, 4)).toEqual([
+      `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v4`,
+      `scope: incremental, since last reviewed commit ${short(head)}`,
+      CUT_LINE,
+    ]);
+
+    const prompt = promptText(third.reviewerCalls[0]);
+
+    expect(prompt).toContain(`This merge request was reviewed before, up to commit ${head}.`);
+    expect(prompt).toContain("+export const mod");
+    expect(prompt).not.toContain("+export const div");
+    expect(summaryBody(first.bin)).toEndWith(`<!-- kerpeten:summary v1 head=${head} -->`);
+  });
+});
+
 describe("kerpeten review --mr: the skipped files of an incremental run are those of the new commits", () => {
   const LOGO = ["skipped files: 1", "  logo.png (binary)"];
 

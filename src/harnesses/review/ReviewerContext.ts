@@ -112,6 +112,16 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
     ];
   }
 
+  /**
+   * The limit the diff `patch` is cut at in the reviewer's input, or `undefined` when the whole diff fits. The part
+   * after the limit is not in the input, so a review of such a diff did not read all of it.
+   */
+  public static diffCutAt(patch: string): number | undefined {
+    const max = contextSpec(ReviewerContext).MAX_PATCH_CHARS;
+
+    return cut(patch, max).cut ? max : undefined;
+  }
+
   public static discussedBlock(known: readonly DiscussedFinding[]): ListBlock {
     const spec = contextSpec(ReviewerContext);
     const lines: string[] = [];
