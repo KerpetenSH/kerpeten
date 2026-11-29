@@ -24,6 +24,11 @@ import type {
  * Prints the result of a review on stdout, as text or as JSON. A review of a merge request also shows its comment
  * plan: one line of counts in the text, and in the JSON the texts of the line comments and of the summary comment.
  *
+ * Every judged finding shows the facts the judge marked first and then what the scorer derived from them: in the text
+ * as `verdict`, `impact`, `trigger`, `fix_effort` and `origin`, followed by `priority`, `score` and `action`, and in
+ * the JSON under the same names. The sentences the judge gave beside a fact, `trigger_condition`, `open_question` and
+ * `origin_evidence`, are there when the judge gave them: in the text each on its own line after the rationale.
+ *
  * A review that wrote its comments shows the plan as it was carried out. Every finding shows its action and, when a
  * comment stands for it, the ref of that comment as `comment_ref`: its own line comment for `inline`, the summary
  * comment for `summary`. The text has one more line, which counts the written line comments and names the summary
@@ -86,10 +91,42 @@ export class ReviewPrinter {
 
     if ("judge_error" in finding) return { ...reviewer, judge_error: finding.judge_error, action: finding.action };
 
-    const { verdict, priority, nature, fix_effort, rationale, score, action, comment_ref } = finding;
-    const judged = { ...reviewer, verdict, priority, nature, fix_effort, rationale, score, action };
+    const { verdict, impact, trigger, fix_effort, origin, rationale, priority, score, action, comment_ref } = finding;
+    const { trigger_condition, open_question, origin_evidence } = finding;
+
+    const judged = {
+      ...reviewer,
+      verdict,
+      impact,
+      trigger,
+      fix_effort,
+      origin,
+      ...(trigger_condition === undefined ? {} : { trigger_condition }),
+      ...(open_question === undefined ? {} : { open_question }),
+      ...(origin_evidence === undefined ? {} : { origin_evidence }),
+      rationale,
+      priority,
+      score,
+      action,
+    };
 
     return comment_ref === undefined ? judged : { ...judged, comment_ref };
+  }
+
+  /**
+   * The sentences the judge gave beside its facts, each behind its name: the narrow condition of an unusual trigger,
+   * the question that would settle an unverified finding, and what shows that a defect was there before the change.
+   */
+  private static factSentences(finding: PlannedFinding): string[] {
+    if ("judge_error" in finding) return [];
+
+    const { trigger_condition, open_question, origin_evidence } = finding;
+
+    return [
+      ...(trigger_condition === undefined ? [] : [`trigger_condition ${terminalLine(trigger_condition)}`]),
+      ...(open_question === undefined ? [] : [`open_question ${terminalLine(open_question)}`]),
+      ...(origin_evidence === undefined ? [] : [`origin_evidence ${terminalLine(origin_evidence)}`]),
+    ];
   }
 
   private static skippedFileFields(file: SkippedFile): SkippedFileJson {
@@ -195,7 +232,9 @@ export class ReviewPrinter {
 
     const ref = finding.comment_ref === undefined ? "" : `, comment_ref ${terminalLine(finding.comment_ref)}`;
 
-    return `verdict ${finding.verdict}, priority ${finding.priority}, nature ${finding.nature}, fix_effort ${finding.fix_effort}, score ${finding.score}, action ${finding.action}${ref}`;
+    const facts = `verdict ${finding.verdict}, impact ${finding.impact}, trigger ${finding.trigger}, fix_effort ${finding.fix_effort}, origin ${finding.origin}`;
+
+    return `${facts}, priority ${finding.priority}, score ${finding.score}, action ${finding.action}${ref}`;
   }
 
   private usageSummary(entry: UsageEntry): string {
@@ -249,6 +288,8 @@ export class ReviewPrinter {
       io.out(`  fix ${terminalLine(finding.fix)}`);
 
       if (!("judge_error" in finding)) io.out(`  rationale ${terminalLine(finding.rationale)}`);
+
+      for (const sentence of ReviewPrinter.factSentences(finding)) io.out(`  ${sentence}`);
 
       for (const item of finding.evidence) {
         io.out(

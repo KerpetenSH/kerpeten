@@ -195,10 +195,11 @@ describe("kerpeten review with provider chatgpt", () => {
     const home = await signedInHome();
 
     const verdict = {
-      verdict: "verified",
-      priority: "P1",
-      nature: "edge_case",
+      impact: "degraded",
+      trigger: "normal",
       fix_effort: "easy",
+      verdict: "verified",
+      origin: "introduced",
       rationale: "y is never checked",
       evidence: [{ location: "src/a.ts:2", note: "no guard" }],
     };

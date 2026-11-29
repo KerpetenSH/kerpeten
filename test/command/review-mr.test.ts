@@ -87,10 +87,11 @@ const finding = {
 };
 
 const labels = {
-  verdict: "verified",
-  priority: "P1",
-  nature: "edge_case",
+  impact: "degraded",
+  trigger: "normal",
   fix_effort: "easy",
+  verdict: "verified",
+  origin: "introduced",
   rationale: "y is never checked",
   evidence: [{ location: "src/a.ts:2" }],
 };
@@ -99,7 +100,7 @@ const REVIEW = [{ text: "done" }, { text: JSON.stringify({ findings: [finding] }
 
 const JUDGED = [{ text: "done" }, { text: JSON.stringify(labels) }];
 
-const JUDGED_HIGH = [{ text: "done" }, { text: JSON.stringify({ ...labels, priority: "P0", nature: "critical" }) }];
+const JUDGED_HIGH = [{ text: "done" }, { text: JSON.stringify({ ...labels, impact: "broken_core" }) }];
 
 const NOTE = "👎 If you do not want this finding again, react with 👎; you can reply with the reason.";
 
@@ -580,7 +581,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action inline",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline",
     ]);
 
     expect(result.out).not.toContain("kerpeten:finding");
@@ -650,7 +651,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       [
         "## Kerpeten review",
         `Reviewed commit ${head}. Line comments in this run: 0.`,
-        "### Division by zero\n`src/a.ts:2` · bug · P1",
+        "### Division by zero\n`src/a.ts:2` · bug · P2",
         "y can be 0",
         "**Fix:** Throw when y is 0.",
         `<!-- kerpeten:summary v1 head=${head} -->`,
@@ -689,8 +690,8 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
         item.action,
       ]),
     ).toEqual([
-      ["src/a.ts", 95, "inline"],
-      ["bun.lock", 95, "summary"],
+      ["src/a.ts", 90, "inline"],
+      ["bun.lock", 90, "summary"],
     ]);
 
     expect(printed.comment_plan.line_comments.map((comment: { file: string }) => comment.file)).toEqual(["src/a.ts"]);
@@ -720,7 +721,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
     expect(result.code).toBe(ExitCode.OK);
     expect(result.out).toContain("comment plan: 0 line comments, 0 in the summary, 1 already written, 0 stored");
-    expect(result.out).toContain("score 95, action suppressed_duplicate");
+    expect(result.out).toContain("score 90, action suppressed_duplicate");
     expect(result.err).toContain('"merge request comments read" command=review kerpeten_line=1 kerpeten_summary=0');
 
     const json = await run(dir, ["review", "--dry-run", "--mr", "12", "--json"], answers, { judgeScript: JUDGED_HIGH });
@@ -845,7 +846,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
     expect(result.code).toBe(ExitCode.OK);
     expect(result.out).toContain("comment plan: 0 line comments, 1 in the summary, 0 already written, 0 stored");
-    expect(result.out).toContain("score 95, action summary");
+    expect(result.out).toContain("score 90, action summary");
   });
 
   test("the comment language tr writes the fixed texts in Turkish", async () => {
@@ -925,7 +926,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     expect(text.out.split("\n").slice(1, 4)).toEqual([
       "findings: 1",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action inline",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline",
     ]);
 
     expect(text.err).not.toContain("comment plan");
@@ -1463,7 +1464,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action inline",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline",
     ]);
 
     expect(text.err).toContain('"merge request comments read" command=review kerpeten_line=0 kerpeten_summary=0');
@@ -1534,7 +1535,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
 
     expect(text.code).toBe(ExitCode.OK);
     expect(text.out).toContain("comment plan: 0 line comments, 0 in the summary, 1 already written, 0 stored");
-    expect(text.out).toContain("score 95, action suppressed_duplicate");
+    expect(text.out).toContain("score 90, action suppressed_duplicate");
     expect(text.err).toContain('"merge request comments read" command=review kerpeten_line=1 kerpeten_summary=1');
     expect(ghCalls(text.bin)).toEqual([]);
 

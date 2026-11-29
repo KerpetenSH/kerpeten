@@ -63,10 +63,11 @@ const finding = {
 };
 
 const labels = {
-  verdict: "verified",
-  priority: "P1",
-  nature: "edge_case",
+  impact: "degraded",
+  trigger: "normal",
   fix_effort: "easy",
+  verdict: "verified",
+  origin: "introduced",
   rationale: "y is never checked",
   evidence: [{ location: "src/a.ts:2" }],
 };
@@ -77,7 +78,7 @@ const NO_FINDINGS = [{ text: "done" }, { text: JSON.stringify({ findings: [] }) 
 
 const JUDGED = [{ text: "done" }, { text: JSON.stringify(labels) }];
 
-const JUDGED_HIGH = [{ text: "done" }, { text: JSON.stringify({ ...labels, priority: "P0", nature: "critical" }) }];
+const JUDGED_HIGH = [{ text: "done" }, { text: JSON.stringify({ ...labels, impact: "broken_core" }) }];
 
 const AGAIN = "run again: what is already written is not written a second time";
 
@@ -197,7 +198,7 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
       "comments written: 1 line comments, summary comment github:issue_comment/9003",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action inline, comment_ref github:review_comment/9002",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline, comment_ref github:review_comment/9002",
     ]);
 
     const github = gitHub(result.bin);
@@ -283,7 +284,7 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
     ).toEqual([["summary", "github:issue_comment/9001"]]);
 
     expect(gitHub(result.bin).lineComments).toEqual([]);
-    expect(gitHub(result.bin).conversation[0]?.body).toContain("### Division by zero\n`src/a.ts:2` · bug · P1");
+    expect(gitHub(result.bin).conversation[0]?.body).toContain("### Division by zero\n`src/a.ts:2` · bug · P2");
     expect(gitHubWrites(result.bin).length).toBe(1);
   });
 
@@ -304,7 +305,7 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
       "comment plan: 0 line comments, 0 in the summary, 1 already written, 0 stored",
       "comments written: 0 line comments, summary comment github:issue_comment/9003",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action suppressed_duplicate",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action suppressed_duplicate",
     ]);
 
     const after = gitHub(first.bin);
@@ -375,7 +376,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
       "comment plan: 0 line comments, 1 in the summary, 0 already written, 0 stored",
       "comments written: 0 line comments, summary comment github:issue_comment/9001",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action summary, comment_ref github:issue_comment/9001",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action summary, comment_ref github:issue_comment/9001",
     ]);
 
     const github = gitHub(result.bin);
@@ -401,7 +402,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
       "comment plan: 0 line comments, 0 in the summary, 0 already written, 1 stored",
       "comments written: 0 line comments, summary comment github:issue_comment/9001",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action stored",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action stored",
     ]);
 
     expect(reported(result.err)).toEqual([
@@ -439,7 +440,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
 
     expect(result.code).toBe(ExitCode.FAILED);
     expect(result.out).toContain("comments written: 1 line comments, summary comment not written");
-    expect(result.out).toContain("score 95, action inline, comment_ref github:review_comment/9002");
+    expect(result.out).toContain("score 90, action inline, comment_ref github:review_comment/9002");
 
     expect(reported(result.err)).toEqual([
       `kerpeten review: summary comment: it is not known whether GitHub wrote it: gh api failed (exit 1): gh: Server Error (HTTP 500); ${AGAIN}`,
@@ -463,7 +464,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
     const result = await run(dir, ["review", "--mr", "12"], { head, base, rules });
 
     expect(result.code).toBe(ExitCode.FAILED);
-    expect(result.out).toContain("score 95, action stored");
+    expect(result.out).toContain("score 90, action stored");
 
     expect(reported(result.err)).toEqual([
       "kerpeten review: line comment on src/a.ts:2: not written: GitHub refused the request as invalid (HTTP 422): Unprocessable Entity: Review was flagged as spam",
@@ -639,7 +640,7 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
       "comment plan: 0 line comments, 0 in the summary, 0 already written, 1 stored",
       "comments written: 0 line comments, summary comment not written",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action stored",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action stored",
     ]);
 
     expect(result.out).not.toContain("comment_ref");
@@ -661,7 +662,7 @@ describe("kerpeten review: what is never written", () => {
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action inline",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline",
     ]);
 
     const github = gitHub(result.bin);

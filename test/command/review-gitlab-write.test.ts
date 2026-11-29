@@ -103,10 +103,11 @@ const later = {
 };
 
 const labels = {
-  verdict: "verified",
-  priority: "P0",
-  nature: "critical",
+  impact: "broken_core",
+  trigger: "normal",
   fix_effort: "easy",
+  verdict: "verified",
+  origin: "introduced",
   rationale: "y is never checked",
   evidence: [{ location: "src/a.ts:2" }],
 };
@@ -287,7 +288,7 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
       "comments written: 1 line comments, summary comment gitlab:note/3003",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action inline, comment_ref gitlab:note/3002",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline, comment_ref gitlab:note/3002",
     ]);
 
     const summaryBody = [
@@ -450,7 +451,7 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
       "comment plan: 0 line comments, 0 in the summary, 1 already written, 0 stored",
       "comments written: 0 line comments, summary comment gitlab:note/3003",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action suppressed_duplicate",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action suppressed_duplicate",
     ]);
 
     expect(second.glabCalls).toEqual([...READS, [...READ, MR], [...PUT, `${MR}/notes/3003`, ...FROM_STDIN]]);
@@ -487,7 +488,7 @@ describe("kerpeten review --mr on a GitLab repository: a comment that cannot be 
       "comment plan: 0 line comments, 1 in the summary, 0 already written, 0 stored",
       "comments written: 0 line comments, summary comment gitlab:note/3002",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action summary, comment_ref gitlab:note/3002",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action summary, comment_ref gitlab:note/3002",
     ]);
 
     expect(writes(result.bin)).toEqual(["POST draft_notes", "DELETE draft_notes/3001", "POST notes"]);
@@ -528,7 +529,7 @@ describe("kerpeten review --mr on a GitLab repository: a comment that cannot be 
       "comment plan: 0 line comments, 0 in the summary, 0 already written, 1 stored",
       "comments written: 0 line comments, summary comment gitlab:note/3002",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action stored",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action stored",
     ]);
 
     expect(reported(result.err)).toEqual([
@@ -681,7 +682,7 @@ describe("kerpeten review --mr on a GitLab repository: a review that writes noth
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
       "- src/a.ts:2-2 [bug] Division by zero",
-      "  verdict verified, priority P0, nature critical, fix_effort easy, score 95, action inline",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline",
     ]);
 
     expect(result.glabCalls).toEqual([[...READ, MR], DISCUSSIONS]);

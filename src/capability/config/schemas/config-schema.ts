@@ -95,21 +95,54 @@ const chatgptModel = z.strictObject({
 
 const model = z.discriminatedUnion("provider", [keyModel, chatgptModel]);
 
+/**
+ * A key `scoring` had while the judge gave a priority and a nature. A file that still sets one stops the load with
+ * this message, so no review runs on points its file does not say.
+ */
+const retired = z
+  .never({
+    error:
+      "this key is no longer read; scoring now has impact, trigger_penalty, hard_fix_penalty, convention and unverified_multiplier",
+  })
+  .optional();
+
+/**
+ * How the facts the judge marked become a score, from `.kerpeten.yml`. `impact` gives the points a finding starts
+ * from, by what goes wrong. `trigger_penalty` is taken off for a trigger that is `unusual` or `unknown`, and
+ * `hard_fix_penalty` for a fix that is `hard`, which the impacts `security_vuln`, `data_loss` and `broken_core` never
+ * get. `convention` is where a verified finding of the category `convention` starts from when its impact has fewer
+ * points. An unverified finding gets its points times `unverified_multiplier`.
+ */
 export const scoringSchema = z
   .strictObject({
-    priority: z.strictObject({ P0: points.default(60), P1: points.default(35), P2: points.default(10) }).prefault({}),
-    nature: z.strictObject({ critical: points.default(25), edge_case: points.default(5) }).prefault({}),
-    fix_effort: z.strictObject({ easy: points.default(10), hard: points.default(0) }).prefault({}),
-    verdict: z.strictObject({ verified: multiplier.default(1), unverified: multiplier.default(0.5) }).prefault({}),
+    impact: z
+      .strictObject({
+        security_vuln: points.default(100),
+        data_loss: points.default(100),
+        broken_core: points.default(90),
+        broken: points.default(75),
+        security_hardening: points.default(45),
+        degraded: points.default(45),
+        cosmetic: points.default(15),
+      })
+      .prefault({}),
+    trigger_penalty: z.strictObject({ unusual: points.default(20), unknown: points.default(5) }).prefault({}),
+    hard_fix_penalty: points.default(10),
+    convention: points.default(45),
+    unverified_multiplier: multiplier.default(0.5),
+    priority: retired,
+    nature: retired,
+    fix_effort: retired,
+    verdict: retired,
   })
   .prefault({});
 
 /**
- * Score thresholds from `.kerpeten.yml`. A finding that scores `inline` or more becomes a comment on its line,
- * one that scores `summary` or more goes into the summary comment, and a lower one is only stored.
+ * Score thresholds from `.kerpeten.yml`. A verified finding that scores `inline` or more becomes a comment on its
+ * line, one that scores `summary` or more goes into the summary comment, and a lower one is only stored.
  */
 export const thresholdsSchema = z
-  .strictObject({ inline: points.default(60), summary: points.default(20) })
+  .strictObject({ inline: points.default(60), summary: points.default(30) })
   .refine((thresholds) => thresholds.summary <= thresholds.inline, "summary must not be above inline")
   .prefault({});
 

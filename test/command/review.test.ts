@@ -377,10 +377,11 @@ describe("kerpeten review --dry-run", () => {
     commit(dir, "link the rules");
 
     const labels = {
-      verdict: "verified",
-      priority: "P1",
-      nature: "edge_case",
+      impact: "degraded",
+      trigger: "normal",
       fix_effort: "easy",
+      verdict: "verified",
+      origin: "introduced",
       rationale: "y is never checked",
       evidence: [{ location: "src/a.ts:2" }],
     };
@@ -420,10 +421,11 @@ describe("kerpeten review --dry-run", () => {
     writeFileSync(path, "Ticket 7: y is never zero here.\n");
 
     const labels = {
-      verdict: "refuted",
-      priority: "P2",
-      nature: "edge_case",
+      impact: "degraded",
+      trigger: "normal",
       fix_effort: "easy",
+      verdict: "refuted",
+      origin: "introduced",
       rationale: "y is never zero",
       evidence: [{ location: "src/a.ts:2" }],
     };
@@ -660,14 +662,15 @@ describe("kerpeten review --dry-run", () => {
     expect(JSON.parse(json.out).findings).toEqual([{ ...hostile, ...unjudged }]);
   });
 
-  test("shows the labels, score and action or the judge error of every finding, in text and JSON", async () => {
+  test("shows the facts, the priority, the score and the action, or the judge error, of every finding, in text and JSON", async () => {
     const second = { ...finding, start_line: 1, end_line: 1, title: "Export without a test" };
 
     const labels = {
-      verdict: "verified",
-      priority: "P1",
-      nature: "edge_case",
+      impact: "degraded",
+      trigger: "normal",
       fix_effort: "easy",
+      verdict: "verified",
+      origin: "introduced",
       rationale: "y is\u001b[2J never checked",
       evidence: [{ location: "src/a.ts:2" }],
     };
@@ -687,7 +690,7 @@ describe("kerpeten review --dry-run", () => {
     expect(text.code).toBe(0);
 
     expect(text.out).toContain(
-      "- src/a.ts:2-2 [bug] Division by zero\n  verdict verified, priority P1, nature edge_case, fix_effort easy, score 50, action summary\n  y can be 0\n  fix Throw when y is 0.\n  rationale y is�[2J never checked",
+      "- src/a.ts:2-2 [bug] Division by zero\n  verdict verified, impact degraded, trigger normal, fix_effort easy, origin introduced, priority P2, score 45, action summary\n  y can be 0\n  fix Throw when y is 0.\n  rationale y is�[2J never checked\n  evidence src/a.ts:2: no guard",
     );
 
     expect(text.out).toMatch(
@@ -710,15 +713,39 @@ describe("kerpeten review --dry-run", () => {
       {
         ...finding,
         verdict: "verified",
-        priority: "P1",
-        nature: "edge_case",
+        impact: "degraded",
+        trigger: "normal",
         fix_effort: "easy",
+        origin: "introduced",
         rationale: labels.rationale,
-        score: 50,
+        priority: "P2",
+        score: 45,
         action: "summary",
       },
       { ...second, ...unjudged },
     ]);
+
+    expect(Object.keys(printed.findings[0])).toEqual([
+      "file",
+      "start_line",
+      "end_line",
+      "category",
+      "title",
+      "body",
+      "fix",
+      "evidence",
+      "verdict",
+      "impact",
+      "trigger",
+      "fix_effort",
+      "origin",
+      "rationale",
+      "priority",
+      "score",
+      "action",
+    ]);
+
+    expect(json.out).not.toContain("nature");
 
     expect(printed.usage).toEqual([
       expect.objectContaining({ role: "reviewer", provider: "anthropic", model: "mock-model", calls: 2 }),
@@ -733,12 +760,93 @@ describe("kerpeten review --dry-run", () => {
     ]);
   });
 
+  test("a finding of each action shows its facts first, then what the scorer derived, and the sentences the judge gave on their own lines", async () => {
+    const titles = ["On its line", "Asked", "Not asked", "Was there before", "Style", "Cannot happen"];
+    const findings = titles.map((title, index) => ({ ...finding, title, fix: `Fix ${index + 1}.` }));
+    const facts = { rationale: "The code shows it.", evidence: [{ location: "src/a.ts:2" }] };
+    const broken = { ...facts, impact: "broken", fix_effort: "easy", origin: "introduced" };
+
+    const answers = [
+      { ...broken, trigger: "normal", verdict: "verified" },
+      { ...broken, trigger: "unknown", verdict: "unverified", open_question: "Can a caller\u001b[2J pass 0 for y?" },
+      { ...broken, trigger: "unusual", verdict: "unverified", trigger_condition: "Only when the cart\u0007 is empty." },
+      {
+        ...broken,
+        trigger: "normal",
+        verdict: "verified",
+        origin: "pre_existing",
+        origin_evidence: "Line 1 divided\u009b by y before this change.",
+      },
+      { ...facts, impact: "cosmetic", trigger: "n/a", fix_effort: "n/a", verdict: "verified", origin: "introduced" },
+      { ...broken, impact: "data_loss", trigger: "normal", fix_effort: "hard", verdict: "refuted" },
+    ];
+
+    const config = `${CONFIG}limits: { max_judge_parallel: 1 }\n`;
+    const reviewer = [{ text: "done" }, { text: JSON.stringify({ findings }) }];
+
+    const judge = answers.flatMap((answer, index) => [
+      { text: "done" },
+      { text: JSON.stringify(index === 0 ? { ...answer, open_question: null, trigger_condition: null } : answer) },
+    ]);
+
+    const env = { ...TRUSTED, KIMI_API_KEY: SECRET };
+    const text = await run(repo(config), ["review", "--dry-run", "--base", "main"], env, reviewer, judge);
+
+    expect(text.code).toBe(0);
+
+    const judged = text.out
+      .split("\n")
+      .filter((line) => /^ {2}(verdict|trigger_condition|open_question|origin_evidence) /.test(line));
+
+    expect(judged).toEqual([
+      "  verdict verified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 75, action inline",
+      "  verdict unverified, impact broken, trigger unknown, fix_effort easy, origin introduced, priority P2, score 35, action summary",
+      "  open_question Can a caller�[2J pass 0 for y?",
+      "  verdict unverified, impact broken, trigger unusual, fix_effort easy, origin introduced, priority P2, score 28, action stored",
+      "  trigger_condition Only when the cart� is empty.",
+      "  verdict verified, impact broken, trigger normal, fix_effort easy, origin pre_existing, priority P1, score 75, action summary",
+      "  origin_evidence Line 1 divided� by y before this change.",
+      "  verdict verified, impact cosmetic, trigger n/a, fix_effort n/a, origin introduced, priority P3, score 15, action stored",
+      "  verdict refuted, impact data_loss, trigger normal, fix_effort hard, origin introduced, priority P0, score 0, action stored",
+    ]);
+
+    expect(text.out).toContain(
+      "  rationale The code shows it.\n  open_question Can a caller�[2J pass 0 for y?\n  evidence src/a.ts:2",
+    );
+
+    expect(hasControl(text.out)).toBe(false);
+    expect(text.out).toContain("findings: 6");
+
+    const json = await run(repo(config), ["review", "--dry-run", "--base", "main", "--json"], env, reviewer, judge);
+
+    expect(json.code).toBe(0);
+    expect(hasControl(json.out)).toBe(false);
+
+    const derived = [
+      { priority: "P1", score: 75, action: "inline" },
+      { priority: "P2", score: 35, action: "summary" },
+      { priority: "P2", score: 28, action: "stored" },
+      { priority: "P1", score: 75, action: "summary" },
+      { priority: "P3", score: 15, action: "stored" },
+      { priority: "P0", score: 0, action: "stored" },
+    ];
+
+    expect(JSON.parse(json.out).findings).toEqual(
+      findings.map((reviewed, index) => {
+        const { evidence: _evidence, ...answer } = answers[index] ?? facts;
+
+        return { ...reviewed, ...answer, ...derived[index] };
+      }),
+    );
+  });
+
   test("the judge runs on its own client built from models.judge", async () => {
     const labels = {
-      verdict: "verified",
-      priority: "P1",
-      nature: "edge_case",
+      impact: "degraded",
+      trigger: "normal",
       fix_effort: "easy",
+      verdict: "verified",
+      origin: "introduced",
       rationale: "y is never checked",
       evidence: [{ location: "src/a.ts:2" }],
     };
@@ -821,12 +929,44 @@ describe("kerpeten review --dry-run", () => {
       "cannot use nope",
     ],
     [
-      "a scoring weight above 100",
-      `${CONFIG}scoring: { priority: { P0: 101 } }\n`,
+      "scoring points above 100",
+      `${CONFIG}scoring: { impact: { broken: 101 } }\n`,
       ["--base", "main"],
       { ...TRUSTED, KIMI_API_KEY: SECRET },
       2,
-      ".kerpeten.yml: /scoring/priority/P0",
+      ".kerpeten.yml: /scoring/impact/broken",
+    ],
+    [
+      "the old key scoring.priority, with the new keys in the message",
+      `${CONFIG}scoring: { priority: { P0: 60 } }\n`,
+      ["--base", "main"],
+      { ...TRUSTED, KIMI_API_KEY: SECRET },
+      2,
+      ".kerpeten.yml: /scoring/priority: this key is no longer read; scoring now has impact, trigger_penalty, hard_fix_penalty, convention and unverified_multiplier",
+    ],
+    [
+      "the old key scoring.nature, with the new keys in the message",
+      `${CONFIG}scoring: { nature: { edge_case: 5 } }\n`,
+      ["--base", "main"],
+      { ...TRUSTED, KIMI_API_KEY: SECRET },
+      2,
+      ".kerpeten.yml: /scoring/nature: this key is no longer read; scoring now has impact, trigger_penalty, hard_fix_penalty, convention and unverified_multiplier",
+    ],
+    [
+      "the old shape of scoring.fix_effort, with the new keys in the message",
+      `${CONFIG}scoring: { fix_effort: { easy: 10, hard: 0 } }\n`,
+      ["--base", "main"],
+      { ...TRUSTED, KIMI_API_KEY: SECRET },
+      2,
+      ".kerpeten.yml: /scoring/fix_effort: this key is no longer read; scoring now has impact, trigger_penalty, hard_fix_penalty, convention and unverified_multiplier",
+    ],
+    [
+      "the old key scoring.verdict, with the new keys in the message",
+      `${CONFIG}scoring: { verdict: { unverified: 0.5 } }\n`,
+      ["--base", "main"],
+      { ...TRUSTED, KIMI_API_KEY: SECRET },
+      2,
+      ".kerpeten.yml: /scoring/verdict: this key is no longer read; scoring now has impact, trigger_penalty, hard_fix_penalty, convention and unverified_multiplier",
     ],
     [
       "a summary threshold above the inline threshold",

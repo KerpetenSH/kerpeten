@@ -23,7 +23,7 @@ export class Prompts {
 
   public readonly current: Readonly<Record<PromptRole, string>> = {
     reviewer: "v4",
-    judge: "v4",
+    judge: "v5",
   };
 
   public template(role: PromptRole, version: string): string {

@@ -7,6 +7,7 @@ import { judgeOutput } from "../../../src/harnesses/judge/schemas/judge-output-s
 import type { JudgeOutput, JudgeRequest } from "../../../src/harnesses/judge/types/judge.ts";
 import { ReviewerHarness } from "../../../src/harnesses/review/ReviewerHarness.ts";
 import type { ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
+import { FactLabels } from "../../../src/layer/scoring/FactLabels.ts";
 import type { Logger } from "../../../src/log/Logger.ts";
 import { limits, mockClient, noRun, promptText } from "../../test-utils.ts";
 import { capturingLogger, component, log } from "../harnesses-utils.ts";
@@ -57,10 +58,11 @@ const request: JudgeRequest = {
 };
 
 const labels: JudgeOutput = {
-  verdict: "verified",
-  priority: "P1",
-  nature: "edge_case",
+  impact: "broken",
+  trigger: "normal",
   fix_effort: "easy",
+  verdict: "verified",
+  origin: "introduced",
   rationale: "y için bir denetim yok.",
   evidence: [{ location: "src/a.ts:2", note: "bölme" }],
 };
@@ -274,6 +276,48 @@ describe("judge run", () => {
     expect(run.judgeError.message).not.toBe("");
   });
 
+  test("an answer that breaks a rule of the labels is asked again, and the next answer that fits is taken", async () => {
+    const unusual = { ...labels, trigger: "unusual" };
+    const fits = { ...unusual, trigger_condition: "y yalnızca boş bir sepette 0 olur." };
+
+    const mock = mockClient([
+      { text: "done" },
+      { text: JSON.stringify(unusual) },
+      { text: JSON.stringify({ ...labels, impact: "cosmetic" }) },
+      { text: JSON.stringify(fits) },
+    ]);
+
+    const run = await judge({ client: mock.client });
+
+    expect(run).toMatchObject({ completed: true, labels: fits, partialReason: undefined });
+    expect(run.usage.calls).toBe(4);
+  });
+
+  test("answers that all break a rule of the labels give a judge error, and nothing is repaired", async () => {
+    const captured = capturingLogger();
+
+    const run = await judge({
+      client: mockClient([
+        { text: "done" },
+        { text: JSON.stringify({ ...labels, trigger: "unusual" }) },
+        { text: JSON.stringify({ ...labels, impact: "cosmetic" }) },
+        { text: JSON.stringify({ ...labels, origin: "pre_existing" }) },
+      ]).client,
+      log: captured.log,
+    });
+
+    expect(run.completed).toBe(false);
+    expect(run.usage.calls).toBe(4);
+
+    if (run.completed) throw new Error("expected a judge error");
+
+    expect(run.judgeError.reason).toBe("model_error");
+    expect(run.judgeError.message).not.toBe("");
+    expect("labels" in run).toBe(false);
+
+    expect(captured.lines.map((line) => line.message)).toContain("judge gave no result");
+  });
+
   test("running out of time gives a judge error", async () => {
     const start = Date.now();
 
@@ -383,20 +427,180 @@ describe("judge run", () => {
 });
 
 describe("judge output schema", () => {
+  const unusual = { ...labels, trigger: "unusual", trigger_condition: "Only when the cart is empty." };
+  const before = { ...labels, origin: "pre_existing", origin_evidence: "Line 2 divided by y before this change." };
+  const cosmetic = { ...labels, impact: "cosmetic", trigger: "n/a", fix_effort: "n/a" };
+
+  function problems(answer: unknown): string[] {
+    const parsed = judgeOutput.safeParse(answer);
+
+    return parsed.success ? [] : parsed.error.issues.map((issue) => `/${issue.path.join("/")}: ${issue.message}`);
+  }
+
   test("refuses unknown labels, an empty rationale, no evidence and extra keys", () => {
     expect(judgeOutput.safeParse(labels).success).toBe(true);
 
     for (const bad of [
       { ...labels, verdict: "maybe" },
-      { ...labels, priority: "P3" },
-      { ...labels, nature: "minor" },
+      { ...labels, impact: "wrong_result" },
+      { ...labels, impact: "critical" },
+      { ...labels, trigger: "unreachable" },
+      { ...labels, trigger: "edge_case" },
       { ...labels, fix_effort: "medium" },
+      { ...labels, origin: "old" },
       { ...labels, rationale: "  " },
       { ...labels, evidence: [] },
       { ...labels, score: 1 },
+      { ...labels, priority: "P1" },
+      { ...labels, nature: "edge_case" },
+      { ...labels, action: "inline" },
     ]) {
       expect(judgeOutput.safeParse(bad).success).toBe(false);
     }
+  });
+
+  test("refuses an answer without one of the five labels", () => {
+    for (const field of ["verdict", "impact", "trigger", "fix_effort", "origin"] as const) {
+      const { [field]: _left, ...rest } = labels;
+
+      expect(judgeOutput.safeParse(rest).success).toBe(false);
+    }
+  });
+
+  test("takes every value of every label", () => {
+    for (const impact of FactLabels.IMPACTS.filter((value) => value !== "cosmetic")) {
+      for (const trigger of ["normal", "unknown"] as const) {
+        for (const fix_effort of ["easy", "hard"] as const) {
+          expect(problems({ ...labels, impact, trigger, fix_effort })).toEqual([]);
+        }
+      }
+
+      expect(problems({ ...unusual, impact })).toEqual([]);
+    }
+
+    for (const verdict of FactLabels.VERDICTS) {
+      for (const origin of ["introduced", "unknown"] as const) {
+        expect(problems({ ...labels, verdict, origin })).toEqual([]);
+        expect(problems({ ...cosmetic, verdict, origin })).toEqual([]);
+      }
+
+      expect(problems({ ...before, verdict })).toEqual([]);
+    }
+  });
+
+  test("takes an answer of each shape: plain, unusual, pre-existing, unverified with and without a question, cosmetic", () => {
+    const unverified = { ...labels, verdict: "unverified", trigger: "unknown" };
+
+    for (const answer of [
+      labels,
+      unusual,
+      before,
+      unverified,
+      { ...unverified, open_question: "Can a caller pass 0 for y?" },
+      cosmetic,
+      { ...unusual, ...before, verdict: "unverified", open_question: "Is the cart ever empty at checkout?" },
+    ]) {
+      expect(problems(answer)).toEqual([]);
+      expect(judgeOutput.parse(answer)).toEqual(answer as JudgeOutput);
+    }
+  });
+
+  test("a sentence that does not apply may be left out or null, and is never an empty text", () => {
+    const empty = { trigger_condition: null, open_question: null, origin_evidence: null };
+
+    expect(problems({ ...labels, ...empty })).toEqual([]);
+    expect(judgeOutput.parse({ ...labels, ...empty })).toEqual({ ...labels, ...empty });
+
+    expect(problems({ ...labels, open_question: "" })).toEqual(["/open_question: the sentence is empty"]);
+    expect(problems({ ...labels, trigger_condition: " \n" })).toEqual(["/trigger_condition: the sentence is empty"]);
+    expect(problems({ ...labels, origin_evidence: "" })).toEqual(["/origin_evidence: the sentence is empty"]);
+    expect(problems({ ...labels, open_question: 7 })).not.toEqual([]);
+  });
+
+  test("trigger unusual needs its trigger_condition", () => {
+    const missing = ["/trigger_condition: trigger unusual needs a trigger_condition"];
+
+    expect(problems({ ...labels, trigger: "unusual" })).toEqual(missing);
+    expect(problems({ ...labels, trigger: "unusual", trigger_condition: null })).toEqual(missing);
+
+    expect(problems({ ...labels, trigger: "unusual", trigger_condition: "  " })).toEqual([
+      "/trigger_condition: the sentence is empty",
+    ]);
+
+    expect(problems({ ...labels, trigger: "unusual", open_question: "Is the cart ever empty?" })).toEqual(missing);
+    expect(problems(unusual)).toEqual([]);
+  });
+
+  test("origin pre_existing needs its origin_evidence", () => {
+    const missing = ["/origin_evidence: origin pre_existing needs an origin_evidence"];
+
+    expect(problems({ ...labels, origin: "pre_existing" })).toEqual(missing);
+    expect(problems({ ...labels, origin: "pre_existing", origin_evidence: null })).toEqual(missing);
+    expect(problems({ ...labels, origin: "pre_existing", trigger_condition: "Only on Sundays." })).toEqual(missing);
+    expect(problems(before)).toEqual([]);
+  });
+
+  test("cosmetic always has n/a for its trigger and its fix effort", () => {
+    expect(problems({ ...labels, impact: "cosmetic" })).toEqual([
+      "/trigger: impact cosmetic takes trigger n/a",
+      "/fix_effort: impact cosmetic takes fix_effort n/a",
+    ]);
+
+    expect(problems({ ...cosmetic, trigger: "normal" })).toEqual(["/trigger: impact cosmetic takes trigger n/a"]);
+
+    expect(problems({ ...cosmetic, fix_effort: "easy" })).toEqual([
+      "/fix_effort: impact cosmetic takes fix_effort n/a",
+    ]);
+
+    expect(problems({ ...cosmetic, trigger: "unknown" })).toEqual(["/trigger: impact cosmetic takes trigger n/a"]);
+    expect(problems(cosmetic)).toEqual([]);
+  });
+
+  test("n/a is only for cosmetic", () => {
+    for (const impact of FactLabels.IMPACTS.filter((value) => value !== "cosmetic")) {
+      expect(problems({ ...labels, impact, trigger: "n/a" })).toEqual([
+        "/trigger: trigger n/a is only for impact cosmetic",
+      ]);
+
+      expect(problems({ ...labels, impact, fix_effort: "n/a" })).toEqual([
+        "/fix_effort: fix_effort n/a is only for impact cosmetic",
+      ]);
+
+      expect(problems({ ...labels, impact, trigger: "n/a", fix_effort: "n/a" })).toEqual([
+        "/trigger: trigger n/a is only for impact cosmetic",
+        "/fix_effort: fix_effort n/a is only for impact cosmetic",
+      ]);
+    }
+  });
+
+  test("an answer that breaks several rules names each of them", () => {
+    expect(problems({ ...labels, impact: "cosmetic", trigger: "unusual", origin: "pre_existing" })).toEqual([
+      "/trigger: impact cosmetic takes trigger n/a",
+      "/fix_effort: impact cosmetic takes fix_effort n/a",
+      "/trigger_condition: trigger unusual needs a trigger_condition",
+      "/origin_evidence: origin pre_existing needs an origin_evidence",
+    ]);
+  });
+
+  test("the label lists are the ones the scorer knows, and no list has a priority, a score or an action", () => {
+    expect(Object.keys(judgeOutput.shape).sort()).toEqual([
+      "evidence",
+      "fix_effort",
+      "impact",
+      "open_question",
+      "origin",
+      "origin_evidence",
+      "rationale",
+      "trigger",
+      "trigger_condition",
+      "verdict",
+    ]);
+
+    expect(judgeOutput.shape.impact.options).toEqual([...FactLabels.IMPACTS]);
+    expect(judgeOutput.shape.trigger.options).toEqual([...FactLabels.TRIGGERS]);
+    expect(judgeOutput.shape.fix_effort.options).toEqual([...FactLabels.FIX_EFFORTS]);
+    expect(judgeOutput.shape.verdict.options).toEqual([...FactLabels.VERDICTS]);
+    expect(judgeOutput.shape.origin.options).toEqual([...FactLabels.ORIGINS]);
   });
 });
 

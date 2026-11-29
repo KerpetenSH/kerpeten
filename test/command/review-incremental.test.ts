@@ -75,10 +75,11 @@ const later = {
 };
 
 const labels = {
-  verdict: "verified",
-  priority: "P0",
-  nature: "critical",
+  impact: "broken_core",
+  trigger: "normal",
   fix_effort: "easy",
+  verdict: "verified",
+  origin: "introduced",
   rationale: "y is never checked",
   evidence: [{ location: "src/a.ts:2" }],
 };

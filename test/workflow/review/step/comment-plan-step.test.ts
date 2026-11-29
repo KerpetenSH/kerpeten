@@ -12,9 +12,11 @@ const scored: JudgedFinding = {
   ...good,
   file: "src/a.ts",
   verdict: "verified",
-  priority: "P0",
-  nature: "critical",
+  impact: "broken_core",
+  trigger: "normal",
   fix_effort: "easy",
+  origin: "introduced",
+  priority: "P0",
   rationale: "y is never checked",
   score: 95,
   action: "inline",
@@ -139,7 +141,19 @@ describe("comment plan flow step", () => {
     const { repo } = repoWithBranch();
     const step = await reviewComponent(CommentPlanStep);
     const state = await scoredState(repo, []);
-    const { verdict: _v, priority: _p, nature: _n, fix_effort: _e, rationale: _r, score: _s, ...reviewed } = scored;
+
+    const {
+      verdict: _v,
+      impact: _i,
+      trigger: _t,
+      fix_effort: _e,
+      origin: _o,
+      priority: _p,
+      rationale: _r,
+      score: _s,
+      ...reviewed
+    } = scored;
+
     const unjudged: JudgedFinding = { ...reviewed, judge_error: "model_error: overloaded", action: "stored" };
 
     const none = [unjudged, { ...unjudged, title: "Other" }];

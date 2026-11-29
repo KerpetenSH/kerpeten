@@ -41,13 +41,22 @@ describe("config", () => {
     expect(config.backend).toBeUndefined();
 
     expect(config.scoring).toEqual({
-      priority: { P0: 60, P1: 35, P2: 10 },
-      nature: { critical: 25, edge_case: 5 },
-      fix_effort: { easy: 10, hard: 0 },
-      verdict: { verified: 1, unverified: 0.5 },
+      impact: {
+        security_vuln: 100,
+        data_loss: 100,
+        broken_core: 90,
+        broken: 75,
+        security_hardening: 45,
+        degraded: 45,
+        cosmetic: 15,
+      },
+      trigger_penalty: { unusual: 20, unknown: 5 },
+      hard_fix_penalty: 10,
+      convention: 45,
+      unverified_multiplier: 0.5,
     });
 
-    expect(config.thresholds).toEqual({ inline: 60, summary: 20 });
+    expect(config.thresholds).toEqual({ inline: 60, summary: 30 });
 
     expect(config.limits).toEqual({
       max_inline_comments: 10,
@@ -74,10 +83,21 @@ describe("config", () => {
 
   test("keeps partially given sections and fills the rest", () => {
     const config = ok(
-      `${MODELS}scoring:\n  priority: { P0: 70 }\nlimits: { max_tool_calls: 5 }\nignore: ["vendor/**"]\ninclude: ["**/bun.lock", "docs/*.md"]\n`,
+      `${MODELS}scoring:\n  impact: { broken: 70 }\n  trigger_penalty: { unknown: 8 }\nlimits: { max_tool_calls: 5 }\nignore: ["vendor/**"]\ninclude: ["**/bun.lock", "docs/*.md"]\n`,
     );
 
-    expect(config.scoring.priority).toEqual({ P0: 70, P1: 35, P2: 10 });
+    expect(config.scoring.impact).toEqual({
+      security_vuln: 100,
+      data_loss: 100,
+      broken_core: 90,
+      broken: 70,
+      security_hardening: 45,
+      degraded: 45,
+      cosmetic: 15,
+    });
+
+    expect(config.scoring.trigger_penalty).toEqual({ unusual: 20, unknown: 8 });
+    expect(config.scoring.hard_fix_penalty).toBe(10);
     expect(config.limits.max_tool_calls).toBe(5);
     expect(config.limits.max_judge_tool_calls).toBeUndefined();
     expect(config.ignore).toEqual(["vendor/**"]);
@@ -178,11 +198,23 @@ describe("config", () => {
       "/models/judge/max_output_tokens",
     ],
     ["a quoted number", `${MODELS}thresholds: { inline: "60" }\n`, "/thresholds/inline"],
-    ["a score above 100", `${MODELS}scoring: { priority: { P0: 101 } }\n`, "/scoring/priority/P0"],
+    ["a score above 100", `${MODELS}scoring: { impact: { broken: 101 } }\n`, "/scoring/impact/broken"],
+    [
+      "an impact that is not one",
+      `${MODELS}scoring: { impact: { wrong_result: 75 } }\n`,
+      '/scoring/impact: unknown key "wrong_result"',
+    ],
+    [
+      "a penalty for a normal trigger",
+      `${MODELS}scoring: { trigger_penalty: { normal: 1 } }\n`,
+      '/scoring/trigger_penalty: unknown key "normal"',
+    ],
+    ["a negative penalty", `${MODELS}scoring: { hard_fix_penalty: -10 }\n`, "/scoring/hard_fix_penalty"],
+    ["convention points above 100", `${MODELS}scoring: { convention: 101 }\n`, "/scoring/convention"],
     ["an infinite threshold", `${MODELS}thresholds: { inline: .inf }\n`, "/thresholds/inline"],
     ["a threshold with three decimals", `${MODELS}thresholds: { inline: 60.004 }\n`, "/thresholds/inline"],
-    ["a weight with three decimals", `${MODELS}scoring: { priority: { P1: 35.004 } }\n`, "/scoring/priority/P1"],
-    ["a multiplier above 1", `${MODELS}scoring: { verdict: { verified: 2 } }\n`, "/scoring/verdict/verified"],
+    ["points with three decimals", `${MODELS}scoring: { impact: { broken: 75.004 } }\n`, "/scoring/impact/broken"],
+    ["a multiplier above 1", `${MODELS}scoring: { unverified_multiplier: 2 }\n`, "/scoring/unverified_multiplier"],
     ["summary above inline", `${MODELS}thresholds: { inline: 30, summary: 40 }\n`, "summary must not be above inline"],
     ["negative inline comments", `${MODELS}limits: { max_inline_comments: -1 }\n`, "/limits/max_inline_comments"],
     ["a zero duration", `${MODELS}limits: { max_duration_minutes: 0 }\n`, "/limits/max_duration_minutes"],
@@ -222,6 +254,69 @@ describe("config", () => {
       expect(errors(text)).toContain(expected);
     });
   }
+
+  test("takes every scoring key and both thresholds from the file", () => {
+    const config = ok(
+      `${MODELS}scoring:\n  impact: { security_vuln: 95, data_loss: 94, broken_core: 85, broken: 70, security_hardening: 40, degraded: 35, cosmetic: 5 }\n  trigger_penalty: { unusual: 25, unknown: 10 }\n  hard_fix_penalty: 15\n  convention: 50\n  unverified_multiplier: 0.25\nthresholds: { inline: 70, summary: 40 }\n`,
+    );
+
+    expect(config.scoring).toEqual({
+      impact: {
+        security_vuln: 95,
+        data_loss: 94,
+        broken_core: 85,
+        broken: 70,
+        security_hardening: 40,
+        degraded: 35,
+        cosmetic: 5,
+      },
+      trigger_penalty: { unusual: 25, unknown: 10 },
+      hard_fix_penalty: 15,
+      convention: 50,
+      unverified_multiplier: 0.25,
+    });
+
+    expect(config.thresholds).toEqual({ inline: 70, summary: 40 });
+  });
+
+  const retired: [string, string, string][] = [
+    ["scoring.priority", "scoring: { priority: { P0: 60, P1: 35, P2: 10 } }", "/scoring/priority"],
+    ["scoring.nature", "scoring: { nature: { critical: 25, edge_case: 5 } }", "/scoring/nature"],
+    ["the old shape of scoring.fix_effort", "scoring: { fix_effort: { easy: 10, hard: 0 } }", "/scoring/fix_effort"],
+    ["scoring.verdict", "scoring: { verdict: { verified: 1, unverified: 0.5 } }", "/scoring/verdict"],
+  ];
+
+  for (const [name, text, path] of retired) {
+    test(`refuses ${name}, a key of the old scoring, and names the new keys`, () => {
+      expect(errors(`${MODELS}${text}\n`)).toBe(
+        `${path}: this key is no longer read; scoring now has impact, trigger_penalty, hard_fix_penalty, convention and unverified_multiplier`,
+      );
+    });
+  }
+
+  test("refuses every old scoring key of a file that sets several, beside its other problems", () => {
+    expect(
+      errors(
+        `${MODELS}scoring:\n  priority: { P0: 60 }\n  nature: { critical: 25 }\n  impact: { broken: 101 }\n`,
+      ).split("\n"),
+    ).toEqual([
+      expect.stringContaining("/scoring/impact/broken:"),
+      expect.stringContaining("/scoring/priority: this key is no longer read; scoring now has impact"),
+      expect.stringContaining("/scoring/nature: this key is no longer read; scoring now has impact"),
+    ]);
+  });
+
+  test("an old scoring key is not part of a loaded configuration or of its hash", () => {
+    const config = ok(MODELS);
+
+    expect(Object.keys(config.scoring).sort()).toEqual([
+      "convention",
+      "hard_fix_penalty",
+      "impact",
+      "trigger_penalty",
+      "unverified_multiplier",
+    ]);
+  });
 
   test("accepts an api_key_env that names a provider API key", () => {
     for (const name of [

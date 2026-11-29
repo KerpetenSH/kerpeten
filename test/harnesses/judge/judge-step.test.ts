@@ -23,10 +23,11 @@ const base: ReviewerFinding = {
 
 function labels(name: string): JudgeOutput {
   return {
-    verdict: "verified",
-    priority: "P1",
-    nature: "edge_case",
+    impact: "degraded",
+    trigger: "normal",
     fix_effort: "easy",
+    verdict: "verified",
+    origin: "introduced",
     rationale: name,
     evidence: [{ location: "src/a.ts:2" }],
   };
@@ -136,7 +137,14 @@ describe("judge flow step", () => {
       .filter((line) => line.level === "info" && line.message.startsWith("finding "))
       .sort((a, b) => Number(a.fields.finding) - Number(b.fields.finding));
 
-    const judged = { file: "src/a.ts", verdict: "verified", priority: "P1", nature: "edge_case", ms: 0 };
+    const judged = {
+      file: "src/a.ts",
+      verdict: "verified",
+      impact: "degraded",
+      trigger: "normal",
+      origin: "introduced",
+      ms: 0,
+    };
 
     expect(ends.map((line) => [line.message, line.fields])).toEqual([
       ["finding judged", { finding: 1, ...judged }],

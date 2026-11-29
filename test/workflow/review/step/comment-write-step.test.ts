@@ -25,9 +25,11 @@ const labelled = {
   ...good,
   file: "src/a.ts",
   verdict: "verified",
-  priority: "P0",
-  nature: "critical",
+  impact: "broken_core",
+  trigger: "normal",
   fix_effort: "easy",
+  origin: "introduced",
+  priority: "P0",
   rationale: "y is never checked",
 } as const;
 

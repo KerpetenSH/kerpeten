@@ -129,10 +129,11 @@ export function reviewerRun(findings: readonly ReviewerFinding[]): ReviewerRun {
 }
 
 export const labels: JudgeOutput = {
-  verdict: "verified",
-  priority: "P1",
-  nature: "edge_case",
+  impact: "degraded",
+  trigger: "normal",
   fix_effort: "easy",
+  verdict: "verified",
+  origin: "introduced",
   rationale: "y is never checked",
   evidence: [{ location: "src/a.ts:2" }],
 };

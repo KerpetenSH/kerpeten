@@ -160,14 +160,23 @@ describe("prompt files", () => {
 
   test("the judge prompt is a locked role with its own current version", () => {
     expect(prompts.roles).toEqual(["reviewer", "judge"]);
-    expect(prompts.current.judge).toBe("v4");
-    expect(lock.judge?.v4).toBeDefined();
+    expect(prompts.current.judge).toBe("v5");
+    expect(lock.judge?.v5).toBeDefined();
 
     const rendered = prompts.render("judge", "v1", { comment_language: "tr" });
 
     expect(rendered).not.toContain("{{");
     expect(rendered).toContain("the code tr");
     expect(() => prompts.template("judge", "v999")).toThrow("no judge prompt v999");
+  });
+
+  test("the current judge prompt is v5, the file the lock pins under that name", () => {
+    const file = readFileSync(join(promptsDir, "judge", "v5.md"));
+
+    expect(prompts.current.judge).toBe("v5");
+    expect(prompts.template("judge", prompts.current.judge)).toBe(new TextDecoder().decode(file));
+    expect(lock.judge?.v5).toBe(sha256(file));
+    expect(factPrompts().map(([version]) => version)).toContain(prompts.current.judge);
   });
 
   test("every judge prompt from v5 on asks for facts: it never names a priority, a score or where a finding goes", () => {
