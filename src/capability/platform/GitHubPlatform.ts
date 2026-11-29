@@ -4,6 +4,7 @@ import { CommentRef } from "./CommentRef.ts";
 import { GitHubCli } from "./GitHubCli.ts";
 import { PlatformError } from "./PlatformError.ts";
 import {
+  githubAccountSchema,
   githubIssueCommentSchema,
   githubPullRequestSchema,
   githubReviewCommentSchema,
@@ -14,7 +15,8 @@ import type { MergeRequest, Platform, PlatformComment, PlatformComments, Platfor
 
 /**
  * GitHub behind the `Platform` interface: reads a pull request and its comments with `gh api` in the run's repository,
- * so the sign-in is the one of the GitHub CLI and Kerpeten holds no GitHub token. How gh is started, and for which
+ * so the sign-in is the one of the GitHub CLI and Kerpeten holds no GitHub token. It also reads the login of the
+ * account of that sign-in, which the `Platform` interface does not ask for. How gh is started, and for which
  * repository, is what `GitHubCli` says: the repository of the `origin` remote, named in every call, so the pull
  * request of another repository with the same number is never read. The answer is checked to be of that repository
  * all the same.
@@ -31,7 +33,7 @@ import type { MergeRequest, Platform, PlatformComment, PlatformComments, Platfor
 @Capability({
   name: "github-platform",
   description:
-    "Reads a pull request and its comments from GitHub with gh api, from the repository the origin remote names, through typed methods that only read; no tool can take it.",
+    "Reads a pull request and its comments from GitHub with gh api, from the repository the origin remote names, and the login of the account gh is signed in with, through typed methods that only read; no tool can take it.",
   scope: "run",
 })
 export class GitHubPlatform extends GitHubCli implements Platform {
@@ -39,8 +41,17 @@ export class GitHubPlatform extends GitHubCli implements Platform {
 
   private static readonly WHOLE_FILE = "file";
 
+  private static readonly ACCOUNT = "user";
+
   private static unreadable(number: number, reason: string): PlatformError {
     return new PlatformError("failed", `the answer of gh for pull request ${number} cannot be read: ${reason}`);
+  }
+
+  private static unreadableAccount(reason: string): PlatformError {
+    return new PlatformError(
+      "failed",
+      `the answer of gh for the account it is signed in with cannot be read: ${reason}`,
+    );
   }
 
   private static host(pull: GitHubPullRequest): string {
@@ -172,6 +183,48 @@ export class GitHubPlatform extends GitHubCli implements Platform {
       baseSha: pull.base.sha,
       baseRef: pull.base.ref,
     };
+  }
+
+  /**
+   * The login of the account gh is signed in with on the host of the `origin` remote: the account a review writes its
+   * comments from, and the author GitHub names for them. One GET of `user`. A read that fails throws a
+   * `PlatformError`, and so does an answer without a login: a token that stands for no user cannot read its account,
+   * and the token GitHub gives a job of GitHub Actions is such a token. The login is outside data.
+   */
+  public async account(): Promise<string> {
+    const project = await this.repository();
+    const result = await this.get(project, [GitHubPlatform.ACCOUNT]);
+
+    if (result.kind !== "exited") {
+      throw new PlatformError("failed", `the account of gh was not read: ${GitHubCli.stopped(result)}`);
+    }
+
+    if (result.exitCode !== 0) {
+      const stderr = terminalLine(result.stderr);
+
+      throw new PlatformError(
+        "failed",
+        `the account gh is signed in to ${project.host} with was not read: gh api failed (exit ${result.exitCode}): ${stderr === "" ? "it gave no error text" : stderr}`,
+      );
+    }
+
+    let answer: unknown;
+
+    try {
+      answer = JSON.parse(result.stdout.toString("utf8"));
+    } catch {
+      throw GitHubPlatform.unreadableAccount("it is no JSON");
+    }
+
+    const parsed = githubAccountSchema.safeParse(answer);
+
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+
+      throw GitHubPlatform.unreadableAccount(`${issue?.path.join(".") ?? ""}: ${issue?.message ?? "not as expected"}`);
+    }
+
+    return parsed.data.login;
   }
 
   /**

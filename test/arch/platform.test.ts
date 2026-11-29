@@ -22,8 +22,8 @@ const IMPORT =
 const READERS = ["src/app/KerpetenApp.ts", "src/workflow/review/", "src/workflow/review-command/"];
 
 const PLATFORMS = [
-  { capability: GitHubPlatform, file: "GitHubPlatform.ts" },
-  { capability: GitLabPlatform, file: "GitLabPlatform.ts" },
+  { capability: GitHubPlatform, file: "GitHubPlatform.ts", reads: ["account", "comments", "mergeRequest"] },
+  { capability: GitLabPlatform, file: "GitLabPlatform.ts", reads: ["comments", "mergeRequest"] },
 ];
 
 const WRITER = { capability: GitHubCommentWriter, file: "GitHubCommentWriter.ts" };
@@ -105,11 +105,11 @@ test("the platform capabilities, the writer among them, declare no permission, s
   }
 });
 
-for (const { capability, file } of PLATFORMS) {
+for (const { capability, file, reads } of PLATFORMS) {
   test(`every public method of ${capability.name} is one of its typed reads, and nothing in it writes`, () => {
     const source = platformSource(file);
 
-    expect(published(capability, file)).toEqual(["comments", "mergeRequest"]);
+    expect(published(capability, file)).toEqual(reads);
     expect(source).not.toMatch(/^ {2}public (?:async )?\w+\([^)]*(?:args|string\[\])/m);
     expect(source).not.toMatch(WRITES);
   });

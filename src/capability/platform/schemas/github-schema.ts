@@ -23,6 +23,12 @@ export const githubPullRequestSchema = z.object({
 });
 
 /**
+ * The one field of `GET /user` the review reads: the login of the account the sign-in of gh stands for. A token that
+ * stands for no user, such as the one GitHub gives a job of GitHub Actions, gets no such answer.
+ */
+export const githubAccountSchema = z.object({ login: z.string().min(1) });
+
+/**
  * A review comment of a pull request: a comment on lines of a file. A reply names the comment it answers. `side` is
  * the side of the diff its last line is on, `LEFT` for the file before the change, and `start_side` the side of the
  * first line of a comment on more than one line. The line numbers count in the file of their side. A comment on a

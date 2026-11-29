@@ -1,13 +1,24 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { GitHubPlatform } from "../../../src/capability/platform/GitHubPlatform.ts";
 import { GitLabPlatform } from "../../../src/capability/platform/GitLabPlatform.ts";
 import { PlatformChoice } from "../../../src/capability/platform/PlatformChoice.ts";
 import { PlatformChoiceError } from "../../../src/capability/platform/PlatformChoiceError.ts";
 import { PlatformError } from "../../../src/capability/platform/PlatformError.ts";
+import { PlatformLimits } from "../../../src/capability/platform/PlatformLimits.ts";
 import { PlatformWords } from "../../../src/capability/platform/PlatformWords.ts";
 import { runComponent } from "../../app/app-utils.ts";
 import { sh, tempRepo } from "../git/git-utils.ts";
+import { fakeGh, fakeGlab, ghCalls, glabCalls } from "./platform-utils.ts";
+import { TestGitHubPlatform } from "./TestGitHubPlatform.ts";
+import { TestGitLabPlatform } from "./TestGitLabPlatform.ts";
+
+const WITH_FAKES = [
+  ...KerpetenApp.COMPONENTS.filter((component) => component !== GitHubPlatform && component !== GitLabPlatform),
+  TestGitHubPlatform,
+  TestGitLabPlatform,
+];
 
 const HINT = "set `platform: github` or `platform: gitlab` in .kerpeten.yml";
 
@@ -165,6 +176,48 @@ describe("platform choice", () => {
     for (const origin of ["/srv/git/shop.git", "../shop.git", "file:///srv/git/shop.git", "./a:b/shop.git"]) {
       expect(await refusal(repo(origin))).toBe(message);
     }
+  });
+
+  test("the account is the one gh is signed in with on GitHub, and none is read on GitLab", async () => {
+    const limits = { bytes: PlatformLimits.READ_BYTES, ms: PlatformLimits.READ_MS };
+    const onGitHub = repo("https://github.com/acme/shop.git");
+    const onGitLab = repo("https://gitlab.com/acme/shop.git");
+
+    const values = (dir: string) => ({
+      repo: dir,
+      config: {},
+      ghCommand: fakeGh(dir, { user: { stdout: '{"login":"Ada"}' } }),
+      ghLimits: limits,
+      glabCommand: fakeGlab(dir, {}),
+      glabLimits: limits,
+    });
+
+    const github = await runComponent(PlatformChoice, values(onGitHub), { components: WITH_FAKES });
+    const gitlab = await runComponent(PlatformChoice, values(onGitLab), { components: WITH_FAKES });
+
+    expect(await github.account()).toBe("Ada");
+    expect(ghCalls(onGitHub).map((call) => call.at(-1))).toEqual(["user"]);
+
+    expect(await gitlab.account()).toBeUndefined();
+    expect(glabCalls(onGitLab)).toEqual([]);
+    expect(ghCalls(onGitLab)).toEqual([]);
+  });
+
+  test("an account that cannot be read is the platform's error", async () => {
+    const dir = repo("https://github.com/acme/shop.git");
+
+    const chosen = await runComponent(
+      PlatformChoice,
+      {
+        repo: dir,
+        config: {},
+        ghCommand: fakeGh(dir, { user: { exitCode: 1, stderr: "gh: Forbidden (HTTP 403)\n" } }),
+        ghLimits: { bytes: PlatformLimits.READ_BYTES, ms: PlatformLimits.READ_MS },
+      },
+      { components: WITH_FAKES },
+    );
+
+    await expect(chosen.account()).rejects.toThrow(PlatformError);
   });
 
   test("a run chooses once: the refusal is the same on every call", async () => {
