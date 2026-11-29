@@ -84,6 +84,7 @@ describe("change flow step", () => {
         dropped: {},
         clipped: 0,
         promptVersion: "v4",
+        scope: { kind: "full" },
         findings: [],
         partial: false,
         usage: [],

@@ -1,11 +1,17 @@
 import { Inject, Service } from "@asenajs/ioc";
 import { type KitInstances, KitNames } from "@kerpetensh/harness-kit";
+import { PlatformWords } from "../../capability/platform/PlatformWords.ts";
 import { CandidateFilter } from "../../harnesses/review/CandidateFilter.ts";
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
 import type { CommentPlan, PlannedFinding } from "../../layer/comment/types/comment.ts";
 import { safeJson, terminalLine } from "../../text/text-utils.ts";
-import type { ReviewedMergeRequest, ReviewResult } from "../review/types/review-workflow.ts";
-import type { CommentPlanJson, MergeRequestJson, ReviewJson } from "./types/review-command.ts";
+import type {
+  FullFallbackReason,
+  ReviewedMergeRequest,
+  ReviewResult,
+  ReviewScope,
+} from "../review/types/review-workflow.ts";
+import type { CommentPlanJson, MergeRequestJson, ReviewJson, ReviewScopeJson } from "./types/review-command.ts";
 
 /**
  * Prints the result of a review on stdout, as text or as JSON. A review of a merge request also shows its comment
@@ -15,9 +21,26 @@ import type { CommentPlanJson, MergeRequestJson, ReviewJson } from "./types/revi
  * comment stands for it, the ref of that comment as `comment_ref`: its own line comment for `inline`, the summary
  * comment for `summary`. The text has one more line, which counts the written line comments and names the summary
  * comment; the JSON gives the written line comments and the summary comment their `comment_ref` too.
+ *
+ * The `review:` line shows the commits that were reviewed: from the base of the change, or from the last reviewed
+ * commit when the review was incremental, to the head commit. A review of a merge request has a `scope:` line after
+ * it, which says whether the review covered the whole change or only the commits after the last reviewed one, why a
+ * review that could have been incremental covered the whole change, and when nothing was new. The JSON says the same
+ * with `review_scope`, `reviewed_from_sha` and `full_fallback_reason`, for every review.
  */
 @Service("kerpeten:review-printer")
 export class ReviewPrinter {
+  private static readonly SHORT_COMMIT = 12;
+
+  private static readonly FALLBACKS: Readonly<Record<FullFallbackReason, string>> = {
+    account_unknown: "the account that runs the review could not be read",
+    other_account: "the summary comment that is there was written by another account",
+    not_whole: "the last review was not whole",
+    commit_missing: "the last reviewed commit is not in this repository, and nothing is fetched",
+    not_ancestor: "the last reviewed commit is no longer part of the branch",
+    base_moved: "the base branch was merged into the branch since the last review",
+  };
+
   @Inject(KitNames.IO)
   private readonly io!: KitInstances[KitNames.IO];
 
@@ -32,6 +55,7 @@ export class ReviewPrinter {
       ...(result.mergeRequest === undefined
         ? {}
         : { merge_request: ReviewPrinter.mergeRequestFields(result.mergeRequest) }),
+      ...ReviewPrinter.scopeFields(result.scope),
       findings: result.findings.map((finding) => ReviewPrinter.outputFields(finding)),
       ...(result.commentPlan === undefined
         ? {}
@@ -67,6 +91,43 @@ export class ReviewPrinter {
       head_sha: headSha,
       base_sha: baseSha,
     };
+  }
+
+  private static scopeFields(scope: ReviewScope): ReviewScopeJson {
+    if (scope.kind === "incremental") return { review_scope: scope.kind, reviewed_from_sha: scope.fromSha };
+
+    return {
+      review_scope: scope.kind,
+      ...(scope.fallback === undefined ? {} : { full_fallback_reason: scope.fallback }),
+    };
+  }
+
+  private static short(commit: string): string {
+    return commit.slice(0, ReviewPrinter.SHORT_COMMIT);
+  }
+
+  /**
+   * The `scope:` line of a review of `mergeRequest` at the commit `headSha`: the whole change, the whole change with
+   * the reason why the review was not incremental, the commits after the last reviewed one, or nothing new.
+   */
+  private static scopeSummary(scope: ReviewScope, mergeRequest: ReviewedMergeRequest, headSha: string): string {
+    if (scope.kind === "incremental") {
+      const last = `last reviewed commit ${ReviewPrinter.short(scope.fromSha)}`;
+      const { noun } = PlatformWords.of(mergeRequest.kind);
+
+      return scope.fromSha === headSha
+        ? `scope: nothing new since ${last}; --full reviews the whole ${noun} again`
+        : `scope: incremental, since ${last}`;
+    }
+
+    if (scope.fallback === undefined) return "scope: full";
+
+    const last =
+      scope.lastReviewedSha === undefined
+        ? ""
+        : ` (last reviewed commit ${ReviewPrinter.short(scope.lastReviewedSha)})`;
+
+    return `scope: full, fallback: ${ReviewPrinter.FALLBACKS[scope.fallback]}${last}`;
   }
 
   private static commentPlanFields(plan: CommentPlan): CommentPlanJson {
@@ -126,9 +187,15 @@ export class ReviewPrinter {
 
     if (result.mergeRequest !== undefined) io.out(ReviewPrinter.mergeRequestSummary(result.mergeRequest));
 
+    const from = result.scope.kind === "incremental" ? result.scope.fromSha : result.baseSha;
+
     io.out(
-      `review: ${result.baseSha.slice(0, 12)}..${result.headSha.slice(0, 12)}, ${result.changedFiles.length} changed files, prompt reviewer ${result.promptVersion}`,
+      `review: ${ReviewPrinter.short(from)}..${ReviewPrinter.short(result.headSha)}, ${result.changedFiles.length} changed files, prompt reviewer ${result.promptVersion}`,
     );
+
+    if (result.mergeRequest !== undefined) {
+      io.out(ReviewPrinter.scopeSummary(result.scope, result.mergeRequest, result.headSha));
+    }
 
     if (result.reviewerPartialReason !== undefined) io.out(`review: PARTIAL (${result.reviewerPartialReason})`);
     if (result.judgePartialReason !== undefined) io.out(`judge: PARTIAL (${result.judgePartialReason})`);

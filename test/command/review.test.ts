@@ -663,14 +663,6 @@ describe("kerpeten review --dry-run", () => {
       "cannot use nope",
     ],
     [
-      "--full",
-      CONFIG,
-      ["--base", "main", "--full"],
-      { ...TRUSTED, KIMI_API_KEY: SECRET },
-      2,
-      "--full is not supported in this build",
-    ],
-    [
       "a scoring weight above 100",
       `${CONFIG}scoring: { priority: { P0: 101 } }\n`,
       ["--base", "main"],
@@ -922,7 +914,12 @@ describe("kerpeten review --dry-run", () => {
     expect(result.err).toContain('"permission group" command=review group=read permissions="repo:read, repo:search"');
     expect(result.calls.length).toBe(2);
     expect(result.judgeCalls.length).toBe(0);
-    expect(JSON.parse(result.out)).toEqual({ findings: [], usage: [expect.objectContaining({ role: "reviewer" })] });
+
+    expect(JSON.parse(result.out)).toEqual({
+      review_scope: "full",
+      findings: [],
+      usage: [expect.objectContaining({ role: "reviewer" })],
+    });
   });
 
   test("starts the review with the all group when no group flag is given", async () => {

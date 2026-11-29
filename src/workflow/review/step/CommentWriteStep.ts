@@ -1,16 +1,15 @@
 import { Inject } from "@asenajs/ioc";
 import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
-import { CommentRef } from "../../../capability/platform/CommentRef.ts";
 import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../capability/platform/PlatformError.ts";
 import { PlatformWords } from "../../../capability/platform/PlatformWords.ts";
 import type { PlatformLineComment, PlatformWriter, SummaryWrite } from "../../../capability/platform/types/platform.ts";
 import { CommentMarker } from "../../../layer/comment/CommentMarker.ts";
 import { CommentPlanner } from "../../../layer/comment/CommentPlanner.ts";
-import type { CommentPlan, LineComment, WrittenComment } from "../../../layer/comment/types/comment.ts";
+import type { CommentPlan, LineComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
-import { judgedNothing } from "../review-utils.ts";
+import { judgedNothing, reviewedCommits, summaryComments } from "../review-utils.ts";
 import type { CommentWrite, ReviewedMergeRequest } from "../types/review-workflow.ts";
 import type { CommentPlanStep } from "./CommentPlanStep.ts";
 
@@ -28,14 +27,15 @@ import type { CommentPlanStep } from "./CommentPlanStep.ts";
  * 3. The summary comment is written last. There is one per merge request: when the comments read at the start hold a
  *    summary comment of Kerpeten, known by its marker, that one gets the new text, otherwise one is made. A review
  *    without findings writes it too. When it cannot be written, its findings are stored; so is a finding the summary
- *    text leaves out because the comment would be too long.
+ *    text leaves out because the comment would be too long. Which comments are summary comments is what
+ *    `summaryComments` says, for this flow step and for the one that reads the last reviewed commit.
  *
  * A comment is Kerpeten's by its marker, never by its author, so the summary comment that is there may be one this
  * account cannot change: it was written from another account, and the platform lets only some accounts change the
- * comments of others. No author is read to find that out. The platform's answer says it: when it refuses the update
- * of a summary comment, or the comment is gone, the next summary comment is tried, and when none is left a new one is
- * made. Each such comment is logged as a warning. So the summary is written, and the merge request then holds a
- * summary comment per account that cannot change the other's.
+ * comments of others. No author is read here to find that out. The platform's answer says it: when it refuses the
+ * update of a summary comment, or the comment is gone, the next summary comment is tried, and when none is left a new
+ * one is made. Each such comment is logged as a warning. So the summary is written, and the merge request then holds
+ * a summary comment per account that cannot change the other's.
  *
  * A comment that cannot be written does not stop the others. Each is logged and gives one line of `failures`, which
  * the command reports and ends with 1 for. A second run writes no line comment twice, because the comments of the
@@ -59,12 +59,15 @@ import type { CommentPlanStep } from "./CommentPlanStep.ts";
  * the first write, and when its last commit is no longer the reviewed one, or it cannot be read, nothing is written,
  * every finding that was to be written is stored, and one line of `failures` says so. A limit: between that read and
  * the writes a commit can still arrive, and the comments are then written for the commit before it. The line
- * comments are sent with the reviewed commit, and the summary names it.
+ * comments are sent with the reviewed commit, and the text of the summary names it.
  *
- * Another limit: the summary comment always shows the latest run. Its marker names the commit and nothing else, so a
- * run cannot tell whether the summary that is there came from a whole review or from one that a limit ended early. A
- * partial run of the same commit replaces the summary of a whole one, and says in the new text that it is partial.
- * The line comments of the earlier run stay.
+ * The summary comment always shows the latest run that wrote, and only that run's findings: the summary of an
+ * incremental run lists what it found in the commits after the last reviewed one, and says so. The line comments of
+ * earlier runs stay. The marker of the summary is the one place the last reviewed commit is kept. A run that was whole
+ * moves it to the reviewed commit. A run that was not, because a limit ended it early, the judge could not judge a
+ * finding or a line comment failed to be written, leaves it at the commit the run started from, the base of the
+ * change for a full review, so the next run reviews that part again and does not skip what this run missed. A run
+ * that writes nothing leaves the summary, and with it the last reviewed commit, as they are.
  *
  * Runs of one merge request are not kept apart. The comments that are there are read at the start of a run, before
  * the models are called, and nothing is locked: two runs that overlap can both write the line comment of a finding
@@ -125,16 +128,6 @@ export class CommentWriteStep extends FlowStepBase {
     });
   }
 
-  /**
-   * The refs of the summary comments of Kerpeten that are on the merge request: the comments of its conversation that
-   * end with the summary's marker, in the order they were read. Any other comment with that marker is somebody's copy.
-   */
-  private static summaries(written: readonly WrittenComment[]): string[] {
-    return written
-      .filter((comment) => comment.mark.kind === "summary" && CommentRef.parse(comment.ref).inConversation)
-      .map((comment) => comment.ref);
-  }
-
   /** Why a review whose judge could not judge any of its `count` findings wrote no comment. */
   private static unjudged(count: number): string {
     return count === 1
@@ -164,7 +157,7 @@ export class CommentWriteStep extends FlowStepBase {
 
     const basis = {
       headSha: change.headSha,
-      reviewed: { fromSha: change.baseSha, incremental: false },
+      reviewed: reviewedCommits(state.reviewed),
       language: config.comment_language,
       ...(partialReason === undefined ? {} : { partialReason }),
     };
@@ -205,7 +198,7 @@ export class CommentWriteStep extends FlowStepBase {
 
     const afterLines = this.planner.afterLineComments({ plan: commentPlan, results: lines.outcomes, ...basis });
 
-    const summaries = CommentWriteStep.summaries(written);
+    const summaries = summaryComments(written).map((comment) => comment.ref);
     const summary = await this.writeSummary(writer, number, afterLines.summary.body, summaries, log);
     const summaryRef = summary.kind === "written" ? summary.ref : undefined;
 

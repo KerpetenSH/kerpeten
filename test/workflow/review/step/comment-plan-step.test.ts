@@ -72,6 +72,42 @@ describe("comment plan flow step", () => {
     expect(again.commentPlan?.findings.map((finding) => finding.action)).toEqual(["suppressed_duplicate"]);
   });
 
+  test("an incremental review plans its line comments on the lines of the whole change, says in the summary which commits it reviewed, and a run that was not whole keeps the marker at the commit it started from", async () => {
+    const { repo, head } = repoWithBranch();
+    const step = await reviewComponent(CommentPlanStep);
+    const state = await scoredState(repo, []);
+    const last = "c".repeat(40);
+
+    const reviewed = {
+      scope: { kind: "incremental" as const, fromSha: last },
+      fromSha: last,
+      patch: "",
+      changedFiles: [],
+      commitMessages: "",
+    };
+
+    const { commentPlan } = step.execute({ ...state, reviewed });
+
+    expect(commentPlan?.findings.map((finding) => finding.action)).toEqual(["inline"]);
+
+    expect(commentPlan?.summary.body).toContain(
+      `Reviewed only the commits after ${last.slice(0, 12)}. Earlier findings are not listed again.`,
+    );
+
+    expect(CommentMarker.read(commentPlan?.summary.body ?? "")?.mark).toEqual(CommentMarker.summary(head).mark);
+
+    const review = { ...reviewerRun([good]), partialReason: "tool_call_budget" as const };
+    const partial = step.execute({ ...state, reviewed, review }).commentPlan;
+
+    expect(CommentMarker.read(partial?.summary.body ?? "")?.mark).toEqual(CommentMarker.summary(last).mark);
+
+    const whole = step.execute({ ...state, review }).commentPlan;
+
+    expect(CommentMarker.read(whole?.summary.body ?? "")?.mark).toEqual(
+      CommentMarker.summary(state.change.baseSha).mark,
+    );
+  });
+
   test("a review that ended early says so in the summary, with the reviewer's reason before the judge's", async () => {
     const { repo } = repoWithBranch();
     const step = await reviewComponent(CommentPlanStep);

@@ -3,6 +3,7 @@ import type { KerpetenConfig } from "../../../capability/config/types/config.ts"
 import type { MergeRequestState, PlatformKind } from "../../../capability/platform/types/platform.ts";
 import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
 import type { PlannedFinding } from "../../../layer/comment/types/comment.ts";
+import type { FullFallbackReason, ReviewScope } from "../../review/types/review-workflow.ts";
 
 /** What the `review` command line asks for: the input of the review command workflow. */
 export interface ReviewFlags {
@@ -55,7 +56,19 @@ export interface CommentPlanJson {
   readonly summary: SummaryCommentJson;
 }
 
-export interface ReviewJson {
+/**
+ * The scope of a review in the JSON output, under the names the run record of the backend uses. `review_scope` is
+ * always there. `reviewed_from_sha` is the last reviewed commit of an incremental review, the one its diff starts
+ * from; when it is the head commit, nothing was new and nothing was reviewed. `full_fallback_reason` is there when a
+ * review that could have been incremental covers the whole change, and says why.
+ */
+export interface ReviewScopeJson {
+  readonly review_scope: ReviewScope["kind"];
+  readonly reviewed_from_sha?: string;
+  readonly full_fallback_reason?: FullFallbackReason;
+}
+
+export interface ReviewJson extends ReviewScopeJson {
   readonly merge_request?: MergeRequestJson;
   readonly findings: readonly PlannedFinding[];
   readonly comment_plan?: CommentPlanJson;

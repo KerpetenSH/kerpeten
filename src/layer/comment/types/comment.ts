@@ -73,6 +73,9 @@ export interface WrittenComment {
   readonly author: string | null;
 }
 
+/** A summary comment of Kerpeten that is on the merge request: a written comment whose marker is the summary's. */
+export type WrittenSummary = WrittenComment & { readonly mark: SummaryMark };
+
 /**
  * The commits one run reviewed, as its summary comment tells them. The run started from `fromSha`: the last reviewed
  * commit when the run is `incremental`, the base of the whole change when it is not.

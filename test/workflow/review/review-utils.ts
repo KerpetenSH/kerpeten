@@ -8,8 +8,9 @@ import type { JudgeOutput } from "../../../src/harnesses/judge/types/judge.ts";
 import type { ReviewerFinding, ReviewerRun } from "../../../src/harnesses/review/types/review.ts";
 import type { CandidateStep } from "../../../src/workflow/review/step/CandidateStep.ts";
 import { ChangeStep } from "../../../src/workflow/review/step/ChangeStep.ts";
+import type { ReviewScopeStep } from "../../../src/workflow/review/step/ReviewScopeStep.ts";
 import type { WrittenCommentStep } from "../../../src/workflow/review/step/WrittenCommentStep.ts";
-import type { ReviewInput } from "../../../src/workflow/review/types/review-workflow.ts";
+import type { ReviewChange, ReviewedChange, ReviewInput } from "../../../src/workflow/review/types/review-workflow.ts";
 import { runStep } from "../../app/app-utils.ts";
 import { commit, sh, tempRepo, write } from "../../capability/git/git-utils.ts";
 import { log } from "../../harnesses/harnesses-utils.ts";
@@ -94,6 +95,24 @@ export async function changed(repo: string): Promise<After<typeof WrittenComment
   return { ...state, ...added, written: undefined };
 }
 
+/** The whole of `change` as the part a run reviews: what the scope flow step adds for a full review. */
+export function wholeChange(change: ReviewChange): ReviewedChange {
+  return {
+    scope: { kind: "full" },
+    fromSha: change.baseSha,
+    patch: change.patch,
+    changedFiles: change.changedFiles,
+    commitMessages: "",
+  };
+}
+
+/** The state of a review of no merge request after its scope was chosen: the whole change. */
+export async function scoped(repo: string): Promise<After<typeof ReviewScopeStep>> {
+  const state = await changed(repo);
+
+  return { ...state, reviewed: wholeChange(state.change) };
+}
+
 export function reviewerRun(findings: readonly ReviewerFinding[]): ReviewerRun {
   return {
     completed: true,
@@ -119,7 +138,7 @@ export const labels: JudgeOutput = {
 
 export async function candidates(repo: string, kept: readonly ReviewerFinding[]): Promise<After<typeof CandidateStep>> {
   return {
-    ...(await changed(repo)),
+    ...(await scoped(repo)),
     review: reviewerRun(kept),
     candidates: { kept, dropped: {}, clipped: 0 },
   };

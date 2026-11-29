@@ -814,6 +814,7 @@ describe("local review", () => {
       "merge-request",
       "change",
       "written-comments",
+      "review-scope",
       "reviewer",
       "candidates",
       "judge",

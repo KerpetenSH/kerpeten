@@ -308,6 +308,7 @@ describe("reviewer input", () => {
     expect(text).toContain(
       "\nDiff (unified, a/ is the last reviewed commit, b/ is the head):\n=== BEGIN DATA diff N ===",
     );
+
     expect(text).not.toContain("a/ is the base");
     expect(notes).toEqual([]);
   });
@@ -321,6 +322,7 @@ describe("reviewer input", () => {
     );
 
     expect(long.notes).toEqual(["commit messages since the last review cut"]);
+
     expect(long.text).toContain(
       `${"M".repeat(reviewerSpec.MAX_TEXT_CHARS)}\n=== END DATA commits-since-last-review N ===`,
     );

@@ -16,13 +16,15 @@ import type { Logger } from "../../../log/Logger.ts";
 /**
  * What one review run is about, and what belongs to that run alone: its configuration, its two model clients and its
  * log. It is also the values of the run: run components read `repo`, `pathEnv` and `log` with `@RunValue`. With
- * `dryRun` a review of a merge request writes nothing to it; without it the review writes its comments. `plan` is
- * the ChatGPT plan the models of the run count against, when they do: once it refused a request, the review has no
- * result, so it plans and writes no comment.
+ * `dryRun` a review of a merge request writes nothing to it; without it the review writes its comments. With `full`
+ * a review of a merge request covers its whole change, also when an earlier run left a last reviewed commit; a review
+ * of no merge request always does. `plan` is the ChatGPT plan the models of the run count against, when they do: once
+ * it refused a request, the review has no result, so it plans and writes no comment.
  */
 export interface ReviewInput {
   readonly repo: string;
   readonly dryRun: boolean;
+  readonly full?: boolean;
   readonly base?: string;
   readonly mr?: number;
   readonly contextFile?: string;
@@ -42,8 +44,59 @@ export interface ReviewedMergeRequest extends MergeRequest {
 }
 
 /**
+ * Why a review of a merge request that was reviewed before covers the whole change again, and not only the commits
+ * after the last reviewed one:
+ *
+ * - `account_unknown`: the account the review runs as could not be read, so no summary comment is known to be its own.
+ * - `other_account`: summary comments of Kerpeten are on the merge request, and none was written by the account of
+ *   the run. Somebody else's comment never makes a review skip commits.
+ * - `not_whole`: the last run did not review everything, so its summary names the base of the change.
+ * - `commit_missing`: the last reviewed commit is not in the local repository. Nothing is fetched.
+ * - `not_ancestor`: the last reviewed commit is no ancestor of the head commit, as after a rebase or a force-push.
+ * - `base_moved`: the base branch was merged into the branch after the last reviewed commit, so the diff from that
+ *   commit would hold the commits of the base branch.
+ */
+export type FullFallbackReason =
+  | "account_unknown"
+  | "other_account"
+  | "not_whole"
+  | "commit_missing"
+  | "not_ancestor"
+  | "base_moved";
+
+/**
+ * Which part of a change a review covers.
+ *
+ * - `full`: the whole change. With `fallback` it is a review of a merge request that was reviewed before and that is
+ *   not incremental, for that reason; `lastReviewedSha` is the last reviewed commit, when one is known.
+ * - `incremental`: the commits after `fromSha`, the last reviewed commit. When `fromSha` is the head commit, nothing
+ *   came after it and nothing was reviewed.
+ */
+export type ReviewScope =
+  | { readonly kind: "full"; readonly fallback?: FullFallbackReason; readonly lastReviewedSha?: string }
+  | { readonly kind: "incremental"; readonly fromSha: string };
+
+/**
+ * The part of the change the reviewer of a run gets: its scope, the commit it starts from, and the diff from that
+ * commit to the head commit with its changed files. `fromSha` is the base of the change for a full review and the
+ * last reviewed commit for an incremental one. `commitMessages` are the messages of the commits after `fromSha` of an
+ * incremental review, which the reviewer gets as data; a full review has none here, because its reviewer gets the
+ * description of the change.
+ */
+export interface ReviewedChange {
+  readonly scope: ReviewScope;
+  readonly fromSha: string;
+  readonly patch: string;
+  readonly changedFiles: readonly string[];
+  readonly commitMessages: string;
+}
+
+/**
  * The result of the review workflow: the local review, and the merge request with the plan of its comments when the
  * review was of one. The action of a finding is then the one the comment plan gives it.
+ *
+ * `scope` says which part of the change was reviewed, and `changedFiles` are the files of that part: of the commits
+ * after the last reviewed one when the review was incremental.
  *
  * `unwritten` is there when the review wrote its comments to the merge request: one line for each comment that could
  * not be written, and no line when all were. `commentPlan` is then the plan as it was carried out, and the findings
@@ -53,6 +106,7 @@ export interface ReviewedMergeRequest extends MergeRequest {
  */
 export interface ReviewResult extends Omit<LocalReviewResult, "findings"> {
   readonly findings: readonly PlannedFinding[];
+  readonly scope: ReviewScope;
   readonly mergeRequest?: ReviewedMergeRequest;
   readonly commentPlan?: CommentPlan;
   readonly unwritten?: readonly string[];
@@ -68,17 +122,22 @@ export interface CommentWrite {
   readonly failures: readonly string[];
 }
 
+/**
+ * What a report is of. `scope` is left out until the review chose one: a basis without it is of the whole change,
+ * which an empty change that ends the review before that choice is.
+ */
 export interface ReportBasis {
   readonly baseSha: string;
   readonly headSha: string;
   readonly changedFiles: readonly string[];
   readonly promptVersion: string;
   readonly mergeRequest?: ReviewedMergeRequest;
+  readonly scope?: ReviewScope;
 }
 
 export type ReportHead = Pick<
   ReviewResult,
-  "baseSha" | "headSha" | "changedFiles" | "dropped" | "clipped" | "promptVersion" | "mergeRequest"
+  "baseSha" | "headSha" | "changedFiles" | "dropped" | "clipped" | "promptVersion" | "mergeRequest" | "scope"
 >;
 
 export interface ReviewOutcome {

@@ -1,6 +1,29 @@
-import type { ReportBasis, ReportHead, ReviewOutcome, ReviewResult } from "./types/review-workflow.ts";
+import type {
+  ReportBasis,
+  ReportHead,
+  ReviewedChange,
+  ReviewOutcome,
+  ReviewResult,
+  ReviewScope,
+} from "./types/review-workflow.ts";
 
 export class ReviewReport {
+  private static readonly WHOLE_CHANGE: ReviewScope = { kind: "full" };
+
+  /** The basis of the report of a run that reviews the part `reviewed` of `change`: with its scope and its files. */
+  public static basis(change: ReportBasis, reviewed: ReviewedChange): ReportBasis {
+    const { baseSha, headSha, promptVersion, mergeRequest } = change;
+
+    return {
+      baseSha,
+      headSha,
+      changedFiles: reviewed.changedFiles,
+      promptVersion,
+      ...(mergeRequest === undefined ? {} : { mergeRequest }),
+      scope: reviewed.scope,
+    };
+  }
+
   public static empty(basis: ReportBasis): ReviewResult {
     return { ...ReviewReport.head(basis), findings: [], partial: false, usage: [], toolCalls: 0, judgeToolCalls: 0 };
   }
@@ -39,6 +62,7 @@ export class ReviewReport {
       dropped: {},
       clipped: 0,
       promptVersion,
+      scope: basis.scope ?? ReviewReport.WHOLE_CHANGE,
       ...(mergeRequest === undefined ? {} : { mergeRequest }),
     };
   }

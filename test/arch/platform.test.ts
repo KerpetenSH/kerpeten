@@ -11,6 +11,7 @@ import { RepoJail } from "../../src/capability/repo/RepoJail.ts";
 import { Harnesses } from "../../src/harnesses/Harnesses.ts";
 import { CommentWriteStep } from "../../src/workflow/review/step/CommentWriteStep.ts";
 import { MergeRequestStep } from "../../src/workflow/review/step/MergeRequestStep.ts";
+import { ReviewScopeStep } from "../../src/workflow/review/step/ReviewScopeStep.ts";
 import { WrittenCommentStep } from "../../src/workflow/review/step/WrittenCommentStep.ts";
 
 const root = join(import.meta.dir, "..", "..");
@@ -56,6 +57,7 @@ test("only the review workflows and the composition root import the platform cap
   expect(importing).toContain("src/workflow/review/step/MergeRequestStep.ts");
   expect(importing).toContain("src/workflow/review/step/WrittenCommentStep.ts");
   expect(importing).toContain("src/workflow/review/step/CommentWriteStep.ts");
+  expect(importing).toContain("src/workflow/review/step/ReviewScopeStep.ts");
   expect(importing.filter((path) => !READERS.some((reader) => path.startsWith(reader)))).toEqual([]);
 });
 
@@ -73,6 +75,11 @@ test("no workflow names a platform capability: the flow steps take the platform 
   expect(CapabilityUses.of(MergeRequestStep).map((use) => use.capability)).toEqual([PlatformChoice]);
   expect(CapabilityUses.of(WrittenCommentStep).map((use) => use.capability)).toEqual([PlatformChoice]);
   expect(CapabilityUses.of(CommentWriteStep).map((use) => use.capability)).toEqual([PlatformChoice]);
+  expect(CapabilityUses.of(ReviewScopeStep).map((use) => use.capability)).toContain(PlatformChoice);
+
+  for (const { capability } of PLATFORMS) {
+    expect(CapabilityUses.of(ReviewScopeStep).map((use) => use.capability)).not.toContain(capability);
+  }
 });
 
 /** Every class the tools of the harnesses take with `@Use`, and what those take in turn. */

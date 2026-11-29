@@ -218,9 +218,10 @@ describe("kerpeten review --dry-run --mr", () => {
 
     expect(result.code).toBe(ExitCode.OK);
 
-    expect(result.out.split("\n").slice(0, 2)).toEqual([
+    expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default",
       `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v4`,
+      "scope: full",
     ]);
 
     expect(result.out).toContain("- src/a.ts:2-2 [bug] Division by zero");
@@ -260,7 +261,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
     const printed = JSON.parse(result.out);
 
-    expect(Object.keys(printed)).toEqual(["merge_request", "findings", "comment_plan", "usage"]);
+    expect(Object.keys(printed)).toEqual(["merge_request", "review_scope", "findings", "comment_plan", "usage"]);
 
     expect(printed.merge_request).toEqual({
       tenant: "acme",
@@ -280,7 +281,7 @@ describe("kerpeten review --dry-run --mr", () => {
     });
 
     expect(local.code).toBe(ExitCode.OK);
-    expect(Object.keys(JSON.parse(local.out))).toEqual(["findings", "usage"]);
+    expect(Object.keys(JSON.parse(local.out))).toEqual(["review_scope", "findings", "usage"]);
     expect(local.err).toContain('"review started" command=review mode=local-branch provider=anthropic');
     expect(ghCalls(local.bin)).toEqual([]);
   });
@@ -567,7 +568,8 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
     expect(result.code).toBe(ExitCode.OK);
 
-    expect(result.out.split("\n").slice(2, 6)).toEqual([
+    expect(result.out.split("\n").slice(2, 7)).toEqual([
+      "scope: full",
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
       "- src/a.ts:2-2 [bug] Division by zero",
@@ -871,6 +873,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     expect(text.code).toBe(ExitCode.OK);
     expect(text.out).not.toContain("comment plan");
     expect(text.out).not.toContain("merge request");
+    expect(text.out).not.toContain("scope:");
 
     expect(text.out.split("\n").slice(1, 4)).toEqual([
       "findings: 1",
@@ -886,7 +889,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       judgeScript: JUDGED_HIGH,
     });
 
-    expect(Object.keys(JSON.parse(json.out))).toEqual(["findings", "usage"]);
+    expect(Object.keys(JSON.parse(json.out))).toEqual(["review_scope", "findings", "usage"]);
   });
 });
 
@@ -912,9 +915,10 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     expect(result.code).toBe(ExitCode.OK);
 
-    expect(result.out.split("\n").slice(0, 2)).toEqual([
+    expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), gitlab gitlab.com, project 4242, tenant default",
       `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v4`,
+      "scope: full",
     ]);
 
     expect(result.out).toContain("- src/a.ts:2-2 [bug] Division by zero");
@@ -946,7 +950,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     const printed = JSON.parse(result.out);
 
-    expect(Object.keys(printed)).toEqual(["merge_request", "findings", "comment_plan", "usage"]);
+    expect(Object.keys(printed)).toEqual(["merge_request", "review_scope", "findings", "comment_plan", "usage"]);
 
     expect(printed.merge_request).toEqual({
       tenant: "acme",
@@ -1372,7 +1376,7 @@ describe("kerpeten review --dry-run --mr: the platform of the repository", () =>
     const result = await run(dir, ["review", "--dry-run", "--base", "main", "--json"], {});
 
     expect(result.code).toBe(ExitCode.OK);
-    expect(Object.keys(JSON.parse(result.out))).toEqual(["findings", "usage"]);
+    expect(Object.keys(JSON.parse(result.out))).toEqual(["review_scope", "findings", "usage"]);
     expect(ghCalls(result.bin)).toEqual([]);
     expect(glabCalls(result.bin)).toEqual([]);
   });
@@ -1400,7 +1404,8 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
 
     expect(text.code).toBe(ExitCode.OK);
 
-    expect(text.out.split("\n").slice(2, 6)).toEqual([
+    expect(text.out.split("\n").slice(2, 7)).toEqual([
+      "scope: full",
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
       "- src/a.ts:2-2 [bug] Division by zero",
