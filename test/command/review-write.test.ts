@@ -250,7 +250,14 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
 
     const printed = JSON.parse(result.out);
 
-    expect(Object.keys(printed)).toEqual(["merge_request", "review_scope", "findings", "comment_plan", "usage"]);
+    expect(Object.keys(printed)).toEqual([
+      "merge_request",
+      "review_scope",
+      "skipped_files",
+      "findings",
+      "comment_plan",
+      "usage",
+    ]);
 
     expect(
       printed.findings.map((item: { action: string; comment_ref?: string }) => [item.action, item.comment_ref]),

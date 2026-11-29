@@ -12,12 +12,13 @@ export class ReviewReport {
 
   /** The basis of the report of a run that reviews the part `reviewed` of `change`: with its scope and its files. */
   public static basis(change: ReportBasis, reviewed: ReviewedChange): ReportBasis {
-    const { baseSha, headSha, promptVersion, mergeRequest } = change;
+    const { baseSha, headSha, skippedFiles, promptVersion, mergeRequest } = change;
 
     return {
       baseSha,
       headSha,
       changedFiles: reviewed.changedFiles,
+      skippedFiles,
       promptVersion,
       ...(mergeRequest === undefined ? {} : { mergeRequest }),
       scope: reviewed.scope,
@@ -53,12 +54,13 @@ export class ReviewReport {
   }
 
   private static head(basis: ReportBasis): ReportHead {
-    const { baseSha, headSha, changedFiles, promptVersion, mergeRequest } = basis;
+    const { baseSha, headSha, changedFiles, skippedFiles, promptVersion, mergeRequest } = basis;
 
     return {
       baseSha,
       headSha,
       changedFiles,
+      skippedFiles,
       dropped: {},
       clipped: 0,
       promptVersion,

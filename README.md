@@ -105,7 +105,7 @@ Another endpoint that speaks the API of one of these providers works too, with `
 
 ## How it works
 
-1. **Change.** Kerpeten takes the diff between the base and `HEAD`. For a pull request that was reviewed before, the reviewer gets the diff between the last reviewed commit and `HEAD`.
+1. **Change.** Kerpeten takes the diff between the base and `HEAD`. It leaves out mechanical files (lockfiles, generated, minified, snapshot and binary files) and lists them as skipped; `ignore` and `include` in `.kerpeten.yml` add files to that list or bring them back. For a pull request that was reviewed before, the reviewer gets the diff between the last reviewed commit and `HEAD`.
 2. **Reviewer.** The reviewer model reads the diff and the rule files, looks into the repository with its read-only tools and reports findings. Each one names a file, lines, a category, the evidence and a fix.
 3. **Filter.** Findings that point to a file or to lines that do not exist are dropped.
 4. **Judge.** Each finding goes to the judge model in its own call. The judge checks it against the code and labels it: `verified`, `unverified` or `refuted`, with a priority, a nature and the effort of the fix.
@@ -132,7 +132,7 @@ The npm package brings a ready binary for Linux (x64 and arm64, glibc) and for m
 
 The docs are at [kerpeten.sh/docs](https://kerpeten.sh/docs/); they live in the [website repository](https://github.com/KerpetenSH/website).
 
-- [Configuration](https://kerpeten.sh/docs/configuration/): models, keys, other endpoints, the comment language, limits and thresholds
+- [Configuration](https://kerpeten.sh/docs/configuration/): models, keys, other endpoints, the comment language, limits and thresholds, and the `ignore` and `include` lists
 - [Reviewing](https://kerpeten.sh/docs/reviewing/): what is reviewed, extra context, rule files, the judge and the output
 - [ChatGPT plan](https://kerpeten.sh/docs/chatgpt-plan/): the sign-in and how plan usage behaves
 - [Development](https://kerpeten.sh/docs/development/): running from source, the checks and the builds

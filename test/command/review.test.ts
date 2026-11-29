@@ -103,6 +103,164 @@ async function run(
   };
 }
 
+function hasControl(output: string): boolean {
+  return [...output].some((char) => {
+    const code = char.charCodeAt(0);
+
+    return (code < 0x20 && code !== 0x0a) || (code >= 0x7f && code <= 0x9f);
+  });
+}
+
+describe("kerpeten review --dry-run: skipped files", () => {
+  test("the text and the JSON show every skipped file with its rule, and the reviewer gets the names without the diffs", async () => {
+    const dir = repo(`${CONFIG}ignore: ["vendor/**"]\n`);
+
+    write(dir, {
+      "bun.lock": "lock v1\n",
+      "logo.png": new Uint8Array([1, 0, 2]),
+      "src/api.generated.ts": "export const generated = 1;\n",
+      "vendor/x.go": "package x\n",
+    });
+
+    commit(dir, "mechanical files");
+
+    const text = await run(dir, ["review", "--dry-run", "--base", "main"]);
+
+    expect(text.code).toBe(0);
+
+    const lines = text.out.split("\n");
+
+    expect(lines[0]).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v\d+$/);
+
+    expect(lines.slice(1, 7)).toEqual([
+      "skipped files: 4",
+      "  bun.lock (lockfile)",
+      "  logo.png (binary)",
+      "  src/api.generated.ts (generated)",
+      "  vendor/x.go (ignore: vendor/**)",
+      "findings: 1",
+    ]);
+
+    const prompt = promptText(text.reviewerCalls[0]);
+
+    expect(prompt).toContain("bun.lock (lockfile)");
+    expect(prompt).toContain("vendor/x.go (ignore)");
+    expect(prompt).toContain("x / y");
+    expect(prompt).not.toContain("lock v1");
+    expect(prompt).not.toContain("package x");
+    expect(prompt).not.toContain("generated = 1");
+
+    for (const call of text.judgeCalls) expect(promptText(call)).not.toContain("bun.lock");
+
+    const json = await run(dir, ["review", "--dry-run", "--base", "main", "--json"]);
+
+    expect(JSON.parse(json.out).skipped_files).toEqual([
+      { file: "bun.lock", rule: "lockfile" },
+      { file: "logo.png", rule: "binary" },
+      { file: "src/api.generated.ts", rule: "generated" },
+      { file: "vendor/x.go", rule: "ignore", pattern: "vendor/**" },
+    ]);
+  });
+
+  test("with no skipped file the JSON has an empty skipped_files and the text has no line for them; include brings a file back", async () => {
+    const plain = repo();
+    const text = await run(plain, ["review", "--dry-run", "--base", "main"]);
+    const json = await run(plain, ["review", "--dry-run", "--base", "main", "--json"]);
+
+    expect(text.out).not.toContain("skipped");
+    expect(text.out.split("\n")[1]).toBe("findings: 1");
+    expect(JSON.parse(json.out).skipped_files).toEqual([]);
+
+    const included = repo(`${CONFIG}include: ["**"]\n`);
+
+    write(included, { "bun.lock": "lock v1\n" });
+    commit(included, "lock");
+
+    const all = await run(included, ["review", "--dry-run", "--base", "main", "--json"]);
+
+    expect(JSON.parse(all.out).skipped_files).toEqual([]);
+    expect(promptText(all.reviewerCalls[0])).toContain("+lock v1");
+    expect(all.err).not.toContain("skipped");
+  });
+
+  test("control characters in the path or the glob of a skipped file never reach the terminal", async () => {
+    const dir = repo(`${CONFIG}ignore: ["v\\x9bendor/**"]\n`);
+    const lock = "a\u001b[31m\u0007.lock";
+    const vendored = "v\u009bendor/x\u0085.go";
+
+    write(dir, { [lock]: "lock v1\n", [vendored]: "package x\n" });
+    commit(dir, "hostile names");
+
+    const env = { ...TRUSTED, KIMI_API_KEY: SECRET, KERPETEN_LOG_LEVEL: "debug" };
+    const text = await run(dir, ["review", "--dry-run", "--base", "main"], env);
+
+    expect(text.code).toBe(0);
+
+    expect(text.out.split("\n").slice(1, 4)).toEqual([
+      "skipped files: 2",
+      "  a�[31m�.lock (lockfile)",
+      "  v�endor/x�.go (ignore: v�endor/**)",
+    ]);
+
+    expect(hasControl(text.out)).toBe(false);
+    expect(hasControl(text.err)).toBe(false);
+
+    const json = await run(dir, ["review", "--dry-run", "--base", "main", "--json"], env);
+
+    expect(hasControl(json.out)).toBe(false);
+    expect(hasControl(json.err)).toBe(false);
+
+    expect(JSON.parse(json.out).skipped_files).toEqual([
+      { file: lock, rule: "lockfile" },
+      { file: vendored, rule: "ignore", pattern: "v\u009bendor/**" },
+    ]);
+  });
+
+  test("a change whose every file is skipped ends with 0 and no model call, and the output lists the skipped files", async () => {
+    const dir = tempRepo("kerpeten-cli-review-");
+
+    dirs.push(dir);
+    write(dir, { ".kerpeten.yml": CONFIG, "bun.lock": "lock v1\n" });
+    commit(dir, "base");
+    sh(dir, ["checkout", "-q", "-b", "feature"]);
+    write(dir, { "bun.lock": "lock v2\n", "dist/app.min.js": "var a=1;\n" });
+    commit(dir, "lock");
+
+    const text = await run(dir, ["review", "--dry-run", "--base", "main"]);
+
+    expect(text.code).toBe(0);
+    expect(text.calls.length).toBe(0);
+
+    expect(text.out.split("\n").slice(1)).toEqual([
+      "skipped files: 2",
+      "  bun.lock (lockfile)",
+      "  dist/app.min.js (minified)",
+      "findings: 0",
+      "tool calls: 0",
+      "judge tool calls: 0",
+    ]);
+
+    expect(text.out.split("\n")[0]).toContain(", 0 changed files, ");
+    expect(text.err).toContain('"nothing to review"');
+    expect(text.err).toContain("skipped_files=2");
+
+    const json = await run(dir, ["review", "--dry-run", "--base", "main", "--json"]);
+
+    expect(json.code).toBe(0);
+    expect(json.calls.length).toBe(0);
+
+    expect(JSON.parse(json.out)).toEqual({
+      review_scope: "full",
+      skipped_files: [
+        { file: "bun.lock", rule: "lockfile" },
+        { file: "dist/app.min.js", rule: "minified" },
+      ],
+      findings: [],
+      usage: [],
+    });
+  });
+});
+
 describe("kerpeten review --dry-run", () => {
   test("prints a JSON finding list with the judge outcome and the usage per role", async () => {
     const dir = repo();
@@ -917,6 +1075,7 @@ describe("kerpeten review --dry-run", () => {
 
     expect(JSON.parse(result.out)).toEqual({
       review_scope: "full",
+      skipped_files: [],
       findings: [],
       usage: [expect.objectContaining({ role: "reviewer" })],
     });

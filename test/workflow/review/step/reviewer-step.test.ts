@@ -31,6 +31,30 @@ describe("reviewer flow step", () => {
     ]);
   });
 
+  test("passes the skipped files of the change to the reviewer, and no block when there is none", async () => {
+    const { repo } = repoWithBranch();
+    const state = await scoped(repo);
+    const script = [{ text: "done" }, { text: JSON.stringify({ findings: [] }) }];
+    const none = mockClient(script);
+    const some = mockClient(script);
+    const reviewerStep = await reviewComponent(ReviewerStep);
+
+    await runStep(reviewerStep, { ...state, reviewerClient: none.client });
+
+    await runStep(reviewerStep, {
+      ...state,
+      change: { ...state.change, skippedFiles: [{ path: "bun.lock", rule: "lockfile" }] },
+      reviewerClient: some.client,
+    });
+
+    expect(promptText(none.calls[0])).not.toContain("kipped");
+    expect(promptText(some.calls[0])).toContain("=== END DATA changed-files");
+
+    expect(promptText(some.calls[0])).toMatch(
+      /=== BEGIN DATA skipped-files \S+ ===\\nbun\.lock \(lockfile\)\\n=== END DATA skipped-files/,
+    );
+  });
+
   test("the tool limit of the config makes the run partial", async () => {
     const { repo } = repoWithBranch();
     const state = await scoped(repo);

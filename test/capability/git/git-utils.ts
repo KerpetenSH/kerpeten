@@ -34,3 +34,16 @@ export function commit(repo: string, message: string): string {
 
   return sh(repo, ["rev-parse", "HEAD"]);
 }
+
+/**
+ * Commits `text` as `a.ts` together with the submodule `vendor/x` at the commit `gitlink`, without a checkout of the
+ * submodule, and gives the new commit.
+ */
+export function submoduleCommit(repo: string, text: string, gitlink: string): string {
+  write(repo, { "a.ts": text });
+  sh(repo, ["add", "a.ts"]);
+  sh(repo, ["update-index", "--add", "--cacheinfo", `160000,${gitlink},vendor/x`]);
+  sh(repo, ["commit", "-q", "-m", text]);
+
+  return sh(repo, ["rev-parse", "HEAD"]);
+}

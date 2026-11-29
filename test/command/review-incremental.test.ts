@@ -287,7 +287,15 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
     const first = await run(dir, ["review", "--mr", "12", "--json"], { head, base });
     const printed = JSON.parse(first.out);
 
-    expect(Object.keys(printed)).toEqual(["merge_request", "review_scope", "findings", "comment_plan", "usage"]);
+    expect(Object.keys(printed)).toEqual([
+      "merge_request",
+      "review_scope",
+      "skipped_files",
+      "findings",
+      "comment_plan",
+      "usage",
+    ]);
+
     expect(printed.review_scope).toBe("full");
 
     pushModulo(dir, first.bin);
@@ -299,6 +307,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
       "merge_request",
       "review_scope",
       "reviewed_from_sha",
+      "skipped_files",
       "findings",
       "comment_plan",
       "usage",
@@ -349,6 +358,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
       merge_request: expect.objectContaining({ mr: 12, head_sha: head }),
       review_scope: "incremental",
       reviewed_from_sha: head,
+      skipped_files: [],
       findings: [],
       usage: [],
     });
@@ -498,6 +508,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
       "merge_request",
       "review_scope",
       "full_fallback_reason",
+      "skipped_files",
       "findings",
       "comment_plan",
       "usage",

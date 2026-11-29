@@ -46,6 +46,7 @@ export class ReviewerStep extends FlowStepBase {
         description: change.description,
         patch: reviewed.patch,
         changedFiles: reviewed.changedFiles,
+        skippedFiles: change.skippedFiles,
         ...(reviewed.scope.kind === "incremental"
           ? { since: { sha: reviewed.scope.fromSha, commitMessages: reviewed.commitMessages } }
           : {}),

@@ -2,6 +2,7 @@ import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { MergeRequestState, PlatformKind } from "../../../capability/platform/types/platform.ts";
 import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
+import type { SkipRule } from "../../../layer/change/types/change.ts";
 import type { PlannedFinding } from "../../../layer/comment/types/comment.ts";
 import type { FullFallbackReason, ReviewScope } from "../../review/types/review-workflow.ts";
 
@@ -68,8 +69,23 @@ export interface ReviewScopeJson {
   readonly full_fallback_reason?: FullFallbackReason;
 }
 
+/**
+ * A changed file the review skipped as mechanical, in the JSON output: its path, its rule and, for the rule `ignore`,
+ * the glob of the project's `ignore` list that matched.
+ */
+export interface SkippedFileJson {
+  readonly file: string;
+  readonly rule: SkipRule;
+  readonly pattern?: string;
+}
+
+/**
+ * The JSON output of a review, with its scope. `skipped_files` is always there, and empty when no changed file was
+ * skipped.
+ */
 export interface ReviewJson extends ReviewScopeJson {
   readonly merge_request?: MergeRequestJson;
+  readonly skipped_files: readonly SkippedFileJson[];
   readonly findings: readonly PlannedFinding[];
   readonly comment_plan?: CommentPlanJson;
   readonly usage: readonly UsageEntry[];

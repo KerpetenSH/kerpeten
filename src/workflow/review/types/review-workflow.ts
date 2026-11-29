@@ -10,6 +10,7 @@ import type {
   ReviewerRun,
 } from "../../../harnesses/review/types/review.ts";
 import type { ProviderLlm } from "../../../harnesses/types/harnesses.ts";
+import type { SkippedFile } from "../../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 
@@ -123,13 +124,16 @@ export interface CommentWrite {
 }
 
 /**
- * What a report is of. `scope` is left out until the review chose one: a basis without it is of the whole change,
- * which an empty change that ends the review before that choice is.
+ * What every result of a review says about its change, the empty result too: the two commits, the files that are
+ * reviewed, and the changed files that are skipped as mechanical, each with its rule. `scope` is left out until the
+ * review chose one: a basis without it is of the whole change, which an empty change that ends the review before that
+ * choice is.
  */
 export interface ReportBasis {
   readonly baseSha: string;
   readonly headSha: string;
   readonly changedFiles: readonly string[];
+  readonly skippedFiles: readonly SkippedFile[];
   readonly promptVersion: string;
   readonly mergeRequest?: ReviewedMergeRequest;
   readonly scope?: ReviewScope;
@@ -137,7 +141,15 @@ export interface ReportBasis {
 
 export type ReportHead = Pick<
   ReviewResult,
-  "baseSha" | "headSha" | "changedFiles" | "dropped" | "clipped" | "promptVersion" | "mergeRequest" | "scope"
+  | "baseSha"
+  | "headSha"
+  | "changedFiles"
+  | "skippedFiles"
+  | "dropped"
+  | "clipped"
+  | "promptVersion"
+  | "mergeRequest"
+  | "scope"
 >;
 
 export interface ReviewOutcome {

@@ -1,3 +1,4 @@
+import { Inject } from "@asenajs/ioc";
 import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { Git } from "../../../capability/git/Git.ts";
 import { GitDiff } from "../../../capability/git/GitDiff.ts";
@@ -5,6 +6,7 @@ import { GitError } from "../../../capability/git/GitError.ts";
 import { GitTimeoutError } from "../../../capability/git/GitTimeoutError.ts";
 import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../capability/platform/PlatformError.ts";
+import { ChangeFilter } from "../../../layer/change/ChangeFilter.ts";
 import type { WrittenSummary } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { errorMessage } from "../../../text/text-utils.ts";
@@ -56,6 +58,9 @@ import type { WrittenCommentStep } from "./WrittenCommentStep.ts";
     "Chooses what the review covers: the whole change, or for a merge request that was reviewed before only the commits after the last reviewed one, which the summary comment of the run's own account names; when that commit cannot be used the review covers the whole change and says why, and when nothing came after it the review ends before any model call.",
 })
 export class ReviewScopeStep extends FlowStepBase {
+  @Inject(ChangeFilter)
+  private readonly filter!: ChangeFilter;
+
   @Use(Git)
   private readonly git!: Git;
 
@@ -118,7 +123,7 @@ export class ReviewScopeStep extends FlowStepBase {
       return this.end(ReviewReport.empty(ReviewReport.basis(change, nothing)));
     }
 
-    const changes = await this.diff.between(from, head, config.ignore);
+    const changes = this.filter.apply(await this.diff.between(from, head), config);
 
     const reviewed: ReviewedChange = {
       scope,

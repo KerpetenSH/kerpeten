@@ -261,7 +261,14 @@ describe("kerpeten review --dry-run --mr", () => {
 
     const printed = JSON.parse(result.out);
 
-    expect(Object.keys(printed)).toEqual(["merge_request", "review_scope", "findings", "comment_plan", "usage"]);
+    expect(Object.keys(printed)).toEqual([
+      "merge_request",
+      "review_scope",
+      "skipped_files",
+      "findings",
+      "comment_plan",
+      "usage",
+    ]);
 
     expect(printed.merge_request).toEqual({
       tenant: "acme",
@@ -281,7 +288,7 @@ describe("kerpeten review --dry-run --mr", () => {
     });
 
     expect(local.code).toBe(ExitCode.OK);
-    expect(Object.keys(JSON.parse(local.out))).toEqual(["review_scope", "findings", "usage"]);
+    expect(Object.keys(JSON.parse(local.out))).toEqual(["review_scope", "skipped_files", "findings", "usage"]);
     expect(local.err).toContain('"review started" command=review mode=local-branch provider=anthropic');
     expect(ghCalls(local.bin)).toEqual([]);
   });
@@ -651,6 +658,46 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     );
   });
 
+  test("a finding on a skipped file is kept, and one that earns a line comment goes to the summary: its lines are not in the reviewed diff", async () => {
+    const { dir, base } = repo(GITHUB_ORIGIN, "limits: { max_judge_parallel: 1 }\n");
+
+    write(dir, { "bun.lock": "lock v1\n" });
+
+    const head = commit(dir, "lock");
+    const onLock = { ...finding, file: "bun.lock", start_line: 1, end_line: 1, title: "Lockfile out of date" };
+
+    const result = await run(
+      dir,
+      ["review", "--dry-run", "--mr", "12", "--json"],
+      { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) } },
+      {
+        script: [{ text: "done" }, { text: JSON.stringify({ findings: [finding, onLock] }) }],
+        judgeScript: [...JUDGED_HIGH, ...JUDGED_HIGH],
+      },
+    );
+
+    expect(result.code).toBe(ExitCode.OK);
+
+    const printed = JSON.parse(result.out);
+
+    expect(printed.skipped_files).toEqual([{ file: "bun.lock", rule: "lockfile" }]);
+
+    expect(
+      printed.findings.map((item: { file: string; score: number; action: string }) => [
+        item.file,
+        item.score,
+        item.action,
+      ]),
+    ).toEqual([
+      ["src/a.ts", 95, "inline"],
+      ["bun.lock", 95, "summary"],
+    ]);
+
+    expect(printed.comment_plan.line_comments.map((comment: { file: string }) => comment.file)).toEqual(["src/a.ts"]);
+    expect(printed.comment_plan.summary.body).toContain("### Lockfile out of date\n`bun.lock:1` · bug · P0");
+    expect(result.err).not.toContain("candidate finding dropped");
+  });
+
   test("a line comment with Kerpeten's marker for the same commit and lines, whoever wrote it, makes the finding already written", async () => {
     const { dir, base, head } = repo();
     const marker = CommentMarker.finding(head, "src/a.ts", 2, 2).line();
@@ -889,7 +936,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       judgeScript: JUDGED_HIGH,
     });
 
-    expect(Object.keys(JSON.parse(json.out))).toEqual(["review_scope", "findings", "usage"]);
+    expect(Object.keys(JSON.parse(json.out))).toEqual(["review_scope", "skipped_files", "findings", "usage"]);
   });
 });
 
@@ -950,7 +997,14 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     const printed = JSON.parse(result.out);
 
-    expect(Object.keys(printed)).toEqual(["merge_request", "review_scope", "findings", "comment_plan", "usage"]);
+    expect(Object.keys(printed)).toEqual([
+      "merge_request",
+      "review_scope",
+      "skipped_files",
+      "findings",
+      "comment_plan",
+      "usage",
+    ]);
 
     expect(printed.merge_request).toEqual({
       tenant: "acme",
@@ -1376,7 +1430,7 @@ describe("kerpeten review --dry-run --mr: the platform of the repository", () =>
     const result = await run(dir, ["review", "--dry-run", "--base", "main", "--json"], {});
 
     expect(result.code).toBe(ExitCode.OK);
-    expect(Object.keys(JSON.parse(result.out))).toEqual(["review_scope", "findings", "usage"]);
+    expect(Object.keys(JSON.parse(result.out))).toEqual(["review_scope", "skipped_files", "findings", "usage"]);
     expect(ghCalls(result.bin)).toEqual([]);
     expect(glabCalls(result.bin)).toEqual([]);
   });

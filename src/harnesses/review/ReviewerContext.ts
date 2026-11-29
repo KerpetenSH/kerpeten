@@ -1,6 +1,7 @@
 import { Context, ContextBase, contextSpec } from "@kerpetensh/harness-kit";
+import type { SkippedFile } from "../../layer/change/types/change.ts";
 import { LineSplitter } from "../../text/LineSplitter.ts";
-import { cut, shortLine } from "../../text/text-utils.ts";
+import { cut, shortLine, terminalLine } from "../../text/text-utils.ts";
 import type {
   DiscussedFinding,
   ListBlock,
@@ -13,7 +14,11 @@ import type {
 /**
  * The text the reviewer gets with its instructions: the title and the description of the merge request, the changed
  * files, the diff, the known findings, the rule files and the extra context, each piece of outside text in a data
- * block.
+ * block. Whatever is cut to a limit is said in the heading of its block and in the notes.
+ *
+ * The files the change filter skipped stand in a block of their own after the changed files, one line each with the
+ * path and the rule, so the reviewer knows that the change holds more than its diff shows. The block is there only
+ * when a file was skipped. A path is written on one line with no control character in it, so each line is one file.
  *
  * For an incremental review the diff holds only the commits after the last reviewed one. The reviewer is told so here,
  * not in its instructions: one sentence before the changed files, the messages of those commits in a data block, and
@@ -27,6 +32,8 @@ import type {
   MAX_TEXT_CHARS: 20_000,
   MAX_CHANGED_FILES: 2_000,
   MAX_CHANGED_FILES_CHARS: 100_000,
+  MAX_SKIPPED_FILES: 200,
+  MAX_SKIPPED_FILES_CHARS: 10_000,
   MAX_RULE_FILE_CHARS: 40_000,
 })
 export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRequest> {
@@ -50,6 +57,9 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
 
     const oldSide = request.since === undefined ? "the base" : "the last reviewed commit";
     const since = request.since === undefined ? [] : this.sinceBlock(request.since, notes);
+    const skipped = ReviewerContext.skippedFilesBlock(request.skippedFiles);
+
+    if (skipped.omitted > 0) notes.push(`${skipped.omitted} skipped files left out`);
 
     const rules =
       request.rules.length === 0
@@ -73,6 +83,15 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
         : "Changed files:",
       this.dataBlock("changed-files", changed.text),
       "",
+      ...(request.skippedFiles.length === 0
+        ? []
+        : [
+            skipped.omitted > 0
+              ? `Skipped files (first ${request.skippedFiles.length - skipped.omitted} of ${request.skippedFiles.length}; they changed too, but their diff is not shown; each line is a path and the rule that skipped it):`
+              : "Skipped files (they changed too, but their diff is not shown; each line is a path and the rule that skipped it):",
+            this.dataBlock("skipped-files", skipped.text),
+            "",
+          ]),
       patch.cut
         ? `Diff (${request.since === undefined ? "" : `a/ is ${oldSide}; `}cut at ${this.spec.MAX_PATCH_CHARS} characters; the files at the head commit hold the new code of the cut part but not its removed lines, read only the lines you need):`
         : `Diff (unified, a/ is ${oldSide}, b/ is the head):`,
@@ -126,6 +145,26 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
       if (size + added > spec.MAX_CHANGED_FILES_CHARS) break;
 
       lines.push(file);
+      size += added;
+    }
+
+    return { text: lines.length === 0 ? "(none)" : lines.join("\n"), omitted: files.length - lines.length };
+  }
+
+  public static skippedFilesBlock(files: readonly SkippedFile[]): ListBlock {
+    const spec = contextSpec(ReviewerContext);
+    const lines: string[] = [];
+    let size = 0;
+
+    for (const file of files) {
+      if (lines.length >= spec.MAX_SKIPPED_FILES) break;
+
+      const line = `${terminalLine(file.path)} (${file.rule})`;
+      const added = lines.length === 0 ? line.length : line.length + 1;
+
+      if (size + added > spec.MAX_SKIPPED_FILES_CHARS) break;
+
+      lines.push(line);
       size += added;
     }
 
