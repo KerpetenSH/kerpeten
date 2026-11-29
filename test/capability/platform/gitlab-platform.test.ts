@@ -747,6 +747,100 @@ describe("GitLab platform: the project of the origin remote", () => {
   });
 });
 
+describe("GitLab platform: the account", () => {
+  test("asks glab for the account it is signed in with, with one GET on the host of the origin remote, and gives its name as it is written", async () => {
+    const dir = tempDir();
+    const gitlab = await platform(dir, { user: { stdout: `${JSON.stringify({ id: 7, username: "Ada-L" })}\n` } });
+
+    expect(await gitlab.account()).toBe("Ada-L");
+    expect(glabCalls(dir)).toEqual([[...READ, "user"]]);
+    expect(cliDirs(dir, "glab")).toEqual([dir]);
+
+    const selfHosted = tempDir("https://git.example.com/acme/shop.git");
+
+    await (await platform(selfHosted, { user: { stdout: '{"username":"ada"}\n' } })).account();
+
+    expect(glabCalls(selfHosted)).toEqual([
+      ["api", "--method", "GET", "--output", "ndjson", "--hostname", "git.example.com", "user"],
+    ]);
+  });
+
+  test("a sign-in that cannot read its account is a platform error with what glab said", async () => {
+    const cases: [CliAnswer, string][] = [
+      [
+        {
+          exitCode: 1,
+          stderr: "glab: 401 Unauthorized (HTTP 401)\n",
+          stdout: '{"message":"401 Unauthorized"}',
+        },
+        "the account glab is signed in to gitlab.com with was not read: glab api failed (exit 1): glab: 401 Unauthorized (HTTP 401)",
+      ],
+      [
+        { exitCode: 1, stderr: "glab: 403 Forbidden (HTTP 403)\n", stdout: '{"message":"403 Forbidden"}' },
+        "the account glab is signed in to gitlab.com with was not read: glab api failed (exit 1): glab: 403 Forbidden (HTTP 403)",
+      ],
+      [
+        { exitCode: 3 },
+        "the account glab is signed in to gitlab.com with was not read: glab api failed (exit 3): it gave no error text",
+      ],
+    ];
+
+    for (const [answer, message] of cases) {
+      const error = await failure((await platform(tempDir(), { user: answer })).account());
+
+      expect({ kind: error.kind, message: error.message }).toEqual({ kind: "failed", message });
+    }
+  });
+
+  test("an answer that names no account is a platform error, not a guess", async () => {
+    const unreadable = "the answer of glab for the account it is signed in with cannot be read: ";
+
+    const cases: [string, string][] = [
+      ["<html>busy</html>", `${unreadable}it is no JSON`],
+      ["{}", `${unreadable}username: `],
+      ['{"username":""}', `${unreadable}username: `],
+      ['{"username":7}', `${unreadable}username: `],
+      ['["ada"]', `${unreadable}: `],
+    ];
+
+    for (const [stdout, message] of cases) {
+      const error = await failure((await platform(tempDir(), { user: { stdout } })).account());
+
+      expect(error.kind).toBe("failed");
+      expect(error.message).toStartWith(message);
+    }
+  });
+
+  test("an account read that reaches a limit is a platform error that names the limit", async () => {
+    const cases: [CliAnswer, PlatformReadLimits, string][] = [
+      [
+        { stdout: '{"username":"ada"}', hangs: true },
+        { bytes: LIMITS.bytes, ms: 300 },
+        "the account of glab was not read: glab did not finish within 0.3 seconds, and the read stopped there",
+      ],
+      [
+        { stdout: JSON.stringify({ username: "ada", bio: "x".repeat(200) }) },
+        { bytes: 100, ms: LIMITS.ms },
+        "the account of glab was not read: glab printed more than 100 bytes, and the read stopped there",
+      ],
+    ];
+
+    for (const [answer, limits, message] of cases) {
+      const error = await failure((await platform(tempDir(), { user: answer }, limits)).account());
+
+      expect({ kind: error.kind, message: error.message }).toEqual({ kind: "failed", message });
+    }
+  });
+
+  test("a repository without an origin remote stops before glab is called", async () => {
+    const dir = tempDir("no origin");
+    const gitlab = await platform(dir, {});
+
+    await expect(gitlab.account()).rejects.toThrow("this repository has no origin remote");
+    expect(glabCalls(dir)).toEqual([]);
+  });
+});
+
 describe("GitLab platform: the budget of a read", () => {
   const twoLines = jsonLines(discussion("d1", note(601)), discussion("d2", note(602)));
   const threeLines = `${twoLines}${jsonLines(discussion("d3", note(603)))}`;

@@ -10,12 +10,13 @@ import { OriginProject } from "./OriginProject.ts";
 import { PlatformError } from "./PlatformError.ts";
 import { PlatformLimits } from "./PlatformLimits.ts";
 import type { RemoteProject } from "./RemoteProject.ts";
+import { gitlabAccountSchema } from "./schemas/gitlab-schema.ts";
 import type { PlatformExit, PlatformList, PlatformRead, PlatformReadLimits, PlatformStop } from "./types/platform.ts";
 
 /**
  * What the two GitLab capabilities share, the one that reads a merge request and the one that writes its comments: how
  * `glab api` is started, which project it is asked about, the budget of a call, one GET, one list read to its last
- * page, and what a call that failed means. Nothing here writes: the only
+ * page, the read of the account of the sign-in, and what a call that failed means. Nothing here writes: the only
  * request it makes is a GET.
  *
  * The project is the one the `origin` remote names, and glab chooses nothing: every call names the host with
@@ -54,6 +55,8 @@ export abstract class GitLabCli extends ProcessCapability {
   private static readonly MS_PER_SECOND = 1000;
 
   private static readonly PROJECT_NAMES = 2;
+
+  private static readonly ACCOUNT = "user";
 
   @Use(OriginProject)
   private readonly origin!: OriginProject;
@@ -109,6 +112,13 @@ export abstract class GitLabCli extends ProcessCapability {
     if (!Number.isSafeInteger(number) || number < 1) {
       throw new Error(`not a merge request number: ${JSON.stringify(number)}`);
     }
+  }
+
+  private static unreadableAccount(reason: string): PlatformError {
+    return new PlatformError(
+      "failed",
+      `the answer of glab for the account it is signed in with cannot be read: ${reason}`,
+    );
   }
 
   protected processSettings(): ProcessSettings {
@@ -188,6 +198,46 @@ export abstract class GitLabCli extends ProcessCapability {
     if (unread > 0) problems.push(`${path}: ${unread} of ${lines.items.length} entries cannot be read`);
 
     return { items, problems };
+  }
+
+  /**
+   * The name of the account glab is signed in with on the host of `project`: the account a review writes its comments
+   * from, and the author GitLab names for them. One GET of `user`. A read that fails throws a `PlatformError`, and so
+   * does an answer without a name. The name is outside data.
+   */
+  protected async signedIn(project: RemoteProject): Promise<string> {
+    const result = await this.get(project, [GitLabCli.ACCOUNT]);
+
+    if (result.kind !== "exited") {
+      throw new PlatformError("failed", `the account of glab was not read: ${GitLabCli.stopped(result)}`);
+    }
+
+    if (result.exitCode !== 0) {
+      const stderr = GitLabCli.said(result);
+
+      throw new PlatformError(
+        "failed",
+        `the account glab is signed in to ${project.host} with was not read: glab api failed (exit ${result.exitCode}): ${stderr === "" ? "it gave no error text" : stderr}`,
+      );
+    }
+
+    let answer: unknown;
+
+    try {
+      answer = JSON.parse(result.stdout.toString("utf8"));
+    } catch {
+      throw GitLabCli.unreadableAccount("it is no JSON");
+    }
+
+    const parsed = gitlabAccountSchema.safeParse(answer);
+
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+
+      throw GitLabCli.unreadableAccount(`${issue?.path.join(".") ?? ""}: ${issue?.message ?? "not as expected"}`);
+    }
+
+    return parsed.data.username;
   }
 
   /**

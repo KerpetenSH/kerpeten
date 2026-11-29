@@ -25,6 +25,12 @@ export const gitlabMergeRequestSchema = z.object({
 });
 
 /**
+ * The one field of `GET /user` the review reads: the name of the account the sign-in of glab stands for. A token of a
+ * project or of a group stands for a bot user, which has a name too.
+ */
+export const gitlabAccountSchema = z.object({ username: z.string().min(1) });
+
+/**
  * Where a note sits in the diff. A `text` position is on lines: `new_line` is the line after the change, `old_line`
  * the line before it; an added line has only the first, a removed line only the second, an unchanged line both.
  * `line_range` is there when the note is on more than one line. A `file` or `image` position names no line. GitLab

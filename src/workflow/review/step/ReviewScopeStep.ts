@@ -37,7 +37,7 @@ import type { WrittenCommentStep } from "./WrittenCommentStep.ts";
  *
  * 1. No merge request, or `--full`: the whole change.
  * 2. No summary comment of Kerpeten: the whole change, because it is the first review.
- * 3. The account cannot be read, or the platform gives none: the whole change, with `account_unknown`.
+ * 3. The account cannot be read: the whole change, with `account_unknown`.
  * 4. No summary comment of that account: the whole change, with `other_account`.
  * 5. The last reviewed commit is the head commit: nothing is new, and the review ends here with an empty result. No
  *    model is called and nothing is written, so the summary comment stays as it is.
@@ -203,16 +203,12 @@ export class ReviewScopeStep extends FlowStepBase {
   }
 
   /**
-   * The account the review runs as, or `undefined` when the platform gives none or the read failed. A failed read is
-   * logged with what the platform said.
+   * The account the review runs as, or `undefined` when the read failed. A failed read is logged with what the
+   * platform said.
    */
   private async account(log: Logger): Promise<string | undefined> {
     try {
-      const account = await this.platforms.account();
-
-      if (account === undefined) log.warn("the account of the review is not read on this platform");
-
-      return account;
+      return await this.platforms.account();
     } catch (error) {
       if (!(error instanceof PlatformError)) throw error;
 

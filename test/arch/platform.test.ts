@@ -24,7 +24,7 @@ const READERS = ["src/app/KerpetenApp.ts", "src/workflow/review/", "src/workflow
 
 const PLATFORMS = [
   { capability: GitHubPlatform, file: "GitHubPlatform.ts", reads: ["account", "comments", "mergeRequest"] },
-  { capability: GitLabPlatform, file: "GitLabPlatform.ts", reads: ["comments", "mergeRequest"] },
+  { capability: GitLabPlatform, file: "GitLabPlatform.ts", reads: ["account", "comments", "mergeRequest"] },
 ];
 
 const WRITER = { capability: GitHubCommentWriter, file: "GitHubCommentWriter.ts" };

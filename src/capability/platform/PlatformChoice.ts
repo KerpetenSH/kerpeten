@@ -19,7 +19,7 @@ import type { Platform, PlatformKind, PlatformWriter } from "./types/platform.ts
  *
  * Reading and writing are two capabilities per platform, and the choice gives each on its own: `platform` the one
  * that reads, `writer` the one that writes comments. Kerpeten writes to GitHub only; GitLab has no writer yet.
- * `account` reads the account the review runs as, which only GitHub gives so far.
+ * `account` reads the account the review runs as.
  */
 @RunService("kerpeten:platform-choice")
 export class PlatformChoice {
@@ -75,12 +75,11 @@ export class PlatformChoice {
   }
 
   /**
-   * The login of the account the review runs as on the run's platform, the one its comments are written from, or
-   * `undefined` when Kerpeten cannot read it from that platform yet, which is so for GitLab. A read that fails throws
-   * a `PlatformError`.
+   * The name of the account the review runs as on the run's platform, the one its comments are written from: the
+   * login on GitHub, the username on GitLab. A read that fails throws a `PlatformError`.
    */
-  public async account(): Promise<string | undefined> {
-    return (await this.kind()) === "github" ? this.github.account() : undefined;
+  public async account(): Promise<string> {
+    return (await this.kind()) === "github" ? this.github.account() : this.gitlab.account();
   }
 
   private async choose(): Promise<PlatformKind> {

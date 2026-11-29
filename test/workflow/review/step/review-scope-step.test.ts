@@ -389,11 +389,8 @@ describe("review scope flow step: the whole change again, with the reason", () =
     ]);
   });
 
-  test("a platform that gives no account: account_unknown; an error that is not the platform's is thrown", async () => {
+  test("an error of the account read that is not the platform's is thrown", async () => {
     const { repo, base, first } = branch();
-    const { added } = await scope(repo, base, [summary(first)], {});
-
-    expect(reviewed(added).scope).toEqual({ kind: "full", fallback: "account_unknown" });
 
     await expect(scope(repo, base, [summary(first)], { login: new Error("broken") })).rejects.toThrow("broken");
   });

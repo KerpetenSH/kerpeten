@@ -17,10 +17,10 @@ import type {
 
 /**
  * GitLab behind the `Platform` interface: reads a merge request and its comments with `glab api` in the run's
- * repository, so the sign-in is the one of the GitLab CLI and Kerpeten holds no GitLab token. How glab is started, and
- * for which project, is what `GitLabCli` says: the project of the `origin` remote, named in every call, so the merge
- * request of another project with the same number is never read. The answer is checked to be of that project all the
- * same.
+ * repository, so the sign-in is the one of the GitLab CLI and Kerpeten holds no GitLab token. It also reads the name
+ * of the account of that sign-in, which the `Platform` interface does not ask for. How glab is started, and for which
+ * project, is what `GitLabCli` says: the project of the `origin` remote, named in every call, so the merge request of
+ * another project with the same number is never read. The answer is checked to be of that project all the same.
  *
  * `glab api` can do whatever the sign-in can. So every public method is typed and builds its own arguments, each call
  * is a GET, and no method takes arguments from its caller. This class only reads: it has no call that writes, and the
@@ -34,7 +34,7 @@ import type {
 @Capability({
   name: "gitlab-platform",
   description:
-    "Reads a merge request and its comments from GitLab with glab api, from the project the origin remote names, through typed methods that only read; no tool can take it.",
+    "Reads a merge request and its comments from GitLab with glab api, from the project the origin remote names, and the name of the account glab is signed in with, through typed methods that only read; no tool can take it.",
   scope: "run",
 })
 export class GitLabPlatform extends GitLabCli implements Platform {
@@ -221,6 +221,15 @@ export class GitLabPlatform extends GitLabCli implements Platform {
       baseSha: mergeRequest.diff_refs.base_sha,
       baseRef: mergeRequest.target_branch,
     };
+  }
+
+  /**
+   * The name of the account glab is signed in with on the host of the `origin` remote: the account a review writes its
+   * comments from, and the author GitLab names for them. A read that fails throws a `PlatformError`, and so does an
+   * answer without a name. The name is outside data.
+   */
+  public async account(): Promise<string> {
+    return this.signedIn(await this.project());
   }
 
   /**
