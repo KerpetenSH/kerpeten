@@ -4,7 +4,158 @@ import { candidates, cleanDirs, good, labels, repoWithBranch, reviewComponent } 
 
 afterEach(cleanDirs);
 
+const USAGE = {
+  role: "judge",
+  provider: "anthropic",
+  model: "m",
+  input_tokens: 1,
+  output_tokens: 1,
+  calls: 2,
+} as const;
+
 describe("score flow step", () => {
+  test("the scorer gets the reviewer's category: a broken written rule the judge calls cosmetic goes to the summary", async () => {
+    const { repo } = repoWithBranch();
+    const rule = { ...good, category: "convention" as const, title: "Not snake_case" };
+    const style = { ...good, title: "Style" };
+    const cosmetic = { ...labels, impact: "cosmetic", trigger: "n/a", fix_effort: "n/a" } as const;
+    const state = await candidates(repo, [rule, style]);
+
+    const added = (await reviewComponent(ScoreStep)).execute({
+      ...state,
+      judged: {
+        outcomes: [{ labels: cosmetic }, { labels: cosmetic }],
+        usage: USAGE,
+        toolCalls: 0,
+        unknownUsageCalls: 0,
+        partialReason: undefined,
+      },
+    });
+
+    expect(added.findings.map(({ title, ...finding }) => [title, "score" in finding ? finding : undefined])).toEqual([
+      ["Not snake_case", expect.objectContaining({ impact: "cosmetic", priority: "P2", score: 45, action: "summary" })],
+      ["Style", expect.objectContaining({ impact: "cosmetic", priority: "P3", score: 15, action: "stored" })],
+    ]);
+  });
+
+  test("a verified finding whose trigger is unknown carries the verdict that counted, unverified, and the judge's own as judge_verdict; an ordinary one has no judge_verdict", async () => {
+    const { repo } = repoWithBranch();
+    const ordinary = { ...good, title: "Ordinary" };
+    const state = await candidates(repo, [good, ordinary]);
+
+    const unknown = {
+      ...labels,
+      impact: "broken",
+      trigger: "unknown",
+      open_question: "Who calls div?",
+    } as const;
+
+    const added = (await reviewComponent(ScoreStep)).execute({
+      ...state,
+      judged: {
+        outcomes: [{ labels: unknown }, { labels }],
+        usage: USAGE,
+        toolCalls: 0,
+        unknownUsageCalls: 0,
+        partialReason: undefined,
+      },
+    });
+
+    expect(added.findings[0]).toEqual(
+      expect.objectContaining({
+        verdict: "unverified",
+        judge_verdict: "verified",
+        trigger: "unknown",
+        priority: "P2",
+        score: 35,
+        action: "summary",
+      }),
+    );
+
+    expect(added.findings[1]).toEqual(expect.objectContaining({ title: "Ordinary", verdict: "verified" }));
+    expect(Object.keys(added.findings[1] ?? {})).not.toContain("judge_verdict");
+  });
+
+  test("a finding carries the sentences the judge gave, and none for a sentence that is left out or null", async () => {
+    const { repo } = repoWithBranch();
+    const second = { ...good, title: "Second" };
+    const third = { ...good, title: "Third" };
+    const state = await candidates(repo, [good, second, third]);
+
+    const asked = {
+      ...labels,
+      verdict: "unverified",
+      impact: "broken",
+      trigger: "unusual",
+      origin: "pre_existing",
+      trigger_condition: "Only when the cart is empty.",
+      open_question: "Is the cart ever empty at checkout?",
+      origin_evidence: "Line 1 divided by y before this change.",
+    } as const;
+
+    const empty = { ...labels, trigger_condition: null, open_question: null, origin_evidence: null };
+    const unasked = { ...labels, verdict: "unverified", impact: "broken", open_question: null } as const;
+
+    const added = (await reviewComponent(ScoreStep)).execute({
+      ...state,
+      judged: {
+        outcomes: [{ labels: asked }, { labels: empty }, { labels: unasked }],
+        usage: USAGE,
+        toolCalls: 0,
+        unknownUsageCalls: 0,
+        partialReason: undefined,
+      },
+    });
+
+    expect(added.findings).toEqual([
+      {
+        ...good,
+        verdict: "unverified",
+        impact: "broken",
+        trigger: "unusual",
+        fix_effort: "easy",
+        origin: "pre_existing",
+        open_question: "Is the cart ever empty at checkout?",
+        trigger_condition: "Only when the cart is empty.",
+        origin_evidence: "Line 1 divided by y before this change.",
+        rationale: "y is never checked",
+        priority: "P2",
+        score: 28,
+        action: "summary",
+      },
+      {
+        ...second,
+        verdict: "verified",
+        impact: "degraded",
+        trigger: "normal",
+        fix_effort: "easy",
+        origin: "introduced",
+        rationale: "y is never checked",
+        priority: "P2",
+        score: 45,
+        action: "summary",
+      },
+      {
+        ...third,
+        verdict: "unverified",
+        impact: "broken",
+        trigger: "normal",
+        fix_effort: "easy",
+        origin: "introduced",
+        rationale: "y is never checked",
+        priority: "P1",
+        score: 38,
+        action: "stored",
+      },
+    ]);
+
+    for (const finding of added.findings.slice(1)) {
+      expect(Object.keys(finding)).not.toContain("open_question");
+      expect(Object.keys(finding)).not.toContain("trigger_condition");
+      expect(Object.keys(finding)).not.toContain("origin_evidence");
+    }
+  });
+
   test("scores the labelled findings and stores the rest with their judge error", async () => {
     const { repo } = repoWithBranch();
     const second = { ...good, title: "Second" };
@@ -27,11 +178,13 @@ describe("score flow step", () => {
         {
           ...good,
           verdict: "verified",
-          priority: "P1",
-          nature: "edge_case",
+          impact: "degraded",
+          trigger: "normal",
           fix_effort: "easy",
+          origin: "introduced",
           rationale: "y is never checked",
-          score: 50,
+          priority: "P2",
+          score: 45,
           action: "summary",
         },
         { ...second, judge_error: "model_error: overloaded", action: "stored" },

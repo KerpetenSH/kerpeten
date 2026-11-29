@@ -38,21 +38,24 @@ function config(extra = ""): KerpetenConfig {
 const dirs: string[] = [];
 
 const labels: JudgeOutput = {
-  verdict: "verified",
-  priority: "P1",
-  nature: "edge_case",
+  impact: "degraded",
+  trigger: "normal",
   fix_effort: "easy",
+  verdict: "verified",
+  origin: "introduced",
   rationale: "y is never checked",
   evidence: [{ location: "src/a.ts:2" }],
 };
 
 const judged = {
-  verdict: "verified",
-  priority: "P1",
-  nature: "edge_case",
+  impact: "degraded",
+  trigger: "normal",
   fix_effort: "easy",
+  verdict: "verified",
+  origin: "introduced",
   rationale: "y is never checked",
-  score: 50,
+  priority: "P2",
+  score: 45,
   action: "summary",
 } as const;
 
@@ -581,13 +584,13 @@ describe("local review", () => {
       const title = FakeJudgeLlm.titleOf(context);
 
       if (title === "Division by zero") {
-        return { delayMs: 30, labels: { ...labels, priority: "P0", nature: "critical" } };
+        return { delayMs: 30, labels: { ...labels, impact: "broken_core" } };
       }
 
       if (title === "Second") return { labels: { ...labels, verdict: "refuted" } };
       if (title === "Third") return { labels: undefined, error: "overloaded" };
 
-      return { labels: { ...labels, verdict: "unverified", priority: "P2", fix_effort: "hard" } };
+      return { labels: { ...labels, verdict: "unverified", fix_effort: "hard" } };
     });
 
     const result = await workflow.run({
@@ -602,7 +605,7 @@ describe("local review", () => {
     });
 
     expect(result.findings).toEqual([
-      { ...good, file: "src/a.ts", ...judged, priority: "P0", nature: "critical", score: 95, action: "inline" },
+      { ...good, file: "src/a.ts", ...judged, impact: "broken_core", priority: "P0", score: 90, action: "inline" },
       { ...second, file: "src/a.ts", ...judged, verdict: "refuted", score: 0, action: "stored" },
       { ...third, file: "src/a.ts", judge_error: "model_error: overloaded", action: "stored" },
       {
@@ -610,9 +613,8 @@ describe("local review", () => {
         file: "src/a.ts",
         ...judged,
         verdict: "unverified",
-        priority: "P2",
         fix_effort: "hard",
-        score: 7.5,
+        score: 18,
         action: "stored",
       },
     ]);
@@ -693,7 +695,7 @@ describe("local review", () => {
 
     expect(result).toMatchObject({ partial: true, partialReason: "time_budget", judgePartialReason: "time_budget" });
     expect(result.reviewerPartialReason).toBeUndefined();
-    expect(result.findings[0]).toMatchObject({ action: "summary", score: 50 });
+    expect(result.findings[0]).toMatchObject({ action: "summary", score: 45 });
 
     expect(result.findings[1]).toEqual({
       ...second,

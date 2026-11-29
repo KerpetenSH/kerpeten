@@ -2,7 +2,13 @@ import type { PartialReason } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { Finding } from "../../../api/types/api.generated.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
-import type { JudgeLabels, Scored, ScoredAction } from "../../../layer/scoring/types/scoring.ts";
+import type {
+  CountedVerdict,
+  FactSentences,
+  JudgeFacts,
+  Scored,
+  ScoredAction,
+} from "../../../layer/scoring/types/scoring.ts";
 import type { FlowStepLimitReason, JudgeOutput } from "../../judge/types/judge.ts";
 import type { UsageEntry } from "../../types/harnesses.ts";
 import type { reviewerFinding, reviewerOutput } from "../schemas/reviewer-output-schema.ts";
@@ -127,7 +133,12 @@ export interface LocalReviewResult {
   readonly promptVersion: string;
 }
 
-export type JudgeLabelFields = JudgeLabels & Pick<JudgeOutput, "rationale"> & Scored;
+/**
+ * What a judged finding carries beside the reviewer's fields: the facts the judge marked, its sentences and its
+ * rationale, and what the scorer derived from them, which is the priority, the score and the action. Its `verdict`
+ * is the one that counted, and `judge_verdict` the judge's own when that differs.
+ */
+export type JudgeLabelFields = JudgeFacts & CountedVerdict & FactSentences & Pick<JudgeOutput, "rationale"> & Scored;
 
 export interface JudgeErrorFields {
   readonly judge_error: string;

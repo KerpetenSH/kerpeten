@@ -2,12 +2,30 @@ import { describe, expect, test } from "bun:test";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
 import { scoringConfigSchema } from "../../../src/capability/config/schemas/config-schema.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
+import type { ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
+import { FactLabels } from "../../../src/layer/scoring/FactLabels.ts";
 import { Scorer } from "../../../src/layer/scoring/Scorer.ts";
-import type { JudgeLabels, ScoringConfig } from "../../../src/layer/scoring/types/scoring.ts";
+import { countedVerdict } from "../../../src/layer/scoring/scoring-utils.ts";
+import type {
+  FixEffort,
+  Impact,
+  JudgeFacts,
+  Priority,
+  ScoredAction,
+  ScoringConfig,
+  Trigger,
+  Verdict,
+} from "../../../src/layer/scoring/types/scoring.ts";
 import { issueMessages } from "../../../src/validation/validation-utils.ts";
 import { component } from "../../harnesses/harnesses-utils.ts";
 
 const scorer = await component(Scorer, [Scorer]);
+
+const QUESTION = "Can the caller pass an empty list?";
+
+const HEAVY: readonly Impact[] = ["security_vuln", "data_loss", "broken_core", "broken"];
+
+const CATEGORIES: readonly ReviewerFinding["category"][] = ["bug", "security", "performance", "convention"];
 
 function config(extra = ""): KerpetenConfig {
   const parsed = new ConfigLoader().parse(
@@ -26,177 +44,492 @@ function problems(config: ScoringConfig): string {
   return parsed.success ? "" : issueMessages(parsed.error.issues, data).join("; ");
 }
 
-function labels(
-  priority: JudgeLabels["priority"],
-  nature: JudgeLabels["nature"],
-  fix_effort: JudgeLabels["fix_effort"],
-  verdict: JudgeLabels["verdict"],
-): JudgeLabels {
-  return { priority, nature, fix_effort, verdict };
+function facts(
+  impact: Impact,
+  trigger: Trigger,
+  fix_effort: FixEffort,
+  verdict: Verdict,
+  fields: Partial<JudgeFacts> = {},
+): JudgeFacts {
+  return { verdict, impact, trigger, fix_effort, origin: "introduced", ...fields };
 }
 
-const MVP_ROWS = [
-  { labels: labels("P0", "critical", "easy", "verified"), score: 95, action: "inline" },
-  { labels: labels("P1", "critical", "hard", "verified"), score: 60, action: "inline" },
-  { labels: labels("P1", "edge_case", "easy", "verified"), score: 50, action: "summary" },
-  { labels: labels("P0", "critical", "hard", "unverified"), score: 42.5, action: "summary" },
-  { labels: labels("P2", "edge_case", "hard", "verified"), score: 15, action: "stored" },
-] as const;
+/**
+ * The cells of the approved table for the given impacts and fix efforts: the priority, the score and the action of a
+ * verified finding, which a trigger `unknown` never has, and the score of an unverified one.
+ */
+function cells(
+  impacts: readonly Impact[],
+  trigger: Trigger,
+  fixEfforts: readonly FixEffort[],
+  priority: Priority,
+  verified: readonly [number, ScoredAction] | undefined,
+  unverified: number,
+) {
+  return impacts.flatMap((impact) =>
+    fixEfforts.map((fix_effort) => ({ impact, trigger, fix_effort, priority, verified, unverified })),
+  );
+}
 
-describe("scorer with the default config", () => {
+const TOP: readonly Impact[] = ["security_vuln", "data_loss"];
+
+const LIGHT: readonly Impact[] = ["degraded", "security_hardening"];
+
+const BOTH: readonly FixEffort[] = ["easy", "hard"];
+
+const TABLE = [
+  ...cells(TOP, "normal", BOTH, "P0", [100, "inline"], 50),
+  ...cells(TOP, "unusual", BOTH, "P0", [80, "inline"], 40),
+  ...cells(TOP, "unknown", BOTH, "P0", undefined, 48),
+  ...cells(["broken_core"], "normal", BOTH, "P0", [90, "inline"], 45),
+  ...cells(["broken_core"], "unusual", BOTH, "P1", [70, "inline"], 35),
+  ...cells(["broken_core"], "unknown", BOTH, "P1", undefined, 43),
+  ...cells(["broken"], "normal", ["easy"], "P1", [75, "inline"], 38),
+  ...cells(["broken"], "normal", ["hard"], "P1", [65, "inline"], 33),
+  ...cells(["broken"], "unusual", ["easy"], "P2", [55, "summary"], 28),
+  ...cells(["broken"], "unusual", ["hard"], "P2", [45, "summary"], 23),
+  ...cells(["broken"], "unknown", ["easy"], "P2", undefined, 35),
+  ...cells(["broken"], "unknown", ["hard"], "P2", undefined, 30),
+  ...cells(LIGHT, "normal", ["easy"], "P2", [45, "summary"], 23),
+  ...cells(LIGHT, "normal", ["hard"], "P2", [35, "summary"], 18),
+  ...cells(LIGHT, "unusual", ["easy"], "P3", [25, "stored"], 13),
+  ...cells(LIGHT, "unusual", ["hard"], "P3", [15, "stored"], 8),
+  ...cells(LIGHT, "unknown", ["easy"], "P3", undefined, 20),
+  ...cells(LIGHT, "unknown", ["hard"], "P3", undefined, 15),
+  ...cells(["cosmetic"], "n/a", ["n/a"], "P3", [15, "stored"], 0),
+];
+
+/** Every answer the judge's schema lets through, for each verdict the caller asks for, with and without a question. */
+function everyFacts(verdicts: readonly Verdict[]): JudgeFacts[] {
+  const all: JudgeFacts[] = [];
+
+  for (const cell of TABLE) {
+    for (const verdict of verdicts) {
+      for (const origin of FactLabels.ORIGINS) {
+        all.push(facts(cell.impact, cell.trigger, cell.fix_effort, verdict, { origin }));
+        all.push(facts(cell.impact, cell.trigger, cell.fix_effort, verdict, { origin, open_question: QUESTION }));
+      }
+    }
+  }
+
+  return all;
+}
+
+describe("scorer with the default config: the approved table", () => {
   const defaults = config();
 
-  test("matches the five kerpeten-mvp.md rows", () => {
-    for (const row of MVP_ROWS) {
-      expect({ labels: row.labels, ...scorer.rate(row.labels, defaults) }).toEqual({
-        labels: row.labels,
-        score: row.score,
-        action: row.action,
+  test("the table has a cell for every pair of impact and trigger the schema lets through, for each fix effort", () => {
+    const pairs = new Set(TABLE.map((cell) => `${cell.impact} ${cell.trigger} ${cell.fix_effort}`));
+
+    expect(pairs.size).toBe(TABLE.length);
+    expect(TABLE.length).toBe(6 * 3 * 2 + 1);
+    expect([...new Set(TABLE.map((cell) => cell.impact))].sort()).toEqual([...FactLabels.IMPACTS].sort());
+  });
+
+  test("a verified finding gets the score, the priority and the action of its cell", () => {
+    for (const cell of TABLE) {
+      if (cell.verified === undefined) continue;
+
+      const [score, action] = cell.verified;
+      const given = facts(cell.impact, cell.trigger, cell.fix_effort, "verified");
+
+      expect({ ...given, ...scorer.rate(given, "bug", defaults) }).toEqual({
+        ...given,
+        score,
+        priority: cell.priority,
+        action,
       });
     }
   });
 
-  test("default summary threshold 20 is reached exactly and missed below", () => {
-    expect(scorer.rate(labels("P1", "edge_case", "hard", "unverified"), defaults)).toEqual({
-      score: 20,
-      action: "summary",
-    });
+  test("an unverified finding gets the unverified score of its cell: half of the points, rounded to a whole number", () => {
+    for (const cell of TABLE) {
+      const given = facts(cell.impact, cell.trigger, cell.fix_effort, "unverified");
+      const rated = scorer.rate(given, "bug", defaults);
 
-    expect(scorer.rate(labels("P2", "critical", "hard", "unverified"), defaults)).toEqual({
-      score: 17.5,
-      action: "stored",
-    });
+      expect({ ...given, score: rated.score, priority: rated.priority }).toEqual({
+        ...given,
+        score: cell.unverified,
+        priority: cell.priority,
+      });
+
+      if (cell.verified !== undefined && cell.impact !== "cosmetic") {
+        expect(rated.score).toBe(Math.round(cell.verified[0] * 0.5));
+      }
+    }
   });
 
-  test("scores a refuted finding 0 and only stores it", () => {
-    expect(scorer.rate(labels("P0", "critical", "easy", "refuted"), defaults)).toEqual({ score: 0, action: "stored" });
+  test("an unverified finding of impact broken or heavier goes to the summary with an open question and is stored without one", () => {
+    for (const cell of TABLE) {
+      const without = facts(cell.impact, cell.trigger, cell.fix_effort, "unverified");
+      const asked = { ...without, open_question: QUESTION };
+      const heavy = HEAVY.includes(cell.impact);
+
+      expect({ ...without, action: scorer.rate(without, "bug", defaults).action }).toEqual({
+        ...without,
+        action: "stored",
+      });
+
+      expect({ ...asked, action: scorer.rate(asked, "bug", defaults).action }).toEqual({
+        ...asked,
+        action: heavy ? "summary" : "stored",
+      });
+
+      expect(scorer.rate(asked, "bug", defaults).score).toBe(cell.unverified);
+    }
   });
 
-  test("gives the same result for the same labels and config", () => {
-    for (const row of MVP_ROWS) {
-      const first = scorer.rate(row.labels, defaults);
+  test("a question of nothing but spaces is no question", () => {
+    const blank = facts("broken", "normal", "easy", "unverified", { open_question: "  \n" });
 
-      expect(scorer.rate(row.labels, defaults)).toEqual(first);
+    expect(scorer.rate(blank, "bug", defaults)).toEqual({ score: 38, priority: "P1", action: "stored" });
+  });
 
-      expect(scorer.rate({ ...row.labels }, config())).toEqual(first);
+  test("a trigger unknown makes a verified finding count as unverified", () => {
+    for (const cell of TABLE.filter((entry) => entry.trigger === "unknown")) {
+      const verified = facts(cell.impact, cell.trigger, cell.fix_effort, "verified");
+      const asked = { ...verified, open_question: QUESTION };
+
+      expect({ ...verified, ...scorer.rate(verified, "bug", defaults) }).toEqual({
+        ...verified,
+        score: cell.unverified,
+        priority: cell.priority,
+        action: "stored",
+      });
+
+      expect(scorer.rate(asked, "bug", defaults)).toEqual(
+        scorer.rate({ ...asked, verdict: "unverified" }, "bug", defaults),
+      );
+
+      expect(scorer.rate(asked, "bug", defaults).action).toBe(HEAVY.includes(cell.impact) ? "summary" : "stored");
+    }
+
+    expect(countedVerdict({ verdict: "verified", trigger: "unknown" })).toBe("unverified");
+    expect(countedVerdict({ verdict: "verified", trigger: "unusual" })).toBe("verified");
+    expect(countedVerdict({ verdict: "refuted", trigger: "unknown" })).toBe("refuted");
+  });
+
+  test("a cosmetic finding that is unverified scores 0 and is stored, with a question too", () => {
+    const cosmetic = facts("cosmetic", "n/a", "n/a", "unverified", { open_question: QUESTION });
+
+    expect(scorer.rate(cosmetic, "bug", defaults)).toEqual({ score: 0, priority: "P3", action: "stored" });
+  });
+
+  test("a refuted finding scores 0 and is stored, whatever its other labels say", () => {
+    for (const given of everyFacts(["refuted"])) {
+      for (const category of CATEGORIES) {
+        const rated = scorer.rate(given, category, defaults);
+
+        expect({ ...given, category, score: rated.score, action: rated.action }).toEqual({
+          ...given,
+          category,
+          score: 0,
+          action: "stored",
+        });
+      }
+    }
+
+    expect(scorer.rate(facts("data_loss", "normal", "easy", "refuted"), "bug", defaults).priority).toBe("P0");
+  });
+
+  test("gives the same result for the same facts and config", () => {
+    for (const given of everyFacts(FactLabels.VERDICTS)) {
+      const first = scorer.rate(given, "bug", defaults);
+
+      expect(scorer.rate(given, "bug", defaults)).toEqual(first);
+      expect(scorer.rate({ ...given }, "bug", config())).toEqual(first);
     }
   });
 });
 
-describe("scorer thresholds", () => {
+describe("scorer: the origin of a finding", () => {
+  const defaults = config();
+
+  test("pre_existing and unknown move a finding from its line to the summary and change nothing else", () => {
+    for (const given of everyFacts(FactLabels.VERDICTS)) {
+      const introduced = scorer.rate({ ...given, origin: "introduced" }, "bug", defaults);
+      const rated = scorer.rate(given, "bug", defaults);
+      const capped = given.origin !== "introduced" && introduced.action === "inline";
+
+      expect({ ...given, ...rated }).toEqual({
+        ...given,
+        ...introduced,
+        action: capped ? "summary" : introduced.action,
+      });
+    }
+  });
+
+  test("a verified data loss that was there before goes to the summary with its whole score", () => {
+    const before = facts("data_loss", "normal", "easy", "verified", { origin: "pre_existing" });
+
+    expect(scorer.rate(before, "bug", defaults)).toEqual({ score: 100, priority: "P0", action: "summary" });
+
+    expect(scorer.rate({ ...before, origin: "unknown" }, "bug", defaults)).toEqual({
+      score: 100,
+      priority: "P0",
+      action: "summary",
+    });
+  });
+
+  test("the origin never takes a finding out of the summary", () => {
+    const listed = facts("degraded", "normal", "easy", "verified", { origin: "pre_existing" });
+    const asked = facts("broken", "unusual", "hard", "unverified", { origin: "unknown", open_question: QUESTION });
+
+    expect(scorer.rate(listed, "bug", defaults).action).toBe("summary");
+    expect(scorer.rate(asked, "bug", defaults)).toEqual({ score: 23, priority: "P2", action: "summary" });
+  });
+});
+
+describe("scorer: a convention finding", () => {
+  const defaults = config();
+
+  test("a verified one starts from the convention points when its impact has fewer, and is at least P2", () => {
+    const cosmetic = facts("cosmetic", "n/a", "n/a", "verified");
+
+    expect(scorer.rate(cosmetic, "convention", defaults)).toEqual({ score: 45, priority: "P2", action: "summary" });
+    expect(scorer.rate(cosmetic, "bug", defaults)).toEqual({ score: 15, priority: "P3", action: "stored" });
+  });
+
+  test("a verified one whose impact has more points keeps them, with its penalties and its priority", () => {
+    expect(scorer.rate(facts("broken", "normal", "hard", "verified"), "convention", defaults)).toEqual({
+      score: 65,
+      priority: "P1",
+      action: "inline",
+    });
+
+    expect(scorer.rate(facts("degraded", "unusual", "hard", "verified"), "convention", defaults)).toEqual({
+      score: 15,
+      priority: "P2",
+      action: "stored",
+    });
+  });
+
+  test("one that is not verified gets nothing from its category", () => {
+    for (const given of everyFacts(["unverified", "refuted"])) {
+      expect({ ...given, ...scorer.rate(given, "convention", defaults) }).toEqual({
+        ...given,
+        ...scorer.rate(given, "bug", defaults),
+      });
+    }
+
+    const unknown = facts("degraded", "unknown", "easy", "verified");
+
+    expect(scorer.rate(unknown, "convention", defaults)).toEqual({ score: 20, priority: "P3", action: "stored" });
+  });
+
+  test("the convention points come from the config", () => {
+    const given = config("scoring: { convention: 60 }");
+
+    expect(scorer.rate(facts("cosmetic", "n/a", "n/a", "verified"), "convention", given)).toEqual({
+      score: 60,
+      priority: "P2",
+      action: "inline",
+    });
+
+    expect(scorer.rate(facts("degraded", "normal", "hard", "verified"), "convention", given)).toEqual({
+      score: 50,
+      priority: "P2",
+      action: "summary",
+    });
+  });
+});
+
+describe("scorer: what holds for every combination", () => {
+  const open = config("thresholds: { inline: 0, summary: 0 }");
+
+  test("no unverified finding gets a line comment, with the default thresholds and with thresholds of 0", () => {
+    for (const given of everyFacts(["unverified", "verified"])) {
+      if (countedVerdict(given) !== "unverified") continue;
+
+      for (const category of CATEGORIES) {
+        for (const used of [config(), open]) {
+          expect({ ...given, category, inline: scorer.rate(given, category, used).action === "inline" }).toEqual({
+            ...given,
+            category,
+            inline: false,
+          });
+        }
+      }
+    }
+  });
+
+  test("a verified finding of impact broken or heavier never scores below a cosmetic one", () => {
+    const defaults = config();
+    const verified = everyFacts(["verified"]).filter((given) => countedVerdict(given) === "verified");
+    const scores = { heavy: [] as number[], cosmetic: [] as number[] };
+
+    for (const given of verified) {
+      for (const category of CATEGORIES) {
+        const { score } = scorer.rate(given, category, defaults);
+
+        if (HEAVY.includes(given.impact)) scores.heavy.push(score);
+        if (given.impact === "cosmetic") scores.cosmetic.push(score);
+      }
+    }
+
+    expect(scores.heavy.length).toBe(4 * 2 * 2 * 3 * 2 * CATEGORIES.length);
+    expect(scores.cosmetic.length).toBe(3 * 2 * CATEGORIES.length);
+    expect(Math.min(...scores.heavy)).toBe(45);
+    expect(Math.max(...scores.cosmetic)).toBe(45);
+    expect(Math.min(...scores.heavy)).toBeGreaterThanOrEqual(Math.max(...scores.cosmetic));
+  });
+
+  test("every score is a whole number from 0 to 100 with the default config", () => {
+    const defaults = config();
+
+    for (const given of everyFacts(FactLabels.VERDICTS)) {
+      for (const category of CATEGORIES) {
+        const { score } = scorer.rate(given, category, defaults);
+
+        expect(Number.isInteger(score) && score >= 0 && score <= Scorer.MAX_SCORE).toBe(true);
+      }
+    }
+  });
+});
+
+describe("scorer: points and thresholds from the config", () => {
   test("a score equal to a threshold reaches it", () => {
-    const given = config("thresholds: { inline: 50, summary: 15 }");
+    const given = config("thresholds: { inline: 55, summary: 15 }");
 
-    expect(scorer.rate(labels("P1", "edge_case", "easy", "verified"), given)).toEqual({ score: 50, action: "inline" });
+    expect(scorer.rate(facts("broken", "unusual", "easy", "verified"), "bug", given)).toEqual({
+      score: 55,
+      priority: "P2",
+      action: "inline",
+    });
 
-    expect(scorer.rate(labels("P2", "edge_case", "hard", "verified"), given)).toEqual({ score: 15, action: "summary" });
+    expect(scorer.rate(facts("cosmetic", "n/a", "n/a", "verified"), "bug", given)).toEqual({
+      score: 15,
+      priority: "P3",
+      action: "summary",
+    });
   });
 
   test("a score just below a threshold falls to the next action", () => {
-    const given = config("thresholds: { inline: 50.5, summary: 15.5 }");
+    const given = config("thresholds: { inline: 55.5, summary: 15.5 }");
 
-    expect(scorer.rate(labels("P1", "edge_case", "easy", "verified"), given)).toEqual({ score: 50, action: "summary" });
-
-    expect(scorer.rate(labels("P2", "edge_case", "hard", "verified"), given)).toEqual({ score: 15, action: "stored" });
+    expect(scorer.rate(facts("broken", "unusual", "easy", "verified"), "bug", given).action).toBe("summary");
+    expect(scorer.rate(facts("cosmetic", "n/a", "n/a", "verified"), "bug", given).action).toBe("stored");
   });
 
-  test("rounds the score to two decimals before the threshold check", () => {
-    const unverified = config("scoring: { verdict: { unverified: 0.7 } }\nthresholds: { inline: 59.5, summary: 20 }");
+  test("the default summary threshold is 30: a verified 35 reaches it and a verified 25 does not", () => {
+    const defaults = config();
 
-    expect(scorer.rate(labels("P0", "critical", "hard", "unverified"), unverified)).toEqual({
-      score: 59.5,
-      action: "inline",
-    });
-
-    const verified = config(
-      "scoring: { priority: { P0: 65 }, verdict: { verified: 0.57 } }\nthresholds: { inline: 57, summary: 20 }",
-    );
-
-    expect(scorer.rate(labels("P0", "critical", "easy", "verified"), verified)).toEqual({
-      score: 57,
-      action: "inline",
-    });
+    expect(defaults.thresholds).toEqual({ inline: 60, summary: 30 });
+    expect(scorer.rate(facts("degraded", "normal", "hard", "verified"), "bug", defaults).action).toBe("summary");
+    expect(scorer.rate(facts("degraded", "unusual", "easy", "verified"), "bug", defaults).action).toBe("stored");
   });
 
-  test("zero thresholds post every unrefuted finding inline", () => {
+  test("the impact points, both trigger penalties, the hard fix penalty and the multiplier come from the config", () => {
     const given = config(
-      "scoring: { fix_effort: { hard: 0 }, nature: { edge_case: 0 }, priority: { P2: 0 } }\nthresholds: { inline: 0, summary: 0 }",
+      "scoring:\n  impact: { broken: 80, security_vuln: 96 }\n  trigger_penalty: { unusual: 30, unknown: 10 }\n  hard_fix_penalty: 5\n  unverified_multiplier: 0.4\n",
     );
 
-    expect(scorer.rate(labels("P2", "edge_case", "hard", "verified"), given)).toEqual({ score: 0, action: "inline" });
+    expect(scorer.rate(facts("broken", "unusual", "hard", "verified"), "bug", given)).toEqual({
+      score: 45,
+      priority: "P2",
+      action: "summary",
+    });
 
-    expect(scorer.rate(labels("P2", "edge_case", "hard", "refuted"), given)).toEqual({ score: 0, action: "stored" });
+    expect(scorer.rate(facts("broken", "unusual", "hard", "unverified"), "bug", given).score).toBe(18);
+    expect(scorer.rate(facts("broken", "unknown", "easy", "verified"), "bug", given).score).toBe(28);
+    expect(scorer.rate(facts("security_vuln", "normal", "hard", "verified"), "bug", given).score).toBe(96);
+    expect(scorer.rate(facts("broken_core", "normal", "hard", "verified"), "bug", given).score).toBe(90);
+  });
+
+  test("the thresholds do not count for an unverified finding", () => {
+    const low = config("thresholds: { inline: 10, summary: 10 }");
+    const high = config("thresholds: { inline: 100, summary: 100 }");
+    const asked = facts("broken", "normal", "easy", "unverified", { open_question: QUESTION });
+    const light = facts("degraded", "normal", "easy", "unverified", { open_question: QUESTION });
+
+    expect(scorer.rate(asked, "bug", low).action).toBe("summary");
+    expect(scorer.rate(asked, "bug", high).action).toBe("summary");
+    expect(scorer.rate(light, "bug", low)).toEqual({ score: 23, priority: "P2", action: "stored" });
+  });
+
+  test("thresholds of 0 give every verified finding a line comment and leave a refuted one stored", () => {
+    const given = config("scoring: { impact: { cosmetic: 0 } }\nthresholds: { inline: 0, summary: 0 }");
+
+    expect(scorer.rate(facts("cosmetic", "n/a", "n/a", "verified"), "bug", given)).toEqual({
+      score: 0,
+      priority: "P3",
+      action: "inline",
+    });
+
+    expect(scorer.rate(facts("cosmetic", "n/a", "n/a", "refuted"), "bug", given).action).toBe("stored");
   });
 
   test("an inline threshold of 100 is still reachable", () => {
     const given = config("thresholds: { inline: 100, summary: 100 }");
 
-    expect(scorer.rate(labels("P0", "critical", "easy", "verified"), given)).toEqual({ score: 95, action: "stored" });
+    expect(scorer.rate(facts("broken_core", "normal", "easy", "verified"), "bug", given)).toEqual({
+      score: 90,
+      priority: "P0",
+      action: "stored",
+    });
 
-    const full = config("scoring: { priority: { P0: 65 } }\nthresholds: { inline: 100, summary: 100 }");
-
-    expect(scorer.rate(labels("P0", "critical", "easy", "verified"), full)).toEqual({ score: 100, action: "inline" });
+    expect(scorer.rate(facts("security_vuln", "normal", "easy", "verified"), "bug", given).action).toBe("inline");
   });
 
-  test("two-decimal weights reach an equal two-decimal threshold", () => {
+  test("penalties above the points of an impact leave the score at 0", () => {
+    const given = config("scoring: { impact: { degraded: 10 }, trigger_penalty: { unusual: 100 } }");
+
+    expect(scorer.rate(facts("degraded", "unusual", "hard", "verified"), "bug", given)).toEqual({
+      score: 0,
+      priority: "P3",
+      action: "stored",
+    });
+
+    expect(scorer.rate(facts("data_loss", "unusual", "hard", "verified"), "bug", given).score).toBe(0);
+  });
+
+  test("two-decimal points reach an equal two-decimal threshold", () => {
     const given = config(
-      "scoring: { priority: { P1: 35.07 }, fix_effort: { hard: 0.29 } }\nthresholds: { inline: 60.36, summary: 20 }",
+      "scoring: { impact: { broken: 75.07 }, hard_fix_penalty: 0.29 }\nthresholds: { inline: 74.78, summary: 30 }",
     );
 
-    expect(scorer.rate(labels("P1", "critical", "hard", "verified"), given)).toEqual({
-      score: 60.36,
+    expect(scorer.rate(facts("broken", "normal", "hard", "verified"), "bug", given)).toEqual({
+      score: 74.78,
+      priority: "P1",
       action: "inline",
     });
   });
 
-  test("near-grid weights and thresholds snap to hundredths so an equal score still reaches the threshold", () => {
+  test("near-grid points and thresholds snap to hundredths so an equal score still reaches the threshold", () => {
     const parsed = config(
-      "scoring: { priority: { P1: 35.00000000000001 } }\nthresholds: { inline: 60.00000000000001, summary: 20.000000000000004 }",
+      "scoring: { impact: { broken: 60.00000000000001 } }\nthresholds: { inline: 60.00000000000001, summary: 30.000000000000004 }",
     );
 
-    expect(parsed.scoring.priority.P1).toBe(35);
-
-    expect(parsed.thresholds).toEqual({ inline: 60, summary: 20 });
-
-    expect(scorer.rate(labels("P1", "critical", "hard", "verified"), parsed)).toEqual({ score: 60, action: "inline" });
+    expect(parsed.scoring.impact.broken).toBe(60);
+    expect(parsed.thresholds).toEqual({ inline: 60, summary: 30 });
+    expect(scorer.rate(facts("broken", "normal", "easy", "verified"), "bug", parsed).action).toBe("inline");
 
     const direct = scoringConfigSchema.parse({
       scoring: parsed.scoring,
-      thresholds: { inline: 60.00000000000001, summary: 20.000000000000004 },
+      thresholds: { inline: 60.00000000000001, summary: 30.000000000000004 },
     });
 
-    expect(scorer.rate(labels("P1", "critical", "hard", "verified"), direct)).toEqual({ score: 60, action: "inline" });
+    expect(scorer.rate(facts("broken", "normal", "easy", "verified"), "bug", direct).action).toBe("inline");
   });
 });
 
 describe("scorer limits", () => {
-  const heavy = config(
-    "scoring:\n  priority: { P0: 100, P1: 100, P2: 100 }\n  nature: { critical: 100, edge_case: 100 }\n  fix_effort: { easy: 100, hard: 100 }",
-  );
-
-  test("caps a weight sum above 100 at the contract maximum", () => {
-    expect(scorer.rate(labels("P0", "critical", "easy", "verified"), heavy)).toEqual({ score: 100, action: "inline" });
-
-    expect(scorer.rate(labels("P2", "edge_case", "hard", "unverified"), heavy)).toEqual({
-      score: 100,
-      action: "inline",
-    });
-  });
-
-  test("keeps a refuted finding at 0 whatever the weights", () => {
-    expect(scorer.rate(labels("P0", "critical", "easy", "refuted"), heavy)).toEqual({ score: 0, action: "stored" });
-  });
-
-  test("refuses a label the config has no weight for", () => {
+  test("refuses a label it has no points for", () => {
     const given = config();
+    const impact = { ...facts("broken", "normal", "easy", "verified"), impact: "minor" } as unknown as JudgeFacts;
 
-    const bad = { ...labels("P0", "critical", "easy", "verified"), priority: "P3" } as unknown as JudgeLabels;
+    expect(() => scorer.rate(impact, "bug", given)).toThrow("unknown impact label: minor");
 
-    expect(() => scorer.rate(bad, given)).toThrow("unknown priority label: P3");
+    const inherited = { ...facts("broken", "normal", "easy", "verified"), impact: "toString" } as unknown as JudgeFacts;
 
-    const inherited = { ...labels("P0", "critical", "easy", "verified"), nature: "toString" } as unknown as JudgeLabels;
+    expect(() => scorer.rate(inherited, "bug", given)).toThrow("unknown impact label: toString");
 
-    expect(() => scorer.rate(inherited, given)).toThrow("unknown nature label: toString");
+    const trigger = {
+      ...facts("broken", "normal", "easy", "verified"),
+      trigger: "unreachable",
+    } as unknown as JudgeFacts;
+
+    expect(() => scorer.rate(trigger, "bug", given)).toThrow("unknown trigger label: unreachable");
   });
 
   test("the scoring schema refuses a config outside its ranges", () => {
@@ -204,21 +537,25 @@ describe("scorer limits", () => {
 
     expect(problems(base)).toBe("");
 
-    const negative = { ...base, scoring: { ...base.scoring, priority: { ...base.scoring.priority, P1: -1 } } };
+    const negative = { ...base, scoring: { ...base.scoring, impact: { ...base.scoring.impact, broken: -1 } } };
 
-    expect(problems(negative)).toContain("/scoring/priority/P1:");
+    expect(problems(negative)).toContain("/scoring/impact/broken:");
 
-    const boosted = { ...base, scoring: { ...base.scoring, verdict: { ...base.scoring.verdict, verified: 1.5 } } };
+    const boosted = { ...base, scoring: { ...base.scoring, unverified_multiplier: 1.5 } };
 
-    expect(problems(boosted)).toContain("/scoring/verdict/verified:");
+    expect(problems(boosted)).toContain("/scoring/unverified_multiplier:");
+
+    const penalty = { ...base, scoring: { ...base.scoring, trigger_penalty: { unusual: 101, unknown: 5 } } };
+
+    expect(problems(penalty)).toContain("/scoring/trigger_penalty/unusual:");
 
     const nan = { ...base, thresholds: { ...base.thresholds, inline: Number.NaN } };
 
     expect(problems(nan)).toContain("/thresholds/inline:");
 
-    const finePriority = { ...base, scoring: { ...base.scoring, priority: { ...base.scoring.priority, P1: 35.004 } } };
+    const fine = { ...base, scoring: { ...base.scoring, impact: { ...base.scoring.impact, broken: 75.004 } } };
 
-    expect(problems(finePriority)).toContain("/scoring/priority/P1:");
+    expect(problems(fine)).toContain("/scoring/impact/broken:");
 
     const fineInline = { ...base, thresholds: { ...base.thresholds, inline: 60.004 } };
 

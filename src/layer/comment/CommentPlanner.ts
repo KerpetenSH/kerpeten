@@ -21,8 +21,9 @@ import { WrittenFindings } from "./WrittenFindings.ts";
  *
  * The rules, in this order:
  *
- * 1. A finding the scorer stored stays stored: a refuted one, one the judge did not label and one under the summary
- *    threshold. It is never written. The summary counts the findings the judge did not label, so it never says that
+ * 1. A finding the scorer stored stays stored: a refuted one, one the judge did not label, a verified one under the
+ *    summary threshold and an unverified one that has no open question or whose impact is lighter than `broken`. It
+ *    is never written. The summary counts the findings the judge did not label, so it never says that
  *    the review found nothing while such a finding exists.
  * 2. A finding that a line comment of Kerpeten on the merge request already stands for, at the same commit, file and
  *    lines, is a duplicate and is not written again.

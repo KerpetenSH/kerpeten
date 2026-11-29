@@ -109,9 +109,11 @@ export function finding(fields: Partial<Exclude<JudgedFinding, JudgeErrorFields>
   return {
     ...reviewed,
     verdict: "verified",
-    priority: "P1",
-    nature: "critical",
+    impact: "broken",
+    trigger: "normal",
     fix_effort: "easy",
+    origin: "introduced",
+    priority: "P1",
     rationale: "b is never checked",
     score: 70,
     action: "inline",

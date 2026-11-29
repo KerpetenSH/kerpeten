@@ -8,7 +8,8 @@ import type { CandidateStep } from "./CandidateStep.ts";
 /** Judges every kept finding in the judge pool; with no kept finding no judge runs and `judged` is undefined. */
 @FlowStep({
   name: "judge",
-  description: "Has the judge model check and label every kept finding; with no kept finding no judge runs.",
+  description:
+    "Has the judge model check every kept finding and mark the facts it found; with no kept finding no judge runs.",
 })
 export class JudgeStep extends FlowStepBase {
   @Inject(Names.NOW)

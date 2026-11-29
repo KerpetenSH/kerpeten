@@ -189,6 +189,7 @@ export interface SummaryFacts {
 export interface CommentWordSet {
   readonly heading: string;
   readonly fix: string;
+  readonly openQuestion: string;
   readonly thumbsDown: string;
   readonly nothing: string;
   readonly untitled: string;

@@ -1,5 +1,6 @@
 import { cut, oneLine, shortLine } from "../../text/text-utils.ts";
 import type { CutText } from "../../text/types/text.ts";
+import { countedVerdict } from "../scoring/scoring-utils.ts";
 import { CommentMarker } from "./CommentMarker.ts";
 import { SafeMarkdown } from "./SafeMarkdown.ts";
 import type {
@@ -21,6 +22,11 @@ import type {
  * and a fix end with a note that says they were cut, and the summary lists the findings that fit and says how many it
  * does not show. The marker is never cut.
  *
+ * A text shows the category of its finding and the priority the scorer derived, `P0` to `P3`. A finding of the
+ * summary that counts as unverified shows its open question, when the judge named one: that question is why the
+ * finding is in the summary, and its answer settles the finding. A line comment never has one, because no unverified
+ * finding gets a line comment.
+ *
  * The review is of the commit `headSha`, and `reviewed` says which commits it looked at. The marker of a line comment
  * names `headSha`. The marker of the summary names the last reviewed commit of the merge request: `headSha` when the
  * run was whole, and the commit the run started from when it was not, which is so for a partial run, for a run whose
@@ -37,6 +43,8 @@ export class CommentTexts {
   public static readonly MAX_FIX = 10_000;
 
   public static readonly MAX_SUMMARY_BODY = 10_000;
+
+  public static readonly MAX_QUESTION = 1_000;
 
   private static readonly MAX_REASON = 100;
 
@@ -86,9 +94,10 @@ export class CommentTexts {
    * The summary comment: the heading, the commit and the count of line comments, the note of an incremental review,
    * the count of findings whose comment failed to be written, the count of findings the judge could not judge, the
    * note of a partial review, the note of a diff that was cut at the reviewer's input limit, the findings of `listed`
-   * in their order and the marker. With nothing listed, nothing on a line, nothing already written, no failed write
-   * and no finding the judge could not judge it says that the review found nothing to report; it never says so while
-   * a finding is left without its comment or without its judgement.
+   * in their order and the marker. A finding is its title, its place with category and priority, its body, its open
+   * question when it counts as unverified, and its fix. With nothing listed, nothing on a line, nothing already
+   * written, no failed write and no finding the judge could not judge it says that the review found nothing to report;
+   * it never says so while a finding is left without its comment or without its judgement.
    *
    * The marker names the reviewed commit only when the run was whole: no failed write, no finding the judge could not
    * judge, no early end and no cut diff. Otherwise it names the commit the run started from.
@@ -156,7 +165,28 @@ export class CommentTexts {
     const labels = [CommentTexts.place(finding), ...CommentTexts.labels(finding)].join(CommentTexts.LABEL_SEPARATOR);
     const body = this.fitted(finding.body, CommentTexts.MAX_SUMMARY_BODY);
 
-    return CommentTexts.joined([`### ${this.title(finding).text}\n${labels}`, body.text, this.fix(finding).text]);
+    return CommentTexts.joined([
+      `### ${this.title(finding).text}\n${labels}`,
+      body.text,
+      this.question(finding),
+      this.fix(finding).text,
+    ]);
+  }
+
+  /**
+   * The open question of a finding that counts as unverified, on one line behind its label; empty for every other
+   * finding and when the judge named no question.
+   */
+  private question(finding: RankedFinding): string {
+    if ("judge_error" in finding || finding.open_question === undefined) return "";
+
+    if (countedVerdict(finding) !== "unverified") return "";
+
+    const question = oneLine(finding.open_question);
+
+    if (question === "") return "";
+
+    return this.fitted(`${this.words.openQuestion} ${question}`, CommentTexts.MAX_QUESTION).text;
   }
 
   /** How many of `items` the summary shows, from the first on, so that it stays in the limit with its fixed text of `fixed` characters. */

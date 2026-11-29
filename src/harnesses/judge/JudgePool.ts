@@ -103,9 +103,9 @@ export class JudgePool {
       const ms = options.now() - start;
 
       if ("labels" in slot.outcome) {
-        const { verdict, priority, nature } = slot.outcome.labels;
+        const { verdict, impact, trigger, origin } = slot.outcome.labels;
 
-        log.info("finding judged", { file: finding.file, verdict, priority, nature, ms });
+        log.info("finding judged", { file: finding.file, verdict, impact, trigger, origin, ms });
       } else {
         log.info("finding not judged", { file: finding.file, reason: slot.outcome.judgeError.reason, ms });
       }

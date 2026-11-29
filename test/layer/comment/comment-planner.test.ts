@@ -246,6 +246,48 @@ describe("comment planner: line comments", () => {
     expect(plan.summary.body).toContain("### Division by zero is not handled\n`src/a.ts:6` · bug · P1");
     expect(plan.counts).toEqual({ inline: 0, summary: 1, duplicate: 0, stored: 0 });
   });
+
+  test("an unverified finding the scorer gave the summary is listed with its open question, also inside a hunk and after the line comments were written", () => {
+    const asked = finding({
+      title: "Asked",
+      verdict: "unverified",
+      trigger: "unknown",
+      priority: "P2",
+      open_question: "Can a caller pass 0 for b?",
+      score: 35,
+      action: "summary",
+    });
+
+    const stored = finding({ title: "Not asked", verdict: "unverified", score: 38, action: "stored" });
+    const plan = planner.plan(planInput([finding(), asked, stored]));
+
+    const listed =
+      "### Asked\n`src/a.ts:6` · bug · P2\n\n`div(a, b)` returns Infinity when b is 0.\n\n**Open question:** Can a caller pass 0 for b?\n\n**Fix:** Check b before dividing.";
+
+    expect(actions(plan.findings)).toEqual([
+      "Division by zero is not handled: inline",
+      "Asked: summary",
+      "Not asked: stored",
+    ]);
+
+    expect(plan.findings[1]).toEqual(asked);
+    expect(plan.lineComments.length).toBe(1);
+    expect(plan.lineComments[0]?.body).not.toContain("Open question");
+    expect(plan.summary.body).toContain(listed);
+    expect(plan.summary.body).not.toContain("Not asked");
+    expect(plan.counts).toEqual({ inline: 1, summary: 1, duplicate: 0, stored: 1 });
+
+    const after = planner.afterLineComments({
+      plan,
+      results: [{ kind: "written", ref: REF }],
+      headSha: HEAD,
+      reviewed: WHOLE_CHANGE,
+      language: "en",
+    });
+
+    expect(after.summary.body).toContain(listed);
+    expect(planner.afterSummary(after, SUMMARY_REF).findings[1]).toEqual({ ...asked, comment_ref: SUMMARY_REF });
+  });
 });
 
 describe("comment planner: the limit of line comments", () => {

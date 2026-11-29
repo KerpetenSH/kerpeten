@@ -9,6 +9,7 @@ export class CommentWords {
   public static readonly ENGLISH: CommentWordSet = {
     heading: "## Kerpeten review",
     fix: "**Fix:**",
+    openQuestion: "**Open question:**",
     thumbsDown: "👎 If you do not want this finding again, react with 👎; you can reply with the reason.",
     nothing: "The review found nothing to report.",
     untitled: "(no title)",
@@ -30,6 +31,7 @@ export class CommentWords {
   public static readonly TURKISH: CommentWordSet = {
     heading: "## Kerpeten incelemesi",
     fix: "**Düzeltme:**",
+    openQuestion: "**Açık soru:**",
     thumbsDown: "👎 Bu bulgu tekrar gelmesin istiyorsan 👎 bas; nedenini cevap olarak yazabilirsin.",
     nothing: "İnceleme bildirilecek bir şey bulmadı.",
     untitled: "(başlıksız)",
