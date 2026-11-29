@@ -40,6 +40,7 @@ describe("capabilities", () => {
       "git-root",
       "github-comment-writer",
       "github-platform",
+      "gitlab-comment-writer",
       "gitlab-platform",
       "repo-jail (permission: repo:read)",
       "ripgrep (permission: repo:search)",
@@ -85,6 +86,7 @@ describe("capabilities", () => {
       "git-root": undefined,
       "github-comment-writer": undefined,
       "github-platform": undefined,
+      "gitlab-comment-writer": undefined,
       "gitlab-platform": undefined,
       "repo-jail": "repo:read",
       ripgrep: "repo:search",
@@ -97,7 +99,7 @@ describe("capabilities", () => {
       /^@Capability\(/m.test(readFileSync(join(root, path), "utf8")),
     );
 
-    expect(marked.length).toBe(17);
+    expect(marked.length).toBe(18);
     expect((await registered()).length).toBe(marked.length);
   });
 });

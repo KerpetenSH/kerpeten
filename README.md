@@ -78,15 +78,15 @@ findings: 4
 
 The review covers the commits of your branch that are not on the default branch of `origin`. `--base <branch or commit>` picks another base. `--mr <n>` reviews GitHub pull request `n` or GitLab merge request `n` of the project the `origin` remote names, with its title and description, read through the GitHub CLI (`gh`) or the GitLab CLI (`glab`).
 
-With `--dry-run` nothing is written anywhere: the findings are printed. Without it, a review of a GitHub pull request writes its comments to the pull request, from the account `gh` is signed in with:
+With `--dry-run` nothing is written anywhere: the findings are printed. Without it, a review of a GitHub pull request or a GitLab merge request writes its comments there, from the account `gh` or `glab` is signed in with:
 
 ```sh
 kerpeten review --mr 12
 ```
 
-It writes one comment on the lines of each finding that earns one, and one summary comment, which a later run updates. Writing to a GitLab merge request is not built yet.
+It writes one comment on the lines of each finding that earns one, and one summary comment, which a later run updates. On GitLab the comments on lines are published together, like a review you submit by hand. That publishes every draft comment your account has on the merge request, so Kerpeten does not start while a draft of your own is waiting there: publish or delete it first, or run Kerpeten with another account.
 
-The first run reviews the whole pull request. A later run reviews only the commits that came after the last reviewed one, and its summary lists only what it found in them; the comments of earlier runs stay where they are. When no commit is new, the run says so, calls no model and writes nothing. Kerpeten reads the last reviewed commit from the summary comment that your own account wrote, and keeps it nowhere else. In a GitHub Actions job that account is the one of the workflow's token, `github-actions[bot]`. When it cannot use that commit, for example after a rebase, it reviews the whole pull request and says why. A run that did not read everything, because it stopped early or because its diff was longer than the reviewer's input limit, says so in its summary and leaves the last reviewed commit where it was, so the next run reviews the same commits again. `--full` reviews the whole pull request again:
+The first run reviews the whole pull request or merge request. A later run reviews only the commits that came after the last reviewed one, and its summary lists only what it found in them; the comments of earlier runs stay where they are. When no commit is new, the run says so, calls no model and writes nothing. Kerpeten reads the last reviewed commit from the summary comment that your own account wrote, and keeps it nowhere else. In a GitHub Actions job that account is the one of the workflow's token, `github-actions[bot]`. When it cannot use that commit, for example after a rebase, it reviews the whole pull request and says why. A run that did not read everything, because it stopped early or because its diff was longer than the reviewer's input limit, says so in its summary and leaves the last reviewed commit where it was, so the next run reviews the same commits again. `--full` reviews the whole pull request again:
 
 ```sh
 kerpeten review --mr 12 --full
@@ -111,7 +111,7 @@ Another endpoint that speaks the API of one of these providers works too, with `
 4. **Judge.** Each finding goes to the judge model in its own call. The judge checks it against the code and labels it: `verified`, `unverified` or `refuted`, with a priority, a nature and the effort of the fix.
 5. **Scorer.** The labels become a score from 0 to 100. The score decides what a posted review would do with the finding: a comment on its line, a line in the summary, or nothing.
 6. **Comment plan.** For a pull request or merge request, Kerpeten decides what it would write: which findings become comments on lines of the diff, which go to the one summary comment and which are already written.
-7. **Comments.** Without `--dry-run`, Kerpeten writes the plan to the GitHub pull request: the comments on lines as one review, then the summary comment. A comment GitHub does not take on its lines goes to the summary.
+7. **Comments.** Without `--dry-run`, Kerpeten writes the plan to the pull request or merge request: the comments on lines as one review, then the summary comment. A comment the platform does not take on its lines goes to the summary.
 
 ## Commands
 
@@ -119,7 +119,7 @@ Another endpoint that speaks the API of one of these providers works too, with `
 | --- | --- |
 | `kerpeten init` | Asks for the models and the comment language, writes `.kerpeten.yml` and checks the setup |
 | `kerpeten review --dry-run [--base <rev>] [--mr <n>] [--full] [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews the change and prints the findings; writes nothing |
-| `kerpeten review --mr <n> [--full] [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews GitHub pull request `n`, or with a last reviewed commit only the commits after it, writes its comments to the pull request and prints the findings; `--full` reviews the whole pull request |
+| `kerpeten review --mr <n> [--full] [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews GitHub pull request `n` or GitLab merge request `n`, or with a last reviewed commit only the commits after it, writes its comments to it and prints the findings; `--full` reviews the whole change |
 | `kerpeten auth login \| logout \| status [--models]` | Signs in with ChatGPT for models with `provider: chatgpt` |
 | `kerpeten self-check` | Checks the build without the network |
 | `kerpeten capabilities` | Lists what the build can reach (git, the file system, other processes) with the permission each one needs, the permission groups, and the harnesses with the permissions they list |

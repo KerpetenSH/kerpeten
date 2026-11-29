@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { CapabilityUses, capabilitySpec, harnessSpec } from "@kerpetensh/harness-kit";
 import { GitHubCommentWriter } from "../../src/capability/platform/GitHubCommentWriter.ts";
 import { GitHubPlatform } from "../../src/capability/platform/GitHubPlatform.ts";
+import { GitLabCommentWriter } from "../../src/capability/platform/GitLabCommentWriter.ts";
 import { GitLabPlatform } from "../../src/capability/platform/GitLabPlatform.ts";
 import { OriginProject } from "../../src/capability/platform/OriginProject.ts";
 import { PlatformChoice } from "../../src/capability/platform/PlatformChoice.ts";
@@ -24,12 +25,18 @@ const READERS = ["src/app/KerpetenApp.ts", "src/workflow/review/", "src/workflow
 
 const PLATFORMS = [
   { capability: GitHubPlatform, file: "GitHubPlatform.ts", reads: ["account", "comments", "mergeRequest"] },
-  { capability: GitLabPlatform, file: "GitLabPlatform.ts", reads: ["comments", "mergeRequest"] },
+  { capability: GitLabPlatform, file: "GitLabPlatform.ts", reads: ["account", "comments", "mergeRequest"] },
 ];
 
 const WRITER = { capability: GitHubCommentWriter, file: "GitHubCommentWriter.ts" };
 
+const GITLAB_WRITER = { capability: GitLabCommentWriter, file: "GitLabCommentWriter.ts" };
+
+const WRITERS = [WRITER, GITLAB_WRITER];
+
 const GITHUB_CLI = "GitHubCli.ts";
+
+const GITLAB_CLI = "GitLabCli.ts";
 
 const CONCRETE = /\bfrom\s*["'][^"']*capability\/platform\/Git(?:Hub|Lab)(?:Platform|CommentWriter|Cli)\.ts["']/;
 
@@ -69,7 +76,7 @@ test("no workflow names a platform capability: the flow steps take the platform 
   expect(naming).toEqual([]);
 
   expect(CapabilityUses.of(PlatformChoice).map((use) => use.capability)).toEqual(
-    expect.arrayContaining([...PLATFORMS.map((platform) => platform.capability), WRITER.capability]),
+    expect.arrayContaining([...PLATFORMS, ...WRITERS].map((platform) => platform.capability)),
   );
 
   expect(CapabilityUses.of(MergeRequestStep).map((use) => use.capability)).toEqual([PlatformChoice]);
@@ -99,14 +106,14 @@ function reachedByTools(): Set<object> {
   return reached;
 }
 
-test("the platform capabilities, the writer among them, declare no permission, so no tool can take them, and no tool of a harness reaches them or the platform choice", () => {
+test("the platform capabilities, the writers among them, declare no permission, so no tool can take them, and no tool of a harness reaches them or the platform choice", () => {
   const reached = reachedByTools();
 
   expect(reached).toContain(RepoJail);
   expect(reached).not.toContain(PlatformChoice);
   expect(reached).not.toContain(OriginProject);
 
-  for (const { capability } of [...PLATFORMS, WRITER]) {
+  for (const { capability } of [...PLATFORMS, ...WRITERS]) {
     expect(capabilitySpec(capability).permission).toBeUndefined();
     expect(reached).not.toContain(capability);
   }
@@ -136,10 +143,24 @@ test("the GitHub reader starts gh only through the shared GET: neither it nor wh
   expect(published({ prototype: Object.getPrototypeOf(GitHubPlatform.prototype) }, GITHUB_CLI)).toEqual([]);
 });
 
-test("the GitHub writer has two typed methods and makes three fixed requests, with the text on standard input", () => {
+test("the GitLab reader starts glab only through the shared GET: neither it nor the base it extends can write", () => {
+  const reader = platformSource("GitLabPlatform.ts");
+  const shared = platformSource(GITLAB_CLI);
+
+  expect(reader).toContain("export class GitLabPlatform extends GitLabCli ");
+  expect(reader).not.toMatch(/this\.(?:stream|collect)\(|--method/);
+
+  expect(shared).not.toMatch(WRITES);
+  expect([...shared.matchAll(/"--method", "(\w+)"/g)].map((match) => match[1])).toEqual(["GET"]);
+  expect(shared.match(/this\.(?:stream|collect)\(/g)).toEqual(["this.stream("]);
+  expect(shared).toContain('const read = [...GitLabCli.READ, "--hostname", project.host, ...args];');
+  expect(published({ prototype: Object.getPrototypeOf(GitLabPlatform.prototype) }, GITLAB_CLI)).toEqual([]);
+});
+
+test("the GitHub writer has three typed methods and makes three fixed requests, with the text on standard input", () => {
   const source = platformSource(WRITER.file);
 
-  expect(published(WRITER.capability, WRITER.file)).toEqual(["writeLineComments", "writeSummary"]);
+  expect(published(WRITER.capability, WRITER.file)).toEqual(["blocked", "writeLineComments", "writeSummary"]);
   expect(source).not.toMatch(/^ {2}public (?:async )?\w+\([^)]*(?:args|string\[\])/m);
 
   expect([...source.matchAll(/"--method", "(\w+)"/g)].map((match) => match[1]).sort()).toEqual(["PATCH", "POST"]);
@@ -167,8 +188,57 @@ test("the GitHub writer has two typed methods and makes three fixed requests, wi
   ]);
 });
 
-test("the platform capabilities, the writer and the platform choice take the project from the origin remote, and only the origin project reads the URL of a remote", () => {
-  for (const user of [...PLATFORMS.map((platform) => platform.capability), WRITER.capability, PlatformChoice]) {
+test("the GitLab writer has three typed methods and makes five fixed requests, with the text on standard input and no input for a request without a body", () => {
+  const source = platformSource(GITLAB_WRITER.file);
+
+  expect(published(GITLAB_WRITER.capability, GITLAB_WRITER.file)).toEqual([
+    "blocked",
+    "writeLineComments",
+    "writeSummary",
+  ]);
+
+  expect(source).toContain("export class GitLabCommentWriter extends GitLabCli ");
+  expect(source).not.toMatch(/^ {2}public (?:async )?\w+\([^)]*(?:args|string\[\])/m);
+
+  expect([...source.matchAll(/"--method", "(\w+)"/g)].map((match) => match[1]).sort()).toEqual([
+    "DELETE",
+    "POST",
+    "PUT",
+  ]);
+
+  expect(source).not.toMatch(/\bPATCH\b|--field|--raw-field|"-[fFX]"/);
+
+  expect(source.match(/this\.(?:stream|collect)\(/g)).toEqual(["this.stream("]);
+
+  expect(source).toContain(
+    'const write = [...method, ...GitLabCommentWriter.AS_LINES, "--hostname", project.host, path, ...from];',
+  );
+
+  expect(source).toContain("const from = body === undefined ? [] : GitLabCommentWriter.FROM_STDIN;");
+  expect(source).toContain('private static readonly FROM_STDIN: readonly string[] = ["--input", "-"];');
+  expect(source).toContain('private static readonly AS_LINES: readonly string[] = ["--output", "ndjson"];');
+
+  expect(source).toMatch(
+    /const path = `projects\/\$\{project\.segment\}\/merge_requests\/\$\{number\}\/\$\{endpoint\}`;/,
+  );
+
+  const sent = [...source.matchAll(/this\.send\(\s*target,\s*GitLabCommentWriter\.(\w+),\s*(`[^`]*`|"[^"]*")/g)];
+
+  expect(source.match(/this\.send\(/g)?.length).toBe(sent.length);
+
+  const shown = sent.map((match) => `${match[1]} ${match[2]?.slice(1, -1).replace(/\$\{([\w.]+)\}/g, "<$1>")}`);
+
+  expect(shown.sort()).toEqual([
+    "CREATE draft_notes",
+    "CREATE draft_notes/bulk_publish",
+    "CREATE notes",
+    "REMOVE draft_notes/<draft>",
+    "UPDATE notes/<ref.id>",
+  ]);
+});
+
+test("the platform capabilities, the writers and the platform choice take the project from the origin remote, and only the origin project reads the URL of a remote", () => {
+  for (const user of [...[...PLATFORMS, ...WRITERS].map((platform) => platform.capability), PlatformChoice]) {
     expect(CapabilityUses.of(user).map((use) => use.capability)).toContain(OriginProject);
   }
 
@@ -178,7 +248,7 @@ test("the platform capabilities, the writer and the platform choice take the pro
 
   expect(reading).toEqual(["src/capability/git/Git.ts", "src/capability/platform/OriginProject.ts"]);
 
-  for (const file of [GITHUB_CLI, "GitLabPlatform.ts", WRITER.file]) {
+  for (const file of [GITHUB_CLI, GITLAB_CLI, ...WRITERS.map((writer) => writer.file)]) {
     const source = platformSource(file);
 
     expect(source).not.toMatch(/\{owner\}\/\{repo\}|:fullpath/);

@@ -8,10 +8,10 @@ import type {
 } from "../../../src/capability/platform/types/platform.ts";
 
 /**
- * A platform choice that is GitHub with the writer it was given, or a platform without a writer when it was given
- * none. Its platform reads one merge request, the one it was given as `current`, or fails with the error it was given
- * in its place; `reads` counts those reads. Its account is the `login` it was given, none when it was given none, or
- * the read fails with the error it was given in its place; `accountReads` counts those reads.
+ * A platform choice that is GitHub with the writer it was given, or GitLab with a writer that cannot be asked for
+ * when it was given none. Its platform reads one merge request, the one it was given as `current`, or fails with the error it was given
+ * in its place; `reads` counts those reads. Its account is the `login` it was given, or the read fails with the error
+ * it was given in its place, and with an error of its own when it was given none; `accountReads` counts those reads.
  */
 export class GivenPlatformChoice extends PlatformChoice implements Platform {
   public reads = 0;
@@ -29,8 +29,10 @@ export class GivenPlatformChoice extends PlatformChoice implements Platform {
     this.login = login;
   }
 
-  public override async account(): Promise<string | undefined> {
+  public override async account(): Promise<string> {
     this.accountReads++;
+
+    if (this.login === undefined) throw new Error("no account was given");
 
     if (this.login instanceof Error) throw this.login;
 
@@ -41,7 +43,9 @@ export class GivenPlatformChoice extends PlatformChoice implements Platform {
     return this.given === undefined ? "gitlab" : "github";
   }
 
-  public override async writer(): Promise<PlatformWriter | undefined> {
+  public override async writer(): Promise<PlatformWriter> {
+    if (this.given === undefined) throw new Error("no writer was given");
+
     return this.given;
   }
 

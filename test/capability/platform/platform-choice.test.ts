@@ -178,7 +178,7 @@ describe("platform choice", () => {
     }
   });
 
-  test("the account is the one gh is signed in with on GitHub, and none is read on GitLab", async () => {
+  test("the account is the one the tool of the platform is signed in with: gh on GitHub, glab on GitLab", async () => {
     const limits = { bytes: PlatformLimits.READ_BYTES, ms: PlatformLimits.READ_MS };
     const onGitHub = repo("https://github.com/acme/shop.git");
     const onGitLab = repo("https://gitlab.com/acme/shop.git");
@@ -188,7 +188,7 @@ describe("platform choice", () => {
       config: {},
       ghCommand: fakeGh(dir, { user: { stdout: '{"login":"Ada"}' } }),
       ghLimits: limits,
-      glabCommand: fakeGlab(dir, {}),
+      glabCommand: fakeGlab(dir, { user: { stdout: '{"id":7,"username":"ada-bot"}\n' } }),
       glabLimits: limits,
     });
 
@@ -197,9 +197,10 @@ describe("platform choice", () => {
 
     expect(await github.account()).toBe("Ada");
     expect(ghCalls(onGitHub).map((call) => call.at(-1))).toEqual(["user"]);
+    expect(glabCalls(onGitHub)).toEqual([]);
 
-    expect(await gitlab.account()).toBeUndefined();
-    expect(glabCalls(onGitLab)).toEqual([]);
+    expect(await gitlab.account()).toBe("ada-bot");
+    expect(glabCalls(onGitLab).map((call) => call.at(-1))).toEqual(["user"]);
     expect(ghCalls(onGitLab)).toEqual([]);
   });
 

@@ -469,6 +469,214 @@ describe("safe markdown: text that acts", () => {
   });
 });
 
+describe("safe markdown: what GitLab would act on", () => {
+  /** What a reader sees of `text` outside code: the rendered HTML without its code spans and code blocks. */
+  function outsideCode(text: string): string {
+    return rendered(text).replace(/<pre>[\s\S]*?<\/pre>|<code>[\s\S]*?<\/code>/g, "");
+  }
+
+  /** The lines of `text` outside its fenced code blocks that GitLab would run as a quick action. */
+  function quickActions(text: string): string[] {
+    const running: string[] = [];
+    let fenced = false;
+
+    for (const line of text.split("\n")) {
+      if (/^(?:```|~~~)/.test(line)) fenced = !fenced;
+      else if (!fenced && /^\s*\/[A-Za-z_]/.test(line)) running.push(line);
+    }
+
+    return running;
+  }
+
+  test("a reference to a merge request or an epic goes into a code span, with the project or the group before it", () => {
+    expect(SafeMarkdown.block("See !12, group/sub/project!34 and (!5).")).toBe(
+      "See `!12`, `group/sub/project!34` and (`!5`).",
+    );
+
+    expect(SafeMarkdown.block("Epic &12 and group&7, also _&3_ and x_&4.")).toBe(
+      "Epic `&12` and `group&7`, also _`&3`_ and `x_&4`.",
+    );
+  });
+
+  test("a ! or an & that starts no number stays: an image, a negation, an and, a character reference", () => {
+    for (const text of [
+      "![alt](https://example.com/a.png)",
+      "![x]",
+      "wow! 12",
+      "a != b and !done",
+      "a && b, R&D, a & 1",
+      "&amp; &lt; &#65;",
+    ]) {
+      expect(SafeMarkdown.block(text)).toBe(text);
+    }
+
+    expect(rendered(SafeMarkdown.block("![alt](https://example.com/a.png)"))).toContain("<img ");
+  });
+
+  test("the short form GL-12 is code like GH-12, and inside a word it stays", () => {
+    expect(SafeMarkdown.block("GL-12 gl-3 _GL-9_ (GL-4) GH-12")).toBe("`GL-12` `gl-3` _`GL-9`_ (`GL-4`) `GH-12`");
+    expect(SafeMarkdown.block("xGL-12 ANGL-12 9GL-1")).toBe("xGL-12 ANGL-12 9GL-1");
+  });
+
+  test("the forms in brackets for an issue, a work item and an epic are code; any other text in brackets stays", () => {
+    expect(SafeMarkdown.block("[issue:12] [work_item:acme/shop/7] [epic:3] [Issue:1](https://example.com)")).toBe(
+      "`[issue:12]` `[work_item:acme/shop/7]` `[epic:3]` `[Issue:1]`(https://example.com)",
+    );
+
+    for (const text of ["[issue]", "[a link](https://example.com)", "[x: 1]", "list[issue:1", "[note:12]"]) {
+      expect(SafeMarkdown.block(text)).toBe(text);
+    }
+  });
+
+  test("a label, a milestone and a snippet go into a code span, by name, in quotes and by number", () => {
+    expect(SafeMarkdown.block('~bug ~"to do" ~12, a~b and (~x.y)')).toBe('`~bug` `~"to do"` `~12`, a`~b` and (`~x.y`)');
+
+    expect(SafeMarkdown.block('%v1.0 %"next one" %12 and a%b.')).toBe('`%v1.0` `%"next one"` `%12` and a`%b`.');
+
+    expect(SafeMarkdown.block("$12, project$3 and ($4)")).toBe("`$12`, project`$3` and (`$4`)");
+  });
+
+  test("a ~, a % or a $ that starts no name stays: struck text, a home folder, a per cent, a variable", () => {
+    for (const text of ["~~gone~~ and ~~~", "~/.config and ~ 5", "100% of 50%, a % b", "$HOME, $x and $ 5"]) {
+      expect(SafeMarkdown.block(text)).toBe(text);
+    }
+
+    expect(rendered(SafeMarkdown.block("~~gone~~"))).toBe("<p><del>gone</del></p>\n");
+  });
+
+  test("struck text stays struck when it is plain, with its own text treated; any other ~~ is text, and a name after it is a label", () => {
+    expect(SafeMarkdown.block("~~see !12 now~~")).toBe("~~see `!12` now~~");
+    expect(rendered(SafeMarkdown.block("~~see !12 now~~"))).toBe("<p><del>see <code>!12</code> now</del></p>\n");
+    expect(SafeMarkdown.block("~~old~~new and a~~b c~~.")).toBe("~~old~~new and a~~b c~~.");
+    expect(rendered(SafeMarkdown.block("~~fixes 12~~"))).toBe("<p><del>fixes 12</del></p>\n");
+
+    expect(SafeMarkdown.block("~~bug")).toBe("~`~bug`");
+    expect(SafeMarkdown.block("~~bug ~~")).toBe("~`~bug` ~~");
+    expect(SafeMarkdown.block("~~a *b~~ c*")).toBe("~`~a` *b~~ c*");
+    expect(SafeMarkdown.block("a ~~~bug~~")).toBe("a ~~`~bug`~~");
+    expect(SafeMarkdown.block("\\~~bug~~")).toBe("\\~`~bug`~~");
+  });
+
+  test("a backslash before such a character hides nothing: it is dropped, and the text is code all the same", () => {
+    expect(SafeMarkdown.block("\\!12 \\&12 \\~bug \\%v1 \\$3 \\[issue:1]")).toBe(
+      "`!12` `&12` `~bug` `%v1` `$3` `[issue:1]`",
+    );
+
+    expect(SafeMarkdown.block("\\[text\\] \\! \\~ \\% \\$ \\&")).toBe("\\[text\\] \\! \\~ \\% \\$ \\&");
+    expect(SafeMarkdown.block("see \\GL-12 and \\group/project!3")).toBe("see \\\\`GL-12` and \\\\`group/project!3`");
+  });
+
+  test("a word that starts a line with / goes into a code span, also after spaces, so no quick action runs", () => {
+    expect(SafeMarkdown.block("/title X")).toBe("`/title` X");
+    expect(SafeMarkdown.block("/close")).toBe("`/close`");
+    expect(SafeMarkdown.block("  /close")).toBe("  `/close`");
+    expect(SafeMarkdown.block("\t/merge now")).toBe("\t`/merge` now");
+    expect(SafeMarkdown.block("/label ~bug @octocat #12")).toBe("`/label` `~bug` `@octocat` `#12`");
+    expect(SafeMarkdown.block("Text.\n/close\n\n/assign @octocat")).toBe("Text.\n`/close`\n\n`/assign` `@octocat`");
+    expect(SafeMarkdown.block("**Fix:**\n/approve")).toBe("**Fix:**\n`/approve`");
+  });
+
+  test("a path at the start of a line is one code span", () => {
+    expect(SafeMarkdown.block("/usr/bin/env node")).toBe("`/usr/bin/env` node");
+    expect(SafeMarkdown.block("/etc/hosts")).toBe("`/etc/hosts`");
+
+    expect(rendered(SafeMarkdown.block("/usr/bin is on the PATH"))).toBe(
+      "<p><code>/usr/bin</code> is on the PATH</p>\n",
+    );
+  });
+
+  test("a / that starts no word, or no line, stays: after the mark of a quote or a list, after a backslash, inside a line", () => {
+    for (const text of [
+      "> /title X",
+      "- /title X",
+      "1. /title X",
+      "\\/title X",
+      "a /title X",
+      "see src/a.ts and /title",
+      "/ title",
+      "//comment",
+      "/123",
+      "/* a comment */",
+    ]) {
+      expect(SafeMarkdown.block(text)).toBe(text);
+    }
+  });
+
+  test("inside code nothing changes: a code span and a fenced block keep such text, and a line of code keeps its /", () => {
+    const text = "`!12 ~bug %v1 $3 &4 [issue:1] GL-1`\n`/title X`\n```sh\n/close\n!12 ~bug\n```";
+
+    expect(SafeMarkdown.block(text)).toBe(text);
+  });
+
+  test("text for a place inside a line gets the references treated, and its / stays: it starts no line", () => {
+    expect(SafeMarkdown.line("/close !12 ~bug")).toBe("/close `!12` `~bug`");
+    expect(rendered(`### ${SafeMarkdown.line("/close the door")}`)).toBe("<h3>/close the door</h3>\n");
+  });
+
+  test("the rules of GitHub hold beside them", () => {
+    expect(SafeMarkdown.block("cc @octocat, fixes #12, acme/shop#3 and GH-4; <details> stays text")).toBe(
+      "cc `@octocat`, fixes `#12`, `acme/shop#3` and `GH-4`; \\<details> stays text",
+    );
+  });
+
+  test("texts made of many such pieces show none of it outside code, run no quick action and are the same when treated twice", () => {
+    const pieces = [
+      "/close",
+      "/title X",
+      " ",
+      "  ",
+      "\n",
+      "\n",
+      "!12",
+      "&12",
+      "~bug",
+      '~"to do"',
+      "%v1",
+      "$12",
+      "GL-12",
+      "[issue:12]",
+      "group/project!12",
+      "\\",
+      "`",
+      "``",
+      "~",
+      "*",
+      "_",
+      "x",
+      "> ",
+      "- ",
+      "```\n",
+      "|",
+    ];
+
+    const acting = /(?<![\w&])!12\b|&12\b|~bug|~"to do"|%v1|\$12|(?<![A-Za-z0-9])GL-12|\[issue:12\]/;
+    const failures: string[] = [];
+    let seed = 20_261_129;
+
+    const next = (below: number): number => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+
+      return Math.floor(seed / 65_536) % below;
+    };
+
+    for (let round = 0; round < 3000; round++) {
+      let text = "";
+
+      for (let piece = 1 + next(10); piece > 0; piece--) text += pieces[next(pieces.length)];
+
+      const safe = SafeMarkdown.block(text);
+
+      if (acting.test(outsideCode(safe))) failures.push(`acts: ${JSON.stringify(text)}`);
+      if (quickActions(safe).length > 0) failures.push(`runs: ${JSON.stringify(text)}`);
+      if (SafeMarkdown.block(safe) !== safe) failures.push(`treated twice: ${JSON.stringify(text)}`);
+    }
+
+    expect(failures).toEqual([]);
+    expect(quickActions("Text.\n  /close\n```\n/close\n```")).toEqual(["  /close"]);
+    expect(outsideCode("see !12 and ~bug")).toMatch(acting);
+  });
+});
+
 describe("safe markdown: what a renderer makes of it", () => {
   const attacks: Record<string, string> = {
     "a fake marker line": `Text.\n${MARKER.replace("head=x", "head=forged")}\nMore.`,

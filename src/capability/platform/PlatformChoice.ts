@@ -3,6 +3,7 @@ import { ConfigLoader } from "../config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../config/types/config.ts";
 import { GitHubCommentWriter } from "./GitHubCommentWriter.ts";
 import { GitHubPlatform } from "./GitHubPlatform.ts";
+import { GitLabCommentWriter } from "./GitLabCommentWriter.ts";
 import { GitLabPlatform } from "./GitLabPlatform.ts";
 import { OriginProject } from "./OriginProject.ts";
 import { PlatformChoiceError } from "./PlatformChoiceError.ts";
@@ -18,8 +19,7 @@ import type { Platform, PlatformKind, PlatformWriter } from "./types/platform.ts
  * `OriginProject`, which is also what refuses a repository without an `origin` remote.
  *
  * Reading and writing are two capabilities per platform, and the choice gives each on its own: `platform` the one
- * that reads, `writer` the one that writes comments. Kerpeten writes to GitHub only; GitLab has no writer yet.
- * `account` reads the account the review runs as, which only GitHub gives so far.
+ * that reads, `writer` the one that writes comments. `account` reads the account the review runs as.
  */
 @RunService("kerpeten:platform-choice")
 export class PlatformChoice {
@@ -42,6 +42,9 @@ export class PlatformChoice {
   @Use(GitHubCommentWriter)
   private readonly githubWriter!: GitHubCommentWriter;
 
+  @Use(GitLabCommentWriter)
+  private readonly gitlabWriter!: GitLabCommentWriter;
+
   @RunValue("config")
   private readonly config!: KerpetenConfig;
 
@@ -61,26 +64,22 @@ export class PlatformChoice {
     return platforms[await this.kind()];
   }
 
-  /**
-   * The capability that writes the comments of a review to the run's platform, or `undefined` when Kerpeten cannot
-   * write to that platform yet, which is so for GitLab.
-   */
-  public async writer(): Promise<PlatformWriter | undefined> {
-    const writers: Readonly<Record<PlatformKind, PlatformWriter | undefined>> = {
+  /** The capability that writes the comments of a review to the run's platform. */
+  public async writer(): Promise<PlatformWriter> {
+    const writers: Readonly<Record<PlatformKind, PlatformWriter>> = {
       github: this.githubWriter,
-      gitlab: undefined,
+      gitlab: this.gitlabWriter,
     };
 
     return writers[await this.kind()];
   }
 
   /**
-   * The login of the account the review runs as on the run's platform, the one its comments are written from, or
-   * `undefined` when Kerpeten cannot read it from that platform yet, which is so for GitLab. A read that fails throws
-   * a `PlatformError`.
+   * The name of the account the review runs as on the run's platform, the one its comments are written from: the
+   * login on GitHub, the username on GitLab. A read that fails throws a `PlatformError`.
    */
-  public async account(): Promise<string | undefined> {
-    return (await this.kind()) === "github" ? this.github.account() : undefined;
+  public async account(): Promise<string> {
+    return (await this.kind()) === "github" ? this.github.account() : this.gitlab.account();
   }
 
   private async choose(): Promise<PlatformKind> {

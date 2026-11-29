@@ -10,10 +10,8 @@ import {
   fakeCli,
   fakeGitHub,
   GITHUB_ORIGIN,
-  GITLAB_ORIGIN,
   gitHub,
   gitHubWrites,
-  glabCalls,
   pullJson,
 } from "../capability/platform/platform-utils.ts";
 import type { FakeGitHubRules, FakeIssueComment } from "../capability/platform/types/fake-github.ts";
@@ -688,22 +686,6 @@ describe("kerpeten review: what is never written", () => {
     expect(result.code).toBe(ExitCode.USAGE);
     expect(result.calls.length).toBe(0);
     expect(gitHubWrites(result.bin)).toEqual([]);
-  });
-
-  test("a merge request on GitLab is refused without --dry-run, before glab or a model is called, and says to use --dry-run", async () => {
-    const { dir } = repo(GITLAB_ORIGIN);
-    const result = await run(dir, ["review", "--mr", "12"]);
-
-    expect(result.code).toBe(ExitCode.USAGE);
-
-    expect(reported(result.err)).toEqual([
-      "kerpeten review: --mr 12: Kerpeten cannot write comments to a merge request of this platform yet, only to a pull request on GitHub: run with --dry-run to see the comments the review would write",
-    ]);
-
-    expect(result.out).toBe("");
-    expect(result.calls.length).toBe(0);
-    expect(glabCalls(result.bin)).toEqual([]);
-    expect(gitHub(result.bin).calls).toEqual([]);
   });
 
   test("a review without --dry-run and without --mr is a usage error that says what to do, before anything is read", async () => {

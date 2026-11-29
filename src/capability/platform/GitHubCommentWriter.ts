@@ -143,6 +143,14 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     return { kind: "failed", message: `not written: ${error.message}` };
   }
 
+  /**
+   * Nothing: GitHub is asked nothing before a write. What can stand in the way there, a review of the account that
+   * is not submitted yet, shows when the line comments are written, and their outcome says what to do.
+   */
+  public async blocked(): Promise<string | undefined> {
+    return undefined;
+  }
+
   public async writeLineComments(
     number: number,
     headSha: string,
