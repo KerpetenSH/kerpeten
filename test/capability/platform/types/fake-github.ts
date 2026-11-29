@@ -50,6 +50,7 @@ export interface FakeIssueComment {
  *   refused with HTTP 403 and changes nothing.
  * - `movesTo`: the commit the pull request is at from its second read on, as when a commit is pushed while a review
  *   runs.
+ * - `account`: the answer gh gives in place of the account it is signed in with, as for a token that cannot read it.
  */
 export interface FakeGitHubRules {
   readonly refusedLines?: readonly number[];
@@ -60,6 +61,7 @@ export interface FakeGitHubRules {
   readonly keepsReview?: boolean;
   readonly foreignComments?: readonly number[];
   readonly movesTo?: string;
+  readonly account?: CliAnswer;
 }
 
 /** One call of the fake gh: its arguments, and what it read from its standard input when it was told to read it. */
@@ -70,7 +72,7 @@ export interface FakeGitHubCall {
 
 /** What the fake GitHub holds, kept in a file between the calls of the fake gh: one pull request and its comments. */
 export interface FakeGitHubState {
-  readonly pull: string;
+  pull: string;
   pullReads: number;
   nextId: number;
   readonly reviews: FakeReview[];

@@ -12,7 +12,8 @@ import type { CliAnswer } from "./types/platform.ts";
 /**
  * A GitHub that lives in one file, behind a fake `gh api`: it holds one pull request with its reviews, its comments on
  * lines and the comments of its conversation, gives them to a read and keeps what a write sends, with ids of its own.
- * So a second run of a command finds what the first one wrote. `main` is one call of gh: it reads the state, answers
+ * So a second run of a command finds what the first one wrote. It also says which account gh is signed in with: the
+ * one that writes every comment it takes. `main` is one call of gh: it reads the state, answers
  * as gh does, on stdout and stderr and with gh's exit code, and writes the state back with the call added.
  *
  * It answers the requests Kerpeten makes and no other: a request it does not know ends with 97.
@@ -115,6 +116,8 @@ export class FakeGitHub {
     });
 
     switch (route) {
+      case "GET user":
+        return state.rules.account ?? { stdout: JSON.stringify({ login: FakeGitHub.USER, id: 1 }) };
       case "GET pulls/N":
         return { stdout: this.pull() };
       case "GET pulls/N/comments":

@@ -140,6 +140,23 @@ export function gitHub(dir: string): FakeGitHubState {
   return FakeGitHub.read(dir);
 }
 
+/**
+ * Puts the pull request of the fake GitHub in `dir` at the commit `headSha`, as a push does, and with `rules` gives it
+ * other rules from now on. What it holds beside that stays.
+ */
+export function pushToGitHub(dir: string, headSha: string, rules?: FakeGitHubState["rules"]): void {
+  const state = gitHub(dir);
+  const pull = JSON.parse(state.pull);
+
+  const pushed: FakeGitHubState = {
+    ...state,
+    pull: JSON.stringify({ ...pull, head: { ...pull.head, sha: headSha } }),
+    rules: rules ?? state.rules,
+  };
+
+  writeFileSync(join(dir, FakeGitHub.STATE_FILE), JSON.stringify(pushed));
+}
+
 /** The calls of the fake gh in `dir` that wrote, in order: those that were given a body on standard input. */
 export function gitHubWrites(dir: string): FakeGitHubCall[] {
   return gitHub(dir).calls.filter((call) => call.input !== undefined);
