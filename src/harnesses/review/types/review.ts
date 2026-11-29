@@ -67,10 +67,15 @@ export interface ReviewerRequest {
   readonly promptVersion: string;
 }
 
+/**
+ * What one run of the reviewer gave. `diffCutAt` is the limit the diff was cut at in the reviewer's input, when it
+ * was cut: the reviewer then did not read the whole diff, so the run is not whole, as a partial run is not.
+ */
 export interface ReviewerRun {
   readonly completed: boolean;
   readonly findings: readonly ReviewerFinding[];
   readonly partialReason: PartialReason | undefined;
+  readonly diffCutAt: number | undefined;
   readonly error: string | undefined;
   readonly usage: UsageEntry;
   readonly unknownUsageCalls: number;
@@ -98,6 +103,10 @@ export interface ReviewerContextSpec {
 
 export type DropReason = "bad_path" | "no_file" | "unreadable_file" | "bad_range" | "line_outside" | "blank_range";
 
+/**
+ * The result of a review of a change. `diffCutAt` is there when the diff the reviewer got was cut at its input limit
+ * of that many characters: the reviewer did not read the rest of it.
+ */
 export interface LocalReviewResult {
   readonly baseSha: string;
   readonly headSha: string;
@@ -110,6 +119,7 @@ export interface LocalReviewResult {
   readonly partialReason?: PartialReason;
   readonly reviewerPartialReason?: PartialReason;
   readonly judgePartialReason?: FlowStepLimitReason;
+  readonly diffCutAt?: number;
   readonly failure?: string;
   readonly usage: readonly UsageEntry[];
   readonly toolCalls: number;

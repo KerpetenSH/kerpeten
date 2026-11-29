@@ -713,6 +713,32 @@ describe("reviewer run", () => {
     expect(clean.lines.map((line) => line.message)).not.toContain("model usage without token counts");
   });
 
+  test("a diff longer than the input limit gives the limit as diffCutAt; a diff that fits gives none", async () => {
+    const answer = [{ text: "done" }, { text: JSON.stringify({ findings: [finding] }) }];
+
+    const cut = await review({
+      client: mockClient(answer).client,
+      request: { ...request, patch: "+".repeat(reviewerSpec.MAX_PATCH_CHARS + 1) },
+      limits: limits(),
+      now: () => 0,
+      log,
+    });
+
+    expect(cut.completed).toBe(true);
+    expect(cut.partialReason).toBeUndefined();
+    expect(cut.diffCutAt).toBe(reviewerSpec.MAX_PATCH_CHARS);
+
+    const whole = await review({
+      client: mockClient(answer).client,
+      request: { ...request, patch: "+".repeat(reviewerSpec.MAX_PATCH_CHARS) },
+      limits: limits(),
+      now: () => 0,
+      log,
+    });
+
+    expect(whole.diffCutAt).toBeUndefined();
+  });
+
   test("a full budget gives a partial review that keeps the findings", async () => {
     const mock = mockClient([
       {

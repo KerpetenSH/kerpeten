@@ -419,6 +419,28 @@ describe("comment texts: the summary comment", () => {
     );
   });
 
+  test("a diff cut at the reviewer's input limit is said after the note of a partial review, in English in both languages", () => {
+    const note = "**Partial review:** the diff was too long to be read whole, so findings may be missing.";
+
+    expect(english.summary([], { lineComments: 0, alreadyWritten: 0, diffCut: true }).body).toBe(
+      [
+        "## Kerpeten review",
+        `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
+        note,
+        "The review found nothing to report.",
+        HELD_MARKER,
+      ].join("\n\n"),
+    );
+
+    const both = { lineComments: 0, alreadyWritten: 0, partialReason: "time_budget", diffCut: true };
+
+    expect(turkish.summary([finding()], both).body).toContain(
+      `olabilir.\n\n${note}\n\n### Division by zero is not handled`,
+    );
+
+    expect(english.summary([], { lineComments: 0, alreadyWritten: 0, diffCut: false }).body).not.toContain(note);
+  });
+
   for (const [name, attack] of Object.entries(ATTACKS)) {
     test(`${name} in every text of a finding leaves the next finding and the marker as they are`, () => {
       const summary = english.summary(
@@ -554,12 +576,13 @@ describe("comment texts: the commit the marker of the summary names", () => {
     }
   });
 
-  test("a partial run, a run with a finding the judge could not judge and a run with a failed write name the commit the run started from: the base of a full run", () => {
+  test("a partial run, a run with a finding the judge could not judge, a run with a failed write and a run with a cut diff name the commit the run started from: the base of a full run", () => {
     const notWhole = [
       { lineComments: 1, alreadyWritten: 0, partialReason: "time_budget" },
       { lineComments: 1, alreadyWritten: 0, unjudged: 1 },
       { lineComments: 1, alreadyWritten: 0, unwritten: 1 },
       { lineComments: 0, alreadyWritten: 0, unwritten: 2, unjudged: 3, partialReason: "tool_call_budget" },
+      { lineComments: 1, alreadyWritten: 0, diffCut: true },
     ];
 
     for (const facts of notWhole) {
@@ -578,6 +601,10 @@ describe("comment texts: the commit the marker of the summary names", () => {
     expect(since.summary([], { lineComments: 0, alreadyWritten: 0, unjudged: 1 }).body).toEndWith(`\n\n${HELD_SINCE}`);
 
     expect(since.summary([], { lineComments: 0, alreadyWritten: 0, unwritten: 1 }).body).toEndWith(`\n\n${HELD_SINCE}`);
+
+    expect(since.summary(listed, { lineComments: 1, alreadyWritten: 0, diffCut: true }).body).toEndWith(
+      `\n\n${HELD_SINCE}`,
+    );
   });
 
   test("the marker of a line comment names the reviewed commit, whatever became of the run", () => {

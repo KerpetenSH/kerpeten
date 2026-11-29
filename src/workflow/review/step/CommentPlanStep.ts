@@ -55,6 +55,7 @@ export class CommentPlanStep extends FlowStepBase {
       maxInlineComments: config.limits.max_inline_comments,
       language: config.comment_language,
       ...(partialReason === undefined ? {} : { partialReason }),
+      ...(review.diffCutAt === undefined ? {} : { diffCut: true }),
     });
 
     const cut = commentPlan.lineComments.filter((comment) => comment.cut).length;

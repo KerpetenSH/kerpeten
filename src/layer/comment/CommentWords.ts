@@ -3,7 +3,7 @@ import type { CommentWordSet } from "./types/comment.ts";
 /**
  * The fixed texts of a comment, in English and in Turkish. The comment language `tr`, with or without a region, gets
  * the Turkish texts; every other language gets the English ones. The texts a model wrote are in the comment language
- * already.
+ * already. The note of a diff that was too long to be read whole is English in both.
  */
 export class CommentWords {
   public static readonly ENGLISH: CommentWordSet = {
@@ -23,6 +23,7 @@ export class CommentWords {
     unjudged: (count) =>
       `Findings that could not be checked, so they are not written here: ${count}. The output of the review run lists them.`,
     partial: (reason) => `**Partial review:** the review stopped early (${reason}), so it may have missed findings.`,
+    diffCut: "**Partial review:** the diff was too long to be read whole, so findings may be missing.",
     omitted: (count) => `Findings not shown here, because the comment would be too long: ${count}.`,
   };
 
@@ -43,6 +44,7 @@ export class CommentWords {
     unjudged: (count) =>
       `Doğrulanamadığı için buraya yazılmayan bulgular: ${count}. İnceleme çalıştırmasının çıktısında listelenir.`,
     partial: (reason) => `**Kısmi inceleme:** inceleme erken durdu (${reason}); gözden kaçan bulgular olabilir.`,
+    diffCut: CommentWords.ENGLISH.diffCut,
     omitted: (count) => `Yorum çok uzun olacağı için burada gösterilmeyen bulgular: ${count}.`,
   };
 
