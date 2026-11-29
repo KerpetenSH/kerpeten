@@ -76,7 +76,7 @@ test("no workflow names a platform capability: the flow steps take the platform 
   expect(naming).toEqual([]);
 
   expect(CapabilityUses.of(PlatformChoice).map((use) => use.capability)).toEqual(
-    expect.arrayContaining([...PLATFORMS, WRITER].map((platform) => platform.capability)),
+    expect.arrayContaining([...PLATFORMS, ...WRITERS].map((platform) => platform.capability)),
   );
 
   expect(CapabilityUses.of(MergeRequestStep).map((use) => use.capability)).toEqual([PlatformChoice]);

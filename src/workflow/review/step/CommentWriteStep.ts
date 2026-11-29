@@ -151,9 +151,6 @@ export class CommentWriteStep extends FlowStepBase {
     }
 
     const writer = await this.platforms.writer();
-
-    if (writer === undefined) throw new Error(`no writer for the platform ${mergeRequest.kind}`);
-
     const { number } = mergeRequest;
     const partialReason = review.partialReason ?? judged?.partialReason;
 

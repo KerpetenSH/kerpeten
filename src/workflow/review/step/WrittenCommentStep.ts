@@ -3,10 +3,11 @@ import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../capability/platform/PlatformError.ts";
 import { PlatformWords } from "../../../capability/platform/PlatformWords.ts";
 import type { PlatformComment, PlatformComments } from "../../../capability/platform/types/platform.ts";
+import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
 import { CommentMarker } from "../../../layer/comment/CommentMarker.ts";
 import type { WrittenComment } from "../../../layer/comment/types/comment.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
-import { mergeRequestReadError } from "../review-utils.ts";
+import { isOwnComment, mergeRequestReadError } from "../review-utils.ts";
 import type { ReviewedMergeRequest } from "../types/review-workflow.ts";
 import type { ChangeStep } from "./ChangeStep.ts";
 
@@ -21,11 +22,16 @@ import type { ChangeStep } from "./ChangeStep.ts";
  * run's platform choice gives, the same the merge request was read from. When the comments could not all be read, the
  * review cannot tell what is written and would write it twice, so it stops with a platform error, in the words of the
  * platform. A review of no merge request reads nothing and chooses no platform.
+ *
+ * A review that is to write asks the writer of the platform here whether anything stands in the way of its comments
+ * as things are, such as drafts of the account that a publish of the review's comments would publish with them. When
+ * something does, the review ends as a wrong input with what the writer says, before any model is called: the user
+ * can put it right. A dry run writes nothing and asks nothing.
  */
 @FlowStep({
   name: "written-comments",
   description:
-    "Reads the comments already on the merge request and keeps the ones Kerpeten wrote, known by their hidden marker, before any model call; comments that cannot all be read stop the review, and a review without a merge request reads none.",
+    "Reads the comments already on the merge request and keeps the ones Kerpeten wrote, known by their hidden marker, before any model call; comments that cannot all be read stop the review, and so does anything the writer of the platform says stands in the way of a review that is to write; a review without a merge request reads none.",
 })
 export class WrittenCommentStep extends FlowStepBase {
   @Use(PlatformChoice)
@@ -47,6 +53,8 @@ export class WrittenCommentStep extends FlowStepBase {
     const written: readonly WrittenComment[] | undefined =
       mergeRequest === undefined ? undefined : WrittenCommentStep.written(await this.read(mergeRequest));
 
+    if (mergeRequest !== undefined && !state.dryRun) await this.assertWritable(mergeRequest);
+
     if (written !== undefined) {
       log.info("merge request comments read", {
         kerpeten_line: written.filter((comment) => comment.kind === "line" && comment.mark.kind === "finding").length,
@@ -55,6 +63,22 @@ export class WrittenCommentStep extends FlowStepBase {
     }
 
     return { written };
+  }
+
+  /** Ends the review as a wrong input when the writer of the platform says that nothing can be written as things are. */
+  private async assertWritable(mergeRequest: ReviewedMergeRequest): Promise<void> {
+    const { number } = mergeRequest;
+    let blocked: string | undefined;
+
+    try {
+      const writer = await this.platforms.writer();
+
+      blocked = await writer.blocked(number, isOwnComment);
+    } catch (error) {
+      throw mergeRequestReadError(number, error);
+    }
+
+    if (blocked !== undefined) throw new ReviewInputError(`--mr ${number}: ${terminalLine(blocked)}`);
   }
 
   private async read(mergeRequest: ReviewedMergeRequest): Promise<readonly PlatformComment[]> {

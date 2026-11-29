@@ -561,6 +561,6 @@ describe("comment write flow step", () => {
       expect(await runStep(step, quiet, refusing)).toEqual({ commentWrite: undefined });
     }
 
-    await expect(runStep(step, state, refusing)).rejects.toThrow("no writer for the platform github");
+    await expect(runStep(step, state, refusing)).rejects.toThrow("no writer was given");
   });
 });
