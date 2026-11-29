@@ -1,0 +1,132 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CiMergeRequest } from "../../../src/capability/ci/CiMergeRequest.ts";
+
+const dirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function eventFile(text: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "kerpeten-ci-event-"));
+
+  dirs.push(dir);
+
+  const path = join(dir, "event.json");
+
+  writeFileSync(path, text);
+
+  return path;
+}
+
+function github(event: string, path: string | undefined) {
+  return {
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: event,
+    ...(path === undefined ? {} : { GITHUB_EVENT_PATH: path }),
+  };
+}
+
+describe("the merge request of a CI pipeline", () => {
+  test("a GitHub Actions job for a pull_request or pull_request_target event has the number of its event file", () => {
+    const path = eventFile(JSON.stringify({ action: "synchronize", number: 7, pull_request: { number: 7 } }));
+
+    for (const event of ["pull_request", "pull_request_target"]) {
+      expect(CiMergeRequest.fromEnv(github(event, path))).toEqual({
+        ok: true,
+        mergeRequest: { number: 7, variable: "GITHUB_EVENT_PATH" },
+      });
+    }
+  });
+
+  test("a GitHub Actions job for a push, or with no event name, has no number and reads no event file", () => {
+    for (const env of [
+      github("push", "/nowhere/event.json"),
+      github("workflow_dispatch", "/nowhere/event.json"),
+      { GITHUB_ACTIONS: "true", GITHUB_EVENT_PATH: "/nowhere/event.json" },
+    ]) {
+      expect(CiMergeRequest.fromEnv(env)).toEqual({ ok: true, mergeRequest: undefined });
+    }
+  });
+
+  test("an event file that is not named, is missing, is no JSON or holds no pull request number of 1 or more is an error that names the variable and the file", () => {
+    const missing = join(tmpdir(), "kerpeten-ci-no-such-dir", "event.json");
+
+    expect(CiMergeRequest.fromEnv(github("pull_request", undefined))).toEqual({
+      ok: false,
+      error: "GITHUB_EVENT_PATH is not set, so the event file of this pull_request event cannot be read",
+    });
+
+    expect(CiMergeRequest.fromEnv(github("pull_request_target", ""))).toEqual({
+      ok: false,
+      error: "GITHUB_EVENT_PATH is not set, so the event file of this pull_request_target event cannot be read",
+    });
+
+    expect(CiMergeRequest.fromEnv(github("pull_request", missing))).toEqual({
+      ok: false,
+      error: `GITHUB_EVENT_PATH ${missing}: cannot be read (ENOENT)`,
+    });
+
+    const broken = eventFile("{ not json");
+
+    expect(CiMergeRequest.fromEnv(github("pull_request", broken))).toEqual({
+      ok: false,
+      error: `GITHUB_EVENT_PATH ${broken}: not valid JSON`,
+    });
+
+    for (const event of [
+      {},
+      { number: 7 },
+      { pull_request: {} },
+      { pull_request: { number: "7" } },
+      { pull_request: { number: 0 } },
+      { pull_request: { number: 1.5 } },
+      [],
+    ]) {
+      const path = eventFile(JSON.stringify(event));
+
+      expect(CiMergeRequest.fromEnv(github("pull_request", path))).toEqual({
+        ok: false,
+        error: `GITHUB_EVENT_PATH ${path}: holds no pull_request.number of 1 or more`,
+      });
+    }
+  });
+
+  test("a GitLab merge request pipeline has the number of CI_MERGE_REQUEST_IID", () => {
+    expect(CiMergeRequest.fromEnv({ GITLAB_CI: "true", CI_MERGE_REQUEST_IID: "12" })).toEqual({
+      ok: true,
+      mergeRequest: { number: 12, variable: "CI_MERGE_REQUEST_IID" },
+    });
+  });
+
+  test("a GitLab pipeline without CI_MERGE_REQUEST_IID has no number", () => {
+    expect(CiMergeRequest.fromEnv({ GITLAB_CI: "true", CI_PIPELINE_SOURCE: "push" })).toEqual({
+      ok: true,
+      mergeRequest: undefined,
+    });
+  });
+
+  test("a CI_MERGE_REQUEST_IID that is not a number of 1 or more is an error that names the variable and the value", () => {
+    for (const value of ["", "abc", "0", "-3", "1.5", " 12", "012", "99999999999999999999"]) {
+      expect(CiMergeRequest.fromEnv({ GITLAB_CI: "true", CI_MERGE_REQUEST_IID: value })).toEqual({
+        ok: false,
+        error: `CI_MERGE_REQUEST_IID is ${JSON.stringify(value)}, not the number of a merge request, 1 or more`,
+      });
+    }
+  });
+
+  test("outside CI there is no number, whatever the other variables say", () => {
+    for (const env of [
+      {},
+      { GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: "/nowhere/event.json" },
+      { GITHUB_ACTIONS: "false", GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: "/nowhere/event.json" },
+      { CI_MERGE_REQUEST_IID: "12" },
+      { GITLAB_CI: "false", CI_MERGE_REQUEST_IID: "12" },
+    ]) {
+      expect(CiMergeRequest.fromEnv(env)).toEqual({ ok: true, mergeRequest: undefined });
+    }
+  });
+});

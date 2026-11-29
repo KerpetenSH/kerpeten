@@ -1,5 +1,6 @@
 import { Inject, Service } from "@asenajs/ioc";
 import { type KitInstances, KitNames } from "@kerpetensh/harness-kit";
+import type { CiMergeRequestNumber } from "../../capability/ci/types/ci.ts";
 import { PlatformWords } from "../../capability/platform/PlatformWords.ts";
 import { CandidateFilter } from "../../harnesses/review/CandidateFilter.ts";
 import type { JudgeLabelFields } from "../../harnesses/review/types/review.ts";
@@ -24,6 +25,8 @@ import type {
 /**
  * Prints the result of a review on stdout, as text or as JSON. A review of a merge request also shows its comment
  * plan: one line of counts in the text, and in the JSON the texts of the line comments and of the summary comment.
+ * When the number of the merge request came from the CI environment and not from `--mr`, the `merge request:` line of
+ * the text ends with the variable it came from.
  *
  * Every judged finding shows the facts the judge marked first and then what the scorer derived from them: in the text
  * as `verdict`, `impact`, `trigger`, `fix_effort` and `origin`, followed by `priority`, `score` and `action`, and in
@@ -70,9 +73,9 @@ export class ReviewPrinter {
   @Inject(KitNames.IO)
   private readonly io!: KitInstances[KitNames.IO];
 
-  public print(result: ReviewResult, json: boolean): void {
+  public print(result: ReviewResult, json: boolean, ciMergeRequest?: CiMergeRequestNumber): void {
     if (!json) {
-      this.printText(result);
+      this.printText(result, ciMergeRequest);
 
       return;
     }
@@ -236,10 +239,14 @@ export class ReviewPrinter {
     return `comments written: ${plan.lineComments.length} line comments, summary comment ${summary}`;
   }
 
-  private static mergeRequestSummary(mergeRequest: ReviewedMergeRequest): string {
+  private static mergeRequestSummary(
+    mergeRequest: ReviewedMergeRequest,
+    ciMergeRequest: CiMergeRequestNumber | undefined,
+  ): string {
     const { tenant, kind, host, projectId, number, title, state } = mergeRequest;
+    const source = ciMergeRequest === undefined ? "" : `, number from ${ciMergeRequest.variable}`;
 
-    return `merge request: #${number} ${terminalLine(title)} (${state}), ${kind} ${terminalLine(host)}, project ${terminalLine(projectId)}, tenant ${terminalLine(tenant)}`;
+    return `merge request: #${number} ${terminalLine(title)} (${state}), ${kind} ${terminalLine(host)}, project ${terminalLine(projectId)}, tenant ${terminalLine(tenant)}${source}`;
   }
 
   private static judgeSummary(finding: PlannedFinding): string {
@@ -273,10 +280,12 @@ export class ReviewPrinter {
     return `usage: ${entry.role} ${entry.provider}/${entry.model}: ${entry.calls} calls, ${entry.input_tokens} input tokens, ${entry.output_tokens} output tokens${cache.length > 0 ? `, ${cache.join(", ")}` : ""}`;
   }
 
-  private printText(result: ReviewResult): void {
+  private printText(result: ReviewResult, ciMergeRequest: CiMergeRequestNumber | undefined): void {
     const { io } = this;
 
-    if (result.mergeRequest !== undefined) io.out(ReviewPrinter.mergeRequestSummary(result.mergeRequest));
+    if (result.mergeRequest !== undefined) {
+      io.out(ReviewPrinter.mergeRequestSummary(result.mergeRequest, ciMergeRequest));
+    }
 
     const from = result.scope.kind === "incremental" ? result.scope.fromSha : result.baseSha;
 

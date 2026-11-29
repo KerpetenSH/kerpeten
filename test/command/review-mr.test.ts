@@ -1766,3 +1766,173 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
     expect(result.calls.length).toBe(0);
   });
 });
+
+/** A file in a new folder that holds `event` as JSON, as GitHub Actions gives a job the event it runs for. */
+function eventFile(event: unknown): string {
+  const path = join(tempDir(), "event.json");
+
+  writeFileSync(path, typeof event === "string" ? event : JSON.stringify(event));
+
+  return path;
+}
+
+/** The environment of a GitHub Actions job for the event `name` with the event file `path`. */
+function actions(name: string, path: string): Record<string, string> {
+  return { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: name, GITHUB_EVENT_PATH: path };
+}
+
+describe("kerpeten review in CI without --mr", () => {
+  test("a GitHub Actions job for a pull_request or pull_request_target event reviews the pull request of its event file, and says where the number came from", async () => {
+    for (const event of ["pull_request", "pull_request_target"]) {
+      const { dir, fork, base, head } = repo();
+      const path = eventFile({ action: "synchronize", pull_request: { number: 12 } });
+
+      const result = await run(
+        dir,
+        ["review", "--dry-run"],
+        { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base, title: "Add a division helper" }) } },
+        { env: actions(event, path) },
+      );
+
+      expect(result.code).toBe(ExitCode.OK);
+
+      expect(result.out.split("\n").slice(0, 3)).toEqual([
+        "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default, number from GITHUB_EVENT_PATH",
+        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v4`,
+        "scope: full",
+      ]);
+
+      expect(result.err).toContain('"merge request number from CI" command=review mr=12 source=GITHUB_EVENT_PATH');
+      expect(result.err).toContain('"review started" command=review mode=merge-request provider=anthropic');
+      expect(ghCalls(result.bin)[0]).toEqual([...GH_READ, PULL]);
+      expect(glabCalls(result.bin)).toEqual([]);
+    }
+  });
+
+  test("a GitLab merge request pipeline reviews the merge request of CI_MERGE_REQUEST_IID", async () => {
+    const { dir, base, head } = repo(GITLAB_ORIGIN);
+
+    const result = await run(
+      dir,
+      ["review", "--dry-run"],
+      { [MERGE_REQUEST]: { stdout: mergeRequestJson({ sha: head, baseSha: base, title: "Add a division helper" }) } },
+      { cli: "glab", env: { GITLAB_CI: "true", CI_MERGE_REQUEST_IID: "12" } },
+    );
+
+    expect(result.code).toBe(ExitCode.OK);
+
+    expect(result.out.split("\n")[0]).toBe(
+      "merge request: #12 Add a division helper (open), gitlab gitlab.com, project 4242, tenant default, number from CI_MERGE_REQUEST_IID",
+    );
+
+    expect(result.err).toContain('"merge request number from CI" command=review mr=12 source=CI_MERGE_REQUEST_IID');
+    expect(glabCalls(result.bin)).toEqual([GLAB_READ, GLAB_DISCUSSIONS]);
+    expect(ghCalls(result.bin)).toEqual([]);
+  });
+
+  test("a GitHub Actions job for a push and a GitLab pipeline without a merge request review the local branch as before", async () => {
+    const pushEvent = eventFile({ ref: "refs/heads/feature" });
+
+    for (const env of [actions("push", pushEvent), { GITLAB_CI: "true" }]) {
+      const { dir, base } = repo();
+
+      sh(dir, ["update-ref", "refs/remotes/origin/main", base]);
+      sh(dir, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+
+      const result = await run(dir, ["review", "--dry-run"], {}, { env });
+
+      expect(result.code).toBe(ExitCode.OK);
+      expect(result.out).not.toContain("merge request");
+      expect(result.err).not.toContain("merge request number from CI");
+      expect(result.err).toContain('"review started" command=review mode=local-branch provider=anthropic');
+      expect(ghCalls(result.bin)).toEqual([]);
+      expect(glabCalls(result.bin)).toEqual([]);
+
+      const writing = await run(dir, ["review"], {}, { env });
+
+      expect(writing.code).toBe(ExitCode.USAGE);
+
+      expect(writing.err).toContain(
+        "kerpeten review: a review without --dry-run writes its comments to a pull request",
+      );
+
+      expect(writing.calls.length).toBe(0);
+    }
+  });
+
+  test("an explicit --mr wins over the number of the CI environment, which is then not read", async () => {
+    const github = repo();
+
+    const onGitHub = await run(
+      github.dir,
+      ["review", "--dry-run", "--mr", "12"],
+      { [PULL]: { stdout: pullJson({ headSha: github.head, baseSha: github.base, title: "Add a division helper" }) } },
+      { env: actions("pull_request", eventFile("{ not json")) },
+    );
+
+    expect(onGitHub.code).toBe(ExitCode.OK);
+
+    expect(onGitHub.out.split("\n")[0]).toBe(
+      "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default",
+    );
+
+    expect(onGitHub.err).not.toContain("merge request number from CI");
+
+    const gitlab = repo(GITLAB_ORIGIN);
+
+    const onGitLab = await run(
+      gitlab.dir,
+      ["review", "--dry-run", "--mr", "12"],
+      { [MERGE_REQUEST]: { stdout: mergeRequestJson({ sha: gitlab.head, baseSha: gitlab.base }) } },
+      { cli: "glab", env: { GITLAB_CI: "true", CI_MERGE_REQUEST_IID: "99" } },
+    );
+
+    expect(onGitLab.code).toBe(ExitCode.OK);
+    expect(onGitLab.out.split("\n")[0]).toStartWith("merge request: #12 ");
+    expect(onGitLab.out).not.toContain("number from");
+    expect(glabCalls(onGitLab.bin)).toEqual([GLAB_READ, GLAB_DISCUSSIONS]);
+  });
+
+  test("a CI number that cannot be read stops the review with 2, the variable and what to do, before gh, glab or a model is called", async () => {
+    const { dir } = repo();
+    const missing = join(tempDir(), "missing.json");
+    const empty = eventFile({ action: "opened" });
+
+    const prefix =
+      "kerpeten review: the number of the pull request or merge request of this CI pipeline cannot be read:";
+
+    const advice = "; give --mr <n> to name it";
+
+    const cases: [Record<string, string>, string][] = [
+      [actions("pull_request", missing), `GITHUB_EVENT_PATH ${missing}: cannot be read (ENOENT)`],
+      [actions("pull_request", eventFile("{ not json")), "not valid JSON"],
+      [actions("pull_request_target", empty), `GITHUB_EVENT_PATH ${empty}: holds no pull_request.number of 1 or more`],
+      [
+        { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request" },
+        "GITHUB_EVENT_PATH is not set, so the event file of this pull_request event cannot be read",
+      ],
+      [
+        { GITLAB_CI: "true", CI_MERGE_REQUEST_IID: "abc" },
+        'CI_MERGE_REQUEST_IID is "abc", not the number of a merge request, 1 or more',
+      ],
+    ];
+
+    for (const [env, reason] of cases) {
+      for (const argv of [
+        ["review", "--dry-run"],
+        ["review", "--dry-run", "--json"],
+      ]) {
+        const result = await run(dir, argv, {}, { env });
+
+        expect(result.code).toBe(ExitCode.USAGE);
+        expect(result.err).toStartWith(prefix);
+        expect(result.err).toContain(reason);
+        expect(result.err).toEndWith(advice);
+        expect(result.out).toBe("");
+        expect(result.calls.length).toBe(0);
+        expect(ghCalls(result.bin)).toEqual([]);
+        expect(glabCalls(result.bin)).toEqual([]);
+      }
+    }
+  });
+});

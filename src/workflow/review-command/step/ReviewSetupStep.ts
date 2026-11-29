@@ -6,7 +6,8 @@ import type { ReviewFlagStep } from "./ReviewFlagStep.ts";
 /**
  * Gets the review ready before any model is called; each problem is one line, and then the command ends with 2. What
  * it adds is what the local review workflow, the next in the chain, takes as its input. The log line of the start
- * names the mode of the review: `merge-request` for a review started with `--mr`, `local-branch` without it.
+ * names the mode of the review: `merge-request` for a review of a merge request, named with `--mr` or by the CI
+ * environment, `local-branch` for any other.
  */
 @FlowStep({
   name: "review-setup",
