@@ -180,18 +180,34 @@ export type SummaryWrite =
   | FailedWrite;
 
 /**
- * What the review writes to the platform a merge request lives on. Neither method throws for a write the platform
- * failed at: the outcome says what happened, so one comment that cannot be written does not stop the others.
+ * Says whether a text is a comment the review wrote itself. A platform that holds comments of the account that are
+ * not the review's, such as the drafts of a person, asks it to tell the two apart; the answer comes from the text
+ * alone, never from its author.
+ */
+export type OwnText = (text: string) => boolean;
+
+/**
+ * What the review writes to the platform a merge request lives on. Neither write method throws for a write the
+ * platform failed at: the outcome says what happened, so one comment that cannot be written does not stop the others.
  */
 export interface PlatformWriter {
   /**
+   * Why nothing can be written to merge request `number` as things are, in words for the user that say what to do, or
+   * `undefined` when nothing stands in the way. It is asked before any model is called, so a review that could not
+   * write its comments costs nothing. `own` says whether a text the platform holds is a comment of the review. A
+   * platform that cannot be asked throws a `PlatformError`.
+   */
+  blocked(number: number, own: OwnText): Promise<string | undefined>;
+
+  /**
    * Writes `comments` on lines of merge request `number` as it is at the commit `headSha`, the one the review was
-   * of.
+   * of. `own` says whether a text the platform holds is a comment of the review.
    */
   writeLineComments(
     number: number,
     headSha: string,
     comments: readonly PlatformLineComment[],
+    own: OwnText,
   ): Promise<LineCommentWrite>;
 
   /**

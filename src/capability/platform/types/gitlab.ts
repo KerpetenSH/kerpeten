@@ -8,6 +8,7 @@ import type {
   gitlabMergeRequestSchema,
   gitlabNoteSchema,
   gitlabPositionSchema,
+  gitlabPublishedDiscussionSchema,
   gitlabPublishedNoteSchema,
   gitlabWriteErrorSchema,
   gitlabWrittenNoteSchema,
@@ -31,6 +32,8 @@ export type GitLabDraft = z.infer<typeof gitlabDraftSchema>;
 export type GitLabWrittenNote = z.infer<typeof gitlabWrittenNoteSchema>;
 
 export type GitLabPublishedNote = z.infer<typeof gitlabPublishedNoteSchema>;
+
+export type GitLabPublishedDiscussion = z.infer<typeof gitlabPublishedDiscussionSchema>;
 
 export type GitLabWriteError = z.infer<typeof gitlabWriteErrorSchema>;
 
@@ -74,3 +77,48 @@ export type GitLabWriteResult<T> = { readonly kind: "written"; readonly answer: 
  * GitLab made the draft `draft` and could not find its place in the diff, so it is a draft without a place.
  */
 export type GitLabDraftResult = GitLabWriteResult<GitLabDraft> | { readonly kind: "unplaced"; readonly draft: number };
+
+/** One end of the lines of a draft note on more than one line: an added line by its new number, an unchanged line by both. */
+export interface GitLabRangeEnd {
+  readonly type?: "new";
+  readonly old_line?: number;
+  readonly new_line: number;
+}
+
+/**
+ * Where a draft note is to sit in the diff, as GitLab takes it: the three commits of the diff, the two paths of the
+ * file, and the last line of the comment, an added line by its new number alone and an unchanged line with its old
+ * number too. `line_range` is there for a comment on more than one line.
+ */
+export interface GitLabDraftPosition {
+  readonly base_sha: string;
+  readonly start_sha: string;
+  readonly head_sha: string;
+  readonly position_type: "text";
+  readonly old_path: string;
+  readonly new_path: string;
+  readonly old_line?: number;
+  readonly new_line: number;
+  readonly line_range?: { readonly start: GitLabRangeEnd; readonly end: GitLabRangeEnd };
+}
+
+/** The diff of a merge request a write of line comments is made in: its commits, and its files by their new paths. */
+export interface GitLabDiff extends GitLabWriteTarget {
+  readonly refs: GitLabDiffRefs;
+  readonly files: ReadonlyMap<string, GitLabDiffFile>;
+}
+
+/**
+ * A line comment on its way to GitLab: `refused` with the reason when it has no place in the diff, else `draft`, the
+ * id of the draft note that was made for it.
+ */
+export type GitLabDrafted = { readonly refused: string } | { readonly draft: number };
+
+/**
+ * How far the drafts of a write of line comments got: what became of each comment, in the order of the comments, with
+ * no entry for a comment that was not tried, and in `stopped` why the drafts ended early, when they did.
+ */
+export interface GitLabDrafting {
+  readonly placed: readonly (GitLabDrafted | undefined)[];
+  readonly stopped?: GitLabUnwritten;
+}

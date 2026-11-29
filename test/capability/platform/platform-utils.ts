@@ -2,7 +2,17 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sh } from "../git/git-utils.ts";
 import { FakeGitHub } from "./FakeGitHub.ts";
+import { FakeGitLab } from "./FakeGitLab.ts";
 import type { FakeGitHubCall, FakeGitHubStart, FakeGitHubState } from "./types/fake-github.ts";
+import type {
+  FakeDiffFields,
+  FakeDiffFile,
+  FakeDiscussion,
+  FakeGitLabCall,
+  FakeGitLabStart,
+  FakeGitLabState,
+  FakeNote,
+} from "./types/fake-gitlab.ts";
 import type {
   CliAnswer,
   CliName,
@@ -160,6 +170,114 @@ export function pushToGitHub(dir: string, headSha: string, rules?: FakeGitHubSta
 /** The calls of the fake gh in `dir` that wrote, in order: those that were given a body on standard input. */
 export function gitHubWrites(dir: string): FakeGitHubCall[] {
   return gitHub(dir).calls.filter((call) => call.input !== undefined);
+}
+
+/** A file of the diff of a merge request as GitLab lists it: a changed file it shows whole, with `fields` over it. */
+export function diffFile(fields: FakeDiffFields): FakeDiffFile {
+  return {
+    old_path: "src/a.ts",
+    new_path: "src/a.ts",
+    new_file: false,
+    renamed_file: false,
+    deleted_file: false,
+    collapsed: false,
+    too_large: false,
+    generated_file: null,
+    ...fields,
+  };
+}
+
+/**
+ * A fake glab in `dir` that is a GitLab of its own, see `FakeGitLab`: it keeps what is written to it in a file there,
+ * so a later call reads it. Returns the path of the script. The script names the program that runs the tests by its
+ * whole path, so it needs no PATH.
+ */
+export function fakeGitLab(dir: string, start: FakeGitLabStart = {}): string {
+  const state: FakeGitLabState = {
+    mergeRequest: start.mergeRequest ?? mergeRequestJson(),
+    mergeRequestReads: 0,
+    nextId: 3001,
+    publishes: 0,
+    diffs: (start.diffs ?? [{ diff: "@@ -1 +1,2 @@\n one\n+two\n" }]).map((file) => diffFile(file)),
+    drafts: [...(start.drafts ?? [])],
+    discussions: [...(start.discussions ?? [])],
+    rules: start.rules ?? {},
+    calls: [],
+  };
+
+  const source = join(import.meta.dir, "FakeGitLab.ts");
+
+  const program = `import { FakeGitLab } from ${JSON.stringify(source)}; process.exit(await FakeGitLab.main(${JSON.stringify(dir)}, process.argv.slice(1)));`;
+
+  const path = join(dir, "glab");
+
+  writeFileSync(join(dir, FakeGitLab.STATE_FILE), JSON.stringify(state));
+  writeFileSync(path, ["#!/bin/sh", `exec ${quoted(process.execPath)} -e ${quoted(program)} -- "$@"`, ""].join("\n"));
+  chmodSync(path, 0o755);
+
+  return path;
+}
+
+/** What the fake GitLab in `dir` holds now. */
+export function gitLab(dir: string): FakeGitLabState {
+  return FakeGitLab.read(dir);
+}
+
+/** The notes the fake GitLab in `dir` holds, discussion by discussion. */
+export function gitLabNotes(dir: string): FakeNote[] {
+  return gitLab(dir).discussions.flatMap((discussion) => discussion.notes);
+}
+
+/** The calls of the fake glab in `dir` that wrote, in order: those with another method than GET. */
+export function gitLabWrites(dir: string): FakeGitLabCall[] {
+  return gitLab(dir).calls.filter((call) => call.args[call.args.indexOf("--method") + 1] !== "GET");
+}
+
+/**
+ * Puts the merge request of the fake GitLab in `dir` at the commit `headSha`, as a push does, with `diffs` as the
+ * files of its diff from now on, and with `rules` gives it other rules. What it holds beside that stays.
+ */
+export function pushToGitLab(
+  dir: string,
+  headSha: string,
+  diffs: readonly FakeDiffFields[],
+  rules?: FakeGitLabState["rules"],
+): void {
+  const state = gitLab(dir);
+  const mergeRequest = JSON.parse(state.mergeRequest);
+
+  const pushed: FakeGitLabState = {
+    ...state,
+    mergeRequest: `${JSON.stringify({
+      ...mergeRequest,
+      sha: headSha,
+      diff_refs: { ...mergeRequest.diff_refs, head_sha: headSha },
+    })}\n`,
+    diffs: diffs.map((file) => diffFile(file)),
+    rules: rules ?? state.rules,
+  };
+
+  writeFileSync(join(dir, FakeGitLab.STATE_FILE), JSON.stringify(pushed));
+}
+
+/** A general note of `username` with the text `body`, alone in its discussion, as the fake GitLab keeps one. */
+export function generalNote(id: number, body: string, username: string = FakeGitLab.USER): FakeDiscussion {
+  return {
+    id: id.toString(16).padStart(40, "0"),
+    individual_note: true,
+    notes: [
+      {
+        id,
+        type: null,
+        body,
+        author: { id: 2, username },
+        created_at: FakeGitLab.NOW,
+        system: false,
+        noteable_type: "MergeRequest",
+        resolvable: false,
+      },
+    ],
+  };
 }
 
 /** A fake glab in `dir`, see `fakeCli`. */

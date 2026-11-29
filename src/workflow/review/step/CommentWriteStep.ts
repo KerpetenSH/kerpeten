@@ -9,7 +9,7 @@ import { CommentPlanner } from "../../../layer/comment/CommentPlanner.ts";
 import type { CommentPlan, LineComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
-import { judgedNothing, reviewedCommits, summaryComments } from "../review-utils.ts";
+import { isOwnComment, judgedNothing, reviewedCommits, summaryComments } from "../review-utils.ts";
 import type { CommentWrite, ReviewedMergeRequest } from "../types/review-workflow.ts";
 import type { CommentPlanStep } from "./CommentPlanStep.ts";
 
@@ -21,6 +21,8 @@ import type { CommentPlanStep } from "./CommentPlanStep.ts";
  * The order is fixed:
  *
  * 1. The line comments go to the platform in one write. Each comes back written with its ref, refused, or failed.
+ *    The writer is told how to know a comment of Kerpeten, because a platform can hold comments of the account that
+ *    are not the review's and that the write must leave alone.
  * 2. The plan is made final from that, by the comment planner: a refused finding goes to the summary, a failed one is
  *    stored, and the summary text is written again so that it says what is really on the merge request, the count of
  *    the findings whose write failed among it.
@@ -178,6 +180,7 @@ export class CommentWriteStep extends FlowStepBase {
       number,
       change.headSha,
       planned.map((comment) => CommentWriteStep.lineComment(comment)),
+      isOwnComment,
     );
 
     for (const [index, outcome] of lines.outcomes.entries()) {

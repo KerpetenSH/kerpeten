@@ -3,6 +3,7 @@ import { PlatformChoiceError } from "../../capability/platform/PlatformChoiceErr
 import { PlatformError } from "../../capability/platform/PlatformError.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
 import type { JudgedFinding } from "../../harnesses/review/types/review.ts";
+import { CommentMarker } from "../../layer/comment/CommentMarker.ts";
 import type { ReviewedCommits, WrittenComment, WrittenSummary } from "../../layer/comment/types/comment.ts";
 import type { ReviewedChange } from "./types/review-workflow.ts";
 
@@ -43,6 +44,15 @@ export function summaryComments(written: readonly WrittenComment[]): WrittenSumm
     (comment): comment is WrittenSummary =>
       comment.mark.kind === "summary" && comment.kind === "general" && CommentRef.parse(comment.ref).inConversation,
   );
+}
+
+/**
+ * Whether `text` is a comment Kerpeten wrote: it ends with a hidden marker of Kerpeten, of a finding or of the
+ * summary. The author plays no part. The writer of a platform asks this to tell the review's own comments from those
+ * of a person.
+ */
+export function isOwnComment(text: string): boolean {
+  return CommentMarker.read(text) !== undefined;
 }
 
 /** The commits the run reviewed, as the summary comment tells them: from which commit, and whether incrementally. */

@@ -12,7 +12,7 @@ import type { WriterCall } from "./types/writer.ts";
  * gets the outcome `lines` gives for its last line, and is written as `github:review_comment/<last line>` when it gives
  * none; the summary gets `summary`, and is written as `github:issue_comment/900`, or as the comment it was told to
  * update, when none is given. An update of one of the comments `foreign` names is refused, as the platform refuses
- * to let an account change the comment of another.
+ * to let an account change the comment of another. Nothing ever stands in the way of its writes.
  */
 export class RecordingWriter implements PlatformWriter {
   public readonly calls: WriterCall[] = [];
@@ -32,6 +32,10 @@ export class RecordingWriter implements PlatformWriter {
     this.summary = summary;
     this.problems = problems;
     this.foreign = foreign;
+  }
+
+  public async blocked(): Promise<string | undefined> {
+    return undefined;
   }
 
   public async writeLineComments(

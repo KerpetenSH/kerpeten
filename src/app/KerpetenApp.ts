@@ -17,6 +17,7 @@ import { HeadCommit } from "../capability/git/HeadCommit.ts";
 import { PermissionGroups } from "../capability/PermissionGroups.ts";
 import { GitHubCommentWriter } from "../capability/platform/GitHubCommentWriter.ts";
 import { GitHubPlatform } from "../capability/platform/GitHubPlatform.ts";
+import { GitLabCommentWriter } from "../capability/platform/GitLabCommentWriter.ts";
 import { GitLabPlatform } from "../capability/platform/GitLabPlatform.ts";
 import { OriginProject } from "../capability/platform/OriginProject.ts";
 import { PlatformChoice } from "../capability/platform/PlatformChoice.ts";
@@ -139,6 +140,7 @@ export class KerpetenApp {
     GitHubPlatform,
     GitHubCommentWriter,
     GitLabPlatform,
+    GitLabCommentWriter,
     OriginProject,
     PlatformChoice,
     RepoJail,
