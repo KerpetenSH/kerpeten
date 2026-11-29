@@ -1,5 +1,26 @@
 # kerpeten
 
+## 0.4.0
+
+### Minor Changes
+
+- b751aa5: `kerpeten review --mr <n>` now writes its comments to a GitLab merge request too, from the account `glab` is signed in with: the comments on lines as threads that are published together, and one summary comment that later runs update. A review of a merge request is incremental like one of a pull request: a later run covers only the commits after the last reviewed one. A draft comment of your own that is not published yet on the merge request stops a writing run before it starts, because publishing the review's comments would publish it too. Text of a model that GitLab would take for a reference (`!12`, `&12`, `~label`, `%milestone`, `$12`, `GL-12`, `[issue:12]`) or for a quick action (a line that starts with `/` and a word) is now shown as code, on GitHub too.
+- 553bc32: `kerpeten review --mr <n>` is incremental. The first run reviews the whole pull request, and a later run reviews only the commits after the last reviewed one, which it reads from the summary comment your own account wrote; in a GitHub Actions job that is the account of the workflow's token. `--full` reviews the whole pull request again; a run that cannot use the last reviewed commit does so too, and says why. The output has a `scope:` line, and `--json` has `review_scope`, `reviewed_from_sha` and `full_fallback_reason`.
+  
+  A run whose diff is longer than the reviewer's input limit is not whole: its summary comment says that the diff was too long to be read whole, so findings may be missing, and the last reviewed commit does not move, so the next run reviews the same commits again. The text output has a `review: DIFF CUT` line, and `--json` has `diff_cut_at` with the limit in characters.
+- 852af9d: The judge now marks facts and Kerpeten derives the rest. For each finding the judge says what goes wrong (`impact`), under which conditions (`trigger`), how big the fix is (`fix_effort`), what the code shows (`verdict`) and whether the change brought the defect (`origin`); it no longer gives a priority, and `nature` is gone. The score, the priority (`P0` to `P3`) and the action come from those facts by fixed rules, so the same facts always give the same result. An unverified finding never gets a line comment: one whose impact is `broken` or heavier and that names an open question goes to the summary comment, which shows the question, and every other one is only stored. A defect that was there before the change (`origin: pre_existing`) or whose origin is unknown goes to the summary at most. The output shows the facts first and then what was derived, and `--json` has `impact`, `trigger`, `origin` and, when the judge gave them, `trigger_condition`, `open_question` and `origin_evidence`.
+  
+  The `verdict` in the output is the one that counted, which the score and the action came from. A finding the judge called verified with an unknown trigger counts as unverified: the text shows `verdict unverified (the judge said verified, but the trigger is unknown)`, and `--json` has `verdict: "unverified"` with the judge's own value in `judge_verdict`, which is there only when the two differ.
+  
+  Upgrade note: `scoring` in `.kerpeten.yml` has new keys: `impact` (points for each impact), `trigger_penalty` (`unusual`, `unknown`), `hard_fix_penalty`, `convention` and `unverified_multiplier`. A file that still sets `scoring.priority`, `scoring.nature`, `scoring.fix_effort` or `scoring.verdict` stops the review with an error that names the new keys; remove them or set the new ones. The default of `thresholds.summary` moves from 20 to 30. A script that reads `--json` finds `priority` with the new value `P3`, `fix_effort` with the new value `n/a`, and no `nature`.
+- ad5ed47: A review now skips mechanical files under any `.kerpeten.yml`: lockfiles, minified files and their source maps, snapshot files, generated files and files git calls binary. Their diff is not sent to the models; the output lists them under `skipped files` (`skipped_files` in `--json`) with the rule that skipped each, and the reviewer is told their names. `ignore` now adds to these built-in rules, and the new `include` list brings a file back: a file that matches `include` is always reviewed. Upgrade note: more files are skipped than before, for everyone, and `ignore: []` no longer means "review everything"; write `include: ["**"]` for that.
+
+### Patch Changes
+
+- 460cde1: The fixed texts of a comment are now English for every comment language. `comment_language` still decides the language the models write the findings in.
+  
+  Review comments are easier to read. A line comment starts with the priority and the category, each with its badge (🔴 P0, 🟠 P1, 🟡 P2, ⚪ P3; 🐛 Bug, 🔒 Security and so on), then the title, the problem and, after a rule, the fix under its own heading; the thumbs-down note is small and comes last. In the summary comment each finding has its priority in its heading, its place and category on the next line, and a rule between it and the next one.
+
 ## 0.3.0
 
 ### Minor Changes
