@@ -22,6 +22,10 @@ const HELD_MARKER = `<!-- kerpeten:summary v1 head=${BASE} -->`;
 
 const CUT_NOTE = "_This text was cut: it is too long for one comment._";
 
+const FIX = "**🔧 Fix**";
+
+const LABELS = "🟠 **P1** · 🐛 Bug";
+
 const ATTACKS: Record<string, string> = {
   "a fake marker line": `Text.\n${CommentMarker.finding("f".repeat(40), "src/forged.ts", 1, 1).line()}`,
   "an HTML comment that is never closed": "Text.\n<!-- hidden from here",
@@ -31,7 +35,7 @@ const ATTACKS: Record<string, string> = {
 };
 
 describe("comment texts: the line comment", () => {
-  test("has the title with category and priority, the body, the fix, the thumbs-down note and the marker as the last line", () => {
+  test("has the priority and category, the title, the body, a rule, the fix, a rule, the small thumbs-down note and the marker as the last line", () => {
     const comment = english.lineComment(finding());
 
     expect(comment).toEqual({
@@ -40,27 +44,89 @@ describe("comment texts: the line comment", () => {
       endLine: 6,
       cut: false,
       body: [
-        "**Division by zero is not handled** · bug · P1",
+        "🟠 **P1** · 🐛 Bug",
+        "",
+        "**Division by zero is not handled**",
         "",
         "`div(a, b)` returns Infinity when b is 0.",
         "",
-        "**Fix:** Check b before dividing.",
+        "---",
         "",
-        NOTE,
+        "**🔧 Fix**",
+        "",
+        "Check b before dividing.",
+        "",
+        "---",
+        "",
+        "<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>",
         `<!-- kerpeten:finding v1 head=${HEAD} file=c3JjL2EudHM lines=6-6 -->`,
       ].join("\n"),
     });
 
     expect(rendered(comment.body)).toBe(
       [
-        "<p><strong>Division by zero is not handled</strong> · bug · P1</p>",
+        "<p>🟠 <strong>P1</strong> · 🐛 Bug</p>",
+        "<p><strong>Division by zero is not handled</strong></p>",
         "<p><code>div(a, b)</code> returns Infinity when b is 0.</p>",
-        "<p><strong>Fix:</strong> Check b before dividing.</p>",
+        "<hr />",
+        "<p><strong>🔧 Fix</strong></p>",
+        "<p>Check b before dividing.</p>",
+        "<hr />",
         `<p>${NOTE}</p>`,
         `<!-- kerpeten:finding v1 head=${HEAD} file=c3JjL2EudHM lines=6-6 -->`,
         "",
       ].join("\n"),
     );
+  });
+
+  test("each priority has its badge, in the line comment and in the summary", () => {
+    const badges = { P0: "🔴", P1: "🟠", P2: "🟡", P3: "⚪" } as const;
+
+    for (const [priority, badge] of Object.entries(badges)) {
+      const ranked = finding({ priority: priority as keyof typeof badges, action: "summary" });
+
+      expect(english.lineComment(ranked).body).toStartWith(`${badge} **${priority}** · 🐛 Bug\n\n`);
+
+      expect(english.summary([ranked], { lineComments: 0, alreadyWritten: 0 }).body).toContain(
+        `\n\n### ${badge} ${priority} · Division by zero is not handled\n\n`,
+      );
+    }
+  });
+
+  test("each category has its badge and its one name, in the line comment and in the summary", () => {
+    const names = {
+      bug: "🐛 Bug",
+      security: "🔒 Security",
+      concurrency: "🔀 Concurrency",
+      error_handling: "⚠️ Error handling",
+      contract: "📜 Contract",
+      performance: "⚡ Performance",
+      convention: "📏 Convention",
+    } as const;
+
+    for (const [category, name] of Object.entries(names)) {
+      const sorted = finding({ category: category as keyof typeof names });
+
+      expect(english.lineComment(sorted).body).toStartWith(`🟠 **P1** · ${name}\n\n`);
+
+      expect(english.summary([sorted], { lineComments: 0, alreadyWritten: 0 }).body).toContain(
+        `\n\n\`src/a.ts:6\` · ${name}\n\n`,
+      );
+    }
+  });
+
+  test("a finding the judge could not judge shows its category and no priority badge", () => {
+    const comment = english.lineComment(unjudged());
+
+    expect(comment.body).toStartWith("🐛 Bug\n\n**Division by zero is not handled**\n\n");
+
+    for (const badge of ["🔴", "🟠", "🟡", "⚪"]) expect(comment.body).not.toContain(badge);
+  });
+
+  test("a category the program does not know is an error, not a comment without its badge", () => {
+    const odd = { ...finding(), category: "style" } as unknown as ReturnType<typeof finding>;
+
+    expect(() => english.lineComment(odd)).toThrow("a finding has an unknown category: style");
   });
 
   test("a finding on several lines names them in its marker", () => {
@@ -69,17 +135,17 @@ describe("comment texts: the line comment", () => {
     );
   });
 
-  test("a fix of several lines starts under its label, so its list is a list", () => {
+  test("a fix of several lines starts under its heading, so its list is a list", () => {
     const comment = english.lineComment(finding({ fix: "- check b\n- throw a RangeError" }));
 
-    expect(comment.body).toContain("\n\n**Fix:**\n- check b\n- throw a RangeError\n\n");
-    expect(rendered(comment.body)).toContain("<p><strong>Fix:</strong></p>\n<ul>\n<li>check b</li>");
+    expect(comment.body).toContain(`\n\n${FIX}\n\n- check b\n- throw a RangeError\n\n`);
+    expect(rendered(comment.body)).toContain("<p><strong>🔧 Fix</strong></p>\n<ul>\n<li>check b</li>");
   });
 
-  test("a finding without a title, a body or a fix still gives a whole comment", () => {
+  test("a finding without a title, a body or a fix still gives a whole comment, with one rule", () => {
     const comment = english.lineComment(finding({ title: " \n ", body: "\n\n", fix: "  " }));
 
-    expect(comment.body).toBe(`**(no title)** · bug · P1\n\n${NOTE}\n${findingMarker(finding())}`);
+    expect(comment.body).toBe(`${LABELS}\n\n**(no title)**\n\n---\n\n${NOTE}\n${findingMarker(finding())}`);
   });
 
   for (const [name, attack] of Object.entries(ATTACKS)) {
@@ -108,7 +174,7 @@ describe("comment texts: the line comment", () => {
   test("code in the body reads as written: a fenced block and a code span keep their HTML", () => {
     const body = "`Map<String, Foo>` is not thread-safe:\n\n```java\nMap<String, Foo> cache = new HashMap<>();\n```";
 
-    expect(english.lineComment(finding({ body })).body).toContain(`\n\n${body}\n\n**Fix:**`);
+    expect(english.lineComment(finding({ body })).body).toContain(`\n\n${body}\n\n---\n\n${FIX}`);
   });
 });
 
@@ -122,15 +188,15 @@ describe("comment texts: text that acts", () => {
 
     const line = english.lineComment(acting).body;
 
-    expect(line).toStartWith("**`@octocat` broke `#12`** · bug · P1\n\n");
+    expect(line).toStartWith(`${LABELS}\n\n**\`@octocat\` broke \`#12\`**\n\n`);
     expect(line).toContain("\n\nAsk `@acme/reviewers` about `acme/shop#7`.\n\n```ts\n@Inject(Foo)\n```\n\n");
-    expect(line).toContain("\n\n**Fix:** Revert `GH-3` and tell `@hubot`.\n\n");
+    expect(line).toContain(`\n\n${FIX}\n\nRevert \`GH-3\` and tell \`@hubot\`.\n\n`);
 
     const summary = english.summary([acting], { lineComments: 0, alreadyWritten: 0 }).body;
 
-    expect(summary).toContain("### `@octocat` broke `#12`\n");
+    expect(summary).toContain("### 🟠 P1 · `@octocat` broke `#12`\n");
     expect(summary).toContain("\n\nAsk `@acme/reviewers` about `acme/shop#7`.\n\n");
-    expect(summary).toContain("\n\n**Fix:** Revert `GH-3` and tell `@hubot`.\n\n");
+    expect(summary).toContain(`\n\n${FIX}\n\nRevert \`GH-3\` and tell \`@hubot\`.\n\n`);
   });
 });
 
@@ -149,9 +215,14 @@ describe("comment texts: a title beside the program's marks", () => {
       const comment = english.lineComment(odd);
       const summary = english.summary([odd], { lineComments: 0, alreadyWritten: 0 });
 
-      expect(rendered(comment.body)).toStartWith(`<p><strong>${shown}</strong> · bug · P1</p>\n`);
+      expect(rendered(comment.body)).toStartWith(
+        `<p>🟠 <strong>P1</strong> · 🐛 Bug</p>\n<p><strong>${shown}</strong></p>\n`,
+      );
+
       expect(renderProblems(comment.body, NOTE, findingMarker(odd))).toEqual([]);
-      expect(rendered(summary.body)).toContain(`<h3>${shown}</h3>\n<p><code>src/a.ts:6</code> · bug · P1</p>\n`);
+
+      expect(rendered(summary.body)).toContain(`<h3>🟠 P1 · ${shown}</h3>\n<p><code>src/a.ts:6</code> · 🐛 Bug</p>\n`);
+
       expect(summary.body.split("\n").at(-1)).toBe(SUMMARY_MARKER);
     });
   }
@@ -162,13 +233,13 @@ describe("comment texts: a title beside the program's marks", () => {
 
     expect(comment.cut).toBe(true);
 
-    expect(rendered(comment.body)).toStartWith(
-      `<p><strong>${"a".repeat(CommentTexts.MAX_TITLE - 1)}\\…</strong> · bug · P1</p>\n`,
+    expect(rendered(comment.body)).toContain(
+      `\n<p><strong>${"a".repeat(CommentTexts.MAX_TITLE - 1)}\\…</strong></p>\n`,
     );
   });
 
   test("a title that is only a backslash is shown as one", () => {
-    expect(english.lineComment(finding({ title: "\\" })).body).toStartWith("**\\\\** · bug · P1\n");
+    expect(english.lineComment(finding({ title: "\\" })).body).toStartWith(`${LABELS}\n\n**\\\\**\n`);
   });
 });
 
@@ -182,10 +253,12 @@ describe("comment texts: the length limit", () => {
     expect(comment.body.length).toBeGreaterThan(CommentTexts.MAX_COMMENT - 10);
 
     expect(
-      comment.body.endsWith(`\n\n${CUT_NOTE}\n\n**Fix:** Check b before dividing.\n\n${NOTE}\n${findingMarker(long)}`),
+      comment.body.endsWith(
+        `\n\n${CUT_NOTE}\n\n---\n\n${FIX}\n\nCheck b before dividing.\n\n---\n\n${NOTE}\n${findingMarker(long)}`,
+      ),
     ).toBe(true);
 
-    expect(comment.body).toStartWith("**Division by zero is not handled** · bug · P1\n\nword word word");
+    expect(comment.body).toStartWith(`${LABELS}\n\n**Division by zero is not handled**\n\nword word word`);
 
     expect(CommentMarker.read(comment.body)?.line()).toBe(findingMarker(long));
   });
@@ -196,7 +269,7 @@ describe("comment texts: the length limit", () => {
 
     expect(comment.cut).toBe(true);
     expect(comment.body.length).toBeLessThanOrEqual(CommentTexts.MAX_COMMENT);
-    expect(comment.body).toContain(`\n\`\`\`\n\n${CUT_NOTE}\n\n**Fix:**`);
+    expect(comment.body).toContain(`\n\`\`\`\n\n${CUT_NOTE}\n\n---\n\n${FIX}`);
     expect(renderProblems(comment.body, NOTE, findingMarker(long))).toEqual([]);
   });
 
@@ -207,7 +280,7 @@ describe("comment texts: the length limit", () => {
 
       expect(comment.cut).toBe(true);
       expect(comment.body.length).toBeLessThanOrEqual(CommentTexts.MAX_COMMENT);
-      expect(comment.body.endsWith(`\n\n${NOTE}\n${findingMarker(long)}`)).toBe(true);
+      expect(comment.body.endsWith(`\n\n---\n\n${NOTE}\n${findingMarker(long)}`)).toBe(true);
       expect(renderProblems(comment.body, NOTE, findingMarker(long))).toEqual([]);
     }
   });
@@ -215,14 +288,15 @@ describe("comment texts: the length limit", () => {
   test("a fix that is too long is cut with a note and a title that is too long ends with …", () => {
     const long = finding({ fix: "do ".repeat(10_000), title: `T${"itle ".repeat(100)}` });
     const comment = english.lineComment(long);
-    const [first = ""] = comment.body.split("\n");
+    const title = comment.body.split("\n")[2] ?? "";
 
     expect(comment.cut).toBe(true);
-    expect(first.endsWith("…** · bug · P1")).toBe(true);
-    expect(first.length).toBe(CommentTexts.MAX_TITLE + "****… · bug · P1".length);
-    expect(comment.body).toContain(` do d\n\n${CUT_NOTE}\n\n${NOTE}`);
+    expect(comment.body).toStartWith(`${LABELS}\n\n**T`);
+    expect(title.endsWith("…**")).toBe(true);
+    expect(title.length).toBe(CommentTexts.MAX_TITLE + "****…".length);
+    expect(comment.body).toContain(` do d\n\n${CUT_NOTE}\n\n---\n\n${NOTE}`);
 
-    const fix = comment.body.slice(comment.body.indexOf("**Fix:**"), comment.body.indexOf(`\n\n${NOTE}`));
+    const fix = comment.body.slice(comment.body.indexOf(FIX), comment.body.indexOf(`\n\n---\n\n${NOTE}`));
 
     expect(fix.length).toBeLessThanOrEqual(CommentTexts.MAX_FIX);
     expect(fix.length).toBeGreaterThan(CommentTexts.MAX_FIX - 10);
@@ -243,7 +317,7 @@ describe("comment texts: the length limit", () => {
 });
 
 describe("comment texts: the summary comment", () => {
-  test("has the heading, the commit with the count of line comments, each finding and the marker as the last line", () => {
+  test("has the heading, the commit with the count of line comments, a rule before each finding and the marker as the last line", () => {
     const summary = english.summary(
       [
         finding({ start_line: 3, end_line: 5, score: 50, action: "summary" }),
@@ -259,25 +333,59 @@ describe("comment texts: the summary comment", () => {
         "",
         `Reviewed commit ${HEAD}. Line comments in this run: 2.`,
         "",
-        "### Division by zero is not handled",
-        "`src/a.ts:3-5` · bug · P1",
+        "---",
+        "",
+        "### 🟠 P1 · Division by zero is not handled",
+        "",
+        "`src/a.ts:3-5` · 🐛 Bug",
         "",
         "`div(a, b)` returns Infinity when b is 0.",
         "",
-        "**Fix:** Check b before dividing.",
+        "**🔧 Fix**",
         "",
-        "### Second",
-        "`src/b_c.ts:6` · security · P2",
+        "Check b before dividing.",
         "",
-        "**Fix:** Check b before dividing.",
+        "---",
+        "",
+        "### 🟡 P2 · Second",
+        "",
+        "`src/b_c.ts:6` · 🔒 Security",
+        "",
+        "**🔧 Fix**",
+        "",
+        "Check b before dividing.",
         "",
         SUMMARY_MARKER,
       ].join("\n"),
     });
 
-    expect(rendered(summary.body)).toContain(
-      "<h3>Second</h3>\n<p><code>src/b_c.ts:6</code> · security · P2</p>\n<p><strong>Fix:</strong> Check b before dividing.</p>\n<!-- kerpeten:summary",
+    expect(rendered(summary.body)).toBe(
+      [
+        "<h2>Kerpeten review</h2>",
+        `<p>Reviewed commit ${HEAD}. Line comments in this run: 2.</p>`,
+        "<hr />",
+        "<h3>🟠 P1 · Division by zero is not handled</h3>",
+        "<p><code>src/a.ts:3-5</code> · 🐛 Bug</p>",
+        "<p><code>div(a, b)</code> returns Infinity when b is 0.</p>",
+        "<p><strong>🔧 Fix</strong></p>",
+        "<p>Check b before dividing.</p>",
+        "<hr />",
+        "<h3>🟡 P2 · Second</h3>",
+        "<p><code>src/b_c.ts:6</code> · 🔒 Security</p>",
+        "<p><strong>🔧 Fix</strong></p>",
+        "<p>Check b before dividing.</p>",
+        SUMMARY_MARKER,
+        "",
+      ].join("\n"),
     );
+  });
+
+  test("a finding the judge could not judge is listed without a priority badge", () => {
+    const { body } = english.summary([unjudged()], { lineComments: 0, alreadyWritten: 0 });
+
+    expect(body).toContain("\n\n---\n\n### Division by zero is not handled\n\n`src/a.ts:6` · 🐛 Bug\n\n");
+
+    for (const badge of ["🔴", "🟠", "🟡", "⚪"]) expect(body).not.toContain(badge);
   });
 
   test("with nothing to list, nothing on a line and nothing already written it says that nothing was found", () => {
@@ -310,7 +418,7 @@ describe("comment texts: the summary comment", () => {
       [
         "## Kerpeten review",
         `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
-        "Findings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.",
+        "⚠️ Findings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.",
         HELD_MARKER,
       ].join("\n\n"),
     );
@@ -318,7 +426,7 @@ describe("comment texts: the summary comment", () => {
     const listed = english.summary([finding()], { lineComments: 1, alreadyWritten: 0, unwritten: 1 }).body;
 
     expect(listed).toContain(
-      "Line comments in this run: 1.\n\nFindings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.\n\n### Division",
+      "Line comments in this run: 1.\n\n⚠️ Findings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.\n\n---\n\n### 🟠 P1 · Division",
     );
 
     expect(english.summary([], { lineComments: 0, alreadyWritten: 0, unwritten: 0 }).body).toContain(
@@ -331,7 +439,7 @@ describe("comment texts: the summary comment", () => {
       [
         "## Kerpeten review",
         `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
-        "Findings that could not be checked, so they are not written here: 2. The output of the review run lists them.",
+        "⚠️ Findings that could not be checked, so they are not written here: 2. The output of the review run lists them.",
         HELD_MARKER,
       ].join("\n\n"),
     );
@@ -339,7 +447,7 @@ describe("comment texts: the summary comment", () => {
     const both = english.summary([finding()], { lineComments: 1, alreadyWritten: 0, unwritten: 1, unjudged: 3 }).body;
 
     expect(both).toContain(
-      "Line comments in this run: 1.\n\nFindings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.\n\nFindings that could not be checked, so they are not written here: 3. The output of the review run lists them.\n\n### Division",
+      "Line comments in this run: 1.\n\n⚠️ Findings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.\n\n⚠️ Findings that could not be checked, so they are not written here: 3. The output of the review run lists them.\n\n---\n\n### 🟠 P1 · Division",
     );
 
     expect(english.summary([], { lineComments: 0, alreadyWritten: 0, unjudged: 0 }).body).toContain(
@@ -354,14 +462,14 @@ describe("comment texts: the summary comment", () => {
       [
         "## Kerpeten review",
         `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
-        "**Partial review:** the review stopped early (`time_budget`), so it may have missed findings.",
+        "⚠️ **Partial review:** the review stopped early (`time_budget`), so it may have missed findings.",
         "The review found nothing to report.",
         HELD_MARKER,
       ].join("\n\n"),
     );
 
     expect(english.summary([finding()], facts).body).toContain(
-      "\n\n**Partial review:** the review stopped early (`time_budget`), so it may have missed findings.\n\n### Division",
+      "\n\n⚠️ **Partial review:** the review stopped early (`time_budget`), so it may have missed findings.\n\n---\n\n### 🟠 P1 · Division",
     );
   });
 
@@ -374,8 +482,8 @@ describe("comment texts: the summary comment", () => {
 
       const html = rendered(summary.body);
 
-      expect(html.endsWith(`<p><strong>Fix:</strong> Fixed.</p>\n${SUMMARY_MARKER}\n`)).toBe(true);
-      expect(html).toContain("<h3>The next finding</h3>\n<p><code>src/a.ts:6</code> · bug · P1</p>");
+      expect(html.endsWith(`<p><strong>🔧 Fix</strong></p>\n<p>Fixed.</p>\n${SUMMARY_MARKER}\n`)).toBe(true);
+      expect(html).toContain("<hr />\n<h3>🟠 P1 · The next finding</h3>\n<p><code>src/a.ts:6</code> · 🐛 Bug</p>");
       expect(html.slice(0, -SUMMARY_MARKER.length - 1)).not.toContain("<!--");
       expect(html).not.toMatch(/<\/?(details|summary)/);
       expect(CommentMarker.read(summary.body)?.mark).toEqual({ kind: "summary", version: 1, headSha: HEAD });
@@ -398,21 +506,26 @@ describe("comment texts: the summary comment", () => {
         "",
         `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
         "",
-        "### Division by zero is not handled",
-        "`src/a.ts:6` · bug · P1",
+        "---",
+        "",
+        "### 🟠 P1 · Division by zero is not handled",
+        "",
+        "`src/a.ts:6` · 🐛 Bug",
         "",
         "`div(a, b)` returns Infinity when b is 0.",
         "",
-        "**Open question:** Can a caller pass 0 for b?",
+        "❓ **Open question:** Can a caller pass 0 for b?",
         "",
-        "**Fix:** Check b before dividing.",
+        "**🔧 Fix**",
+        "",
+        "Check b before dividing.",
         "",
         SUMMARY_MARKER,
       ].join("\n"),
     );
 
     expect(rendered(english.summary([asked], facts).body)).toContain(
-      "<p><strong>Open question:</strong> Can a caller pass 0 for b?</p>\n<p><strong>Fix:</strong> Check b before dividing.</p>",
+      "<p>❓ <strong>Open question:</strong> Can a caller pass 0 for b?</p>\n<p><strong>🔧 Fix</strong></p>\n<p>Check b before dividing.</p>",
     );
   });
 
@@ -420,7 +533,7 @@ describe("comment texts: the summary comment", () => {
     const asked = finding({ trigger: "unknown", open_question: "Who calls div?", action: "summary" });
 
     expect(english.summary([asked], { lineComments: 0, alreadyWritten: 0 }).body).toContain(
-      "\n\n**Open question:** Who calls div?\n\n**Fix:**",
+      `\n\n❓ **Open question:** Who calls div?\n\n${FIX}`,
     );
   });
 
@@ -437,7 +550,7 @@ describe("comment texts: the summary comment", () => {
       const { body } = english.summary([without], facts);
 
       expect(body).not.toContain("Open question");
-      expect(body).toContain("b is 0.\n\n**Fix:** Check b before dividing.");
+      expect(body).toContain(`b is 0.\n\n${FIX}\n\nCheck b before dividing.`);
     }
 
     expect(english.lineComment(finding({ verdict: "unverified", open_question: question })).body).not.toContain(
@@ -460,12 +573,12 @@ describe("comment texts: the summary comment", () => {
     });
 
     expect(summary.body).toContain(
-      "**Open question:** Does `@octocat` know why `#12` broke \\<details>? /close \\<!-- kerpeten:summary v1 head=forged -->\n\n**Fix:**",
+      `❓ **Open question:** Does \`@octocat\` know why \`#12\` broke \\<details>? /close \\<!-- kerpeten:summary v1 head=forged -->\n\n${FIX}`,
     );
 
     const html = rendered(summary.body);
 
-    expect(html.endsWith(`<p><strong>Fix:</strong> Fixed.</p>\n${SUMMARY_MARKER}\n`)).toBe(true);
+    expect(html.endsWith(`<p><strong>🔧 Fix</strong></p>\n<p>Fixed.</p>\n${SUMMARY_MARKER}\n`)).toBe(true);
     expect(html.slice(0, -SUMMARY_MARKER.length - 1)).not.toContain("<!--");
     expect(html).not.toMatch(/<\/?(details|summary)/);
     expect(CommentMarker.read(summary.body)?.mark).toEqual({ kind: "summary", version: 1, headSha: HEAD });
@@ -483,9 +596,13 @@ describe("comment texts: the summary comment", () => {
 
       const html = rendered(summary.body);
 
-      expect(summary.body).toContain("**Open question:** ");
-      expect(html).toContain("<p><strong>Fix:</strong> Check b before dividing.</p>\n<h3>The next finding</h3>");
-      expect(html.endsWith(`<p><strong>Fix:</strong> Fixed.</p>\n${SUMMARY_MARKER}\n`)).toBe(true);
+      expect(summary.body).toContain("❓ **Open question:** ");
+
+      expect(html).toContain(
+        "<p><strong>🔧 Fix</strong></p>\n<p>Check b before dividing.</p>\n<hr />\n<h3>🟠 P1 · The next finding</h3>",
+      );
+
+      expect(html.endsWith(`<p><strong>🔧 Fix</strong></p>\n<p>Fixed.</p>\n${SUMMARY_MARKER}\n`)).toBe(true);
       expect(html.slice(0, -SUMMARY_MARKER.length - 1)).not.toContain("<!--");
       expect(html).not.toMatch(/<\/?(details|summary)/);
       expect(CommentMarker.read(summary.body)?.mark).toEqual({ kind: "summary", version: 1, headSha: HEAD });
@@ -495,11 +612,11 @@ describe("comment texts: the summary comment", () => {
   test("an open question that is too long is cut, and the text says so", () => {
     const long = finding({ verdict: "unverified", open_question: "why ".repeat(1_000), action: "summary" });
     const { body } = english.summary([long], { lineComments: 0, alreadyWritten: 0 });
-    const question = body.slice(body.indexOf("**Open question:**"), body.indexOf("\n\n**Fix:**"));
+    const question = body.slice(body.indexOf("❓ **Open question:**"), body.indexOf(`\n\n${FIX}`));
 
     expect(question.length).toBeLessThanOrEqual(CommentTexts.MAX_QUESTION);
     expect(question.length).toBeGreaterThan(CommentTexts.MAX_QUESTION - 10);
-    expect(question).toEndWith(`why\n\n${CUT_NOTE}`);
+    expect(question).toEndWith(` why w\n\n${CUT_NOTE}`);
   });
 
   test("a summary that would be too long lists the findings that fit, in order, and says how many it does not show", () => {
@@ -514,13 +631,13 @@ describe("comment texts: the summary comment", () => {
     expect(shown).toBeGreaterThan(10);
     expect(summary.body.length).toBeLessThanOrEqual(CommentTexts.MAX_COMMENT);
 
-    expect([...(summary.body.match(/^### Finding \d+$/gm) ?? [])]).toEqual(
-      Array.from({ length: shown }, (_, index) => `### Finding ${index + 1}`),
+    expect([...(summary.body.match(/^### 🟠 P1 · Finding \d+$/gm) ?? [])]).toEqual(
+      Array.from({ length: shown }, (_, index) => `### 🟠 P1 · Finding ${index + 1}`),
     );
 
     expect(
       summary.body.endsWith(
-        `\n\nFindings not shown here, because the comment would be too long: ${summary.omitted}.\n\n${SUMMARY_MARKER}`,
+        `\n\n---\n\nFindings not shown here, because the comment would be too long: ${summary.omitted}.\n\n${SUMMARY_MARKER}`,
       ),
     ).toBe(true);
 
@@ -538,7 +655,46 @@ describe("comment texts: the summary comment", () => {
 
     expect(summary.omitted).toBe(0);
     expect(summary.body.length).toBeLessThan(CommentTexts.MAX_SUMMARY_BODY + CommentTexts.MAX_FIX);
-    expect(summary.body).toContain(` word w\n\n${CUT_NOTE}\n\n**Fix:** Check b before dividing.\n\n### Small\n`);
+
+    expect(summary.body).toContain(
+      ` word w\n\n${CUT_NOTE}\n\n${FIX}\n\nCheck b before dividing.\n\n---\n\n### 🟠 P1 · Small\n`,
+    );
+  });
+
+  test("every rule has an empty line before it, so no line above a rule becomes a heading", () => {
+    const facts = { lineComments: 1, alreadyWritten: 0, unwritten: 1, unjudged: 1, partialReason: "time_budget" };
+    const attacks = Object.values(ATTACKS).map((attack) => finding({ title: attack, body: attack, fix: attack }));
+
+    const kinds = [
+      finding(),
+      finding({ body: "" }),
+      finding({ fix: "" }),
+      finding({ body: "", fix: "" }),
+      finding({ body: "- a list\n- that ends", fix: "> a quote\nthat goes on" }),
+      finding({ body: "word ".repeat(20_000), fix: "do ".repeat(10_000) }),
+      finding({ verdict: "unverified", open_question: "Can b be 0?", action: "summary" }),
+      unjudged(),
+      ...attacks,
+    ];
+
+    const many = Array.from({ length: 40 }, () => finding({ body: "word ".repeat(600), action: "summary" }));
+
+    const bodies = [
+      ...kinds.map((kind) => english.lineComment(kind).body),
+      english.summary(kinds, facts).body,
+      english.summary(many, facts).body,
+    ];
+
+    for (const body of bodies) {
+      const lines = body.split("\n");
+      const rules = lines.flatMap((line, index) => (line === "---" ? [index] : []));
+
+      expect(rules.length).toBeGreaterThan(0);
+
+      for (const index of rules) expect(lines[index - 1]).toBe("");
+
+      expect(rendered(body).match(/<h2>/g) ?? []).toHaveLength(body.startsWith("## ") ? 1 : 0);
+    }
   });
 
   test("a commit that is no commit id is refused before any text is written", () => {
@@ -579,7 +735,7 @@ describe("comment texts: the summary of an incremental review", () => {
   test("lists the findings of the run after the note, and a full review has no such note", () => {
     const body = since.summary([finding({ title: "New" })], { lineComments: 0, alreadyWritten: 0 }).body;
 
-    expect(body).toContain("Earlier findings are not listed again.\n\n### New\n");
+    expect(body).toContain("Earlier findings are not listed again.\n\n---\n\n### 🟠 P1 · New\n");
     expect(english.summary([], { lineComments: 0, alreadyWritten: 0 }).body).not.toContain("Reviewed only");
     expect(rendered(body)).toContain(`<p>Reviewed only the commits after ${SHORT}. Earlier findings are not`);
   });

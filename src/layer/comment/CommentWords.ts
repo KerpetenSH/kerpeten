@@ -7,8 +7,8 @@ import type { CommentWordSet } from "./types/comment.ts";
 export class CommentWords {
   public static readonly ENGLISH: CommentWordSet = {
     heading: "## Kerpeten review",
-    fix: "**Fix:**",
-    openQuestion: "**Open question:**",
+    fix: "**🔧 Fix**",
+    openQuestion: "❓ **Open question:**",
     thumbsDown: "👎 If you do not want this finding again, react with 👎; you can reply with the reason.",
     nothing: "The review found nothing to report.",
     untitled: "(no title)",
@@ -19,10 +19,10 @@ export class CommentWords {
       }`,
     since: (commit) => `Reviewed only the commits after ${commit}. Earlier findings are not listed again.`,
     unwritten: (count) =>
-      `Findings whose comment may be missing here, because writing it failed: ${count}. The output of the review run lists them.`,
+      `⚠️ Findings whose comment may be missing here, because writing it failed: ${count}. The output of the review run lists them.`,
     unjudged: (count) =>
-      `Findings that could not be checked, so they are not written here: ${count}. The output of the review run lists them.`,
-    partial: (reason) => `**Partial review:** the review stopped early (${reason}), so it may have missed findings.`,
+      `⚠️ Findings that could not be checked, so they are not written here: ${count}. The output of the review run lists them.`,
+    partial: (reason) => `⚠️ **Partial review:** the review stopped early (${reason}), so it may have missed findings.`,
     omitted: (count) => `Findings not shown here, because the comment would be too long: ${count}.`,
   };
 }

@@ -1,6 +1,8 @@
+import type { ReviewerFinding } from "../../harnesses/review/types/review.ts";
 import { cut, oneLine, shortLine } from "../../text/text-utils.ts";
 import type { CutText } from "../../text/types/text.ts";
 import { countedVerdict } from "../scoring/scoring-utils.ts";
+import type { Priority } from "../scoring/types/scoring.ts";
 import { CommentMarker } from "./CommentMarker.ts";
 import { CommentWords } from "./CommentWords.ts";
 import { SafeMarkdown } from "./SafeMarkdown.ts";
@@ -23,10 +25,15 @@ import type {
  * and a fix end with a note that says they were cut, and the summary lists the findings that fit and says how many it
  * does not show. The marker is never cut.
  *
- * A text shows the category of its finding and the priority the scorer derived, `P0` to `P3`. A finding of the
- * summary that counts as unverified shows its open question, when the judge named one: that question is why the
- * finding is in the summary, and its answer settles the finding. A line comment never has one, because no unverified
- * finding gets a line comment.
+ * A text shows the category of its finding and the priority the scorer derived, `P0` to `P3`, each with its badge.
+ * The badges and the names of the categories are fixed texts of this class, the same in every comment language;
+ * nothing a model wrote chooses one. A finding the judge could not judge has no priority, so it shows no priority badge. The
+ * parts of a line comment and the findings of the summary are kept apart by rules, `---`, and every rule has an empty
+ * line before it, so that Markdown never takes the line above it for a heading.
+ *
+ * A finding of the summary that counts as unverified shows its open question, when the judge named one: that
+ * question is why the finding is in the summary, and its answer settles the finding. A line comment never has one,
+ * because no unverified finding gets a line comment.
  *
  * The review is of the commit `headSha`, and `reviewed` says which commits it looked at. The marker of a line comment
  * names `headSha`. The marker of the summary names the last reviewed commit of the merge request: `headSha` when the
@@ -50,11 +57,30 @@ export class CommentTexts {
 
   private static readonly PARAGRAPH = "\n\n";
 
+  private static readonly RULE = "---";
+
   private static readonly TITLE_CUT = "…";
 
   private static readonly LABEL_SEPARATOR = " · ";
 
   private static readonly SHORT_COMMIT = 12;
+
+  private static readonly PRIORITY_BADGES: Readonly<Record<Priority, string>> = {
+    P0: "🔴",
+    P1: "🟠",
+    P2: "🟡",
+    P3: "⚪",
+  };
+
+  private static readonly CATEGORY_NAMES: Readonly<Record<ReviewerFinding["category"], string>> = {
+    bug: "🐛 Bug",
+    security: "🔒 Security",
+    concurrency: "🔀 Concurrency",
+    error_handling: "⚠️ Error handling",
+    contract: "📜 Contract",
+    performance: "⚡ Performance",
+    convention: "📏 Convention",
+  };
 
   private readonly words: CommentWordSet = CommentWords.ENGLISH;
   private readonly headSha: string;
@@ -69,22 +95,26 @@ export class CommentTexts {
     this.heldMarker = CommentMarker.summary(reviewed.fromSha).line();
   }
 
-  /** The comment on the lines of `finding`: its title with category and priority, its body, its fix, the note that asks for a thumbs-down and the marker. */
+  /**
+   * The comment on the lines of `finding`: its priority and category, its title, its body, a rule and its fix under
+   * its heading, a rule and the small note that asks for a thumbs-down, and the marker.
+   */
   public lineComment(finding: RankedFinding): LineComment {
     const { file, start_line: startLine, end_line: endLine } = finding;
     const marker = CommentMarker.finding(this.headSha, file, startLine, endLine).line();
     const title = this.title(finding);
-    const head = [`**${title.text}**`, ...CommentTexts.labels(finding)].join(CommentTexts.LABEL_SEPARATOR);
+    const head = [CommentTexts.lineLabels(finding), `**${title.text}**`];
     const fix = this.fix(finding);
-    const tail = `${this.words.thumbsDown}\n${marker}`;
-    const taken = CommentTexts.joined([head, fix.text, tail]).length + CommentTexts.PARAGRAPH.length;
+    const note = `<sub>${this.words.thumbsDown}</sub>\n${marker}`;
+    const tail = [...CommentTexts.ruled(fix.text), ...CommentTexts.ruled(note)];
+    const taken = CommentTexts.joined([...head, ...tail]).length + CommentTexts.PARAGRAPH.length;
     const body = this.fitted(finding.body, CommentTexts.MAX_COMMENT - taken);
 
     return {
       file,
       startLine,
       endLine,
-      body: CommentTexts.joined([head, body.text, fix.text, tail]),
+      body: CommentTexts.joined([...head, body.text, ...tail]),
       cut: title.cut || body.cut || fix.cut,
     };
   }
@@ -92,11 +122,11 @@ export class CommentTexts {
   /**
    * The summary comment: the heading, the commit and the count of line comments, the note of an incremental review,
    * the count of findings whose comment failed to be written, the count of findings the judge could not judge, the
-   * note of a partial review, the findings of `listed` in their order and the marker. A finding is its title, its
-   * place with category and priority, its body, its open question when it counts as unverified, and its fix. With
-   * nothing listed, nothing on a line, nothing already written, no failed write and no finding the judge could not
-   * judge it says that the review found nothing to report; it never says so while a finding is left without its
-   * comment or without its judgement.
+   * note of a partial review, the findings of `listed` in their order, each after a rule, and the marker. A finding is
+   * its priority and title, its place and category, its body, its open question when it counts as unverified, and its
+   * fix under its heading. With nothing listed, nothing on a line, nothing already written, no failed write and no
+   * finding the judge could not judge it says that the review found nothing to report; it never says so while a
+   * finding is left without its comment or without its judgement.
    *
    * The marker names the reviewed commit only when the run was whole: no failed write, no finding the judge could not
    * judge and no early end. Otherwise it names the commit the run started from.
@@ -120,7 +150,7 @@ export class CommentTexts {
       ...(quiet ? [words.nothing] : []),
     ];
 
-    const items = listed.map((finding) => this.summaryItem(finding));
+    const items = listed.map((finding) => CommentTexts.joined(CommentTexts.ruled(this.summaryItem(finding))));
     const shown = this.shown(CommentTexts.joined([...intro, marker]).length, items);
     const omitted = items.length - shown;
 
@@ -128,7 +158,7 @@ export class CommentTexts {
       body: CommentTexts.joined([
         ...intro,
         ...items.slice(0, shown),
-        ...(omitted > 0 ? [words.omitted(omitted)] : []),
+        ...(omitted > 0 ? [this.omittedNote(omitted)] : []),
         marker,
       ]),
       omitted,
@@ -139,8 +169,45 @@ export class CommentTexts {
     return parts.filter((part) => part !== "").join(CommentTexts.PARAGRAPH);
   }
 
-  private static labels(finding: RankedFinding): string[] {
-    return "judge_error" in finding ? [finding.category] : [finding.category, finding.priority];
+  /** A rule and `text` after it, as two parts to join with an empty line between them; nothing for an empty text. */
+  private static ruled(text: string): string[] {
+    return text === "" ? [] : [CommentTexts.RULE, text];
+  }
+
+  private static categoryName(finding: RankedFinding): string {
+    const name: string | undefined = CommentTexts.CATEGORY_NAMES[finding.category];
+
+    if (name === undefined) throw new RangeError(`a finding has an unknown category: ${String(finding.category)}`);
+
+    return name;
+  }
+
+  /** The first line of a line comment: the priority with its badge and the category, or the category alone for a finding the judge could not judge. */
+  private static lineLabels(finding: RankedFinding): string {
+    const category = CommentTexts.categoryName(finding);
+
+    if ("judge_error" in finding) return category;
+
+    const priority = `${CommentTexts.priorityBadge(finding.priority)} **${finding.priority}**`;
+
+    return [priority, category].join(CommentTexts.LABEL_SEPARATOR);
+  }
+
+  /** The heading of a finding of the summary: the priority with its badge and the title, or the title alone for a finding the judge could not judge. */
+  private static summaryHeading(finding: RankedFinding, title: string): string {
+    if ("judge_error" in finding) return `### ${title}`;
+
+    const priority = `${CommentTexts.priorityBadge(finding.priority)} ${finding.priority}`;
+
+    return `### ${[priority, title].join(CommentTexts.LABEL_SEPARATOR)}`;
+  }
+
+  private static priorityBadge(priority: Priority): string {
+    const badge: string | undefined = CommentTexts.PRIORITY_BADGES[priority];
+
+    if (badge === undefined) throw new RangeError(`a finding has an unknown priority: ${String(priority)}`);
+
+    return badge;
   }
 
   private static place(finding: RankedFinding): string {
@@ -159,15 +226,21 @@ export class CommentTexts {
   }
 
   private summaryItem(finding: RankedFinding): string {
-    const labels = [CommentTexts.place(finding), ...CommentTexts.labels(finding)].join(CommentTexts.LABEL_SEPARATOR);
+    const place = [CommentTexts.place(finding), CommentTexts.categoryName(finding)].join(CommentTexts.LABEL_SEPARATOR);
     const body = this.fitted(finding.body, CommentTexts.MAX_SUMMARY_BODY);
 
     return CommentTexts.joined([
-      `### ${this.title(finding).text}\n${labels}`,
+      CommentTexts.summaryHeading(finding, this.title(finding).text),
+      place,
       body.text,
       this.question(finding),
       this.fix(finding).text,
     ]);
+  }
+
+  /** The note that counts the findings the summary does not show, after a rule. */
+  private omittedNote(omitted: number): string {
+    return CommentTexts.joined(CommentTexts.ruled(this.words.omitted(omitted)));
   }
 
   /**
@@ -193,7 +266,7 @@ export class CommentTexts {
 
     for (let shown = items.length; shown >= 0; shown--) {
       const omitted = items.length - shown;
-      const note = omitted === 0 ? 0 : this.words.omitted(omitted).length + gap;
+      const note = omitted === 0 ? 0 : this.omittedNote(omitted).length + gap;
 
       if (length + note <= CommentTexts.MAX_COMMENT) return shown;
 
@@ -216,13 +289,19 @@ export class CommentTexts {
     };
   }
 
-  /** The fix behind its label: on the label's line when it is one line, from the next line on when it has more, so a list or a code block in it starts at the start of a line. */
+  /**
+   * The fix under its heading, as a paragraph of its own, so a list or a code block in it starts at the start of a
+   * line. The heading counts toward `MAX_FIX`.
+   */
   private fix(finding: RankedFinding): CutText {
     const fix = finding.fix.trim();
 
     if (fix === "") return { text: "", cut: false };
 
-    return this.fitted(`${this.words.fix}${fix.includes("\n") ? "\n" : " "}${fix}`, CommentTexts.MAX_FIX);
+    const heading = this.words.fix;
+    const fitted = this.fitted(fix, CommentTexts.MAX_FIX - heading.length - CommentTexts.PARAGRAPH.length);
+
+    return { text: CommentTexts.joined([heading, fitted.text]), cut: fitted.cut };
   }
 
   /**

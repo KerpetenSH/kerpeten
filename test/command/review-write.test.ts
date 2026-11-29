@@ -49,7 +49,7 @@ const READS = [
   [...GH_ALL, `${CONVERSATION}?per_page=100`],
 ];
 
-const NOTE = "👎 If you do not want this finding again, react with 👎; you can reply with the reason.";
+const NOTE = "<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>";
 
 const finding = {
   file: "src/a.ts",
@@ -83,7 +83,7 @@ const JUDGED_HIGH = [{ text: "done" }, { text: JSON.stringify({ ...labels, impac
 const AGAIN = "run again: what is already written is not written a second time";
 
 const UNWRITTEN =
-  "Findings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.";
+  "⚠️ Findings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.";
 
 const dirs: string[] = [];
 
@@ -202,7 +202,7 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
     ]);
 
     const github = gitHub(result.bin);
-    const lineBody = `**Division by zero** · bug · P0\n\ny can be 0\n\n**Fix:** Throw when y is 0.\n\n${NOTE}\n<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`;
+    const lineBody = `🔴 **P0** · 🐛 Bug\n\n**Division by zero**\n\ny can be 0\n\n---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n${NOTE}\n<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`;
 
     const summaryBody = [
       "## Kerpeten review",
@@ -284,7 +284,7 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
     ).toEqual([["summary", "github:issue_comment/9001"]]);
 
     expect(gitHub(result.bin).lineComments).toEqual([]);
-    expect(gitHub(result.bin).conversation[0]?.body).toContain("### Division by zero\n`src/a.ts:2` · bug · P2");
+    expect(gitHub(result.bin).conversation[0]?.body).toContain("### 🟡 P2 · Division by zero\n\n`src/a.ts:2` · 🐛 Bug");
     expect(gitHubWrites(result.bin).length).toBe(1);
   });
 
@@ -322,10 +322,12 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
       [
         "## Kerpeten review",
         `Reviewed commit ${head}. Line comments in this run: 0.`,
-        "### Division by zero\n`src/a.ts:2` · bug · P2",
+        "---",
+        "### 🟡 P2 · Division by zero\n\n`src/a.ts:2` · 🐛 Bug",
         "y can be 0",
-        "**Open question:** Can a caller pass 0 for y?",
-        "**Fix:** Throw when y is 0.",
+        "❓ **Open question:** Can a caller pass 0 for y?",
+        "**🔧 Fix**",
+        "Throw when y is 0.",
         `<!-- kerpeten:summary v1 head=${head} -->`,
       ].join("\n\n"),
     );
@@ -403,7 +405,10 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
 
     const body = gitHub(result.bin).lineComments[0]?.body ?? "";
 
-    expect(body).toStartWith("**`@octocat` broke `#12`** · bug · P0\n\ncc `@acme/reviewers`, see `acme/shop#7`\n\n");
+    expect(body).toStartWith(
+      "🔴 **P0** · 🐛 Bug\n\n**`@octocat` broke `#12`**\n\ncc `@acme/reviewers`, see `acme/shop#7`\n\n",
+    );
+
     expect(body.replace(/`[^`]*`/g, "")).not.toMatch(/@\w|#\d/);
   });
 });
@@ -426,7 +431,11 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
 
     expect(github.lineComments).toEqual([]);
     expect(github.conversation[0]?.body).toContain("Line comments in this run: 0.");
-    expect(github.conversation[0]?.body).toContain("### Division by zero\n`src/a.ts:2` · bug · P0\n\ny can be 0");
+
+    expect(github.conversation[0]?.body).toContain(
+      "### 🔴 P0 · Division by zero\n\n`src/a.ts:2` · 🐛 Bug\n\ny can be 0",
+    );
+
     expect(reported(result.err)).toEqual([]);
 
     expect(result.err).toContain(
@@ -655,7 +664,7 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
       [
         "## Kerpeten review",
         `Reviewed commit ${head}. Line comments in this run: 0.`,
-        "Findings that could not be checked, so they are not written here: 1. The output of the review run lists them.",
+        "⚠️ Findings that could not be checked, so they are not written here: 1. The output of the review run lists them.",
         `<!-- kerpeten:summary v1 head=${base} -->`,
       ].join("\n\n"),
     ]);
