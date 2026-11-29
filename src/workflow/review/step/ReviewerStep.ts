@@ -75,6 +75,7 @@ export class ReviewerStep extends FlowStepBase {
       tool_calls: review.toolCalls,
       ms: this.now() - change.start,
       partial: review.partialReason,
+      diff_cut_at: review.diffCutAt,
     });
 
     return { review };

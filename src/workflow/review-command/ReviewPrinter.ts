@@ -2,6 +2,7 @@ import { Inject, Service } from "@asenajs/ioc";
 import { type KitInstances, KitNames } from "@kerpetensh/harness-kit";
 import { PlatformWords } from "../../capability/platform/PlatformWords.ts";
 import { CandidateFilter } from "../../harnesses/review/CandidateFilter.ts";
+import type { JudgeLabelFields } from "../../harnesses/review/types/review.ts";
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding } from "../../layer/comment/types/comment.ts";
@@ -29,6 +30,9 @@ import type {
  * the JSON under the same names. The sentences the judge gave beside a fact, `trigger_condition`, `open_question` and
  * `origin_evidence`, are there when the judge gave them: in the text each on its own line after the rationale.
  *
+ * `verdict` is the verdict that counted, which the score and the action came from. When the judge said another, the
+ * text says so in brackets after it, and the JSON has the judge's own as `judge_verdict` after `verdict`.
+ *
  * A review that wrote its comments shows the plan as it was carried out. Every finding shows its action and, when a
  * comment stands for it, the ref of that comment as `comment_ref`: its own line comment for `inline`, the summary
  * comment for `summary`. The text has one more line, which counts the written line comments and names the summary
@@ -39,6 +43,10 @@ import type {
  * it, which says whether the review covered the whole change or only the commits after the last reviewed one, why a
  * review that could have been incremental covered the whole change, and when nothing was new. The JSON says the same
  * with `review_scope`, `reviewed_from_sha` and `full_fallback_reason`, for every review.
+ *
+ * A review whose diff was longer than the reviewer's input limit says so: the text has a `review: DIFF CUT` line with
+ * the limit, and the JSON has `diff_cut_at`, the limit in characters. The reviewer did not read the rest of the diff,
+ * so such a run does not move the last reviewed commit.
  *
  * The changed files the review skipped as mechanical are shown with their rule, so no file is left out without a
  * trace: in the text as a count after the `review:` and `scope:` lines and one indented line for each file, when
@@ -74,6 +82,7 @@ export class ReviewPrinter {
         ? {}
         : { merge_request: ReviewPrinter.mergeRequestFields(result.mergeRequest) }),
       ...ReviewPrinter.scopeFields(result.scope),
+      ...(result.diffCutAt === undefined ? {} : { diff_cut_at: result.diffCutAt }),
       skipped_files: result.skippedFiles.map((file) => ReviewPrinter.skippedFileFields(file)),
       findings: result.findings.map((finding) => ReviewPrinter.outputFields(finding)),
       ...(result.commentPlan === undefined
@@ -92,11 +101,12 @@ export class ReviewPrinter {
     if ("judge_error" in finding) return { ...reviewer, judge_error: finding.judge_error, action: finding.action };
 
     const { verdict, impact, trigger, fix_effort, origin, rationale, priority, score, action, comment_ref } = finding;
-    const { trigger_condition, open_question, origin_evidence } = finding;
+    const { judge_verdict, trigger_condition, open_question, origin_evidence } = finding;
 
     const judged = {
       ...reviewer,
       verdict,
+      ...(judge_verdict === undefined ? {} : { judge_verdict }),
       impact,
       trigger,
       fix_effort,
@@ -127,6 +137,11 @@ export class ReviewPrinter {
       ...(open_question === undefined ? [] : [`open_question ${terminalLine(open_question)}`]),
       ...(origin_evidence === undefined ? [] : [`origin_evidence ${terminalLine(origin_evidence)}`]),
     ];
+  }
+
+  /** The line of a review whose diff was cut at the reviewer's input limit of `limit` characters. */
+  private static diffCutLine(limit: number): string {
+    return `review: DIFF CUT at ${limit} characters, the reviewer's input limit; the rest of the diff was not read`;
   }
 
   private static skippedFileFields(file: SkippedFile): SkippedFileJson {
@@ -232,9 +247,21 @@ export class ReviewPrinter {
 
     const ref = finding.comment_ref === undefined ? "" : `, comment_ref ${terminalLine(finding.comment_ref)}`;
 
-    const facts = `verdict ${finding.verdict}, impact ${finding.impact}, trigger ${finding.trigger}, fix_effort ${finding.fix_effort}, origin ${finding.origin}`;
+    const facts = `verdict ${ReviewPrinter.verdict(finding)}, impact ${finding.impact}, trigger ${finding.trigger}, fix_effort ${finding.fix_effort}, origin ${finding.origin}`;
 
     return `${facts}, priority ${finding.priority}, score ${finding.score}, action ${finding.action}${ref}`;
+  }
+
+  /**
+   * The verdict that counted for `finding`, and after it, when the judge said another, a note that names the judge's
+   * verdict and, for the trigger `unknown`, why it did not count.
+   */
+  private static verdict(finding: Pick<JudgeLabelFields, "verdict" | "judge_verdict" | "trigger">): string {
+    if (finding.judge_verdict === undefined) return finding.verdict;
+
+    const reason = finding.trigger === "unknown" ? ", but the trigger is unknown" : "";
+
+    return `${finding.verdict} (the judge said ${finding.judge_verdict}${reason})`;
   }
 
   private usageSummary(entry: UsageEntry): string {
@@ -267,6 +294,7 @@ export class ReviewPrinter {
 
     if (result.reviewerPartialReason !== undefined) io.out(`review: PARTIAL (${result.reviewerPartialReason})`);
     if (result.judgePartialReason !== undefined) io.out(`judge: PARTIAL (${result.judgePartialReason})`);
+    if (result.diffCutAt !== undefined) io.out(ReviewPrinter.diffCutLine(result.diffCutAt));
 
     io.out(`findings: ${result.findings.length}`);
 

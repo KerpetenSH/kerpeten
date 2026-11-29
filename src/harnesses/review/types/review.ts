@@ -2,7 +2,13 @@ import type { PartialReason } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { Finding } from "../../../api/types/api.generated.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
-import type { FactSentences, JudgeFacts, Scored, ScoredAction } from "../../../layer/scoring/types/scoring.ts";
+import type {
+  CountedVerdict,
+  FactSentences,
+  JudgeFacts,
+  Scored,
+  ScoredAction,
+} from "../../../layer/scoring/types/scoring.ts";
 import type { FlowStepLimitReason, JudgeOutput } from "../../judge/types/judge.ts";
 import type { UsageEntry } from "../../types/harnesses.ts";
 import type { reviewerFinding, reviewerOutput } from "../schemas/reviewer-output-schema.ts";
@@ -67,10 +73,15 @@ export interface ReviewerRequest {
   readonly promptVersion: string;
 }
 
+/**
+ * What one run of the reviewer gave. `diffCutAt` is the limit the diff was cut at in the reviewer's input, when it
+ * was cut: the reviewer then did not read the whole diff, so the run is not whole, as a partial run is not.
+ */
 export interface ReviewerRun {
   readonly completed: boolean;
   readonly findings: readonly ReviewerFinding[];
   readonly partialReason: PartialReason | undefined;
+  readonly diffCutAt: number | undefined;
   readonly error: string | undefined;
   readonly usage: UsageEntry;
   readonly unknownUsageCalls: number;
@@ -98,6 +109,10 @@ export interface ReviewerContextSpec {
 
 export type DropReason = "bad_path" | "no_file" | "unreadable_file" | "bad_range" | "line_outside" | "blank_range";
 
+/**
+ * The result of a review of a change. `diffCutAt` is there when the diff the reviewer got was cut at its input limit
+ * of that many characters: the reviewer did not read the rest of it.
+ */
 export interface LocalReviewResult {
   readonly baseSha: string;
   readonly headSha: string;
@@ -110,6 +125,7 @@ export interface LocalReviewResult {
   readonly partialReason?: PartialReason;
   readonly reviewerPartialReason?: PartialReason;
   readonly judgePartialReason?: FlowStepLimitReason;
+  readonly diffCutAt?: number;
   readonly failure?: string;
   readonly usage: readonly UsageEntry[];
   readonly toolCalls: number;
@@ -119,9 +135,10 @@ export interface LocalReviewResult {
 
 /**
  * What a judged finding carries beside the reviewer's fields: the facts the judge marked, its sentences and its
- * rationale, and what the scorer derived from them, which is the priority, the score and the action.
+ * rationale, and what the scorer derived from them, which is the priority, the score and the action. Its `verdict`
+ * is the one that counted, and `judge_verdict` the judge's own when that differs.
  */
-export type JudgeLabelFields = JudgeFacts & FactSentences & Pick<JudgeOutput, "rationale"> & Scored;
+export type JudgeLabelFields = JudgeFacts & CountedVerdict & FactSentences & Pick<JudgeOutput, "rationale"> & Scored;
 
 export interface JudgeErrorFields {
   readonly judge_error: string;

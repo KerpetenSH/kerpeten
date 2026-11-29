@@ -86,9 +86,9 @@ export interface ReviewedCommits {
 }
 
 /**
- * What the comment plan is made from. `partialReason` is given when the review ended early. `lines` are the lines of
- * the whole change of the merge request, also when the run reviewed only its last commits: the platform takes a line
- * comment on the whole change.
+ * What the comment plan is made from. `partialReason` is given when the review ended early, and `diffCut` is true when
+ * the diff the reviewer got was cut at its input limit. `lines` are the lines of the whole change of the merge
+ * request, also when the run reviewed only its last commits: the platform takes a line comment on the whole change.
  */
 export interface CommentPlanInput {
   readonly findings: readonly JudgedFinding[];
@@ -98,6 +98,7 @@ export interface CommentPlanInput {
   readonly reviewed: ReviewedCommits;
   readonly maxInlineComments: number;
   readonly partialReason?: string;
+  readonly diffCut?: boolean;
 }
 
 /**
@@ -163,12 +164,14 @@ export interface LineWriteInput {
   readonly headSha: string;
   readonly reviewed: ReviewedCommits;
   readonly partialReason?: string;
+  readonly diffCut?: boolean;
 }
 
 /**
  * What the summary comment says beside its findings. `unwritten` counts the findings whose line comment was given to
  * the platform and failed; it is left out before anything is written. `unjudged` counts the findings the judge could
- * not judge, which are stored and never written.
+ * not judge, which are stored and never written. `diffCut` is true when the diff the reviewer got was cut at its
+ * input limit, so the reviewer did not read all of it.
  */
 export interface SummaryFacts {
   readonly lineComments: number;
@@ -176,6 +179,7 @@ export interface SummaryFacts {
   readonly unwritten?: number;
   readonly unjudged?: number;
   readonly partialReason?: string;
+  readonly diffCut?: boolean;
 }
 
 /** The fixed texts of a comment. */
@@ -192,6 +196,7 @@ export interface CommentWordSet {
   unwritten(count: number): string;
   unjudged(count: number): string;
   partial(reason: string): string;
+  readonly diffCut: string;
   omitted(count: number): string;
 }
 

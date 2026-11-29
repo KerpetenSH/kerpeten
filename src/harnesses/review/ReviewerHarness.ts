@@ -57,6 +57,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
       completed: result.value !== undefined,
       findings: result.value?.findings ?? [],
       partialReason: result.partialReason,
+      diffCutAt: ReviewerContext.diffCutAt(request.patch),
       error: result.error,
       usage,
       unknownUsageCalls: result.totals.unknownCounts,

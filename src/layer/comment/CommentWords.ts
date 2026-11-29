@@ -23,6 +23,7 @@ export class CommentWords {
     unjudged: (count) =>
       `⚠️ Findings that could not be checked, so they are not written here: ${count}. The output of the review run lists them.`,
     partial: (reason) => `⚠️ **Partial review:** the review stopped early (${reason}), so it may have missed findings.`,
+    diffCut: "⚠️ **Partial review:** the diff was too long to be read whole, so findings may be missing.",
     omitted: (count) => `Findings not shown here, because the comment would be too long: ${count}.`,
   };
 }
