@@ -21,11 +21,11 @@ Fewer false alarms, because every finding is checked twice.
 
 ## Why Kerpeten?
 
-- 🔍 **Checked findings.** A finding the judge refutes gets a score of 0.
-- 🔒 **Read-only.** The models can read your code. They cannot change files or run commands.
-- 🔌 **Your models.** Anthropic, OpenAI, OpenRouter or your ChatGPT plan.
-- 📏 **Your rules.** Breaking a rule in `AGENTS.md` or `CLAUDE.md` is a finding too.
-- 💬 **Comments on your PR.** Works with GitHub pull requests and GitLab merge requests.
+- **Checked findings.** A finding the judge refutes gets a score of 0.
+- **Read-only.** The models can read your code. They cannot change files or run commands.
+- **Your models.** Anthropic, OpenAI, OpenRouter or your ChatGPT plan.
+- **Your rules.** Breaking a rule in `AGENTS.md` or `CLAUDE.md` is a finding too.
+- **Comments on your PR.** Works with GitHub pull requests and GitLab merge requests.
 
 ## Quick start
 
