@@ -3,8 +3,8 @@ import type { FindingPlace, WrittenComment } from "./types/comment.ts";
 /**
  * Says whether a finding is already written on the merge request. It is: when a line comment of Kerpeten there has a
  * marker with the same commit, the same file and the same first and last line. A finding that an earlier summary
- * comment lists is not, because the one summary comment is written anew on every run. This class is the one place
- * that decides it.
+ * comment lists is not, because every run that writes replaces the text of the one summary comment with its own
+ * findings. This class is the one place that decides it.
  */
 export class WrittenFindings {
   private readonly keys: ReadonlySet<string>;

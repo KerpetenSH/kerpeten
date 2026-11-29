@@ -382,7 +382,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
     );
   });
 
-  test("a line comment that fails leaves its finding stored: the findings are printed, one line on stderr says what was not written, the summary counts it and does not say that nothing was found, and the review ends with 1", async () => {
+  test("a line comment that fails leaves its finding stored: the findings are printed, one line on stderr says what was not written, the summary counts it, does not say that nothing was found and keeps the base as the last reviewed commit, and the review ends with 1", async () => {
     const { dir, base, head } = repo();
     const rules = { review: FakeGitHub.refusal(502, "Server Error") };
     const result = await run(dir, ["review", "--mr", "12"], { head, base, rules });
@@ -409,7 +409,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
         "## Kerpeten review",
         `Reviewed commit ${head}. Line comments in this run: 0.`,
         UNWRITTEN,
-        `<!-- kerpeten:summary v1 head=${head} -->`,
+        `<!-- kerpeten:summary v1 head=${base} -->`,
       ].join("\n\n"),
     ]);
 
@@ -574,7 +574,7 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
     expect(gitHubWrites(dry.bin)).toEqual([]);
   });
 
-  test("when the judge could not judge one finding and refuted the other, the summary is written and counts the one it could not judge: it does not say that nothing was found", async () => {
+  test("when the judge could not judge one finding and refuted the other, the summary is written and counts the one it could not judge: it does not say that nothing was found, and keeps the base as the last reviewed commit", async () => {
     const { dir, base } = repo();
 
     write(dir, { ".kerpeten.yml": `${CONFIG}limits: { max_judge_parallel: 1 }\n` });
@@ -596,7 +596,7 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
         "## Kerpeten review",
         `Reviewed commit ${head}. Line comments in this run: 0.`,
         "Findings that could not be checked, so they are not written here: 1. The output of the review run lists them.",
-        `<!-- kerpeten:summary v1 head=${head} -->`,
+        `<!-- kerpeten:summary v1 head=${base} -->`,
       ].join("\n\n"),
     ]);
   });

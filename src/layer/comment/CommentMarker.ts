@@ -5,8 +5,11 @@ import type { CommentMark } from "./types/comment.ts";
  * not see it. It writes a marker and reads it back from the text of a comment.
  *
  * A line comment ends with `<!-- kerpeten:finding v1 head=<commit> file=<path> lines=<start>-<end> -->`, the summary
- * comment with `<!-- kerpeten:summary v1 head=<commit> -->`. The commit is the 40 hex characters of the commit the
- * review was of. The path is written as base64url of its UTF-8 bytes, so no character of a path can end the HTML
+ * comment with `<!-- kerpeten:summary v1 head=<commit> -->`. The commit is 40 hex characters. In a line comment it is
+ * the commit the review was of. In the summary comment it is the last reviewed commit of the merge request, which the
+ * next run reads to review only what came after it: the commit a whole run was of, and the commit a run that was not
+ * whole started from, so that the next run does not skip what that run missed. It is the one place the last reviewed
+ * commit is kept. The path is written as base64url of its UTF-8 bytes, so no character of a path can end the HTML
  * comment or add a field, and the reader gets the exact path back.
  *
  * The reader takes a marker only as the last line of the text that is not empty, and only when the whole line fits
@@ -51,7 +54,7 @@ export class CommentMarker {
     return new CommentMarker({ kind: "finding", version: CommentMarker.VERSION, headSha, file, startLine, endLine });
   }
 
-  /** The marker of the summary comment of a review at `headSha`. */
+  /** The marker of the summary comment of a merge request whose last reviewed commit is `headSha`. */
   public static summary(headSha: string): CommentMarker {
     CommentMarker.assertSha(headSha);
 

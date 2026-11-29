@@ -2,7 +2,14 @@ import { cut, oneLine, shortLine } from "../../text/text-utils.ts";
 import type { CutText } from "../../text/types/text.ts";
 import { CommentMarker } from "./CommentMarker.ts";
 import { SafeMarkdown } from "./SafeMarkdown.ts";
-import type { CommentWordSet, LineComment, RankedFinding, SummaryComment, SummaryFacts } from "./types/comment.ts";
+import type {
+  CommentWordSet,
+  LineComment,
+  RankedFinding,
+  ReviewedCommits,
+  SummaryComment,
+  SummaryFacts,
+} from "./types/comment.ts";
 
 /**
  * Writes the texts of the comments of one review, in the words of one language: the comment on the lines of a finding
@@ -13,6 +20,13 @@ import type { CommentWordSet, LineComment, RankedFinding, SummaryComment, Summar
  * takes 65,536 characters. A text that would be longer is cut where a reader sees it: a title ends with `…`, a body
  * and a fix end with a note that says they were cut, and the summary lists the findings that fit and says how many it
  * does not show. The marker is never cut.
+ *
+ * The review is of the commit `headSha`, and `reviewed` says which commits it looked at. The marker of a line comment
+ * names `headSha`. The marker of the summary names the last reviewed commit of the merge request: `headSha` when the
+ * run was whole, and the commit the run started from when it was not, which is so for a partial run, for a run with a
+ * finding the judge could not judge and for one with a line comment whose write failed. The next run then reviews
+ * that part again. The summary of an incremental run says that it lists only the findings of the commits after the
+ * last reviewed one.
  */
 export class CommentTexts {
   public static readonly MAX_COMMENT = 60_000;
@@ -31,14 +45,20 @@ export class CommentTexts {
 
   private static readonly LABEL_SEPARATOR = " · ";
 
+  private static readonly SHORT_COMMIT = 12;
+
   private readonly words: CommentWordSet;
   private readonly headSha: string;
-  private readonly summaryMarker: string;
+  private readonly reviewed: ReviewedCommits;
+  private readonly wholeMarker: string;
+  private readonly heldMarker: string;
 
-  public constructor(words: CommentWordSet, headSha: string) {
+  public constructor(words: CommentWordSet, headSha: string, reviewed: ReviewedCommits) {
     this.words = words;
     this.headSha = headSha;
-    this.summaryMarker = CommentMarker.summary(headSha).line();
+    this.reviewed = reviewed;
+    this.wholeMarker = CommentMarker.summary(headSha).line();
+    this.heldMarker = CommentMarker.summary(reviewed.fromSha).line();
   }
 
   /** The comment on the lines of `finding`: its title with category and priority, its body, its fix, the note that asks for a thumbs-down and the marker. */
@@ -62,22 +82,28 @@ export class CommentTexts {
   }
 
   /**
-   * The summary comment: the heading, the commit and the count of line comments, the count of findings whose comment
-   * failed to be written, the count of findings the judge could not judge, the note of a partial review, the findings
-   * of `listed` in their order and the marker. With nothing listed, nothing on a line, nothing already written, no
-   * failed write and no finding the judge could not judge it says that the review found nothing to report; it never
-   * says so while a finding is left without its comment or without its judgement.
+   * The summary comment: the heading, the commit and the count of line comments, the note of an incremental review,
+   * the count of findings whose comment failed to be written, the count of findings the judge could not judge, the
+   * note of a partial review, the findings of `listed` in their order and the marker. With nothing listed, nothing on
+   * a line, nothing already written, no failed write and no finding the judge could not judge it says that the review
+   * found nothing to report; it never says so while a finding is left without its comment or without its judgement.
+   *
+   * The marker names the reviewed commit only when the run was whole: no failed write, no finding the judge could not
+   * judge and no early end. Otherwise it names the commit the run started from.
    */
   public summary(listed: readonly RankedFinding[], facts: SummaryFacts): SummaryComment {
-    const { words } = this;
+    const { words, reviewed } = this;
     const unwritten = facts.unwritten ?? 0;
     const unjudged = facts.unjudged ?? 0;
     const empty = listed.length === 0 && facts.lineComments === 0 && facts.alreadyWritten === 0;
     const quiet = empty && unwritten === 0 && unjudged === 0;
+    const whole = unwritten === 0 && unjudged === 0 && facts.partialReason === undefined;
+    const marker = whole ? this.wholeMarker : this.heldMarker;
 
     const intro = [
       words.heading,
       words.reviewed(this.headSha, facts.lineComments, facts.alreadyWritten),
+      ...(reviewed.incremental ? [words.since(reviewed.fromSha.slice(0, CommentTexts.SHORT_COMMIT))] : []),
       ...(unwritten > 0 ? [words.unwritten(unwritten)] : []),
       ...(unjudged > 0 ? [words.unjudged(unjudged)] : []),
       ...(facts.partialReason === undefined ? [] : [words.partial(CommentTexts.reason(facts.partialReason))]),
@@ -85,7 +111,7 @@ export class CommentTexts {
     ];
 
     const items = listed.map((finding) => this.summaryItem(finding));
-    const shown = this.shown(CommentTexts.joined([...intro, this.summaryMarker]).length, items);
+    const shown = this.shown(CommentTexts.joined([...intro, marker]).length, items);
     const omitted = items.length - shown;
 
     return {
@@ -93,7 +119,7 @@ export class CommentTexts {
         ...intro,
         ...items.slice(0, shown),
         ...(omitted > 0 ? [words.omitted(omitted)] : []),
-        this.summaryMarker,
+        marker,
       ]),
       omitted,
     };

@@ -164,6 +164,7 @@ export class CommentWriteStep extends FlowStepBase {
 
     const basis = {
       headSha: change.headSha,
+      reviewed: { fromSha: change.baseSha, incremental: false },
       language: config.comment_language,
       ...(partialReason === undefined ? {} : { partialReason }),
     };

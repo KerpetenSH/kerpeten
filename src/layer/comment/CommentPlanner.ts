@@ -48,6 +48,10 @@ import { WrittenFindings } from "./WrittenFindings.ts";
  *    carries the ref of the summary comment. A finding the text leaves out because the comment would be too long is
  *    stored: a finding has a ref only when its text is in the comment. When the summary could not be written, all
  *    its findings are stored.
+ *
+ * The findings are those of the run. A run that reviewed only the commits after the last reviewed one plans the
+ * comments of those commits, and its summary says so; what an earlier run wrote on lines stays where it is. The
+ * marker of the summary names the last reviewed commit, which `CommentTexts` decides from what the summary counts.
  */
 @Service("kerpeten:comment-planner")
 export class CommentPlanner {
@@ -58,7 +62,7 @@ export class CommentPlanner {
       throw new RangeError(`not a count of line comments: ${String(maxInlineComments)}`);
     }
 
-    const texts = new CommentTexts(CommentWords.of(input.language), headSha);
+    const texts = new CommentTexts(CommentWords.of(input.language), headSha, input.reviewed);
     const written = new WrittenFindings(input.written);
 
     const first = findings.map((finding) => ({
@@ -139,7 +143,7 @@ export class CommentPlanner {
       return written?.kind === "written" ? [{ ...comment, ref: written.ref }] : [];
     });
 
-    const texts = new CommentTexts(CommentWords.of(input.language), input.headSha);
+    const texts = new CommentTexts(CommentWords.of(input.language), input.headSha, input.reviewed);
 
     return {
       findings,

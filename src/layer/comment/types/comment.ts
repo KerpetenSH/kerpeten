@@ -46,7 +46,11 @@ export interface FindingMark {
   readonly endLine: number;
 }
 
-/** What the hidden marker of the summary comment says: the commit the review was of. */
+/**
+ * What the hidden marker of the summary comment says: the last reviewed commit of the merge request, in `headSha`.
+ * That is the commit a whole run was of. A run that was not whole names the commit it started from, so the name of the
+ * field says what it holds only for a whole run.
+ */
 export interface SummaryMark {
   readonly kind: "summary";
   readonly version: number;
@@ -57,24 +61,38 @@ export type CommentMark = FindingMark | SummaryMark;
 
 /**
  * A comment of Kerpeten that is already on the merge request: whether it sits on lines or belongs to the merge
- * request as a whole, what its marker says, and the ref that names it on its platform. The marker makes it
- * Kerpeten's, never its author.
+ * request as a whole, what its marker says, the ref that names it on its platform, and the account that wrote it as
+ * the platform names it, `null` when the platform names none. The marker makes it Kerpeten's, never its author. The
+ * author says whose run wrote it: the last reviewed commit is read only from a summary comment of the account that
+ * runs the review, because anybody can write a comment that ends with a marker.
  */
 export interface WrittenComment {
   readonly kind: "line" | "general";
   readonly mark: CommentMark;
   readonly ref: string;
+  readonly author: string | null;
+}
+
+/**
+ * The commits one run reviewed, as its summary comment tells them. The run started from `fromSha`: the last reviewed
+ * commit when the run is `incremental`, the base of the whole change when it is not.
+ */
+export interface ReviewedCommits {
+  readonly fromSha: string;
+  readonly incremental: boolean;
 }
 
 /**
  * What the comment plan is made from. `partialReason` is given when the review ended early. `language` is the comment
- * language of the configuration; it chooses the fixed texts.
+ * language of the configuration; it chooses the fixed texts. `lines` are the lines of the whole change of the merge
+ * request, also when the run reviewed only its last commits: the platform takes a line comment on the whole change.
  */
 export interface CommentPlanInput {
   readonly findings: readonly JudgedFinding[];
   readonly lines: CommentableLines;
   readonly written: readonly WrittenComment[];
   readonly headSha: string;
+  readonly reviewed: ReviewedCommits;
   readonly maxInlineComments: number;
   readonly language: string;
   readonly partialReason?: string;
@@ -141,6 +159,7 @@ export interface LineWriteInput {
   readonly plan: CommentPlan;
   readonly results: readonly LineCommentResult[];
   readonly headSha: string;
+  readonly reviewed: ReviewedCommits;
   readonly language: string;
   readonly partialReason?: string;
 }
@@ -167,6 +186,7 @@ export interface CommentWordSet {
   readonly untitled: string;
   readonly cut: string;
   reviewed(commit: string, lineComments: number, alreadyWritten: number): string;
+  since(commit: string): string;
   unwritten(count: number): string;
   unjudged(count: number): string;
   partial(reason: string): string;

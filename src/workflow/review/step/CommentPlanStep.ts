@@ -46,6 +46,7 @@ export class CommentPlanStep extends FlowStepBase {
       lines: CommentableLines.of(change.patch),
       written,
       headSha: change.headSha,
+      reviewed: { fromSha: change.baseSha, incremental: false },
       maxInlineComments: config.limits.max_inline_comments,
       language: config.comment_language,
       ...(partialReason === undefined ? {} : { partialReason }),

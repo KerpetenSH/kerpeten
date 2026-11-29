@@ -17,6 +17,7 @@ export class CommentWords {
       `Reviewed commit ${commit}. Line comments in this run: ${lineComments}.${
         alreadyWritten > 0 ? ` Findings that already had a line comment: ${alreadyWritten}.` : ""
       }`,
+    since: (commit) => `Reviewed only the commits after ${commit}. Earlier findings are not listed again.`,
     unwritten: (count) =>
       `Findings whose comment may be missing here, because writing it failed: ${count}. The output of the review run lists them.`,
     unjudged: (count) =>
@@ -36,6 +37,7 @@ export class CommentWords {
       `İncelenen commit: ${commit}. Bu çalıştırmadaki satır yorumları: ${lineComments}.${
         alreadyWritten > 0 ? ` Satır yorumu zaten olan bulgular: ${alreadyWritten}.` : ""
       }`,
+    since: (commit) => `Yalnızca ${commit} sonrasındaki commit'ler incelendi. Önceki bulgular yeniden listelenmez.`,
     unwritten: (count) =>
       `Yazılması başarısız olduğu için yorumu burada eksik olabilecek bulgular: ${count}. İnceleme çalıştırmasının çıktısında listelenir.`,
     unjudged: (count) =>

@@ -66,7 +66,7 @@ describe("comment plan flow step", () => {
     expect(limited.commentPlan?.summary.body).toStartWith("## Kerpeten incelemesi\n");
 
     const mark = CommentMarker.finding(head, "src/a.ts", 2, 2).mark;
-    const written = [{ kind: "line" as const, mark, ref: "github:review_comment/7" }];
+    const written = [{ kind: "line" as const, mark, ref: "github:review_comment/7", author: "the-user" }];
     const again = step.execute({ ...state, written });
 
     expect(again.commentPlan?.findings.map((finding) => finding.action)).toEqual(["suppressed_duplicate"]);

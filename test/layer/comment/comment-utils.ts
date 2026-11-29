@@ -5,12 +5,18 @@ import type {
   CommentPlanInput,
   PlannedFinding,
   RankedFinding,
+  ReviewedCommits,
   WrittenComment,
 } from "../../../src/layer/comment/types/comment.ts";
 
 export const HEAD = "a".repeat(40);
 
 export const OTHER_HEAD = "b".repeat(40);
+
+export const BASE = "c".repeat(40);
+
+/** A run that reviewed the whole change, from `BASE` on. */
+export const WHOLE_CHANGE: ReviewedCommits = { fromSha: BASE, incremental: false };
 
 export const NOTE = "👎 If you do not want this finding again, react with 👎; you can reply with the reason.";
 
@@ -118,7 +124,10 @@ export function unjudged(fields: Partial<ReviewerFinding> = {}): JudgedFinding {
   return { ...reviewed, ...fields, judge_error: "model_error: overloaded", action: "stored" };
 }
 
-/** The input of a comment plan for `findings` over `PATCH` at `HEAD`, with no comment written yet, the limit 10 and English. */
+/**
+ * The input of a comment plan for `findings` over `PATCH` at `HEAD`, of a run that reviewed the whole change, with no
+ * comment written yet, the limit 10 and English.
+ */
 export function planInput(
   findings: readonly JudgedFinding[],
   fields: Partial<CommentPlanInput> = {},
@@ -128,6 +137,7 @@ export function planInput(
     lines: CommentableLines.of(PATCH),
     written: [],
     headSha: HEAD,
+    reviewed: WHOLE_CHANGE,
     maxInlineComments: 10,
     language: "en",
     ...fields,
@@ -140,6 +150,7 @@ export function writtenLine(file: string, startLine: number, endLine: number, he
     kind: "line",
     mark: CommentMarker.finding(headSha, file, startLine, endLine).mark,
     ref: "github:review_comment/1",
+    author: "the-user",
   };
 }
 
