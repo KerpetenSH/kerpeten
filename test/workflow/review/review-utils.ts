@@ -119,6 +119,7 @@ export function reviewerRun(findings: readonly ReviewerFinding[]): ReviewerRun {
     completed: true,
     findings,
     partialReason: undefined,
+    diffCutAt: undefined,
     error: undefined,
     usage: { role: "reviewer", provider: "anthropic", model: "m", input_tokens: 1, output_tokens: 1, calls: 1 },
     unknownUsageCalls: 0,

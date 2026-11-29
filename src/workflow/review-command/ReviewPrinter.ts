@@ -35,6 +35,10 @@ import type {
  * review that could have been incremental covered the whole change, and when nothing was new. The JSON says the same
  * with `review_scope`, `reviewed_from_sha` and `full_fallback_reason`, for every review.
  *
+ * A review whose diff was longer than the reviewer's input limit says so: the text has a `review: DIFF CUT` line with
+ * the limit, and the JSON has `diff_cut_at`, the limit in characters. The reviewer did not read the rest of the diff,
+ * so such a run does not move the last reviewed commit.
+ *
  * The changed files the review skipped as mechanical are shown with their rule, so no file is left out without a
  * trace: in the text as a count after the `review:` and `scope:` lines and one indented line for each file, when
  * there is one, and in the JSON as `skipped_files`, which is always there. The `review:` line counts the files that
@@ -69,6 +73,7 @@ export class ReviewPrinter {
         ? {}
         : { merge_request: ReviewPrinter.mergeRequestFields(result.mergeRequest) }),
       ...ReviewPrinter.scopeFields(result.scope),
+      ...(result.diffCutAt === undefined ? {} : { diff_cut_at: result.diffCutAt }),
       skipped_files: result.skippedFiles.map((file) => ReviewPrinter.skippedFileFields(file)),
       findings: result.findings.map((finding) => ReviewPrinter.outputFields(finding)),
       ...(result.commentPlan === undefined
@@ -90,6 +95,11 @@ export class ReviewPrinter {
     const judged = { ...reviewer, verdict, priority, nature, fix_effort, rationale, score, action };
 
     return comment_ref === undefined ? judged : { ...judged, comment_ref };
+  }
+
+  /** The line of a review whose diff was cut at the reviewer's input limit of `limit` characters. */
+  private static diffCutLine(limit: number): string {
+    return `review: DIFF CUT at ${limit} characters, the reviewer's input limit; the rest of the diff was not read`;
   }
 
   private static skippedFileFields(file: SkippedFile): SkippedFileJson {
@@ -228,6 +238,7 @@ export class ReviewPrinter {
 
     if (result.reviewerPartialReason !== undefined) io.out(`review: PARTIAL (${result.reviewerPartialReason})`);
     if (result.judgePartialReason !== undefined) io.out(`judge: PARTIAL (${result.judgePartialReason})`);
+    if (result.diffCutAt !== undefined) io.out(ReviewPrinter.diffCutLine(result.diffCutAt));
 
     io.out(`findings: ${result.findings.length}`);
 

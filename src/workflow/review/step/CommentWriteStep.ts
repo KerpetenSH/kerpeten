@@ -160,6 +160,7 @@ export class CommentWriteStep extends FlowStepBase {
       reviewed: reviewedCommits(state.reviewed),
       language: config.comment_language,
       ...(partialReason === undefined ? {} : { partialReason }),
+      ...(review.diffCutAt === undefined ? {} : { diffCut: true }),
     };
 
     const moved = await this.moved(mergeRequest, change.headSha);

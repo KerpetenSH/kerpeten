@@ -49,6 +49,7 @@ export class ReviewReport {
       ...(partialReason === undefined ? {} : { partialReason }),
       ...(review.partialReason === undefined ? {} : { reviewerPartialReason: review.partialReason }),
       ...(judged?.partialReason === undefined ? {} : { judgePartialReason: judged.partialReason }),
+      ...(review.diffCutAt === undefined ? {} : { diffCutAt: review.diffCutAt }),
       ...(review.completed ? {} : { failure: review.error ?? "no structured result" }),
       usage: judged === undefined ? [review.usage] : [review.usage, judged.usage],
       toolCalls: review.toolCalls,

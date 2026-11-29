@@ -411,6 +411,26 @@ describe("comment planner: the summary of a review", () => {
     expect(planner.plan(planInput([])).summary.body).not.toContain("Partial review");
   });
 
+  test("a cut diff is said in the plan and again after the line comments, and both keep the marker at the base", () => {
+    const note = "**Partial review:** the diff was too long to be read whole, so findings may be missing.";
+    const plan = planner.plan(planInput([finding()], { diffCut: true }));
+
+    expect(plan.summary.body).toContain(note);
+    expect(plan.summary.body).toEndWith(HELD_MARKER);
+
+    const after = planner.afterLineComments({
+      plan,
+      results: [{ kind: "written", ref: REF }],
+      headSha: HEAD,
+      reviewed: WHOLE_CHANGE,
+      language: "en",
+      diffCut: true,
+    });
+
+    expect(after.summary.body).toContain(note);
+    expect(after.summary.body).toEndWith(HELD_MARKER);
+  });
+
   test("the comment language tr gives the Turkish texts, every other the English ones", () => {
     for (const language of ["tr", "tr-TR"]) {
       const plan = planner.plan(planInput([finding()], { language }));
