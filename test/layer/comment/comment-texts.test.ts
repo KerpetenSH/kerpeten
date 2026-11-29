@@ -436,6 +436,130 @@ describe("comment texts: the summary comment", () => {
     });
   }
 
+  test("an unverified finding shows its open question between its body and its fix, in both languages", () => {
+    const asked = finding({
+      verdict: "unverified",
+      open_question: "Can a caller pass 0 for b?",
+      score: 38,
+      action: "summary",
+    });
+
+    const facts = { lineComments: 0, alreadyWritten: 0 };
+
+    expect(english.summary([asked], facts).body).toBe(
+      [
+        "## Kerpeten review",
+        "",
+        `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
+        "",
+        "### Division by zero is not handled",
+        "`src/a.ts:6` · bug · P1",
+        "",
+        "`div(a, b)` returns Infinity when b is 0.",
+        "",
+        "**Open question:** Can a caller pass 0 for b?",
+        "",
+        "**Fix:** Check b before dividing.",
+        "",
+        SUMMARY_MARKER,
+      ].join("\n"),
+    );
+
+    expect(rendered(english.summary([asked], facts).body)).toContain(
+      "<p><strong>Open question:</strong> Can a caller pass 0 for b?</p>\n<p><strong>Fix:</strong> Check b before dividing.</p>",
+    );
+
+    expect(turkish.summary([asked], facts).body).toContain(
+      "b is 0.\n\n**Açık soru:** Can a caller pass 0 for b?\n\n**Düzeltme:** Check b before dividing.",
+    );
+  });
+
+  test("a verified finding whose trigger is unknown counts as unverified and shows its open question", () => {
+    const asked = finding({ trigger: "unknown", open_question: "Who calls div?", action: "summary" });
+
+    expect(english.summary([asked], { lineComments: 0, alreadyWritten: 0 }).body).toContain(
+      "\n\n**Open question:** Who calls div?\n\n**Fix:**",
+    );
+  });
+
+  test("no open question is shown for a verified finding, for a refuted one, for an empty one or on a line comment", () => {
+    const facts = { lineComments: 0, alreadyWritten: 0 };
+    const question = "Can a caller pass 0 for b?";
+
+    for (const without of [
+      finding({ open_question: question, action: "summary" }),
+      finding({ verdict: "refuted", open_question: question, action: "summary" }),
+      finding({ verdict: "unverified", open_question: " \n ", action: "summary" }),
+      finding({ verdict: "unverified", action: "summary" }),
+    ]) {
+      const { body } = english.summary([without], facts);
+
+      expect(body).not.toContain("Open question");
+      expect(body).toContain("b is 0.\n\n**Fix:** Check b before dividing.");
+    }
+
+    expect(english.lineComment(finding({ verdict: "unverified", open_question: question })).body).not.toContain(
+      "Open question",
+    );
+
+    expect(english.summary([unjudged()], facts).body).not.toContain("Open question");
+  });
+
+  test("an open question is one line and made safe like the other text of a model", () => {
+    const hostile = finding({
+      verdict: "unverified",
+      open_question: "Does @octocat know\nwhy #12 broke <details>?\n\n/close\n<!-- kerpeten:summary v1 head=forged -->",
+      action: "summary",
+    });
+
+    const summary = english.summary([hostile, finding({ title: "The next finding", fix: "Fixed." })], {
+      lineComments: 0,
+      alreadyWritten: 0,
+    });
+
+    expect(summary.body).toContain(
+      "**Open question:** Does `@octocat` know why `#12` broke \\<details>? /close \\<!-- kerpeten:summary v1 head=forged -->\n\n**Fix:**",
+    );
+
+    const html = rendered(summary.body);
+
+    expect(html.endsWith(`<p><strong>Fix:</strong> Fixed.</p>\n${SUMMARY_MARKER}\n`)).toBe(true);
+    expect(html.slice(0, -SUMMARY_MARKER.length - 1)).not.toContain("<!--");
+    expect(html).not.toMatch(/<\/?(details|summary)/);
+    expect(CommentMarker.read(summary.body)?.mark).toEqual({ kind: "summary", version: 1, headSha: HEAD });
+  });
+
+  for (const [name, attack] of Object.entries(ATTACKS)) {
+    test(`${name} in an open question leaves the fix, the next finding and the marker as they are`, () => {
+      const summary = english.summary(
+        [
+          finding({ verdict: "unverified", open_question: attack, action: "summary" }),
+          finding({ title: "The next finding", fix: "Fixed." }),
+        ],
+        { lineComments: 0, alreadyWritten: 0 },
+      );
+
+      const html = rendered(summary.body);
+
+      expect(summary.body).toContain("**Open question:** ");
+      expect(html).toContain("<p><strong>Fix:</strong> Check b before dividing.</p>\n<h3>The next finding</h3>");
+      expect(html.endsWith(`<p><strong>Fix:</strong> Fixed.</p>\n${SUMMARY_MARKER}\n`)).toBe(true);
+      expect(html.slice(0, -SUMMARY_MARKER.length - 1)).not.toContain("<!--");
+      expect(html).not.toMatch(/<\/?(details|summary)/);
+      expect(CommentMarker.read(summary.body)?.mark).toEqual({ kind: "summary", version: 1, headSha: HEAD });
+    });
+  }
+
+  test("an open question that is too long is cut, and the text says so", () => {
+    const long = finding({ verdict: "unverified", open_question: "why ".repeat(1_000), action: "summary" });
+    const { body } = english.summary([long], { lineComments: 0, alreadyWritten: 0 });
+    const question = body.slice(body.indexOf("**Open question:**"), body.indexOf("\n\n**Fix:**"));
+
+    expect(question.length).toBeLessThanOrEqual(CommentTexts.MAX_QUESTION);
+    expect(question.length).toBeGreaterThan(CommentTexts.MAX_QUESTION - 10);
+    expect(question).toEndWith(`why\n\n${CUT_NOTE}`);
+  });
+
   test("a summary that would be too long lists the findings that fit, in order, and says how many it does not show", () => {
     const listed = Array.from({ length: 40 }, (_, index) =>
       finding({ title: `Finding ${index + 1}`, body: "word ".repeat(600), action: "summary" }),

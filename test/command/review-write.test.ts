@@ -288,6 +288,49 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
     expect(gitHubWrites(result.bin).length).toBe(1);
   });
 
+  test("the summary comment that is written shows the open question of an unverified finding", async () => {
+    const { dir, base, head } = repo();
+
+    const asked = {
+      ...labels,
+      impact: "broken",
+      trigger: "unknown",
+      verdict: "unverified",
+      open_question: "Can a caller pass 0 for y?",
+    };
+
+    const judgeScript = [{ text: "done" }, { text: JSON.stringify(asked) }];
+    const result = await run(dir, ["review", "--mr", "12", "--json"], { head, base, judgeScript });
+    const printed = JSON.parse(result.out);
+
+    expect(result.code).toBe(ExitCode.OK);
+
+    expect(printed.findings).toEqual([
+      expect.objectContaining({
+        verdict: "unverified",
+        open_question: "Can a caller pass 0 for y?",
+        priority: "P2",
+        score: 35,
+        action: "summary",
+        comment_ref: "github:issue_comment/9001",
+      }),
+    ]);
+
+    expect(gitHub(result.bin).lineComments).toEqual([]);
+
+    expect(gitHub(result.bin).conversation[0]?.body).toBe(
+      [
+        "## Kerpeten review",
+        `Reviewed commit ${head}. Line comments in this run: 0.`,
+        "### Division by zero\n`src/a.ts:2` · bug · P2",
+        "y can be 0",
+        "**Open question:** Can a caller pass 0 for y?",
+        "**Fix:** Throw when y is 0.",
+        `<!-- kerpeten:summary v1 head=${head} -->`,
+      ].join("\n\n"),
+    );
+  });
+
   test("a second run of the whole change, with --full, writes no line comment twice and updates the same summary comment", async () => {
     const { dir, base, head } = repo();
     const first = await run(dir, ["review", "--mr", "12"], { head, base });
