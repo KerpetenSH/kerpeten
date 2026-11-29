@@ -70,8 +70,12 @@ export interface FakeGitHubCall {
   readonly input?: string;
 }
 
-/** What the fake GitHub holds, kept in a file between the calls of the fake gh: one pull request and its comments. */
+/**
+ * What the fake GitHub holds, kept in a file between the calls of the fake gh: one pull request and its comments, and
+ * `user`, the login of the account gh is signed in with, which is the author of every comment it takes.
+ */
 export interface FakeGitHubState {
+  readonly user: string;
   pull: string;
   pullReads: number;
   nextId: number;
@@ -82,8 +86,12 @@ export interface FakeGitHubState {
   readonly calls: FakeGitHubCall[];
 }
 
-/** What a test gives the fake GitHub at its start; the pull request is an open one of `Acme/Shop` when none is given. */
+/**
+ * What a test gives the fake GitHub at its start; the pull request is an open one of `Acme/Shop` when none is given,
+ * and the account gh is signed in with is `FakeGitHub.USER` when no `user` is given.
+ */
 export interface FakeGitHubStart {
+  readonly user?: string;
   readonly pull?: string;
   readonly rules?: FakeGitHubRules;
   readonly lineComments?: readonly FakeLineComment[];

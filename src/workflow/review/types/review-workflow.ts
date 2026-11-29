@@ -49,6 +49,8 @@ export interface ReviewedMergeRequest extends MergeRequest {
  * after the last reviewed one:
  *
  * - `account_unknown`: the account the review runs as could not be read, so no summary comment is known to be its own.
+ *   A job of GitHub Actions that runs with the token of its workflow is not such a case: its account is known by
+ *   name.
  * - `other_account`: summary comments of Kerpeten are on the merge request, and none was written by the account of
  *   the run. Somebody else's comment never makes a review skip commits.
  * - `not_whole`: the last run did not review everything, so its summary names the base of the change.

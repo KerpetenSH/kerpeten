@@ -31,7 +31,9 @@ import type { WrittenCommentStep } from "./WrittenCommentStep.ts";
  * run wrote counts: anybody can write a comment that ends with a marker, and such a comment must never make a review
  * skip commits. So the account is read from the platform, and the first summary comment in read order whose author it
  * is, compared without regard to case, gives the commit. The account is read only when a summary comment is there,
- * after the checks of the working copy and before any model is called.
+ * after the checks of the working copy and before any model is called. The platform says what the account is: inside
+ * GitHub Actions the token of the workflow cannot read its account, and the GitHub platform names it
+ * `github-actions[bot]` there, so such a job gets incremental reviews too.
  *
  * The rules, in this order:
  *

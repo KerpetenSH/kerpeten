@@ -86,7 +86,7 @@ kerpeten review --mr 12
 
 It writes one comment on the lines of each finding that earns one, and one summary comment, which a later run updates. On GitLab the comments on lines are published together, like a review you submit by hand. That publishes every draft comment your account has on the merge request, so Kerpeten does not start while a draft of your own is waiting there: publish or delete it first, or run Kerpeten with another account.
 
-The first run reviews the whole pull request or merge request. A later run reviews only the commits that came after the last reviewed one, and its summary lists only what it found in them; the comments of earlier runs stay where they are. When no commit is new, the run says so, calls no model and writes nothing. Kerpeten reads the last reviewed commit from the summary comment that your own account wrote, and keeps it nowhere else. When it cannot use that commit, for example after a rebase, it reviews the whole pull request and says why. `--full` reviews the whole pull request again:
+The first run reviews the whole pull request or merge request. A later run reviews only the commits that came after the last reviewed one, and its summary lists only what it found in them; the comments of earlier runs stay where they are. When no commit is new, the run says so, calls no model and writes nothing. Kerpeten reads the last reviewed commit from the summary comment that your own account wrote, and keeps it nowhere else. In a GitHub Actions job that account is the one of the workflow's token, `github-actions[bot]`. When it cannot use that commit, for example after a rebase, it reviews the whole pull request and says why. `--full` reviews the whole pull request again:
 
 ```sh
 kerpeten review --mr 12 --full

@@ -122,6 +122,7 @@ export function fakeGh(dir: string, answers: Readonly<Record<string, CliAnswer>>
  */
 export function fakeGitHub(dir: string, start: FakeGitHubStart = {}): string {
   const state: FakeGitHubState = {
+    user: start.user ?? FakeGitHub.USER,
     pull: start.pull ?? pullJson(),
     pullReads: 0,
     nextId: 9001,

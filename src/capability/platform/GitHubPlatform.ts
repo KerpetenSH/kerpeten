@@ -1,4 +1,5 @@
-import { Capability } from "@kerpetensh/harness-kit";
+import { Capability, RunValue } from "@kerpetensh/harness-kit";
+import type { Logger } from "../../log/Logger.ts";
 import { terminalLine } from "../../text/text-utils.ts";
 import { CommentRef } from "./CommentRef.ts";
 import { GitHubCli } from "./GitHubCli.ts";
@@ -42,6 +43,17 @@ export class GitHubPlatform extends GitHubCli implements Platform {
   private static readonly WHOLE_FILE = "file";
 
   private static readonly ACCOUNT = "user";
+
+  /** The variable GitHub Actions sets to `true` in every job it runs. */
+  public static readonly ACTIONS_VARIABLE = "GITHUB_ACTIONS";
+
+  /** The login GitHub names as the author of what a job writes with the token of its workflow. */
+  public static readonly ACTIONS_ACCOUNT = "github-actions[bot]";
+
+  private static readonly FORBIDDEN = "HTTP 403";
+
+  @RunValue("log")
+  private readonly log!: Logger;
 
   private static unreadable(number: number, reason: string): PlatformError {
     return new PlatformError("failed", `the answer of gh for pull request ${number} cannot be read: ${reason}`);
@@ -188,8 +200,15 @@ export class GitHubPlatform extends GitHubCli implements Platform {
   /**
    * The login of the account gh is signed in with on the host of the `origin` remote: the account a review writes its
    * comments from, and the author GitHub names for them. One GET of `user`. A read that fails throws a
-   * `PlatformError`, and so does an answer without a login: a token that stands for no user cannot read its account,
-   * and the token GitHub gives a job of GitHub Actions is such a token. The login is outside data.
+   * `PlatformError`, and so does an answer without a login. The login is outside data.
+   *
+   * A token that stands for no user cannot read its account: GitHub refuses the read with HTTP 403. The token GitHub
+   * gives a job of GitHub Actions is such a token, and what it writes has the author `github-actions[bot]`. So when
+   * the read is refused with HTTP 403 and the run is inside GitHub Actions, which the variable `GITHUB_ACTIONS` says
+   * with `true`, that login is the account, and a warning in the log says that it was taken and not read. The name is
+   * a guess that cannot do harm: a job that runs with the token of another app writes under another name, finds no
+   * comment of `github-actions[bot]`, and is treated as an account that wrote none. Only this one case takes the
+   * name. Any other failure inside GitHub Actions, and HTTP 403 outside it, is the error it was.
    */
   public async account(): Promise<string> {
     const project = await this.repository();
@@ -201,11 +220,18 @@ export class GitHubPlatform extends GitHubCli implements Platform {
 
     if (result.exitCode !== 0) {
       const stderr = terminalLine(result.stderr);
+      const said = `gh api failed (exit ${result.exitCode}): ${stderr === "" ? "it gave no error text" : stderr}`;
 
-      throw new PlatformError(
-        "failed",
-        `the account gh is signed in to ${project.host} with was not read: gh api failed (exit ${result.exitCode}): ${stderr === "" ? "it gave no error text" : stderr}`,
-      );
+      if (stderr.includes(GitHubPlatform.FORBIDDEN) && this.env[GitHubPlatform.ACTIONS_VARIABLE] === "true") {
+        this.log.warn(
+          "the account of gh could not be read; the run is inside GitHub Actions, so the account of the workflow's token is taken",
+          { account: GitHubPlatform.ACTIONS_ACCOUNT, error: said },
+        );
+
+        return GitHubPlatform.ACTIONS_ACCOUNT;
+      }
+
+      throw new PlatformError("failed", `the account gh is signed in to ${project.host} with was not read: ${said}`);
     }
 
     let answer: unknown;
