@@ -319,6 +319,49 @@ describe("local review", () => {
     expect(answers).not.toContain("aaa-deps");
   });
 
+  test("the tools still read and find a skipped file: only its diff is kept from the reviewer", async () => {
+    const { repo } = repoWithBranch();
+    const pinned = "left-pad@1.3.0-kerpeten-pin";
+
+    write(repo, { "yarn.lock": `${pinned}\n` });
+    commit(repo, "pin");
+
+    const mock = mockClient([
+      {
+        toolCalls: [
+          { name: "read_file", input: { path: "yarn.lock" } },
+          { name: "grep", input: { pattern: "left-pad", fixed_strings: true } },
+          { name: "glob", input: { pattern: "**/*.lock" } },
+        ],
+      },
+      { text: "done" },
+      { text: '{"findings":[]}' },
+    ]);
+
+    const result = await workflow.run({
+      dryRun: true,
+      config: config(),
+      reviewerClient: mock.client,
+      judgeClient: judgeLlm(),
+      log,
+      repo,
+      base: "main",
+      pathEnv: process.env.PATH ?? "",
+    });
+
+    expect(result.skippedFiles).toEqual([{ path: "yarn.lock", rule: "lockfile" }]);
+    expect(result.toolCalls).toBe(3);
+    expect(promptText(mock.calls[0])).toContain("yarn.lock (lockfile)");
+    expect(promptText(mock.calls[0])).not.toContain(pinned);
+
+    const answers = promptText(mock.calls[1]);
+
+    expect(answers.split(pinned).length - 1).toBe(2);
+    expect(answers).toContain('"content":"1\\tleft-pad@1.3.0-kerpeten-pin"');
+    expect(answers).toContain('"matches":[{"path":"yarn.lock","line":1,"text":"left-pad@1.3.0-kerpeten-pin"}]');
+    expect(answers).toContain('"files":["yarn.lock"]');
+  });
+
   test("an empty diff makes no model call", async () => {
     const repo = tempRepo("kerpeten-review-");
 

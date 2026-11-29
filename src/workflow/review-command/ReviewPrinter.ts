@@ -2,10 +2,11 @@ import { Inject, Service } from "@asenajs/ioc";
 import { type KitInstances, KitNames } from "@kerpetensh/harness-kit";
 import { CandidateFilter } from "../../harnesses/review/CandidateFilter.ts";
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
+import type { SkippedFile } from "../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding } from "../../layer/comment/types/comment.ts";
 import { safeJson, terminalLine } from "../../text/text-utils.ts";
 import type { ReviewedMergeRequest, ReviewResult } from "../review/types/review-workflow.ts";
-import type { CommentPlanJson, MergeRequestJson, ReviewJson } from "./types/review-command.ts";
+import type { CommentPlanJson, MergeRequestJson, ReviewJson, SkippedFileJson } from "./types/review-command.ts";
 
 /**
  * Prints the result of a review on stdout, as text or as JSON. A review of a merge request also shows its comment
@@ -15,6 +16,10 @@ import type { CommentPlanJson, MergeRequestJson, ReviewJson } from "./types/revi
  * comment stands for it, the ref of that comment as `comment_ref`: its own line comment for `inline`, the summary
  * comment for `summary`. The text has one more line, which counts the written line comments and names the summary
  * comment; the JSON gives the written line comments and the summary comment their `comment_ref` too.
+ *
+ * The changed files the review skipped as mechanical are shown with their rule, so no file is left out without a
+ * trace: in the text as a count after the `review:` line and one indented line for each file, when there is one, and
+ * in the JSON as `skipped_files`, which is always there. The `review:` line counts the files that were reviewed.
  */
 @Service("kerpeten:review-printer")
 export class ReviewPrinter {
@@ -32,6 +37,7 @@ export class ReviewPrinter {
       ...(result.mergeRequest === undefined
         ? {}
         : { merge_request: ReviewPrinter.mergeRequestFields(result.mergeRequest) }),
+      skipped_files: result.skippedFiles.map((file) => ReviewPrinter.skippedFileFields(file)),
       findings: result.findings.map((finding) => ReviewPrinter.outputFields(finding)),
       ...(result.commentPlan === undefined
         ? {}
@@ -52,6 +58,17 @@ export class ReviewPrinter {
     const judged = { ...reviewer, verdict, priority, nature, fix_effort, rationale, score, action };
 
     return comment_ref === undefined ? judged : { ...judged, comment_ref };
+  }
+
+  private static skippedFileFields(file: SkippedFile): SkippedFileJson {
+    return { file: file.path, rule: file.rule, ...(file.pattern === undefined ? {} : { pattern: file.pattern }) };
+  }
+
+  /** The line of one skipped file: its path and its rule, and after the rule `ignore` the glob that matched. */
+  private static skippedFileLine(file: SkippedFile): string {
+    const rule = file.pattern === undefined ? file.rule : `${file.rule}: ${terminalLine(file.pattern)}`;
+
+    return `  ${terminalLine(file.path)} (${rule})`;
   }
 
   private static mergeRequestFields(mergeRequest: ReviewedMergeRequest): MergeRequestJson {
@@ -129,6 +146,10 @@ export class ReviewPrinter {
     io.out(
       `review: ${result.baseSha.slice(0, 12)}..${result.headSha.slice(0, 12)}, ${result.changedFiles.length} changed files, prompt reviewer ${result.promptVersion}`,
     );
+
+    if (result.skippedFiles.length > 0) io.out(`skipped files: ${result.skippedFiles.length}`);
+
+    for (const file of result.skippedFiles) io.out(ReviewPrinter.skippedFileLine(file));
 
     if (result.reviewerPartialReason !== undefined) io.out(`review: PARTIAL (${result.reviewerPartialReason})`);
     if (result.judgePartialReason !== undefined) io.out(`judge: PARTIAL (${result.judgePartialReason})`);
