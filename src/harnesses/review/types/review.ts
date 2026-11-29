@@ -38,11 +38,25 @@ export type RuleFileText =
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly reason: string };
 
+/**
+ * What the reviewer of an incremental review is told beside the diff: the last reviewed commit, which is the old side
+ * of the diff, and the messages of the commits after it, which are outside data.
+ */
+export interface ReviewedSince {
+  readonly sha: string;
+  readonly commitMessages: string;
+}
+
+/**
+ * What the reviewer is asked to review. `patch` and `changedFiles` are the diff of the review: the whole change, or
+ * with `since` only the commits after the last reviewed one.
+ */
 export interface ReviewerRequest {
   readonly title: string;
   readonly description: string;
   readonly patch: string;
   readonly changedFiles: readonly string[];
+  readonly since?: ReviewedSince;
   readonly known: readonly DiscussedFinding[];
   readonly rules: readonly RuleFile[];
   readonly extraContext?: string;

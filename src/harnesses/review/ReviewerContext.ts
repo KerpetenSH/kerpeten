@@ -1,8 +1,25 @@
 import { Context, ContextBase, contextSpec } from "@kerpetensh/harness-kit";
 import { LineSplitter } from "../../text/LineSplitter.ts";
 import { cut, shortLine } from "../../text/text-utils.ts";
-import type { DiscussedFinding, ListBlock, ReviewerContextSpec, ReviewerRequest, RuleFile } from "./types/review.ts";
+import type {
+  DiscussedFinding,
+  ListBlock,
+  ReviewedSince,
+  ReviewerContextSpec,
+  ReviewerRequest,
+  RuleFile,
+} from "./types/review.ts";
 
+/**
+ * The text the reviewer gets with its instructions: the title and the description of the merge request, the changed
+ * files, the diff, the known findings, the rule files and the extra context, each piece of outside text in a data
+ * block.
+ *
+ * For an incremental review the diff holds only the commits after the last reviewed one. The reviewer is told so here,
+ * not in its instructions: one sentence before the changed files, the messages of those commits in a data block, and
+ * a heading of the diff that says its old side is the last reviewed commit. Its tools still read the whole files at
+ * the head commit.
+ */
 @Context({
   MAX_PATCH_CHARS: 400_000,
   MAX_DISCUSSED_ITEMS: 200,
@@ -13,6 +30,8 @@ import type { DiscussedFinding, ListBlock, ReviewerContextSpec, ReviewerRequest,
   MAX_RULE_FILE_CHARS: 40_000,
 })
 export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRequest> {
+  private static readonly COMMIT = /^[0-9a-f]{40}$/;
+
   protected sections(request: ReviewerRequest, notes: string[]): readonly string[] {
     const title = cut(request.title, this.spec.MAX_TEXT_CHARS);
     const description = cut(request.description, this.spec.MAX_TEXT_CHARS);
@@ -28,6 +47,9 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
     const changed = ReviewerContext.changedFilesBlock(request.changedFiles);
 
     if (changed.omitted > 0) notes.push(`${changed.omitted} changed files left out`);
+
+    const oldSide = request.since === undefined ? "the base" : "the last reviewed commit";
+    const since = request.since === undefined ? [] : this.sinceBlock(request.since, notes);
 
     const rules =
       request.rules.length === 0
@@ -45,14 +67,15 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
       "Merge request description:",
       this.dataBlock("description", description.text),
       "",
+      ...since,
       changed.omitted > 0
         ? `Changed files (first ${request.changedFiles.length - changed.omitted} of ${request.changedFiles.length}; the diff and the tools show the rest):`
         : "Changed files:",
       this.dataBlock("changed-files", changed.text),
       "",
       patch.cut
-        ? `Diff (cut at ${this.spec.MAX_PATCH_CHARS} characters; the files at the head commit hold the new code of the cut part but not its removed lines, read only the lines you need):`
-        : "Diff (unified, a/ is the base, b/ is the head):",
+        ? `Diff (${request.since === undefined ? "" : `a/ is ${oldSide}; `}cut at ${this.spec.MAX_PATCH_CHARS} characters; the files at the head commit hold the new code of the cut part but not its removed lines, read only the lines you need):`
+        : `Diff (unified, a/ is ${oldSide}, b/ is the head):`,
       this.dataBlock("diff", patch.text),
       "",
       "Already discussed or known findings (do not report these again):",
@@ -107,6 +130,29 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
     }
 
     return { text: lines.length === 0 ? "(none)" : lines.join("\n"), omitted: files.length - lines.length };
+  }
+
+  /**
+   * What an incremental review says before its changed files: that the diff holds only the commits after the last
+   * reviewed one, and the messages of those commits as data. The commit is named outside a data block, so anything
+   * but a commit id is refused.
+   */
+  private sinceBlock(since: ReviewedSince, notes: string[]): readonly string[] {
+    if (!ReviewerContext.COMMIT.test(since.sha)) {
+      throw new Error(`the last reviewed commit is no commit id: ${JSON.stringify(since.sha.slice(0, 80))}`);
+    }
+
+    const messages = cut(since.commitMessages, this.spec.MAX_TEXT_CHARS);
+
+    if (messages.cut) notes.push("commit messages since the last review cut");
+
+    return [
+      `This merge request was reviewed before, up to commit ${since.sha}. The diff and the changed files below hold only the commits after that commit: review what these commits change, not the earlier part of the merge request. The tools still read the whole files at the head commit.`,
+      "",
+      "Messages of the commits since the last review:",
+      this.dataBlock("commits-since-last-review", messages.text.trim() === "" ? "(none)" : messages.text),
+      "",
+    ];
   }
 
   private ruleBlock(file: RuleFile, notes: string[]): readonly string[] {
