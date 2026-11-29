@@ -117,6 +117,21 @@ export class Git extends ProcessCapability {
     return result.exitCode === 0;
   }
 
+  /**
+   * Whether the commit `ancestor` is an ancestor of the commit `descendant`, or the same commit. Both must be in the
+   * repository: git fails for a commit that is not, and that is a `GitError`, never a `false`.
+   */
+  public async isAncestor(ancestor: string, descendant: string): Promise<boolean> {
+    if (!Git.isSha(ancestor) || !Git.isSha(descendant)) throw new Error("isAncestor takes commit ids");
+
+    const args = ["merge-base", "--is-ancestor", "--end-of-options", ancestor, descendant];
+    const result = await this.run(args);
+
+    if (result.exitCode !== 0 && result.exitCode !== 1) throw new GitError(args, result.exitCode, result.stderr);
+
+    return result.exitCode === 0;
+  }
+
   public async mergeBase(a: string, b: string): Promise<string> {
     Git.assertRevision(a);
     Git.assertRevision(b);

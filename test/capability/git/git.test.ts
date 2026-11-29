@@ -81,6 +81,31 @@ describe("refs", () => {
   });
 });
 
+describe("ancestors", () => {
+  test("a commit is an ancestor of a later commit of its branch and of itself", async () => {
+    expect(await (await git(repo)).isAncestor(base, head)).toBe(true);
+    expect(await (await git(repo)).isAncestor(base, mainTip)).toBe(true);
+    expect(await (await git(repo)).isAncestor(head, head)).toBe(true);
+  });
+
+  test("a later commit and a commit of another branch are no ancestors", async () => {
+    expect(await (await git(repo)).isAncestor(head, base)).toBe(false);
+    expect(await (await git(repo)).isAncestor(mainTip, head)).toBe(false);
+  });
+
+  test("a commit that is not in the repository is an error of git, not a no", async () => {
+    const unknown = "d".repeat(40);
+
+    await expect((await git(repo)).isAncestor(unknown, head)).rejects.toThrow("git merge-base failed (exit 128)");
+    await expect((await git(repo)).isAncestor(base, unknown)).rejects.toThrow("git merge-base failed (exit 128)");
+  });
+
+  test("takes commit ids only", async () => {
+    await expect((await git(repo)).isAncestor("main", head)).rejects.toThrow("isAncestor takes commit ids");
+    await expect((await git(repo)).isAncestor(base, "--all")).rejects.toThrow("isAncestor takes commit ids");
+  });
+});
+
 describe("remotes", () => {
   test("gives the URL of the origin remote as git uses it, and none when the repository has no origin remote", async () => {
     const dir = tempRepo("kerpeten-git-remote-");
