@@ -174,7 +174,10 @@ describe("local review", () => {
     expect(first).toContain("feature");
     expect(first).toContain("It divides.");
     expect(first).toContain("x / y");
-    expect(first).not.toContain("yarn.lock");
+    expect(first).toContain("yarn.lock (lockfile)");
+    expect(first).not.toContain("b/yarn.lock");
+    expect(first).not.toContain("+lock");
+    expect(result.skippedFiles).toEqual([{ path: "yarn.lock", rule: "lockfile" }]);
   });
 
   test("a finding in a file that exists but is not UTF-8 is dropped as unreadable, not as missing", async () => {
