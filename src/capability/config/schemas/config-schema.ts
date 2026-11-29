@@ -40,6 +40,27 @@ const points = z
 
 const multiplier = z.number().min(0).max(1);
 
+/**
+ * A glob of `ignore` or `include`: matched against the path of a changed file from the repository root, with upper
+ * and lower case kept apart. It does not start with `/` or `./`, because it is already relative to the root, and not
+ * with `!`, because a glob is never negated: `include` is what brings a file back.
+ */
+const glob = z
+  .string()
+  .min(1)
+  .max(512)
+  .regex(/^(?!\/)(?!\.\/)(?!!)/u)
+  .refine((text) => ConfigLoader.noControlCharacters(text), CONTROL_MESSAGE);
+
+/**
+ * A list of globs from `.kerpeten.yml`, empty when the key is left out. `ignore` adds to the built-in rules for
+ * mechanical files; a changed file that matches `include` is reviewed whatever else matches it.
+ */
+const globs = z
+  .array(glob)
+  .max(200)
+  .default(() => []);
+
 const modelId = z
   .string()
   .min(1)
@@ -115,17 +136,8 @@ export const configSchema = z.strictObject({
       ...judgeLimitsSchema.shape,
     })
     .prefault({}),
-  ignore: z
-    .array(
-      z
-        .string()
-        .min(1)
-        .max(512)
-        .regex(/^(?!\/)(?!\.\/)(?!!)/u)
-        .refine((text) => ConfigLoader.noControlCharacters(text), CONTROL_MESSAGE),
-    )
-    .max(200)
-    .default(() => ["**/*.lock", "**/generated/**"]),
+  ignore: globs,
+  include: globs,
   comment_language: z
     .string()
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/)

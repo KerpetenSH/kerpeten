@@ -30,12 +30,13 @@ export class ReviewReport {
   }
 
   private static head(basis: ReportBasis): ReportHead {
-    const { baseSha, headSha, changedFiles, promptVersion, mergeRequest } = basis;
+    const { baseSha, headSha, changedFiles, skippedFiles, promptVersion, mergeRequest } = basis;
 
     return {
       baseSha,
       headSha,
       changedFiles,
+      skippedFiles,
       dropped: {},
       clipped: 0,
       promptVersion,

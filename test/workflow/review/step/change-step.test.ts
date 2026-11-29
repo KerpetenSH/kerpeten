@@ -3,8 +3,8 @@ import { RunScope, WorkflowEnd } from "@kerpetensh/harness-kit";
 import { RepoJail } from "../../../../src/capability/repo/RepoJail.ts";
 import { ChangeStep } from "../../../../src/workflow/review/step/ChangeStep.ts";
 import { openRun, runStep } from "../../../app/app-utils.ts";
-import { commit, tempRepo, write } from "../../../capability/git/git-utils.ts";
-import { cleanDirs, dirs, repoWithBranch, reviewComponent, runValues } from "../review-utils.ts";
+import { commit, sh, tempRepo, write } from "../../../capability/git/git-utils.ts";
+import { cleanDirs, config, dirs, repoWithBranch, reviewComponent, runValues } from "../review-utils.ts";
 
 afterEach(() => {
   cleanDirs();
@@ -33,6 +33,7 @@ describe("change flow step", () => {
       baseSha: base,
       headSha: head,
       changedFiles: ["src/a.ts"],
+      skippedFiles: [],
       promptVersion: "v4",
       start: 42,
       patch: expect.stringContaining("x / y"),
@@ -81,6 +82,90 @@ describe("change flow step", () => {
         baseSha: head,
         headSha: head,
         changedFiles: [],
+        skippedFiles: [],
+        dropped: {},
+        clipped: 0,
+        promptVersion: "v4",
+        findings: [],
+        partial: false,
+        usage: [],
+        toolCalls: 0,
+        judgeToolCalls: 0,
+      }),
+    );
+  });
+
+  test("a mechanical file is left out of the changed files and the patch, and named as skipped with its rule", async () => {
+    const { repo } = repoWithBranch();
+
+    write(repo, { "bun.lock": "lock v2\n", "docs/api.md": "api\n", "logo.png": new Uint8Array([1, 0, 2]) });
+    commit(repo, "lock");
+
+    const state = { repo, base: "main", pathEnv: "", mergeRequest: undefined, ...runValues() };
+    const added = await runStep(await step(), state);
+
+    if (added instanceof WorkflowEnd) throw new Error("the change is not empty");
+
+    expect(added.change.changedFiles).toEqual(["docs/api.md", "src/a.ts"]);
+
+    expect(added.change.skippedFiles).toEqual([
+      { path: "bun.lock", rule: "lockfile" },
+      { path: "logo.png", rule: "binary" },
+    ]);
+
+    expect(added.change.patch).toContain("x / y");
+    expect(added.change.patch).toContain("+++ b/docs/api.md");
+    expect(added.change.patch).not.toContain("bun.lock");
+    expect(added.change.patch).not.toContain("logo.png");
+
+    const listed = await runStep(await step(), {
+      ...state,
+      config: config('ignore: ["docs/**"]\ninclude: ["bun.lock"]\n'),
+    });
+
+    if (listed instanceof WorkflowEnd) throw new Error("the change is not empty");
+
+    expect(listed.change.changedFiles).toEqual(["bun.lock", "src/a.ts"]);
+
+    expect(listed.change.skippedFiles).toEqual([
+      { path: "docs/api.md", rule: "ignore", pattern: "docs/**" },
+      { path: "logo.png", rule: "binary" },
+    ]);
+
+    expect(listed.change.patch).toContain("+lock v2");
+    expect(listed.change.patch).not.toContain("docs/api.md");
+  });
+
+  test("a change of mechanical files alone ends the review with the empty result, which names them", async () => {
+    const repo = tempRepo("kerpeten-flow step-");
+
+    dirs.push(repo);
+    write(repo, { "a.ts": "1\n", "bun.lock": "lock v1\n" });
+
+    const base = commit(repo, "base");
+
+    sh(repo, ["checkout", "-q", "-b", "feature"]);
+    write(repo, { "bun.lock": "lock v2\n", "src/generated/client.ts": "export const client = 1;\n" });
+
+    const head = commit(repo, "lock");
+
+    const added = await runStep(await step(), {
+      repo,
+      base: "main",
+      pathEnv: "",
+      mergeRequest: undefined,
+      ...runValues(),
+    });
+
+    expect(added).toEqual(
+      new WorkflowEnd({
+        baseSha: base,
+        headSha: head,
+        changedFiles: [],
+        skippedFiles: [
+          { path: "bun.lock", rule: "lockfile" },
+          { path: "src/generated/client.ts", rule: "generated" },
+        ],
         dropped: {},
         clipped: 0,
         promptVersion: "v4",
