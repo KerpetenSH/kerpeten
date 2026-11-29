@@ -12,14 +12,25 @@ import type { CodeFence } from "./types/comment.ts";
  * - Outside code, text that would act on the platform is put into a code span, so it is shown as written and does
  *   nothing: a mention of a user or a team (`@name`, `@org/team`), which would notify them from the account the
  *   comment is sent from, and a reference to an issue or a pull request (`#12`, `owner/repo#12`, `owner#12`,
- *   `GH-12`), which would link it and leave a note there. A backslash before such an `@` or `#` is dropped, because
- *   the platform looks for them in the text as it is shown. A backslash right before a reference that starts with a
- *   letter or a digit is shown and gets a second one, so it cannot escape the backtick of the code span. A character
- *   reference that stands for `@` or `#`, such as `&#64;`, gets a backslash, so it is shown as written and makes
- *   neither; any other character reference, such as `&#65;`, stays whole, so its number is not taken for an issue.
- *   The address of a link that holds such text is cut by the code span, and the link is then shown as text. Two code
- *   spans cannot touch, because their backticks would be read as one mark: where such a code span would touch
- *   another, a zero-width space stands between the two.
+ *   `GH-12`), which would link it and leave a note there. So is what GitLab reads as a reference: a merge request
+ *   (`!12`, `group/project!12`), an epic (`&12`, `group&12`), the short form `GL-12`, the forms in brackets
+ *   (`[issue:12]`, `[work_item:12]`, `[epic:12]`), a label (`~bug`, `~"to do"`), a milestone (`%v1.0`, `%"next one"`)
+ *   and a snippet (`$12`). The rules are the same on every platform: the text does not know where it is sent.
+ *   Struck text, `~~old~~`, stays struck when it is plain enough to be struck for sure, and its text is treated like
+ *   any other; a `~~` that strikes nothing for sure is text, and a name after it is a label. An image,
+ *   `![alt](address)`, stays an image. A
+ *   backslash before the character such text starts with is dropped, because a platform looks for it in the text as
+ *   it is shown. A backslash right before a reference that starts with a letter or a digit is shown and gets a second
+ *   one, so it cannot escape the backtick of the code span. A character reference that stands for `@` or `#`, such as
+ *   `&#64;`, gets a backslash, so it is shown as written and makes neither; any other character reference, such as
+ *   `&#65;`, stays whole, so its number is not taken for an issue. The address of a link that holds such text is cut
+ *   by the code span, and the link is then shown as text. Two code spans cannot touch, because their backticks would
+ *   be read as one mark: where such a code span would touch another, a zero-width space stands between the two.
+ * - A line of a text of one or more lines that starts with `/` and a letter, after spaces or at once, has that word
+ *   put into a code span, up to its first space: GitLab runs such a line as a quick action, with the rights of the
+ *   account the comment is sent from, and it runs none that starts with a code span. So `/close` cannot close the
+ *   merge request, and a path such as `/usr/bin` at the start of a line is shown as one code span. After the mark of
+ *   a quote or of a list the line starts with that mark and nothing runs, so such a `/` stays.
  * - Code stays as it is: a fenced code block, and a code span that opens and closes on one line. So `Array<string>` in
  *   backticks and a `<div>` in a code block read as written, and so does an `@name` or a `#12` there.
  * - In a text that may hold a table a code span ends where its cell ends. A row of a table is cut into its cells at
@@ -82,7 +93,31 @@ export class SafeMarkdown {
   private static readonly NAMED_ISSUE =
     /[A-Za-z0-9][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_.-]+)?#[0-9](?:[A-Za-z0-9_]*[A-Za-z0-9])?/y;
 
-  private static readonly SHORT_ISSUE = /GH-[0-9]+/iy;
+  private static readonly SHORT_ISSUE = /G[HL]-[0-9]+/iy;
+
+  private static readonly NAMED_NUMBER = /[A-Za-z0-9][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_.-]+)*[!&][0-9]+/y;
+
+  private static readonly MERGE_REQUEST = /![0-9]+/y;
+
+  private static readonly EPIC = /&[0-9]+/y;
+
+  private static readonly SNIPPET = /\$[0-9]+/y;
+
+  private static readonly LABEL = /~(?:"[^"`|]+"|[A-Za-z0-9_](?:[A-Za-z0-9_.?&-]*[A-Za-z0-9_])?)/y;
+
+  private static readonly MILESTONE = /%(?:"[^"`|]+"|[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?)/y;
+
+  private static readonly BRACKETED = /\[(?:issue|work_item|epic):[^\]`|]*\]/iy;
+
+  private static readonly STRUCK = /~~([A-Za-z0-9](?:[^~`*_[\]\\<>|]*[A-Za-z0-9])?)~~(?!~)/y;
+
+  private static readonly ACTING_STARTS = "@#!&$~%[";
+
+  private static readonly QUICK_ACTION = /\/[A-Za-z_][^\s`|]*/y;
+
+  private static readonly INDENT = /[ \t]*/y;
+
+  private static readonly STRUCK_MARKS = 4;
 
   private static readonly ACTING_REFERENCE = /&(?:#0*(?:64|35);|#[xX]0*(?:40|23);|commat;|num;)/y;
 
@@ -98,7 +133,7 @@ export class SafeMarkdown {
     for (const line of written) {
       if (fence === undefined) {
         fence = SafeMarkdown.opening(line);
-        lines.push(fence === undefined ? SafeMarkdown.inline(line, cells) : line.slice(fence.indent));
+        lines.push(fence === undefined ? SafeMarkdown.inline(line, cells, true) : line.slice(fence.indent));
       } else {
         const shown = SafeMarkdown.unindented(line, fence.indent);
         const closed = SafeMarkdown.closes(shown, fence);
@@ -168,10 +203,13 @@ export class SafeMarkdown {
 
   /**
    * One line of text outside a code block, made safe. With `cells` the line may be a row of a table, so a code span
-   * ends before the `|` that ends its cell.
+   * ends before the `|` that ends its cell. With `whole` the text is a line from its start, so a word that would run
+   * as a quick action there is put into a code span.
    */
-  private static inline(line: string, cells = false): string {
+  private static inline(line: string, cells = false, whole = false): string {
     const parts: string[] = [];
+    const indent = whole ? (SafeMarkdown.matched(SafeMarkdown.INDENT, line, 0) ?? "") : "";
+    const action = whole ? SafeMarkdown.matched(SafeMarkdown.QUICK_ACTION, line, indent.length) : undefined;
     let at = 0;
     let last = "";
     let afterSpan = false;
@@ -188,14 +226,24 @@ export class SafeMarkdown {
       afterSpan = true;
     };
 
+    if (action !== undefined) {
+      text(indent);
+      span(`\`${action}\``);
+      at = indent.length + action.length;
+    }
+
     while (at < line.length) {
       const char = line.charAt(at);
       const next = line.charAt(at + 1);
-      const escaped = char === "\\" && (next === "@" || next === "#");
-      const acting = SafeMarkdown.acting(line, escaped ? at + 1 : at, last);
+      const escaped = char === "\\" && next !== "" && SafeMarkdown.ACTING_STARTS.includes(next);
+      const struck = SafeMarkdown.struck(line, at);
+      const acting = struck === undefined ? SafeMarkdown.acting(line, escaped ? at + 1 : at, last) : undefined;
       const reference = char === "&" ? SafeMarkdown.matched(SafeMarkdown.DECIMAL_REFERENCE, line, at) : undefined;
 
-      if (acting !== undefined) {
+      if (struck !== undefined) {
+        text(`~~${SafeMarkdown.inline(struck)}~~`);
+        at += struck.length + SafeMarkdown.STRUCK_MARKS;
+      } else if (acting !== undefined) {
         if (!escaped && SafeMarkdown.backslashesBefore(line, at) % 2 === 1) text("\\");
 
         span(`\`${acting}\``);
@@ -236,10 +284,11 @@ export class SafeMarkdown {
 
   /**
    * The text that starts at `at` and would act on the platform when it is shown: a mention, or a reference to an
-   * issue. `before` is the character written before it. An `@` right after a letter or a digit, as in a mail address,
-   * is no mention; after anything else it is one, also after a `_` or a `*`, which may be a mark that is not shown.
-   * The same holds for the short form `GH-12`. A reference with a name before the `#` is taken whole from the start
-   * of the name; where the name starts after a `_`, `.`, `/` or `-`, the `#` and its number are taken alone.
+   * issue, a merge request, an epic, a label, a milestone or a snippet. `before` is the character written before it.
+   * An `@` right after a letter or a digit, as in a mail address, is no mention; after anything else it is one, also
+   * after a `_` or a `*`, which may be a mark that is not shown. The same holds for the short forms `GH-12` and
+   * `GL-12`. A reference with a name before its `#`, `!` or `&` is taken whole from the start of the name; where the
+   * name starts after a `_`, `.`, `/` or `-`, the character and its number are taken alone.
    */
   private static acting(line: string, at: number, before: string): string | undefined {
     const char = line.charAt(at);
@@ -250,15 +299,44 @@ export class SafeMarkdown {
 
     if (char === "#") return SafeMarkdown.matched(SafeMarkdown.ISSUE, line, at);
 
+    if (char === "!") return SafeMarkdown.matched(SafeMarkdown.MERGE_REQUEST, line, at);
+
+    if (char === "&") return SafeMarkdown.matched(SafeMarkdown.EPIC, line, at);
+
+    if (char === "$") return SafeMarkdown.matched(SafeMarkdown.SNIPPET, line, at);
+
+    if (char === "%") return SafeMarkdown.matched(SafeMarkdown.MILESTONE, line, at);
+
+    if (char === "[") return SafeMarkdown.matched(SafeMarkdown.BRACKETED, line, at);
+
+    if (char === "~") return SafeMarkdown.matched(SafeMarkdown.LABEL, line, at);
+
     if (!SafeMarkdown.isWord(char) || SafeMarkdown.isWord(before)) return undefined;
 
     const short = SafeMarkdown.matched(SafeMarkdown.SHORT_ISSUE, line, at);
 
     if (short !== undefined) return short;
 
-    return before !== "" && SafeMarkdown.NAME_MARKS.includes(before)
-      ? undefined
-      : SafeMarkdown.matched(SafeMarkdown.NAMED_ISSUE, line, at);
+    if (before !== "" && SafeMarkdown.NAME_MARKS.includes(before)) return undefined;
+
+    return (
+      SafeMarkdown.matched(SafeMarkdown.NAMED_ISSUE, line, at) ??
+      SafeMarkdown.matched(SafeMarkdown.NAMED_NUMBER, line, at)
+    );
+  }
+
+  /**
+   * The text between two `~~` when struck text starts at `at`, or `undefined`. Only text that a renderer strikes for
+   * sure is taken for it: it starts and ends with a letter or a digit and holds no mark that could end it early or
+   * reach across its end, and neither `~~` is part of a longer run. Any other `~~` is text, and a name after it is
+   * taken for a label.
+   */
+  private static struck(line: string, at: number): string | undefined {
+    if (line.charAt(at) !== "~" || line.charAt(at - 1) === "~") return undefined;
+
+    SafeMarkdown.STRUCK.lastIndex = at;
+
+    return SafeMarkdown.STRUCK.exec(line)?.[1];
   }
 
   /** Whether `char` is an ASCII letter or digit. */
