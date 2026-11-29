@@ -11,7 +11,8 @@ import type { ReviewScopeStep } from "./ReviewScopeStep.ts";
  * Reads the project's rule files and runs the reviewer on the reviewed part of the change and the rules in the run of
  * the permission group, in the time counted from the start. The reviewed part is the whole change, or for an
  * incremental review the commits after the last reviewed one: the reviewer then gets the diff from that commit, its
- * changed files and the messages of those commits, and is told which commit the diff starts from. A rule file that is
+ * changed files, the names of its skipped files and the messages of those commits, and is told which commit the diff
+ * starts from. A rule file that is
  * tracked but cannot be read is logged as a warning.
  */
 @FlowStep({
@@ -46,7 +47,7 @@ export class ReviewerStep extends FlowStepBase {
         description: change.description,
         patch: reviewed.patch,
         changedFiles: reviewed.changedFiles,
-        skippedFiles: change.skippedFiles,
+        skippedFiles: reviewed.skippedFiles,
         ...(reviewed.scope.kind === "incremental"
           ? { since: { sha: reviewed.scope.fromSha, commitMessages: reviewed.commitMessages } }
           : {}),

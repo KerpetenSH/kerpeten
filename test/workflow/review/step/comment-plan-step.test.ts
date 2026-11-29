@@ -83,6 +83,7 @@ describe("comment plan flow step", () => {
       fromSha: last,
       patch: "",
       changedFiles: [],
+      skippedFiles: [],
       commitMessages: "",
     };
 

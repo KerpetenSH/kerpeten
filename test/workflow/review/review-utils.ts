@@ -102,6 +102,7 @@ export function wholeChange(change: ReviewChange): ReviewedChange {
     fromSha: change.baseSha,
     patch: change.patch,
     changedFiles: change.changedFiles,
+    skippedFiles: change.skippedFiles,
     commitMessages: "",
   };
 }

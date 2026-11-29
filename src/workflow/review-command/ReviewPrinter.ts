@@ -38,7 +38,8 @@ import type {
  * The changed files the review skipped as mechanical are shown with their rule, so no file is left out without a
  * trace: in the text as a count after the `review:` and `scope:` lines and one indented line for each file, when
  * there is one, and in the JSON as `skipped_files`, which is always there. The `review:` line counts the files that
- * were reviewed.
+ * were reviewed. Both are of the commits the `review:` line names: an incremental review counts and lists the files
+ * the commits after the last reviewed one changed.
  */
 @Service("kerpeten:review-printer")
 export class ReviewPrinter {

@@ -79,16 +79,19 @@ export type ReviewScope =
 
 /**
  * The part of the change the reviewer of a run gets: its scope, the commit it starts from, and the diff from that
- * commit to the head commit with its changed files. `fromSha` is the base of the change for a full review and the
- * last reviewed commit for an incremental one. `commitMessages` are the messages of the commits after `fromSha` of an
- * incremental review, which the reviewer gets as data; a full review has none here, because its reviewer gets the
- * description of the change.
+ * commit to the head commit without its mechanical files, with the files that are reviewed and the files that are
+ * skipped. `fromSha` is the base of the change for a full review and the last reviewed commit for an incremental one.
+ * Everything here is of that range: `skippedFiles` of an incremental review are the mechanical files the commits after
+ * the last reviewed one changed, not those of the whole change. `commitMessages` are the messages of the commits after
+ * `fromSha` of an incremental review, which the reviewer gets as data; a full review has none here, because its
+ * reviewer gets the description of the change.
  */
 export interface ReviewedChange {
   readonly scope: ReviewScope;
   readonly fromSha: string;
   readonly patch: string;
   readonly changedFiles: readonly string[];
+  readonly skippedFiles: readonly SkippedFile[];
   readonly commitMessages: string;
 }
 
@@ -96,8 +99,8 @@ export interface ReviewedChange {
  * The result of the review workflow: the local review, and the merge request with the plan of its comments when the
  * review was of one. The action of a finding is then the one the comment plan gives it.
  *
- * `scope` says which part of the change was reviewed, and `changedFiles` are the files of that part: of the commits
- * after the last reviewed one when the review was incremental.
+ * `scope` says which part of the change was reviewed, and `changedFiles` and `skippedFiles` are the files of that
+ * part: of the commits after the last reviewed one when the review was incremental.
  *
  * `unwritten` is there when the review wrote its comments to the merge request: one line for each comment that could
  * not be written, and no line when all were. `commentPlan` is then the plan as it was carried out, and the findings

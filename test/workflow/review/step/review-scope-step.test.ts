@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { WorkflowEnd } from "@kerpetensh/harness-kit";
+import type { KerpetenConfig } from "../../../../src/capability/config/types/config.ts";
 import { PlatformChoice } from "../../../../src/capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../../src/capability/platform/PlatformError.ts";
 import { CommentMarker } from "../../../../src/layer/comment/CommentMarker.ts";
@@ -11,7 +12,7 @@ import { runStep } from "../../../app/app-utils.ts";
 import { commit, sh, tempRepo, write } from "../../../capability/git/git-utils.ts";
 import { capturingLogger } from "../../../harnesses/harnesses-utils.ts";
 import { GivenPlatformChoice } from "../GivenPlatformChoice.ts";
-import { changed, cleanDirs, dirs, reviewComponent, runValues } from "../review-utils.ts";
+import { changed, cleanDirs, config, dirs, reviewComponent, runValues } from "../review-utils.ts";
 
 afterEach(cleanDirs);
 
@@ -57,7 +58,7 @@ async function scope(
   repo: string,
   baseSha: string,
   written: readonly WrittenComment[],
-  options: { login?: string | Error; full?: boolean } = { login: ME },
+  options: { login?: string | Error; full?: boolean; config?: KerpetenConfig } = { login: ME },
 ) {
   const head = sh(repo, ["rev-parse", "HEAD"]);
   const captured = capturingLogger();
@@ -82,6 +83,7 @@ async function scope(
     pathEnv: process.env.PATH ?? "",
     ...runValues(),
     ...(options.full === undefined ? {} : { full: options.full }),
+    ...(options.config === undefined ? {} : { config: options.config }),
     log: captured.log,
   };
 
@@ -130,6 +132,7 @@ describe("review scope flow step: the whole change", () => {
       fromSha: base,
       patch: state.change.patch,
       changedFiles: ["src/a.ts", "src/b.ts"],
+      skippedFiles: [],
       commitMessages: "",
     });
 
@@ -145,6 +148,7 @@ describe("review scope flow step: the whole change", () => {
       fromSha: base,
       patch: change.patch,
       changedFiles: change.changedFiles,
+      skippedFiles: [],
       commitMessages: "",
     });
 
@@ -199,22 +203,74 @@ describe("review scope flow step: the commits after the last reviewed one", () =
     expect(accountReads).toBe(1);
 
     expect(lines.filter((line) => line.message === "review scope").map((line) => line.fields)).toEqual([
-      { scope: "incremental", from: first, files: 2 },
+      { scope: "incremental", from: first, files: 2, skipped_files: 0 },
     ]);
 
     expect(change.headSha).toBe(second);
   });
 
-  test("the ignore globs of the configuration hold for the diff of the new commits too", async () => {
-    const { repo, base, first } = branch();
+  test("the change filter takes the mechanical files out of the diff of the new commits, and the skipped files are those of the new commits: a file only an earlier commit changed is not named again", async () => {
+    const repo = tempRepo("kerpeten-scope-");
 
-    write(repo, { "yarn.lock": "v2\n", "src/c.ts": "export const c = 1;\n" });
-    commit(repo, "add c and a lock file");
+    dirs.push(repo);
+    write(repo, { "README.md": "x\n" });
 
-    const part = reviewed((await scope(repo, base, [summary(first)])).added);
+    const base = commit(repo, "base");
 
-    expect(part.changedFiles).toEqual(["src/a.ts", "src/b.ts", "src/c.ts"]);
-    expect(part.patch).not.toContain("yarn.lock");
+    sh(repo, ["checkout", "-q", "-b", "feature"]);
+    write(repo, { "src/a.ts": "export const a = 1;\n", "logo.png": new Uint8Array([1, 0, 2]), "docs/api.md": "api\n" });
+
+    const first = commit(repo, "add a, a logo and a document");
+
+    write(repo, { "src/a.ts": "export const a = 2;\n", "bun.lock": "lock v2\n", "docs/more.md": "more\n" });
+    commit(repo, "change a, the lock file and the documents");
+
+    const { added, change, lines } = await scope(repo, base, [summary(first)], {
+      login: ME,
+      config: config('ignore: ["docs/**"]\n'),
+    });
+
+    const part = reviewed(added);
+
+    expect(change.changedFiles).toEqual(["src/a.ts"]);
+
+    expect(change.skippedFiles).toEqual([
+      { path: "bun.lock", rule: "lockfile" },
+      { path: "docs/api.md", rule: "ignore", pattern: "docs/**" },
+      { path: "docs/more.md", rule: "ignore", pattern: "docs/**" },
+      { path: "logo.png", rule: "binary" },
+    ]);
+
+    expect(part.scope).toEqual({ kind: "incremental", fromSha: first });
+    expect(part.changedFiles).toEqual(["src/a.ts"]);
+
+    expect(part.skippedFiles).toEqual([
+      { path: "bun.lock", rule: "lockfile" },
+      { path: "docs/more.md", rule: "ignore", pattern: "docs/**" },
+    ]);
+
+    expect(part.patch).toContain("-export const a = 1;\n+export const a = 2;\n");
+    expect(part.patch).not.toContain("bun.lock");
+    expect(part.patch).not.toContain("docs/");
+
+    expect(lines.filter((line) => line.message === "review scope").map((line) => line.fields)).toEqual([
+      { scope: "incremental", from: first, files: 1, skipped_files: 2 },
+    ]);
+  });
+
+  test("include brings a mechanical file of the new commits back into the review", async () => {
+    const { repo, base, second } = branch();
+
+    write(repo, { "bun.lock": "lock v2\n" });
+    commit(repo, "the lock file");
+
+    const part = reviewed(
+      (await scope(repo, base, [summary(second)], { login: ME, config: config('include: ["bun.lock"]\n') })).added,
+    );
+
+    expect(part.changedFiles).toEqual(["bun.lock"]);
+    expect(part.skippedFiles).toEqual([]);
+    expect(part.patch).toContain("+lock v2");
   });
 
   test("somebody else's summary comment is passed over, whatever its marker says: the first summary comment of the run's own account counts, and upper or lower case makes no other account", async () => {
@@ -250,18 +306,51 @@ describe("review scope flow step: the commits after the last reviewed one", () =
     expect(lines.map((line) => line.message)).toContain("nothing new since the last reviewed commit");
   });
 
-  test("new commits that change nothing that is reviewed end the review with an empty result of the incremental scope", async () => {
+  test("new commits whose every file is skipped end the review with an empty result of the incremental scope, which lists those files", async () => {
     const { repo, base, second } = branch();
 
-    write(repo, { "yarn.lock": "v1\n" });
+    write(repo, { "bun.lock": "lock v2\n" });
 
-    const head = commit(repo, "only a lock file");
+    const head = commit(repo, "only the lock file");
+    const { added, lines } = await scope(repo, base, [summary(second)]);
+    const result = ended(added);
+
+    expect(result.scope).toEqual({ kind: "incremental", fromSha: second });
+    expect(result.headSha).toBe(head);
+    expect(result.changedFiles).toEqual([]);
+    expect(result.skippedFiles).toEqual([{ path: "bun.lock", rule: "lockfile" }]);
+    expect(result.findings).toEqual([]);
+    expect(result.usage).toEqual([]);
+
+    expect(lines.filter((line) => line.message === "nothing to review").map((line) => line.fields)).toEqual([
+      { from: second, head, skipped_files: 1 },
+    ]);
+  });
+
+  test("new commits that change no file at all end the review with an empty result and no skipped file", async () => {
+    const { repo, base, second } = branch();
+    const head = commit(repo, "an empty commit");
     const result = ended((await scope(repo, base, [summary(second)])).added);
 
     expect(result.scope).toEqual({ kind: "incremental", fromSha: second });
     expect(result.headSha).toBe(head);
     expect(result.changedFiles).toEqual([]);
-    expect(result.findings).toEqual([]);
+    expect(result.skippedFiles).toEqual([]);
+  });
+
+  test("a review with nothing new has no skipped file, whatever the whole change skips", async () => {
+    const { repo, base } = branch();
+
+    write(repo, { "bun.lock": "lock v2\n" });
+
+    const head = commit(repo, "the lock file");
+    const { added, change } = await scope(repo, base, [summary(head)]);
+    const result = ended(added);
+
+    expect(change.skippedFiles).toEqual([{ path: "bun.lock", rule: "lockfile" }]);
+    expect(result.scope).toEqual({ kind: "incremental", fromSha: head });
+    expect(result.skippedFiles).toEqual([]);
+    expect(result.changedFiles).toEqual([]);
   });
 });
 
@@ -276,6 +365,7 @@ describe("review scope flow step: the whole change again, with the reason", () =
       fromSha: base,
       patch: change.patch,
       changedFiles: change.changedFiles,
+      skippedFiles: [],
       commitMessages: "",
     });
 
@@ -314,6 +404,29 @@ describe("review scope flow step: the whole change again, with the reason", () =
 
     expect(reviewed(added).scope).toEqual({ kind: "full", fallback: "not_whole", lastReviewedSha: base });
     expect(reviewed(added).patch).toBe(change.patch);
+  });
+
+  test("a review that falls back to the whole change keeps the files and the skipped files of the whole change", async () => {
+    const { repo, base, second } = branch();
+
+    write(repo, { "bun.lock": "lock v2\n", "src/c.ts": "export const c = 1;\n" });
+    commit(repo, "add c and the lock file");
+
+    const gone = "d".repeat(40);
+    const fallback = (await scope(repo, base, [summary(gone)])).added;
+
+    expect(reviewed(fallback).scope).toEqual({ kind: "full", fallback: "commit_missing", lastReviewedSha: gone });
+    expect(reviewed(fallback).changedFiles).toEqual(["src/a.ts", "src/b.ts", "src/c.ts"]);
+    expect(reviewed(fallback).skippedFiles).toEqual([{ path: "bun.lock", rule: "lockfile" }]);
+
+    const full = (await scope(repo, base, [summary(second)], { login: ME, full: true })).added;
+
+    expect(reviewed(full).scope).toEqual({ kind: "full" });
+    expect(reviewed(full).skippedFiles).toEqual([{ path: "bun.lock", rule: "lockfile" }]);
+
+    const first = (await scope(repo, base, [])).added;
+
+    expect(reviewed(first).skippedFiles).toEqual([{ path: "bun.lock", rule: "lockfile" }]);
   });
 
   test("a last reviewed commit that is not in the repository: commit_missing, and nothing is fetched", async () => {

@@ -648,6 +648,240 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
   });
 });
 
+describe("kerpeten review --mr: the skipped files of an incremental run are those of the new commits", () => {
+  const LOGO = ["skipped files: 1", "  logo.png (binary)"];
+
+  const LOCK = ["skipped files: 1", "  bun.lock (lockfile)"];
+
+  const third = {
+    ...finding,
+    start_line: 3,
+    end_line: 3,
+    title: "Modulo by zero",
+    evidence: [{ location: "src/a.ts:3" }],
+  };
+
+  const THIRD_REVIEW = [{ text: "done" }, { text: JSON.stringify({ findings: [third] }) }];
+
+  /** The repository of `repo` with one more commit on its branch, which adds a binary file: the head is that commit. */
+  function repoWithLogo(): { dir: string; base: string; head: string } {
+    const { dir, base } = repo();
+
+    write(dir, { "logo.png": new Uint8Array([1, 0, 2]) });
+
+    return { dir, base, head: commit(dir, "add a logo") };
+  }
+
+  /** Commits `files` on the branch of `dir` and pushes the commit to the fake GitHub in `bin`. Gives that commit. */
+  function push(dir: string, bin: string, files: Record<string, string>, message: string): string {
+    write(dir, files);
+
+    const head = commit(dir, message);
+
+    pushToGitHub(bin, head);
+
+    return head;
+  }
+
+  const MODULO = {
+    "src/a.ts":
+      "export const a = 1;\nexport const div = (x: number, y: number) => x / y;\nexport const mod = (x: number, y: number) => x % y;\n",
+  };
+
+  test("new commits that change src/a.ts and bun.lock: the output and the reviewer get bun.lock as the one skipped file, not the file an earlier commit added, and the judge still gets the diff of the whole pull request", async () => {
+    const { dir, base, head } = repoWithLogo();
+    const first = await run(dir, ["review", "--mr", "12"], { head, base });
+
+    expect(first.code).toBe(ExitCode.OK);
+
+    expect(first.lines.slice(1, 5)).toEqual([
+      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v4`,
+      "scope: full",
+      ...LOGO,
+    ]);
+
+    expect(promptText(first.reviewerCalls[0])).toContain("logo.png (binary)");
+
+    const pushed = push(dir, first.bin, { ...MODULO, "bun.lock": "lock v2\n" }, "add mod, update the lock file");
+
+    const json = await run(dir, ["review", "--dry-run", "--mr", "12", "--json"], {
+      bin: first.bin,
+      script: THIRD_REVIEW,
+    });
+
+    const printed = JSON.parse(json.out);
+
+    expect([printed.review_scope, printed.reviewed_from_sha]).toEqual(["incremental", head]);
+    expect(printed.skipped_files).toEqual([{ file: "bun.lock", rule: "lockfile" }]);
+
+    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: THIRD_REVIEW });
+
+    expect(second.code).toBe(ExitCode.OK);
+
+    expect(second.lines.slice(0, 8)).toEqual([
+      MERGE_REQUEST,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v4`,
+      `scope: incremental, since last reviewed commit ${short(head)}`,
+      ...LOCK,
+      "findings: 1",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+      "comments written: 1 line comments, summary comment github:issue_comment/9003",
+    ]);
+
+    const prompt = promptText(second.reviewerCalls[0]);
+
+    expect(prompt).toMatch(
+      /=== BEGIN DATA skipped-files \S+ ===\\nbun\.lock \(lockfile\)\\n=== END DATA skipped-files/,
+    );
+
+    expect(prompt).not.toContain("logo.png");
+    expect(prompt).not.toContain("lock v2");
+    expect(prompt).toContain("+export const mod");
+    expect(prompt).not.toContain("+export const div");
+    expect(promptText(second.judgeCalls[0])).toContain("+export const div");
+    expect(promptText(second.judgeCalls[0])).toContain("+export const mod");
+
+    expect(gitHub(first.bin).lineComments.map((comment) => [comment.path, comment.line, comment.commit_id])).toEqual([
+      ["src/a.ts", 2, head],
+      ["src/a.ts", 3, pushed],
+    ]);
+
+    expect(second.err).toContain(
+      `"review scope" command=review scope=incremental from=${head} files=1 skipped_files=1`,
+    );
+  });
+
+  test("new commits that change only bun.lock end before any model call: nothing is written, the run lists the skipped file and ends with 0, and the next run starts from the same commit", async () => {
+    const { dir, base, head } = repoWithLogo();
+    const first = await run(dir, ["review", "--mr", "12"], { head, base });
+    const written = summaryBody(first.bin);
+    const locked = push(dir, first.bin, { "bun.lock": "lock v2\n" }, "update the lock file");
+
+    const second = await run(dir, ["review", "--mr", "12"], {
+      bin: first.bin,
+      script: NO_MODEL,
+      judgeScript: NO_MODEL,
+    });
+
+    expect(second.code).toBe(ExitCode.OK);
+    expect(second.reviewerCalls.length + second.judgeCalls.length).toBe(0);
+
+    expect(second.lines).toEqual([
+      MERGE_REQUEST,
+      `review: ${short(head)}..${short(locked)}, 0 changed files, prompt reviewer v4`,
+      `scope: incremental, since last reviewed commit ${short(head)}`,
+      ...LOCK,
+      "findings: 0",
+      "tool calls: 0",
+      "judge tool calls: 0",
+    ]);
+
+    expect(second.ghCalls).toEqual([...READS, ACCOUNT]);
+    expect(summaryBody(first.bin)).toBe(written);
+    expect(second.err).toContain(`"nothing to review" command=review from=${head} head=${locked} skipped_files=1`);
+
+    const json = await run(dir, ["review", "--mr", "12", "--json"], {
+      bin: first.bin,
+      script: NO_MODEL,
+      judgeScript: NO_MODEL,
+    });
+
+    expect(JSON.parse(json.out)).toEqual({
+      merge_request: expect.objectContaining({ mr: 12, head_sha: locked }),
+      review_scope: "incremental",
+      reviewed_from_sha: head,
+      skipped_files: [{ file: "bun.lock", rule: "lockfile" }],
+      findings: [],
+      usage: [],
+    });
+
+    const pushed = push(dir, first.bin, MODULO, "add mod");
+    const third = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: NO_FINDINGS });
+
+    expect(third.lines.slice(1, 5)).toEqual([
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v4`,
+      `scope: incremental, since last reviewed commit ${short(head)}`,
+      ...LOCK,
+    ]);
+
+    expect(summaryBody(first.bin)).toEndWith(`<!-- kerpeten:summary v1 head=${pushed} -->`);
+  });
+
+  test("a review that falls back to the whole pull request, and one with --full, list the skipped files of the whole change", async () => {
+    const { dir, base, head } = repoWithLogo();
+    const first = await run(dir, ["review", "--mr", "12"], { head, base });
+
+    push(dir, first.bin, { ...MODULO, "bun.lock": "lock v2\n" }, "add mod, update the lock file");
+    sh(dir, ["reset", "-q", "--soft", base]);
+
+    const rewritten = commit(dir, "add div, a logo and mod in one commit");
+
+    pushToGitHub(first.bin, rewritten);
+
+    const whole = ["skipped files: 2", "  bun.lock (lockfile)", "  logo.png (binary)"];
+    const fallback = await run(dir, ["review", "--dry-run", "--mr", "12"], { bin: first.bin, script: NO_FINDINGS });
+
+    expect(fallback.lines.slice(1, 6)).toEqual([
+      `review: ${short(base)}..${short(rewritten)}, 1 changed files, prompt reviewer v4`,
+      `scope: full, fallback: the last reviewed commit is no longer part of the branch (last reviewed commit ${short(head)})`,
+      ...whole,
+    ]);
+
+    expect(promptText(fallback.reviewerCalls[0])).toContain("bun.lock (lockfile)\\nlogo.png (binary)");
+
+    const json = await run(dir, ["review", "--dry-run", "--mr", "12", "--json"], {
+      bin: first.bin,
+      script: NO_FINDINGS,
+    });
+
+    const printed = JSON.parse(json.out);
+
+    expect([printed.review_scope, printed.full_fallback_reason]).toEqual(["full", "not_ancestor"]);
+
+    expect(printed.skipped_files).toEqual([
+      { file: "bun.lock", rule: "lockfile" },
+      { file: "logo.png", rule: "binary" },
+    ]);
+
+    const full = await run(dir, ["review", "--dry-run", "--mr", "12", "--full"], {
+      bin: first.bin,
+      script: NO_FINDINGS,
+    });
+
+    expect(full.lines.slice(2, 6)).toEqual(["scope: full", ...whole]);
+  });
+
+  test("a run with nothing new lists no skipped file, although the whole change has one", async () => {
+    const { dir, base, head } = repoWithLogo();
+    const first = await run(dir, ["review", "--mr", "12"], { head, base });
+
+    expect(first.lines.slice(3, 5)).toEqual(LOGO);
+
+    const second = await run(dir, ["review", "--mr", "12"], {
+      bin: first.bin,
+      script: NO_MODEL,
+      judgeScript: NO_MODEL,
+    });
+
+    expect(second.lines).toEqual([
+      MERGE_REQUEST,
+      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v4`,
+      `scope: nothing new since last reviewed commit ${short(head)}; --full reviews the whole pull request again`,
+      "findings: 0",
+      "tool calls: 0",
+      "judge tool calls: 0",
+    ]);
+
+    const json = await run(dir, ["review", "--mr", "12", "--json"], {
+      bin: first.bin,
+      script: NO_MODEL,
+      judgeScript: NO_MODEL,
+    });
+
+    expect(JSON.parse(json.out).skipped_files).toEqual([]);
+  });
+});
+
 describe("kerpeten review: --full without --mr", () => {
   test("is accepted and changes nothing: a review without a pull request always covers the whole change", async () => {
     const { dir, base, head } = repo();

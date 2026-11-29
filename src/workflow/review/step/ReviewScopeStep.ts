@@ -46,8 +46,14 @@ import type { WrittenCommentStep } from "./WrittenCommentStep.ts";
  * 8. It is no ancestor of the head commit: the whole change, with `not_ancestor`.
  * 9. The merge base of the merge request's base and that commit is not the base of the change: the base branch was
  *    merged into the branch since, so the whole change, with `base_moved`.
- * 10. Otherwise the commits after it: the diff from that commit to the head commit. An empty diff ends the review with
- *     an empty result, before any model call.
+ * 10. Otherwise the commits after it: the diff from that commit to the head commit, without its mechanical files, as
+ *     the change filter leaves it. A diff with no file left to review ends the review with an empty result, before any
+ *     model call.
+ *
+ * What the flow step adds is of the reviewed range. A review of the whole change keeps the files and the skipped files
+ * of the change. An incremental review has the files the commits after the last reviewed one changed, and the skipped
+ * files among them: a mechanical file that only an earlier commit changed is not named again. A review with nothing
+ * new has neither. The judge and the lines a comment can sit on still take the diff of the whole change.
  *
  * A fallback to the whole change is never silent: its reason is in the scope of the result, which the command prints,
  * and in the log.
@@ -76,6 +82,7 @@ export class ReviewScopeStep extends FlowStepBase {
       fromSha: change.baseSha,
       patch: change.patch,
       changedFiles: change.changedFiles,
+      skippedFiles: change.skippedFiles,
       commitMessages: "",
     };
   }
@@ -118,7 +125,14 @@ export class ReviewScopeStep extends FlowStepBase {
     if (from === head) {
       log.info("nothing new since the last reviewed commit", { head });
 
-      const nothing: ReviewedChange = { scope, fromSha: from, patch: "", changedFiles: [], commitMessages: "" };
+      const nothing: ReviewedChange = {
+        scope,
+        fromSha: from,
+        patch: "",
+        changedFiles: [],
+        skippedFiles: [],
+        commitMessages: "",
+      };
 
       return this.end(ReviewReport.empty(ReviewReport.basis(change, nothing)));
     }
@@ -130,13 +144,19 @@ export class ReviewScopeStep extends FlowStepBase {
       fromSha: from,
       patch: changes.patch,
       changedFiles: GitDiff.changedPaths(changes.files),
+      skippedFiles: changes.skipped,
       commitMessages: await this.git.commitMessages(from, head),
     };
 
-    log.info("review scope", { scope: scope.kind, from, files: reviewed.changedFiles.length });
+    log.info("review scope", {
+      scope: scope.kind,
+      from,
+      files: reviewed.changedFiles.length,
+      skipped_files: reviewed.skippedFiles.length,
+    });
 
     if (reviewed.patch.trim() === "") {
-      log.info("nothing to review", { from, head });
+      log.info("nothing to review", { from, head, skipped_files: reviewed.skippedFiles.length });
 
       return this.end(ReviewReport.empty(ReviewReport.basis(change, reviewed)));
     }

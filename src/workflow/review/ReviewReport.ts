@@ -10,15 +10,18 @@ import type {
 export class ReviewReport {
   private static readonly WHOLE_CHANGE: ReviewScope = { kind: "full" };
 
-  /** The basis of the report of a run that reviews the part `reviewed` of `change`: with its scope and its files. */
+  /**
+   * The basis of the report of a run that reviews the part `reviewed` of `change`: with its scope, and with the
+   * reviewed and the skipped files of that part.
+   */
   public static basis(change: ReportBasis, reviewed: ReviewedChange): ReportBasis {
-    const { baseSha, headSha, skippedFiles, promptVersion, mergeRequest } = change;
+    const { baseSha, headSha, promptVersion, mergeRequest } = change;
 
     return {
       baseSha,
       headSha,
       changedFiles: reviewed.changedFiles,
-      skippedFiles,
+      skippedFiles: reviewed.skippedFiles,
       promptVersion,
       ...(mergeRequest === undefined ? {} : { mergeRequest }),
       scope: reviewed.scope,
