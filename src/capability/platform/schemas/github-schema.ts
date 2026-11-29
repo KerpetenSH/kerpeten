@@ -24,7 +24,8 @@ export const githubPullRequestSchema = z.object({
 
 /**
  * The one field of `GET /user` the review reads: the login of the account the sign-in of gh stands for. A token that
- * stands for no user, such as the one GitHub gives a job of GitHub Actions, gets no such answer.
+ * stands for no user, such as the one GitHub gives a job of GitHub Actions, gets no such answer: GitHub refuses the
+ * read.
  */
 export const githubAccountSchema = z.object({ login: z.string().min(1) });
 

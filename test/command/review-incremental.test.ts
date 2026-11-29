@@ -136,8 +136,9 @@ function pushModulo(dir: string, bin: string, rules?: FakeGitHubRules): string {
 /**
  * Runs the command in `cwd` with the fake GitHub first on the PATH. With `bin`, the folder of an earlier run, the
  * GitHub of that run is used as that run left it; without it a new one starts with pull request 12 at `head`, with
- * `rules` and with the comments `conversation` in its conversation. A run whose scripts are left out reviews and
- * judges the one finding of `src/a.ts`.
+ * `rules`, with the comments `conversation` in its conversation and with `user` as the account gh is signed in with.
+ * `env` adds to the environment of the program. A run whose scripts are left out reviews and judges the one finding
+ * of `src/a.ts`.
  */
 async function run(
   cwd: string,
@@ -150,6 +151,8 @@ async function run(
     bin?: string;
     script?: Parameters<typeof mockClient>[0];
     judgeScript?: Parameters<typeof mockClient>[0];
+    user?: string;
+    env?: Readonly<Record<string, string>>;
   } = {},
 ) {
   const out: string[] = [];
@@ -170,6 +173,7 @@ async function run(
       }),
       ...(options.rules === undefined ? {} : { rules: options.rules }),
       ...(options.conversation === undefined ? {} : { conversation: options.conversation }),
+      ...(options.user === undefined ? {} : { user: options.user }),
     });
 
     fakeCli(bin, "glab", {});
@@ -180,7 +184,7 @@ async function run(
   const code = await KerpetenApp.run(
     {
       io: { out: (line) => out.push(line), err: (line) => err.push(line) },
-      env: { ...ENV, PATH: `${bin}:${process.env.PATH ?? ""}` },
+      env: { ...ENV, ...options.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
       cwd,
       now: () => 0,
       createClient: () => (created++ === 0 ? reviewerMock.client : judgeMock.client),
@@ -517,7 +521,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
     expect([printed.review_scope, printed.full_fallback_reason]).toEqual(["full", "other_account"]);
   });
 
-  test("a sign-in that cannot read its own account always gets the whole pull request, with the reason", async () => {
+  test("outside GitHub Actions a sign-in that cannot read its own account always gets the whole pull request, with the reason", async () => {
     const { dir, base, head } = repo();
     const first = await run(dir, ["review", "--mr", "12"], { head, base });
 
@@ -879,6 +883,129 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
     });
 
     expect(JSON.parse(json.out).skipped_files).toEqual([]);
+  });
+});
+
+describe("kerpeten review --mr inside GitHub Actions: the token of the workflow", () => {
+  const ACTIONS = { GITHUB_ACTIONS: "true" };
+
+  const BOT = "github-actions[bot]";
+
+  const refused = { account: FakeGitHub.refusal(403, "Resource not accessible by integration") };
+
+  const TAKEN =
+    'WARN "the account of gh could not be read; the run is inside GitHub Actions, so the account of the workflow\'s token is taken" command=review account="github-actions[bot]" error="gh api failed (exit 1): gh: Resource not accessible by integration (HTTP 403)"';
+
+  test("a second run after a new commit is incremental: the token cannot read its account, the summary comment is written by github-actions[bot], and that name is taken and said in the log", async () => {
+    const { dir, base, head } = repo();
+    const first = await run(dir, ["review", "--mr", "12"], { head, base, rules: refused, user: BOT, env: ACTIONS });
+
+    expect(first.code).toBe(ExitCode.OK);
+    expect(first.lines[2]).toBe("scope: full");
+    expect(first.ghCalls).not.toContainEqual(ACCOUNT);
+    expect(gitHub(first.bin).conversation.map((comment) => comment.user.login)).toEqual([BOT]);
+
+    const pushed = pushModulo(dir, first.bin);
+    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: LATER_REVIEW, env: ACTIONS });
+
+    expect(second.code).toBe(ExitCode.OK);
+
+    expect(second.lines.slice(1, 3)).toEqual([
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v4`,
+      `scope: incremental, since last reviewed commit ${short(head)}`,
+    ]);
+
+    expect(second.ghCalls.slice(0, 5)).toEqual([...READS, ACCOUNT]);
+    expect(promptText(second.reviewerCalls[0])).not.toContain("+export const div");
+    expect(second.err).toContain(TAKEN);
+    expect(second.err).not.toContain("the account of the review could not be read");
+    expect(reported(second.err)).toEqual([]);
+    expect(summaryBody(first.bin)).toEndWith(`<!-- kerpeten:summary v1 head=${pushed} -->`);
+
+    const third = await run(dir, ["review", "--mr", "12"], {
+      bin: first.bin,
+      script: NO_MODEL,
+      judgeScript: NO_MODEL,
+      env: ACTIONS,
+    });
+
+    expect(third.lines[2]).toBe(
+      `scope: nothing new since last reviewed commit ${short(pushed)}; --full reviews the whole pull request again`,
+    );
+  });
+
+  test("the author of the summary comment is compared with the taken name without regard to case", async () => {
+    const { dir, base, head } = repo();
+    const options = { head, base, rules: refused, user: "GitHub-Actions[bot]", env: ACTIONS };
+    const first = await run(dir, ["review", "--mr", "12"], options);
+
+    expect(gitHub(first.bin).conversation.map((comment) => comment.user.login)).toEqual(["GitHub-Actions[bot]"]);
+
+    pushModulo(dir, first.bin);
+
+    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: NO_FINDINGS, env: ACTIONS });
+
+    expect(second.lines[2]).toBe(`scope: incremental, since last reviewed commit ${short(head)}`);
+  });
+
+  test("a job that runs with the token of another app finds no summary comment of github-actions[bot]: the whole pull request is reviewed, with other_account", async () => {
+    const { dir, base, head } = repo();
+    const options = { head, base, rules: refused, user: "some-app[bot]", env: ACTIONS };
+    const first = await run(dir, ["review", "--mr", "12"], options);
+
+    expect(first.code).toBe(ExitCode.OK);
+    expect(gitHub(first.bin).conversation.map((comment) => comment.user.login)).toEqual(["some-app[bot]"]);
+
+    const pushed = pushModulo(dir, first.bin);
+    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: NO_FINDINGS, env: ACTIONS });
+
+    expect(second.code).toBe(ExitCode.OK);
+
+    expect(second.lines.slice(1, 3)).toEqual([
+      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v4`,
+      "scope: full, fallback: the summary comment that is there was written by another account",
+    ]);
+
+    expect(promptText(second.reviewerCalls[0])).toContain("+export const div");
+    expect(second.err).toContain(TAKEN);
+
+    const json = await run(dir, ["review", "--dry-run", "--mr", "12", "--json"], {
+      bin: first.bin,
+      script: NO_FINDINGS,
+      env: ACTIONS,
+    });
+
+    expect(JSON.parse(json.out).full_fallback_reason).toBe("other_account");
+  });
+
+  test("the same refusal outside GitHub Actions stays account_unknown, and inside it a read that fails for another reason does too", async () => {
+    const { dir, base, head } = repo();
+    const first = await run(dir, ["review", "--mr", "12"], { head, base, rules: refused, user: BOT });
+
+    pushModulo(dir, first.bin);
+
+    const outside = await run(dir, ["review", "--dry-run", "--mr", "12", "--json"], {
+      bin: first.bin,
+      script: NO_FINDINGS,
+    });
+
+    expect(JSON.parse(outside.out).full_fallback_reason).toBe("account_unknown");
+    expect(outside.err).not.toContain("is taken");
+
+    pushToGitHub(first.bin, sh(dir, ["rev-parse", "HEAD"]), { account: FakeGitHub.refusal(401, "Bad credentials") });
+
+    const inside = await run(dir, ["review", "--dry-run", "--mr", "12", "--json"], {
+      bin: first.bin,
+      script: NO_FINDINGS,
+      env: ACTIONS,
+    });
+
+    expect(JSON.parse(inside.out).full_fallback_reason).toBe("account_unknown");
+    expect(inside.err).not.toContain("is taken");
+
+    expect(inside.err).toContain(
+      'WARN "the account of the review could not be read" command=review error="the account gh is signed in to github.com with was not read: gh api failed (exit 1): gh: Bad credentials (HTTP 401)"',
+    );
   });
 });
 
