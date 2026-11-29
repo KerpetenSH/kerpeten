@@ -67,7 +67,7 @@ const SUMMARY = [...POST, `${MR}/notes`, ...FROM_STDIN];
 
 const MERGE_REQUEST = "merge request: #12 Add div (open), gitlab gitlab.com, project 4242, tenant default";
 
-const NOTE = "👎 If you do not want this finding again, react with 👎; you can reply with the reason.";
+const NOTE = "<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>";
 
 const DIV = "export const div = (x: number, y: number) => x / y;";
 
@@ -123,7 +123,7 @@ const NO_MODEL: Parameters<typeof mockClient>[0] = [];
 const AGAIN = "run again: what is already written is not written a second time";
 
 const UNWRITTEN =
-  "Findings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.";
+  "⚠️ Findings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.";
 
 const HELD =
   "the account glab is signed in to gitlab.com with has 1 draft comment on merge request 12 that Kerpeten did not write and that is not published yet; Kerpeten publishes its line comments together, and GitLab would publish that draft with them: publish or delete it on the page of the merge request and run again, or run Kerpeten with another account";
@@ -263,7 +263,7 @@ function writes(bin: string): string[] {
 
 /** The text of the line comment of the finding of `src/a.ts`, reviewed at `head`. */
 function lineBody(head: string): string {
-  return `**Division by zero** · bug · P0\n\ny can be 0\n\n**Fix:** Throw when y is 0.\n\n${NOTE}\n<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`;
+  return `🔴 **P0** · 🐛 Bug\n\n**Division by zero**\n\ny can be 0\n\n---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n${NOTE}\n<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`;
 }
 
 /** The text of a summary comment that ends with the marker of the last reviewed commit `head`. */
@@ -469,7 +469,7 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
     const body = gitLabNotes(result.bin)[0]?.body ?? "";
 
     expect(body).toStartWith(
-      "**`@ada` broke `!12`** · bug · P0\n\n`/close`\ncc `@acme/reviewers`, see `#7` and `~bug`\n\n",
+      "🔴 **P0** · 🐛 Bug\n\n**`@ada` broke `!12`**\n\n`/close`\ncc `@acme/reviewers`, see `#7` and `~bug`\n\n",
     );
 
     expect(body.split("\n").filter((line) => /^\s*\//.test(line))).toEqual([]);
@@ -496,7 +496,11 @@ describe("kerpeten review --mr on a GitLab repository: a comment that cannot be 
 
     expect(gitLabNotes(result.bin).map((note) => note.type)).toEqual([null]);
     expect(gitLabNotes(result.bin)[0]?.body).toContain("Line comments in this run: 0.");
-    expect(gitLabNotes(result.bin)[0]?.body).toContain("### Division by zero\n`src/a.ts:2` · bug · P0\n\ny can be 0");
+
+    expect(gitLabNotes(result.bin)[0]?.body).toContain(
+      "### 🔴 P0 · Division by zero\n\n`src/a.ts:2` · 🐛 Bug\n\ny can be 0",
+    );
+
     expect(reported(result.err)).toEqual([]);
 
     expect(result.err).toContain(

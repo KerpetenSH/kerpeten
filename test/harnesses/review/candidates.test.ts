@@ -19,7 +19,7 @@ describe("finding paths", () => {
     expect(CandidateFilter.normalizePath("./src/a.ts")).toBe("src/a.ts");
     expect(CandidateFilter.normalizePath("././src//a.ts")).toBe("src/a.ts");
     expect(CandidateFilter.normalizePath("src\\win\\a.ts")).toBe("src/win/a.ts");
-    expect(CandidateFilter.normalizePath("çalış/ü.ts")).toBe("çalış/ü.ts");
+    expect(CandidateFilter.normalizePath("café/naïve.ts")).toBe("café/naïve.ts");
   });
 
   test("refuses paths that leave the repository or name nothing", () => {

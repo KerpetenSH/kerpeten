@@ -8,7 +8,7 @@ const PATHS = [
   `quotes "double" and 'single'.ts`,
   "ends the comment --> here.ts",
   "<!-- opens one.ts",
-  "naïve/İstanbul/日本語/😀.ts",
+  "naïve/Kraków/日本語/😀.ts",
   "line\nbreak\r\nin name.ts",
   " lines=1-2 --> <!-- kerpeten:finding v1 head=x",
   "back`tick and \\ slash",

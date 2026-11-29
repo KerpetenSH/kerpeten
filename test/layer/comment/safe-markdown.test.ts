@@ -65,9 +65,9 @@ const PIECES = [
   "&#35;12",
 ];
 
-/** A comment whose body and fix are `text`, made safe, followed by a note and a marker. */
+/** A comment whose body and fix are `text`, made safe, laid out as a line comment: labels, title, body, a rule, the fix, a rule, the note and the marker. */
 function comment(text: string): string {
-  return `**Title** · bug\n\n${SafeMarkdown.block(text)}\n\n${SafeMarkdown.block(`**Fix:** ${text}`)}\n\n${NOTE}\n${MARKER}`;
+  return `🟠 **P1** · 🐛 Bug\n\n**Title**\n\n${SafeMarkdown.block(text)}\n\n---\n\n**🔧 Fix**\n\n${SafeMarkdown.block(text)}\n\n---\n\n${NOTE}\n${MARKER}`;
 }
 
 describe("safe markdown: what it changes", () => {
@@ -194,10 +194,10 @@ describe("safe markdown: what it changes", () => {
     test(`the title ${JSON.stringify(title)} shows whole between the program's bold marks and as a heading`, () => {
       const safe = SafeMarkdown.line(title);
 
-      expect(rendered(`**${safe}** · bug · P1`)).toBe(`<p><strong>${shown}</strong> · bug · P1</p>\n`);
+      expect(rendered(`**${safe}**`)).toBe(`<p><strong>${shown}</strong></p>\n`);
 
-      expect(rendered(`### ${safe}\n\`src/a.ts:1\` · bug`)).toBe(
-        `<h3>${shown}</h3>\n<p><code>src/a.ts:1</code> · bug</p>\n`,
+      expect(rendered(`### 🟠 P1 · ${safe}\n\n\`src/a.ts:1\` · 🐛 Bug`)).toBe(
+        `<h3>🟠 P1 · ${shown}</h3>\n<p><code>src/a.ts:1</code> · 🐛 Bug</p>\n`,
       );
     });
   }
@@ -699,11 +699,12 @@ describe("safe markdown: what a renderer makes of it", () => {
     });
   }
 
-  test("the same texts without the treatment do break the comment", () => {
+  test("the same texts without the treatment do break the comment, in the body or in the fix", () => {
     const broken = Object.values(attacks).filter((attack) => {
-      const raw = `**Title** · bug\n\n${attack}\n\n**Fix:** ${attack}\n\n${NOTE}\n${MARKER}`;
+      const inBody = `🟠 **P1** · 🐛 Bug\n\n**Title**\n\n${attack}\n\n---\n\n**🔧 Fix**\n\nFix it.\n\n---\n\n${NOTE}\n${MARKER}`;
+      const inFix = `🟠 **P1** · 🐛 Bug\n\n**Title**\n\nBody.\n\n---\n\n**🔧 Fix**\n\n${attack}\n\n---\n\n${NOTE}\n${MARKER}`;
 
-      return renderProblems(raw, NOTE, MARKER).length > 0;
+      return [inBody, inFix].some((raw) => renderProblems(raw, NOTE, MARKER).length > 0);
     });
 
     expect(broken.length).toBeGreaterThanOrEqual(9);

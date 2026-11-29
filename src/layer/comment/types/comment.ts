@@ -87,9 +87,8 @@ export interface ReviewedCommits {
 
 /**
  * What the comment plan is made from. `partialReason` is given when the review ended early, and `diffCut` is true when
- * the diff the reviewer got was cut at its input limit. `language` is the comment language of the configuration; it
- * chooses the fixed texts. `lines` are the lines of the whole change of the merge request, also when the run reviewed
- * only its last commits: the platform takes a line comment on the whole change.
+ * the diff the reviewer got was cut at its input limit. `lines` are the lines of the whole change of the merge
+ * request, also when the run reviewed only its last commits: the platform takes a line comment on the whole change.
  */
 export interface CommentPlanInput {
   readonly findings: readonly JudgedFinding[];
@@ -98,7 +97,6 @@ export interface CommentPlanInput {
   readonly headSha: string;
   readonly reviewed: ReviewedCommits;
   readonly maxInlineComments: number;
-  readonly language: string;
   readonly partialReason?: string;
   readonly diffCut?: boolean;
 }
@@ -165,7 +163,6 @@ export interface LineWriteInput {
   readonly results: readonly LineCommentResult[];
   readonly headSha: string;
   readonly reviewed: ReviewedCommits;
-  readonly language: string;
   readonly partialReason?: string;
   readonly diffCut?: boolean;
 }
@@ -185,7 +182,7 @@ export interface SummaryFacts {
   readonly diffCut?: boolean;
 }
 
-/** The fixed texts of a comment in one language. */
+/** The fixed texts of a comment. */
 export interface CommentWordSet {
   readonly heading: string;
   readonly fix: string;

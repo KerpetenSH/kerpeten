@@ -54,7 +54,7 @@ describe("comment plan flow step", () => {
     expect(CommentMarker.read(commentPlan?.summary.body ?? "")?.mark).toEqual(CommentMarker.summary(head).mark);
   });
 
-  test("the limit and the language of the configuration and the comments already written reach the plan", async () => {
+  test("the limit of the configuration and the comments already written reach the plan, and the fixed texts stay English", async () => {
     const { repo, head } = repoWithBranch();
     const step = await reviewComponent(CommentPlanStep);
     const state = await scoredState(repo, []);
@@ -65,7 +65,7 @@ describe("comment plan flow step", () => {
     });
 
     expect(limited.commentPlan?.findings.map((finding) => finding.action)).toEqual(["summary"]);
-    expect(limited.commentPlan?.summary.body).toStartWith("## Kerpeten incelemesi\n");
+    expect(limited.commentPlan?.summary.body).toStartWith("## Kerpeten review\n");
 
     const mark = CommentMarker.finding(head, "src/a.ts", 2, 2).mark;
     const written = [{ kind: "line" as const, mark, ref: "github:review_comment/7", author: "the-user" }];
@@ -144,7 +144,7 @@ describe("comment plan flow step", () => {
     const review = { ...reviewerRun([good]), diffCutAt: 400_000 };
     const body = step.execute({ ...state, review }).commentPlan?.summary.body ?? "";
 
-    expect(body).toContain("**Partial review:** the diff was too long to be read whole, so findings may be missing.");
+    expect(body).toContain("⚠️ **Partial review:** the diff was too long to be read whole, so findings may be missing.");
     expect(body).toEndWith(`<!-- kerpeten:summary v1 head=${state.change.baseSha} -->`);
     expect(step.execute(state).commentPlan?.summary.body).toEndWith(`head=${state.change.headSha} -->`);
   });

@@ -17,7 +17,7 @@ Kerpeten reads the change on your branch and lets a reviewer model look for defe
 - **Your rules.** A change that breaks a rule written in your `AGENTS.md` or `CLAUDE.md` is a finding too.
 - **No silent fallback.** A missing key stops the review with a clear error. When a limit ends the review early or a long input is cut, Kerpeten reports it. It never switches to another model on its own.
 
-> **Status:** Kerpeten is at an early stage. Today it reviews on your machine and prints the findings. It does not post the review to a merge request yet.
+> **Status:** Kerpeten is at an early stage. It reviews on your machine or in your pipeline, prints the findings and writes them as comments to a GitHub pull request or a GitLab merge request. Nothing is sent to the backend yet.
 
 ## What a review looks like
 

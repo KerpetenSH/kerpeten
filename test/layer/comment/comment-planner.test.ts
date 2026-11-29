@@ -12,7 +12,6 @@ import {
   NOTE,
   OTHER_HEAD,
   planInput,
-  TURKISH_NOTE,
   unjudged,
   WHOLE_CHANGE,
   writtenLine,
@@ -51,7 +50,7 @@ describe("comment planner: stored findings", () => {
       body: [
         "## Kerpeten review",
         `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
-        "Findings that could not be checked, so they are not written here: 1. The output of the review run lists them.",
+        "⚠️ Findings that could not be checked, so they are not written here: 1. The output of the review run lists them.",
         HELD_MARKER,
       ].join("\n\n"),
       omitted: 0,
@@ -62,7 +61,7 @@ describe("comment planner: stored findings", () => {
 
   test("the count of the findings the judge could not judge stays in the summary that is written again after the line comments", () => {
     const plan = planner.plan(planInput([finding(), unjudged({ title: "Unjudged" }), unjudged({ title: "Other" })]));
-    const counted = "Findings that could not be checked, so they are not written here: 2.";
+    const counted = "⚠️ Findings that could not be checked, so they are not written here: 2.";
 
     expect(plan.summary.body).toContain(`Line comments in this run: 1.\n\n${counted}`);
 
@@ -71,11 +70,10 @@ describe("comment planner: stored findings", () => {
       results: [{ kind: "failed" }],
       headSha: HEAD,
       reviewed: WHOLE_CHANGE,
-      language: "en",
     });
 
     expect(after.summary.body).toContain(
-      `Line comments in this run: 0.\n\nFindings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.\n\n${counted}`,
+      `Line comments in this run: 0.\n\n⚠️ Findings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.\n\n${counted}`,
     );
 
     expect(after.summary.body).not.toContain("nothing to report");
@@ -234,8 +232,8 @@ describe("comment planner: line comments", () => {
       "Added: inline",
     ]);
 
-    expect(plan.summary.body).toContain("### Not in the diff\n`src/untouched.ts:6` · bug · P1");
-    expect(plan.summary.body).toContain("### Deleted\n`src/gone.ts:1` · bug · P1");
+    expect(plan.summary.body).toContain("### 🟠 P1 · Not in the diff\n\n`src/untouched.ts:6` · 🐛 Bug");
+    expect(plan.summary.body).toContain("### 🟠 P1 · Deleted\n\n`src/gone.ts:1` · 🐛 Bug");
   });
 
   test("a finding the scorer gave the summary stays in the summary, also inside a hunk", () => {
@@ -243,7 +241,7 @@ describe("comment planner: line comments", () => {
 
     expect(plan.findings.map((planned) => planned.action)).toEqual(["summary"]);
     expect(plan.lineComments).toEqual([]);
-    expect(plan.summary.body).toContain("### Division by zero is not handled\n`src/a.ts:6` · bug · P1");
+    expect(plan.summary.body).toContain("### 🟠 P1 · Division by zero is not handled\n\n`src/a.ts:6` · 🐛 Bug");
     expect(plan.counts).toEqual({ inline: 0, summary: 1, duplicate: 0, stored: 0 });
   });
 
@@ -262,7 +260,7 @@ describe("comment planner: line comments", () => {
     const plan = planner.plan(planInput([finding(), asked, stored]));
 
     const listed =
-      "### Asked\n`src/a.ts:6` · bug · P2\n\n`div(a, b)` returns Infinity when b is 0.\n\n**Open question:** Can a caller pass 0 for b?\n\n**Fix:** Check b before dividing.";
+      "### 🟡 P2 · Asked\n\n`src/a.ts:6` · 🐛 Bug\n\n`div(a, b)` returns Infinity when b is 0.\n\n❓ **Open question:** Can a caller pass 0 for b?\n\n**🔧 Fix**\n\nCheck b before dividing.";
 
     expect(actions(plan.findings)).toEqual([
       "Division by zero is not handled: inline",
@@ -282,7 +280,6 @@ describe("comment planner: line comments", () => {
       results: [{ kind: "written", ref: REF }],
       headSha: HEAD,
       reviewed: WHOLE_CHANGE,
-      language: "en",
     });
 
     expect(after.summary.body).toContain(listed);
@@ -313,9 +310,9 @@ describe("comment planner: the limit of line comments", () => {
     expect(plan.lineComments.map((comment) => comment.startLine)).toEqual([22, 6]);
 
     expect(plan.summary.body.match(/^### .*$/gm)).toEqual([
-      "### Outside a hunk",
-      "### Low",
-      "### Scored for the summary",
+      "### 🟠 P1 · Outside a hunk",
+      "### 🟠 P1 · Low",
+      "### 🟠 P1 · Scored for the summary",
     ]);
 
     expect(plan.counts).toEqual({ inline: 2, summary: 3, duplicate: 0, stored: 0 });
@@ -332,7 +329,7 @@ describe("comment planner: the limit of line comments", () => {
 
     expect(plan.lineComments).toEqual([]);
     expect(plan.findings.every((planned) => planned.action === "summary")).toBe(true);
-    expect(plan.summary.body).toContain("Line comments in this run: 0.\n\n### Outside a hunk");
+    expect(plan.summary.body).toContain("Line comments in this run: 0.\n\n---\n\n### 🟠 P1 · Outside a hunk");
   });
 
   test("equal scores are ordered by the file, then the first line, then the title", () => {
@@ -362,7 +359,11 @@ describe("comment planner: the limit of line comments", () => {
       "src/a.ts:22",
     ]);
 
-    expect(plan.summary.body.match(/^### .*$/gm)).toEqual(["### x title", "### b title", "### y title"]);
+    expect(plan.summary.body.match(/^### .*$/gm)).toEqual([
+      "### 🟠 P1 · x title",
+      "### 🟠 P1 · b title",
+      "### 🟠 P1 · y title",
+    ]);
   });
 
   test("a limit that is no count is refused", () => {
@@ -438,7 +439,7 @@ describe("comment planner: the same input gives the same plan", () => {
     expect(plan.lineComments.length).toBe(inline);
     expect(plan.summary.body.match(/^### /gm)?.length).toBe(summary);
 
-    for (const title of ["Seven", "Eight", "Nine"]) expect(plan.summary.body).not.toContain(`### ${title}`);
+    for (const title of ["Seven", "Eight", "Nine"]) expect(plan.summary.body).not.toContain(`### 🟠 P1 · ${title}`);
   });
 });
 
@@ -447,14 +448,14 @@ describe("comment planner: the summary of a review", () => {
     const plan = planner.plan(planInput([finding({ score: 40, action: "summary" })], { partialReason: "time_budget" }));
 
     expect(plan.summary.body).toContain(
-      "\n\n**Partial review:** the review stopped early (`time_budget`), so it may have missed findings.\n\n### Division",
+      "\n\n⚠️ **Partial review:** the review stopped early (`time_budget`), so it may have missed findings.\n\n---\n\n### 🟠 P1 · Division",
     );
 
     expect(planner.plan(planInput([])).summary.body).not.toContain("Partial review");
   });
 
   test("a cut diff is said in the plan and again after the line comments, and both keep the marker at the base", () => {
-    const note = "**Partial review:** the diff was too long to be read whole, so findings may be missing.";
+    const note = "⚠️ **Partial review:** the diff was too long to be read whole, so findings may be missing.";
     const plan = planner.plan(planInput([finding()], { diffCut: true }));
 
     expect(plan.summary.body).toContain(note);
@@ -465,7 +466,6 @@ describe("comment planner: the summary of a review", () => {
       results: [{ kind: "written", ref: REF }],
       headSha: HEAD,
       reviewed: WHOLE_CHANGE,
-      language: "en",
       diffCut: true,
     });
 
@@ -473,23 +473,11 @@ describe("comment planner: the summary of a review", () => {
     expect(after.summary.body).toEndWith(HELD_MARKER);
   });
 
-  test("the comment language tr gives the Turkish texts, every other the English ones", () => {
-    for (const language of ["tr", "tr-TR"]) {
-      const plan = planner.plan(planInput([finding()], { language }));
+  test("the fixed texts are the English ones", () => {
+    const plan = planner.plan(planInput([finding()]));
 
-      expect(plan.lineComments[0]?.body).toContain(
-        `\n\n**Düzeltme:** Check b before dividing.\n\n${TURKISH_NOTE}\n<!--`,
-      );
-
-      expect(plan.summary.body).toStartWith("## Kerpeten incelemesi\n\nİncelenen commit: ");
-    }
-
-    for (const language of ["en", "de", "pt-BR"]) {
-      const plan = planner.plan(planInput([finding()], { language }));
-
-      expect(plan.lineComments[0]?.body).toContain(`\n\n**Fix:** Check b before dividing.\n\n${NOTE}\n<!--`);
-      expect(plan.summary.body).toStartWith("## Kerpeten review\n\nReviewed commit ");
-    }
+    expect(plan.lineComments[0]?.body).toContain(`\n\n**🔧 Fix**\n\nCheck b before dividing.\n\n---\n\n${NOTE}\n<!--`);
+    expect(plan.summary.body).toStartWith("## Kerpeten review\n\nReviewed commit ");
   });
 
   test("a commit that is no commit id is refused", () => {
@@ -504,7 +492,7 @@ describe("comment planner: the plan after the comments were written", () => {
   const listed = finding({ title: "Listed", start_line: 4, end_line: 4, score: 40, action: "summary" });
   const low = finding({ title: "Low", score: 15, action: "stored" });
   const before = planner.plan(planInput([third, low, first, listed, second, unjudged({ title: "Unjudged" })]));
-  const basis = { headSha: HEAD, reviewed: WHOLE_CHANGE, language: "en" };
+  const basis = { headSha: HEAD, reviewed: WHOLE_CHANGE };
 
   test("the plan before the write has its line comments in the order of their scores", () => {
     expect(before.lineComments.map((comment) => comment.startLine)).toEqual([6, 22, 1]);
@@ -547,38 +535,32 @@ describe("comment planner: the plan after the comments were written", () => {
     });
 
     expect(before.summary.body).toContain("Line comments in this run: 3.");
-    expect(before.summary.body).not.toContain("### Second");
+    expect(before.summary.body).not.toContain("### 🟠 P1 · Second");
 
     expect(after.summary.body).toContain(`Reviewed commit ${HEAD}. Line comments in this run: 1.`);
-    expect(after.summary.body.match(/^### .*$/gm)).toEqual(["### Second", "### Listed"]);
-    expect(after.summary.body).not.toContain("### Third");
+    expect(after.summary.body.match(/^### .*$/gm)).toEqual(["### 🟠 P1 · Second", "### 🟠 P1 · Listed"]);
+    expect(after.summary.body).not.toContain("### 🟠 P1 · Third");
     expect(after.summary.body).toEndWith(HELD_MARKER);
     expect(after.summary.omitted).toBe(0);
   });
 
   test("when every line comment fails, the summary counts the findings and does not say that nothing was found", () => {
-    for (const language of ["en", "tr"]) {
-      const plan = planner.plan(planInput([first, second], { language }));
+    const plan = planner.plan(planInput([first, second]));
 
-      const after = planner.afterLineComments({
-        plan,
-        results: [{ kind: "failed" }, { kind: "failed" }],
-        headSha: HEAD,
-        reviewed: WHOLE_CHANGE,
-        language,
-      });
+    const after = planner.afterLineComments({
+      plan,
+      results: [{ kind: "failed" }, { kind: "failed" }],
+      headSha: HEAD,
+      reviewed: WHOLE_CHANGE,
+    });
 
-      expect(actions(after.findings)).toEqual(["First: stored", "Second: stored"]);
-      expect(after.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, stored: 2 });
-      expect(after.summary.body).not.toContain("nothing to report");
-      expect(after.summary.body).not.toContain("bir şey bulmadı");
+    expect(actions(after.findings)).toEqual(["First: stored", "Second: stored"]);
+    expect(after.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, stored: 2 });
+    expect(after.summary.body).not.toContain("nothing to report");
 
-      expect(after.summary.body).toContain(
-        language === "en"
-          ? "Line comments in this run: 0.\n\nFindings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.\n\n<!--"
-          : "Bu çalıştırmadaki satır yorumları: 0.\n\nYazılması başarısız olduğu için yorumu burada eksik olabilecek bulgular: 2. İnceleme çalıştırmasının çıktısında listelenir.\n\n<!--",
-      );
-    }
+    expect(after.summary.body).toContain(
+      "Line comments in this run: 0.\n\n⚠️ Findings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.\n\n<!--",
+    );
   });
 
   test("a failed line comment is counted in the summary beside the ones that are written and refused, and a refused one is not", () => {
@@ -589,7 +571,7 @@ describe("comment planner: the plan after the comments were written", () => {
     });
 
     expect(after.summary.body).toContain(
-      "Line comments in this run: 1.\n\nFindings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.\n\nFindings that could not be checked, so they are not written here: 1. The output of the review run lists them.\n\n### Second",
+      "Line comments in this run: 1.\n\n⚠️ Findings whose comment may be missing here, because writing it failed: 1. The output of the review run lists them.\n\n⚠️ Findings that could not be checked, so they are not written here: 1. The output of the review run lists them.\n\n---\n\n### 🟠 P1 · Second",
     );
 
     const refused = planner.afterLineComments({
@@ -624,9 +606,9 @@ describe("comment planner: the plan after the comments were written", () => {
     expect([refOf("First"), refOf("Second"), refOf("Third")]).toEqual(refs);
   });
 
-  test("the language, the duplicates and the reason of a partial review are in the new summary as in the first", () => {
+  test("the duplicates and the reason of a partial review are in the new summary as in the first", () => {
     const written = [writtenLine("src/a.ts", 22, 23)];
-    const input = planInput([first, second], { written, language: "tr", partialReason: "time_budget" });
+    const input = planInput([first, second], { written, partialReason: "time_budget" });
     const plan = planner.plan(input);
 
     const after = planner.afterLineComments({
@@ -634,14 +616,13 @@ describe("comment planner: the plan after the comments were written", () => {
       results: [{ kind: "refused" }],
       headSha: HEAD,
       reviewed: WHOLE_CHANGE,
-      language: "tr",
       partialReason: "time_budget",
     });
 
-    expect(after.summary.body).toStartWith("## Kerpeten incelemesi\n\nİncelenen commit: ");
-    expect(after.summary.body).toContain("Bu çalıştırmadaki satır yorumları: 0. Satır yorumu zaten olan bulgular: 1.");
-    expect(after.summary.body).toContain("**Kısmi inceleme:** inceleme erken durdu (`time_budget`)");
-    expect(after.summary.body).toContain("### First");
+    expect(after.summary.body).toStartWith("## Kerpeten review\n\nReviewed commit ");
+    expect(after.summary.body).toContain("Line comments in this run: 0. Findings that already had a line comment: 1.");
+    expect(after.summary.body).toContain("⚠️ **Partial review:** the review stopped early (`time_budget`)");
+    expect(after.summary.body).toContain("### 🟠 P1 · First");
     expect(after.counts).toEqual({ inline: 0, summary: 1, duplicate: 1, stored: 0 });
   });
 
@@ -734,7 +715,7 @@ describe("comment planner: the plan after the comments were written", () => {
       ...basis,
     });
 
-    const shown = titles.filter((title) => plan.summary.body.includes(`### ${title}\n`));
+    const shown = titles.filter((title) => plan.summary.body.includes(`### 🟠 P1 · ${title}\n`));
     const left = titles.slice(shown.length);
 
     expect(plan.summary.omitted).toBeGreaterThan(0);
@@ -813,7 +794,7 @@ describe("comment planner: the plan after the comments were written", () => {
 describe("comment planner: the last reviewed commit in the marker of the summary", () => {
   const since = { fromSha: OTHER_HEAD, incremental: true };
 
-  const basis = { headSha: HEAD, reviewed: WHOLE_CHANGE, language: "en" };
+  const basis = { headSha: HEAD, reviewed: WHOLE_CHANGE };
 
   const SINCE_MARKER = `<!-- kerpeten:summary v1 head=${OTHER_HEAD} -->`;
 
@@ -851,11 +832,10 @@ describe("comment planner: the last reviewed commit in the marker of the summary
       results: [{ kind: "written", ref: REF }],
       headSha: HEAD,
       reviewed: since,
-      language: "en",
     });
 
     for (const body of [plan.summary.body, after.summary.body]) {
-      expect(body).toContain(`Line comments in this run: 1.\n\n${NOTE_SINCE}\n\n### Listed\n`);
+      expect(body).toContain(`Line comments in this run: 1.\n\n${NOTE_SINCE}\n\n---\n\n### 🟠 P1 · Listed\n`);
       expect(body).toEndWith(SUMMARY_MARKER);
     }
 
@@ -871,7 +851,6 @@ describe("comment planner: the last reviewed commit in the marker of the summary
       results: [{ kind: "failed" }],
       headSha: HEAD,
       reviewed: since,
-      language: "en",
     });
 
     expect(partial.summary.body).toEndWith(SINCE_MARKER);

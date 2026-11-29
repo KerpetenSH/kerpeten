@@ -18,9 +18,8 @@ export const BASE = "c".repeat(40);
 /** A run that reviewed the whole change, from `BASE` on. */
 export const WHOLE_CHANGE: ReviewedCommits = { fromSha: BASE, incremental: false };
 
-export const NOTE = "👎 If you do not want this finding again, react with 👎; you can reply with the reason.";
-
-export const TURKISH_NOTE = "👎 Bu bulgu tekrar gelmesin istiyorsan 👎 bas; nedenini cevap olarak yazabilirsin.";
+export const NOTE =
+  "<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>";
 
 /**
  * A patch as git writes it with three lines of context. `src/a.ts` has two hunks, whose new lines are 3 to 9 and 20
@@ -141,7 +140,6 @@ export function planInput(
     headSha: HEAD,
     reviewed: WHOLE_CHANGE,
     maxInlineComments: 10,
-    language: "en",
     ...fields,
   };
 }

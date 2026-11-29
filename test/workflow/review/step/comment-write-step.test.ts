@@ -178,9 +178,9 @@ describe("comment write flow step", () => {
     const summary = calls[1]?.kind === "summary" ? calls[1].body : "";
 
     expect(state.commentPlan?.summary.body).toContain("Line comments in this run: 2.");
-    expect(state.commentPlan?.summary.body).not.toContain("### On line 1");
+    expect(state.commentPlan?.summary.body).not.toContain("### 🔴 P0 · On line 1");
     expect(summary).toContain("Line comments in this run: 1.");
-    expect(summary).toContain("### On line 1\n`src/a.ts:1` · bug · P0");
+    expect(summary).toContain("### 🔴 P0 · On line 1\n\n`src/a.ts:1` · 🐛 Bug");
     expect(summary).toBe(commentWrite?.plan?.summary.body ?? "");
 
     expect(
@@ -226,7 +226,7 @@ describe("comment write flow step", () => {
     ]);
 
     expect(commentWrite?.plan?.summary.body).toContain("Line comments in this run: 1.");
-    expect(commentWrite?.plan?.summary.body).not.toContain("### On line 2");
+    expect(commentWrite?.plan?.summary.body).not.toContain("### 🔴 P0 · On line 2");
 
     expect(lines).toContainEqual({
       level: "error",
@@ -388,7 +388,7 @@ describe("comment write flow step", () => {
 
     expect(commentWrite?.plan?.summary.omitted).toBe(1);
     expect(commentWrite?.plan?.summary.ref).toBe(SUMMARY_REF);
-    expect(commentWrite?.plan?.summary.body).not.toContain("### On line 2");
+    expect(commentWrite?.plan?.summary.body).not.toContain("### 🔴 P0 · On line 2");
 
     expect(commentWrite?.plan?.findings.map((finding) => finding.action)).toEqual([
       "stored",
@@ -421,8 +421,8 @@ describe("comment write flow step", () => {
     const refused = { kind: "refused", reason: "Line could not be resolved" } as const;
     const { commentWrite } = await write(state, { 2: refused });
 
-    expect(commentWrite?.plan?.summary.body).toContain("### On line 2");
-    expect(commentWrite?.plan?.summary.body).not.toContain("### Long 6");
+    expect(commentWrite?.plan?.summary.body).toContain("### 🔴 P0 · On line 2");
+    expect(commentWrite?.plan?.summary.body).not.toContain("### 🔴 P0 · Long 6");
 
     expect(
       commentWrite?.plan?.findings.map((finding) => ("comment_ref" in finding ? finding.comment_ref : finding.action)),

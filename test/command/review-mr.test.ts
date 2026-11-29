@@ -102,7 +102,7 @@ const JUDGED = [{ text: "done" }, { text: JSON.stringify(labels) }];
 
 const JUDGED_HIGH = [{ text: "done" }, { text: JSON.stringify({ ...labels, impact: "broken_core" }) }];
 
-const NOTE = "👎 If you do not want this finding again, react with 👎; you can reply with the reason.";
+const NOTE = "<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>";
 
 const dirs: string[] = [];
 
@@ -611,11 +611,17 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
           start_line: 2,
           end_line: 2,
           body: [
-            "**Division by zero** · bug · P0",
+            "🔴 **P0** · 🐛 Bug\n\n**Division by zero**",
             "",
             "y can be 0",
             "",
-            "**Fix:** Throw when y is 0.",
+            "---",
+            "",
+            "**🔧 Fix**",
+            "",
+            "Throw when y is 0.",
+            "",
+            "---",
             "",
             NOTE,
             `<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`,
@@ -651,9 +657,11 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       [
         "## Kerpeten review",
         `Reviewed commit ${head}. Line comments in this run: 0.`,
-        "### Division by zero\n`src/a.ts:2` · bug · P2",
+        "---",
+        "### 🟡 P2 · Division by zero\n\n`src/a.ts:2` · 🐛 Bug",
         "y can be 0",
-        "**Fix:** Throw when y is 0.",
+        "**🔧 Fix**",
+        "Throw when y is 0.",
         `<!-- kerpeten:summary v1 head=${head} -->`,
       ].join("\n\n"),
     );
@@ -719,9 +727,9 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
     expect(printed.comment_plan.line_comments.map((comment: { body: string }) => comment.body)).toEqual([
       [
-        "**On its line** · bug · P1",
+        "🟠 **P1** · 🐛 Bug\n\n**On its line**",
         "y can be 0",
-        `**Fix:** Throw when y is 0.\n\n${NOTE}\n<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`,
+        `---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n${NOTE}\n<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`,
       ].join("\n\n"),
     ]);
 
@@ -729,13 +737,17 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       [
         "## Kerpeten review",
         `Reviewed commit ${head}. Line comments in this run: 1.`,
-        "### Was there before\n`src/a.ts:2` · bug · P0",
+        "---",
+        "### 🔴 P0 · Was there before\n\n`src/a.ts:2` · 🐛 Bug",
         "y can be 0",
-        "**Fix:** Throw when y is 0.",
-        "### Asked\n`src/a.ts:2` · bug · P2",
+        "**🔧 Fix**",
+        "Throw when y is 0.",
+        "---",
+        "### 🟡 P2 · Asked\n\n`src/a.ts:2` · 🐛 Bug",
         "y can be 0",
-        "**Open question:** Can a caller pass 0 for y, `@ada`?",
-        "**Fix:** Throw when y is 0.",
+        "❓ **Open question:** Can a caller pass 0 for y, `@ada`?",
+        "**🔧 Fix**",
+        "Throw when y is 0.",
         `<!-- kerpeten:summary v1 head=${head} -->`,
       ].join("\n\n"),
     );
@@ -777,7 +789,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     ]);
 
     expect(printed.comment_plan.line_comments.map((comment: { file: string }) => comment.file)).toEqual(["src/a.ts"]);
-    expect(printed.comment_plan.summary.body).toContain("### Lockfile out of date\n`bun.lock:1` · bug · P0");
+    expect(printed.comment_plan.summary.body).toContain("### 🔴 P0 · Lockfile out of date\n\n`bun.lock:1` · 🐛 Bug");
     expect(result.err).not.toContain("candidate finding dropped");
   });
 
@@ -793,7 +805,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
           lineComment(
             102,
             "the-user-themselves",
-            `**Division by zero** · bug · P0\n\ny can be 0\n\n${NOTE}\n${marker}`,
+            `🔴 **P0** · 🐛 Bug\n\n**Division by zero**\n\ny can be 0\n\n---\n\n${NOTE}\n${marker}`,
           ),
         ]),
       },
@@ -931,7 +943,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     expect(result.out).toContain("score 90, action summary");
   });
 
-  test("the comment language tr writes the fixed texts in Turkish", async () => {
+  test("the fixed texts are English whatever the comment language is", async () => {
     const { dir, base, head } = repo(GITHUB_ORIGIN, "comment_language: tr\n");
 
     const result = await run(
@@ -944,10 +956,10 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     const plan = JSON.parse(result.out).comment_plan;
 
     expect(plan.line_comments[0].body).toContain(
-      "\n\n**Düzeltme:** Throw when y is 0.\n\n👎 Bu bulgu tekrar gelmesin istiyorsan 👎 bas; nedenini cevap olarak yazabilirsin.\n<!-- kerpeten:finding v1 ",
+      "\n\n---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>\n<!-- kerpeten:finding v1 ",
     );
 
-    expect(plan.summary.body).toStartWith(`## Kerpeten incelemesi\n\nİncelenen commit: ${head}. `);
+    expect(plan.summary.body).toStartWith(`## Kerpeten review\n\nReviewed commit ${head}. `);
   });
 
   test("text of a model that tries to hide the note or forge a marker is made safe, and its control characters reach no output raw", async () => {
@@ -989,7 +1001,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     expect(comment.body).toContain("\\<details>");
 
     expect(comment.body).toContain(
-      "\n\\<!-- hidden from here\n```ts\nopen\u0007\n```\n\n**Fix:**\nThrow.\n\\<!-- kerpeten:finding v1 ",
+      "\n\\<!-- hidden from here\n```ts\nopen\u0007\n```\n\n---\n\n**🔧 Fix**\n\nThrow.\n\\<!-- kerpeten:finding v1 ",
     );
 
     expect(Bun.markdown.html(comment.body).endsWith(`<p>${NOTE}</p>\n${marker}\n`)).toBe(true);
@@ -1565,11 +1577,17 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
           start_line: 2,
           end_line: 2,
           body: [
-            "**Division by zero** · bug · P0",
+            "🔴 **P0** · 🐛 Bug\n\n**Division by zero**",
             "",
             "y can be 0",
             "",
-            "**Fix:** Throw when y is 0.",
+            "---",
+            "",
+            "**🔧 Fix**",
+            "",
+            "Throw when y is 0.",
+            "",
+            "---",
             "",
             NOTE,
             `<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`,
@@ -1600,7 +1618,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
             "d2",
             note(102, {
               type: "DiffNote",
-              body: `**Division by zero** · bug · P0\n\n${NOTE}\n${marker}`,
+              body: `🔴 **P0** · 🐛 Bug\n\n**Division by zero**\n\n---\n\n${NOTE}\n${marker}`,
               position: elsewhere,
             }),
             note(103, { type: "DiffNote", body: "Agreed.", position: elsewhere }),

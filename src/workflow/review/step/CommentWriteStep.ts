@@ -138,7 +138,7 @@ export class CommentWriteStep extends FlowStepBase {
   }
 
   public async execute(state: After<typeof CommentPlanStep>) {
-    const { commentPlan, mergeRequest, written, change, config, review, judged, log } = state;
+    const { commentPlan, mergeRequest, written, change, review, judged, log } = state;
 
     if (state.dryRun || mergeRequest === undefined || written === undefined) return { commentWrite: undefined };
 
@@ -157,7 +157,6 @@ export class CommentWriteStep extends FlowStepBase {
     const basis = {
       headSha: change.headSha,
       reviewed: reviewedCommits(state.reviewed),
-      language: config.comment_language,
       ...(partialReason === undefined ? {} : { partialReason }),
       ...(review.diffCutAt === undefined ? {} : { diffCut: true }),
     };

@@ -657,7 +657,7 @@ describe("kerpeten review --mr: a diff cut at the reviewer's input limit does no
   const CUT_LINE =
     "review: DIFF CUT at 400000 characters, the reviewer's input limit; the rest of the diff was not read";
 
-  const CUT_NOTE = "**Partial review:** the diff was too long to be read whole, so findings may be missing.";
+  const CUT_NOTE = "⚠️ **Partial review:** the diff was too long to be read whole, so findings may be missing.";
 
   const CUT_REPORT = "kerpeten review: diff cut at 400000 characters, the reviewer's input limit";
 

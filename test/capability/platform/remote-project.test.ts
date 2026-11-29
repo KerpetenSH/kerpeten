@@ -98,7 +98,7 @@ describe("remote project", () => {
       ["git@github.com:Acme/./Shop", '"Acme/./Shop"'],
       ["git@github.com:Acme//Shop", '"Acme//Shop"'],
       ["git@github.com:Acme/Shop;rm", '"Acme/Shop;rm"'],
-      ["git@github.com:Acme/Şhop", '"Acme/Şhop"'],
+      ["git@github.com:Acme/Šhop", '"Acme/Šhop"'],
       ["git@github.com:Acme/Shop\u0080", '"Acme/Shop�"'],
       ["https://github.com/", '""'],
       ["https://github.com", '""'],
