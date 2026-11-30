@@ -255,6 +255,8 @@ describe("kerpeten review --dry-run: skipped files", () => {
         { file: "bun.lock", rule: "lockfile" },
         { file: "dist/app.min.js", rule: "minified" },
       ],
+      parts: [],
+      not_reviewed_files: [],
       findings: [],
       usage: [],
     });
@@ -344,11 +346,11 @@ describe("kerpeten review --dry-run", () => {
     const calls = result.err.split("\n").filter((line) => line.includes('"tool call"'));
 
     expect(calls.map((line) => line.slice(line.indexOf('"tool call"')))).toEqual([
-      '"tool call" command=review harness=reviewer tool=read_file input="path=src/a.ts" ok=true calls=1',
-      '"tool call" command=review harness=reviewer tool=list_dir input="" ok=true calls=2',
-      '"tool call" command=review harness=reviewer tool=grep input="pattern=div" ok=true calls=3',
-      '"tool call" command=review harness=reviewer tool=glob input="pattern=**/*.ts" ok=true calls=4',
-      '"tool call" command=review harness=reviewer tool=read_file input="path=../x" ok=false calls=5',
+      '"tool call" command=review part=1/1 harness=reviewer tool=read_file input="path=src/a.ts" ok=true calls=1',
+      '"tool call" command=review part=1/1 harness=reviewer tool=list_dir input="" ok=true calls=2',
+      '"tool call" command=review part=1/1 harness=reviewer tool=grep input="pattern=div" ok=true calls=3',
+      '"tool call" command=review part=1/1 harness=reviewer tool=glob input="pattern=**/*.ts" ok=true calls=4',
+      '"tool call" command=review part=1/1 harness=reviewer tool=read_file input="path=../x" ok=false calls=5',
     ]);
 
     const progress = result.err
@@ -357,10 +359,10 @@ describe("kerpeten review --dry-run", () => {
       .map((line) => line.slice(line.indexOf(" INFO ") + 6).replace(/ ms=\d+/, " ms=N"));
 
     expect(progress).toEqual([
-      '"model step" command=review harness=reviewer step=1 ms=N input_tokens=100 output_tokens=10',
-      '"model step" command=review harness=reviewer step=2 ms=N input_tokens=100 output_tokens=10',
-      '"final answer" command=review harness=reviewer ok=true ms=N attempts=1 input_tokens=100 output_tokens=10',
-      '"reviewer ended" command=review completed=true findings=1 steps=2 tool_calls=5 ms=N',
+      '"model step" command=review part=1/1 harness=reviewer step=1 ms=N input_tokens=100 output_tokens=10',
+      '"model step" command=review part=1/1 harness=reviewer step=2 ms=N input_tokens=100 output_tokens=10',
+      '"final answer" command=review part=1/1 harness=reviewer ok=true ms=N attempts=1 input_tokens=100 output_tokens=10',
+      '"reviewer ended" command=review completed=true parts=1 findings=1 steps=2 tool_calls=5 ms=N',
     ]);
   });
 
@@ -1279,6 +1281,8 @@ describe("kerpeten review --dry-run", () => {
 
     expect(JSON.parse(result.out)).toEqual({
       review_scope: "full",
+      parts: [{ part: 1, kind: "code", files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 0 }],
+      not_reviewed_files: [],
       skipped_files: [],
       findings: [],
       usage: [expect.objectContaining({ role: "reviewer" })],

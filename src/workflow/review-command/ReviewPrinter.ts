@@ -3,7 +3,7 @@ import { type KitInstances, KitNames } from "@kerpetensh/harness-kit";
 import type { CiMergeRequestNumber } from "../../capability/ci/types/ci.ts";
 import { PlatformWords } from "../../capability/platform/PlatformWords.ts";
 import { CandidateFilter } from "../../harnesses/review/CandidateFilter.ts";
-import type { JudgeLabelFields } from "../../harnesses/review/types/review.ts";
+import type { JudgeLabelFields, NotReviewedFile, ReviewPart } from "../../harnesses/review/types/review.ts";
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding } from "../../layer/comment/types/comment.ts";
@@ -17,7 +17,9 @@ import type {
 import type {
   CommentPlanJson,
   MergeRequestJson,
+  NotReviewedFileJson,
   ReviewJson,
+  ReviewPartJson,
   ReviewScopeJson,
   SkippedFileJson,
 } from "./types/review-command.ts";
@@ -47,9 +49,14 @@ import type {
  * review that could have been incremental covered the whole change, and when nothing was new. The JSON says the same
  * with `review_scope`, `reviewed_from_sha` and `full_fallback_reason`, for every review.
  *
- * A review whose diff was longer than the reviewer's input limit says so: the text has a `review: DIFF CUT` line with
- * the limit, and the JSON has `diff_cut_at`, the limit in characters. The reviewer did not read the rest of the diff,
- * so such a run does not move the last reviewed commit.
+ * A review whose diff was split into groups shows its parts, one reviewer session each: in the text a `parts:` line
+ * and for each part its number, its kind, its count of files, the cut of its diff, how its session ended and its files
+ * on indented lines, when there is more than one part or a part whose diff was cut at the reviewer's input limit; in
+ * the JSON `parts`, always, with each part's files, `fit`, `status`, `reason`, `diff_cut_at` and count of findings.
+ * The changed files the review did not review, because their session failed, stopped early or did not start, or
+ * because the part of a diff past the input limit was left unread, are listed with their part and the reason: in the
+ * text after a `review: PARTIAL, not reviewed files:` line, and in the JSON as `not_reviewed_files`, which is always
+ * there. Such a run is partial and does not move the last reviewed commit.
  *
  * The changed files the review skipped as mechanical are shown with their rule, so no file is left out without a
  * trace: in the text as a count after the `review:` and `scope:` lines and one indented line for each file, when
@@ -85,7 +92,8 @@ export class ReviewPrinter {
         ? {}
         : { merge_request: ReviewPrinter.mergeRequestFields(result.mergeRequest) }),
       ...ReviewPrinter.scopeFields(result.scope),
-      ...(result.diffCutAt === undefined ? {} : { diff_cut_at: result.diffCutAt }),
+      parts: result.parts.map((part) => ReviewPrinter.partFields(part)),
+      not_reviewed_files: result.notReviewed.map((file) => ReviewPrinter.notReviewedFields(file)),
       skipped_files: result.skippedFiles.map((file) => ReviewPrinter.skippedFileFields(file)),
       findings: result.findings.map((finding) => ReviewPrinter.outputFields(finding)),
       ...(result.commentPlan === undefined
@@ -142,9 +150,39 @@ export class ReviewPrinter {
     ];
   }
 
-  /** The line of a review whose diff was cut at the reviewer's input limit of `limit` characters. */
-  private static diffCutLine(limit: number): string {
-    return `review: DIFF CUT at ${limit} characters, the reviewer's input limit; the rest of the diff was not read`;
+  private static partFields(part: ReviewPart): ReviewPartJson {
+    const { number, kind, files, fit, status, reason, diffCutAt, findings } = part;
+
+    return {
+      part: number,
+      kind,
+      files,
+      fit,
+      status,
+      ...(reason === undefined ? {} : { reason }),
+      ...(diffCutAt === undefined ? {} : { diff_cut_at: diffCutAt }),
+      findings: findings.length,
+    };
+  }
+
+  private static notReviewedFields(file: NotReviewedFile): NotReviewedFileJson {
+    return { file: file.path, part: file.part, reason: file.reason };
+  }
+
+  /**
+   * The line of part `part` of `count`: its number, its kind, its count of files, the limit its diff was cut at, and
+   * how its session ended, with the reason when it is not `reviewed`.
+   */
+  private static partLine(part: ReviewPart, count: number): string {
+    const files = part.files.length === 1 ? "1 file" : `${part.files.length} files`;
+    const cutAt = part.diffCutAt === undefined ? "" : `, diff cut at ${part.diffCutAt} characters`;
+    const reason = part.reason === undefined ? "" : ` (${terminalLine(part.reason)})`;
+
+    return `  part ${part.number}/${count} ${part.kind}, ${files}${cutAt}: ${part.status}${reason}`;
+  }
+
+  private static notReviewedLine(file: NotReviewedFile): string {
+    return `  ${terminalLine(file.path)} (part ${file.part}: ${file.reason})`;
   }
 
   private static skippedFileFields(file: SkippedFile): SkippedFileJson {
@@ -301,9 +339,26 @@ export class ReviewPrinter {
 
     for (const file of result.skippedFiles) io.out(ReviewPrinter.skippedFileLine(file));
 
+    const { parts } = result;
+
+    if (parts.length > 1 || parts.some((part) => part.diffCutAt !== undefined)) {
+      io.out(`parts: ${parts.length}`);
+
+      for (const part of parts) {
+        io.out(ReviewPrinter.partLine(part, parts.length));
+
+        for (const file of part.files) io.out(`    ${terminalLine(file)}`);
+      }
+    }
+
     if (result.reviewerPartialReason !== undefined) io.out(`review: PARTIAL (${result.reviewerPartialReason})`);
     if (result.judgePartialReason !== undefined) io.out(`judge: PARTIAL (${result.judgePartialReason})`);
-    if (result.diffCutAt !== undefined) io.out(ReviewPrinter.diffCutLine(result.diffCutAt));
+
+    if (result.notReviewed.length > 0) {
+      io.out(`review: PARTIAL, not reviewed files: ${result.notReviewed.length}`);
+
+      for (const file of result.notReviewed) io.out(ReviewPrinter.notReviewedLine(file));
+    }
 
     io.out(`findings: ${result.findings.length}`);
 

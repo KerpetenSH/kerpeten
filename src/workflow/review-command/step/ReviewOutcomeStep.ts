@@ -6,8 +6,8 @@ import type { ReviewSetupStep } from "./ReviewSetupStep.ts";
 
 /**
  * Looks at the result of the local review, which ran before it: logs its usage, ends with 1 when the ChatGPT plan
- * stopped the review or the reviewer gave no result, and reports on stderr a partial review, a diff that was cut at
- * the reviewer's input limit and each comment that could not be written to the merge request, one line each, after
+ * stopped the review or the reviewer gave no result, and reports on stderr a partial review, the count of changed
+ * files that were not reviewed and each comment that could not be written to the merge request, one line each, after
  * which the command goes on to print the findings.
  */
 @FlowStep({
@@ -40,8 +40,10 @@ export class ReviewOutcomeStep extends FlowStepBase {
     if (state.judgePartialReason !== undefined)
       this.command.report(`partial judge stage (${state.judgePartialReason})`);
 
-    if (state.diffCutAt !== undefined)
-      this.command.report(`diff cut at ${state.diffCutAt} characters, the reviewer's input limit`);
+    if (state.notReviewed.length > 0)
+      this.command.report(
+        `${state.notReviewed.length} changed ${state.notReviewed.length === 1 ? "file was" : "files were"} not reviewed; the output lists them`,
+      );
 
     for (const failure of state.unwritten ?? []) this.command.report(failure);
 

@@ -144,6 +144,7 @@ export class ChangeStep extends FlowStepBase {
       ...basis,
       start,
       patch: changes.patch,
+      files: changes.files,
       title: mergeRequest?.title ?? (await git.currentBranch()) ?? head,
       description: described ? mergeRequest.description : await git.commitMessages(baseSha, head),
       known,

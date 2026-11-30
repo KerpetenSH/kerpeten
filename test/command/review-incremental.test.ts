@@ -104,13 +104,16 @@ function short(commitId: string): string {
   return commitId.slice(0, 12);
 }
 
-/** A repository on the branch `feature`, one commit after `base` on `main`, whose remote `origin` is on github.com. */
-function repo(): { dir: string; base: string; head: string } {
+/**
+ * A repository on the branch `feature`, one commit after `base` on `main`, whose remote `origin` is on github.com.
+ * `extra` adds to the configuration of `base`.
+ */
+function repo(extra = ""): { dir: string; base: string; head: string } {
   const dir = tempRepo("kerpeten-cli-incremental-repo-");
 
   dirs.push(dir);
   sh(dir, ["remote", "add", "origin", GITHUB_ORIGIN]);
-  write(dir, { "src/a.ts": "export const a = 1;\n", ".kerpeten.yml": CONFIG });
+  write(dir, { "src/a.ts": "export const a = 1;\n", ".kerpeten.yml": `${CONFIG}${extra}` });
 
   const base = commit(dir, "base");
 
@@ -295,6 +298,8 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
     expect(Object.keys(printed)).toEqual([
       "merge_request",
       "review_scope",
+      "parts",
+      "not_reviewed_files",
       "skipped_files",
       "findings",
       "comment_plan",
@@ -312,6 +317,8 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
       "merge_request",
       "review_scope",
       "reviewed_from_sha",
+      "parts",
+      "not_reviewed_files",
       "skipped_files",
       "findings",
       "comment_plan",
@@ -363,6 +370,8 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
       merge_request: expect.objectContaining({ mr: 12, head_sha: head }),
       review_scope: "incremental",
       reviewed_from_sha: head,
+      parts: [],
+      not_reviewed_files: [],
       skipped_files: [],
       findings: [],
       usage: [],
@@ -513,6 +522,8 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
       "merge_request",
       "review_scope",
       "full_fallback_reason",
+      "parts",
+      "not_reviewed_files",
       "skipped_files",
       "findings",
       "comment_plan",
@@ -653,100 +664,169 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
   });
 });
 
-describe("kerpeten review --mr: a diff cut at the reviewer's input limit does not move the last reviewed commit", () => {
-  const CUT_LINE =
-    "review: DIFF CUT at 400000 characters, the reviewer's input limit; the rest of the diff was not read";
+describe("kerpeten review --mr: a file whose diff past the input limit is left unread does not move the last reviewed commit", () => {
+  const BIG_LINES = 20_000;
 
-  const CUT_NOTE = "⚠️ **Partial review:** the diff was too long to be read whole, so findings may be missing.";
+  const PARALLEL_ONE = "limits: { max_reviewer_parallel: 1 }\n";
 
-  const CUT_REPORT = "kerpeten review: diff cut at 400000 characters, the reviewer's input limit";
+  const NOT_REVIEWED_NOTE =
+    "⚠️ **Partial review:** changed files that were not reviewed: 1, so findings may be missing. The output of the review run lists them.";
+
+  const NOT_REVIEWED_REPORT = "kerpeten review: 1 changed file was not reviewed; the output lists them";
+
+  /** The text lines of a run of two parts whose second, `src/big.ts`, was cut and not read past the cut. */
+  function unreadLines(first: string): string[] {
+    return [
+      "parts: 2",
+      "  part 1/2 code, 1 file: reviewed",
+      `    ${first}`,
+      "  part 2/2 code, 1 file, diff cut at 400000 characters: partial (diff_unread)",
+      "    src/big.ts",
+      "review: PARTIAL, not reviewed files: 1",
+      "  src/big.ts (part 2: diff_unread)",
+    ];
+  }
 
   /** A file of more than 400,000 characters, whose diff alone is longer than the reviewer's input limit. */
   function bigFile(): string {
-    return Array.from({ length: 20_000 }, (_, index) => `export const value${index} = ${index};\n`).join("");
+    return Array.from({ length: BIG_LINES }, (_, index) => `export const value${index} = ${index};\n`).join("");
   }
 
-  /** The repository of `repo` whose head commit also adds the big file `src/big.ts`. */
+  /**
+   * The repository of `repo`, with one session at a time so the sessions take the script in order, whose head commit
+   * also adds the big file `src/big.ts`.
+   */
   function repoWithBigDiff(): { dir: string; base: string; head: string } {
-    const { dir, base } = repo();
+    const { dir, base } = repo(PARALLEL_ONE);
 
     write(dir, { "src/big.ts": bigFile() });
 
     return { dir, base, head: commit(dir, "add div and a big file") };
   }
 
-  test("a full run whose diff is cut keeps the marker at the base, says so in the text, on stderr and in the summary, and the next run reviews the whole pull request again", async () => {
+  /** The script of a session that reads all of `src/big.ts` with read_file, page by page, and finds nothing. */
+  function readsBigFile(): Parameters<typeof mockClient>[0] {
+    const pages = Array.from({ length: BIG_LINES / 2000 }, (_, index) => ({
+      name: "read_file",
+      input: { path: "src/big.ts", start_line: index * 2000 + 1 },
+    }));
+
+    return [{ toolCalls: pages }, ...NO_FINDINGS];
+  }
+
+  test("a full run that leaves the cut part unread keeps the marker at the base, says so in the text, on stderr and in the summary, and the next run reviews the whole pull request again", async () => {
     const { dir, base, head } = repoWithBigDiff();
-    const first = await run(dir, ["review", "--mr", "12"], { head, base });
+    const first = await run(dir, ["review", "--mr", "12"], { head, base, script: [...REVIEW, ...NO_FINDINGS] });
 
     expect(first.code).toBe(ExitCode.OK);
 
-    expect(first.lines.slice(1, 6)).toEqual([
+    expect(first.lines.slice(1, 12)).toEqual([
       `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v4`,
       "scope: full",
-      CUT_LINE,
+      ...unreadLines("src/a.ts"),
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
     ]);
 
-    expect(reported(first.err)).toEqual([CUT_REPORT]);
+    expect(reported(first.err)).toEqual([NOT_REVIEWED_REPORT]);
 
     expect(summaryBody(first.bin)).toBe(
       [
         "## Kerpeten review",
         `Reviewed commit ${head}. Line comments in this run: 1.`,
-        CUT_NOTE,
+        NOT_REVIEWED_NOTE,
         `<!-- kerpeten:summary v1 head=${base} -->`,
       ].join("\n\n"),
     );
 
-    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin });
+    const bigPrompt = promptText(first.reviewerCalls[2]);
+
+    expect(bigPrompt).toContain("This is part 2 of 2: the diff below holds only the files of this part.");
+    expect(bigPrompt).toContain("so the diff below is cut at 400000 characters. The rest of its changes are on lines");
+    expect(bigPrompt).not.toContain("+export const div");
+
+    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: [...REVIEW, ...NO_FINDINGS] });
 
     expect(second.code).toBe(ExitCode.OK);
 
-    expect(second.lines.slice(1, 4)).toEqual([
+    expect(second.lines.slice(1, 10)).toEqual([
       `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v4`,
       `scope: full, fallback: the last review was not whole (last reviewed commit ${short(base)})`,
-      CUT_LINE,
+      ...unreadLines("src/a.ts"),
     ]);
 
     expect(promptText(second.reviewerCalls[0])).toContain("+export const div");
     expect(summaryBody(first.bin)).toEndWith(`<!-- kerpeten:summary v1 head=${base} -->`);
   });
 
-  test("--json gives diff_cut_at with the limit and the note in the summary it plans; a diff that fits has no diff_cut_at", async () => {
+  test("a run whose session reads the cut part with read_file reviews the file whole and moves the marker to the head", async () => {
     const { dir, base, head } = repoWithBigDiff();
-    const cut = await run(dir, ["review", "--dry-run", "--mr", "12", "--json"], { head, base });
+    const first = await run(dir, ["review", "--mr", "12"], { head, base, script: [...REVIEW, ...readsBigFile()] });
+
+    expect(first.code).toBe(ExitCode.OK);
+
+    expect(first.lines.slice(3, 9)).toEqual([
+      "parts: 2",
+      "  part 1/2 code, 1 file: reviewed",
+      "    src/a.ts",
+      "  part 2/2 code, 1 file, diff cut at 400000 characters: reviewed",
+      "    src/big.ts",
+      "findings: 1",
+    ]);
+
+    expect(reported(first.err)).toEqual([]);
+    expect(summaryBody(first.bin)).not.toContain("Partial review");
+    expect(summaryBody(first.bin)).toEndWith(`<!-- kerpeten:summary v1 head=${head} -->`);
+  });
+
+  test("--json gives the parts with diff_cut_at, the file not reviewed and the note in the summary it plans; a diff that fits is one part without them", async () => {
+    const { dir, base, head } = repoWithBigDiff();
+
+    const cut = await run(dir, ["review", "--dry-run", "--mr", "12", "--json"], {
+      head,
+      base,
+      script: [...REVIEW, ...NO_FINDINGS],
+    });
+
     const printed = JSON.parse(cut.out);
 
     expect(cut.code).toBe(ExitCode.OK);
 
-    expect(Object.keys(printed)).toEqual([
-      "merge_request",
-      "review_scope",
-      "diff_cut_at",
-      "skipped_files",
-      "findings",
-      "comment_plan",
-      "usage",
+    expect(printed.parts).toEqual([
+      { part: 1, kind: "code", files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 1 },
+      {
+        part: 2,
+        kind: "code",
+        files: ["src/big.ts"],
+        fit: "over_limit",
+        status: "partial",
+        reason: "diff_unread",
+        diff_cut_at: 400_000,
+        findings: 0,
+      },
     ]);
 
-    expect(printed.diff_cut_at).toBe(400_000);
-    expect(printed.comment_plan.summary.body).toContain(`\n\n${CUT_NOTE}\n\n`);
+    expect(printed.not_reviewed_files).toEqual([{ file: "src/big.ts", part: 2, reason: "diff_unread" }]);
+    expect(printed.comment_plan.summary.body).toContain(`\n\n${NOT_REVIEWED_NOTE}\n\n`);
     expect(printed.comment_plan.summary.body).toEndWith(`<!-- kerpeten:summary v1 head=${base} -->`);
+    expect(reported(cut.err)).toEqual([NOT_REVIEWED_REPORT]);
 
     const small = repo();
     const whole = await run(small.dir, ["review", "--dry-run", "--mr", "12", "--json"], small);
     const plain = JSON.parse(whole.out);
 
-    expect(plain).not.toHaveProperty("diff_cut_at");
-    expect(plain.comment_plan.summary.body).not.toContain(CUT_NOTE);
+    expect(plain.parts).toEqual([
+      { part: 1, kind: "code", files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 1 },
+    ]);
+
+    expect(plain.not_reviewed_files).toEqual([]);
+    expect(plain.comment_plan.summary.body).not.toContain("Partial review");
     expect(plain.comment_plan.summary.body).toEndWith(`<!-- kerpeten:summary v1 head=${small.head} -->`);
     expect(reported(whole.err)).toEqual([]);
   });
 
-  test("an incremental run whose diff is cut leaves the marker at the last reviewed commit, so the next run reviews the same commits again", async () => {
-    const { dir, base, head } = repo();
+  test("an incremental run that leaves the cut part unread leaves the marker at the last reviewed commit, so the next run reviews the same commits again", async () => {
+    const { dir, base, head } = repo(PARALLEL_ONE);
     const first = await run(dir, ["review", "--mr", "12"], { head, base });
 
     expect(summaryBody(first.bin)).toEndWith(`<!-- kerpeten:summary v1 head=${head} -->`);
@@ -757,34 +837,35 @@ describe("kerpeten review --mr: a diff cut at the reviewer's input limit does no
 
     pushToGitHub(first.bin, pushed);
 
-    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: LATER_REVIEW });
+    const script = [...LATER_REVIEW, ...NO_FINDINGS];
+    const second = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script });
 
     expect(second.code).toBe(ExitCode.OK);
 
-    expect(second.lines.slice(1, 4)).toEqual([
+    expect(second.lines.slice(1, 10)).toEqual([
       `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v4`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
-      CUT_LINE,
+      ...unreadLines("src/b.ts"),
     ]);
 
-    expect(reported(second.err)).toEqual([CUT_REPORT]);
+    expect(reported(second.err)).toEqual([NOT_REVIEWED_REPORT]);
 
     expect(summaryBody(first.bin)).toBe(
       [
         "## Kerpeten review",
         `Reviewed commit ${pushed}. Line comments in this run: 1.`,
         `Reviewed only the commits after ${short(head)}. Earlier findings are not listed again.`,
-        CUT_NOTE,
+        NOT_REVIEWED_NOTE,
         `<!-- kerpeten:summary v1 head=${head} -->`,
       ].join("\n\n"),
     );
 
-    const third = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: LATER_REVIEW });
+    const third = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script });
 
-    expect(third.lines.slice(1, 4)).toEqual([
+    expect(third.lines.slice(1, 10)).toEqual([
       `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v4`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
-      CUT_LINE,
+      ...unreadLines("src/b.ts"),
     ]);
 
     const prompt = promptText(third.reviewerCalls[0]);
@@ -938,6 +1019,8 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
       merge_request: expect.objectContaining({ mr: 12, head_sha: locked }),
       review_scope: "incremental",
       reviewed_from_sha: head,
+      parts: [],
+      not_reviewed_files: [],
       skipped_files: [{ file: "bun.lock", rule: "lockfile" }],
       findings: [],
       usage: [],

@@ -37,8 +37,8 @@ import type {
  *
  * The review is of the commit `headSha`, and `reviewed` says which commits it looked at. The marker of a line comment
  * names `headSha`. The marker of the summary names the last reviewed commit of the merge request: `headSha` when the
- * run was whole, and the commit the run started from when it was not, which is so for a partial run, for a run whose
- * diff was cut at the reviewer's input limit, for a run with a finding the judge could not judge and for one with a
+ * run was whole, and the commit the run started from when it was not, which is so for a partial run, for a run that
+ * left a changed file not reviewed, for a run with a finding the judge could not judge and for one with a
  * line comment whose write failed. The next run then reviews
  * that part again. The summary of an incremental run says that it lists only the findings of the commits after the
  * last reviewed one.
@@ -123,7 +123,7 @@ export class CommentTexts {
   /**
    * The summary comment: the heading, the commit and the count of line comments, the note of an incremental review,
    * the count of findings whose comment failed to be written, the count of findings the judge could not judge, the
-   * note of a partial review, the note of a diff that was cut at the reviewer's input limit, the findings of `listed`
+   * note of a partial review, the note that counts the changed files that were not reviewed, the findings of `listed`
    * in their order, each after a rule, and the marker. A finding is its priority and title, its place and category,
    * its body, its open question when it counts as unverified, and its fix under its heading. With nothing listed,
    * nothing on a line, nothing already written, no failed write and no finding the judge could not judge it says that
@@ -131,7 +131,7 @@ export class CommentTexts {
    * judgement.
    *
    * The marker names the reviewed commit only when the run was whole: no failed write, no finding the judge could not
-   * judge, no early end and no cut diff. Otherwise it names the commit the run started from.
+   * judge, no early end and no changed file left not reviewed. Otherwise it names the commit the run started from.
    */
   public summary(listed: readonly RankedFinding[], facts: SummaryFacts): SummaryComment {
     const { words, reviewed } = this;
@@ -139,8 +139,8 @@ export class CommentTexts {
     const unjudged = facts.unjudged ?? 0;
     const empty = listed.length === 0 && facts.lineComments === 0 && facts.alreadyWritten === 0;
     const quiet = empty && unwritten === 0 && unjudged === 0;
-    const diffCut = facts.diffCut === true;
-    const whole = unwritten === 0 && unjudged === 0 && facts.partialReason === undefined && !diffCut;
+    const notReviewed = facts.notReviewed ?? 0;
+    const whole = unwritten === 0 && unjudged === 0 && facts.partialReason === undefined && notReviewed === 0;
     const marker = whole ? this.wholeMarker : this.heldMarker;
 
     const intro = [
@@ -150,7 +150,7 @@ export class CommentTexts {
       ...(unwritten > 0 ? [words.unwritten(unwritten)] : []),
       ...(unjudged > 0 ? [words.unjudged(unjudged)] : []),
       ...(facts.partialReason === undefined ? [] : [words.partial(CommentTexts.reason(facts.partialReason))]),
-      ...(diffCut ? [words.diffCut] : []),
+      ...(notReviewed > 0 ? [words.notReviewed(notReviewed)] : []),
       ...(quiet ? [words.nothing] : []),
     ];
 

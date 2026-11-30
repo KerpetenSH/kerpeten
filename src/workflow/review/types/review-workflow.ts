@@ -1,5 +1,6 @@
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
+import type { ChangedFile } from "../../../capability/git/types/git.ts";
 import type { MergeRequest } from "../../../capability/platform/types/platform.ts";
 import type { JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
 import type {
@@ -7,7 +8,7 @@ import type {
   FilteredCandidates,
   JudgedFinding,
   LocalReviewResult,
-  ReviewerRun,
+  ReviewerStage,
 } from "../../../harnesses/review/types/review.ts";
 import type { ProviderLlm } from "../../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
@@ -81,8 +82,8 @@ export type ReviewScope =
 
 /**
  * The part of the change the reviewer of a run gets: its scope, the commit it starts from, and the diff from that
- * commit to the head commit without its mechanical files, with the files that are reviewed and the files that are
- * skipped. `fromSha` is the base of the change for a full review and the last reviewed commit for an incremental one.
+ * commit to the head commit without its mechanical files, with the files that are reviewed, as `files` with their
+ * status and as `changedFiles` by path, and the files that are skipped. `fromSha` is the base of the change for a full review and the last reviewed commit for an incremental one.
  * Everything here is of that range: `skippedFiles` of an incremental review are the mechanical files the commits after
  * the last reviewed one changed, not those of the whole change. `commitMessages` are the messages of the commits after
  * `fromSha` of an incremental review, which the reviewer gets as data; a full review has none here, because its
@@ -92,6 +93,7 @@ export interface ReviewedChange {
   readonly scope: ReviewScope;
   readonly fromSha: string;
   readonly patch: string;
+  readonly files: readonly ChangedFile[];
   readonly changedFiles: readonly string[];
   readonly skippedFiles: readonly SkippedFile[];
   readonly commitMessages: string;
@@ -158,7 +160,7 @@ export type ReportHead = Pick<
 >;
 
 export interface ReviewOutcome {
-  readonly review: ReviewerRun;
+  readonly review: ReviewerStage;
   readonly candidates: FilteredCandidates;
   readonly judged: JudgeStepResult | undefined;
   readonly findings: readonly JudgedFinding[];
@@ -169,6 +171,7 @@ export interface ReviewOutcome {
 export interface ReviewChange extends ReportBasis {
   readonly start: number;
   readonly patch: string;
+  readonly files: readonly ChangedFile[];
   readonly title: string;
   readonly description: string;
   readonly known: readonly DiscussedFinding[];

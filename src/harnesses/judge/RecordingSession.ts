@@ -3,6 +3,7 @@ import {
   type FinalizeOutcome,
   type LlmFailureKind,
   type LlmSession,
+  type LlmToolResult,
   type ToolPhaseHooks,
   type ToolPhaseOutcome,
   UsageTally,
@@ -11,10 +12,13 @@ import type { z } from "zod";
 
 /**
  * Wraps a model session and records what it did: the usage of every model call and the tool calls the model asked
- * for. A token count that is not a finite number of at least 0 is recorded as unknown.
+ * for. A token count that is not a finite number of at least 0 is recorded as unknown. `onToolResult`, when given,
+ * sees the result of every tool call that ran, as the model gets it.
  */
 export class RecordingSession implements LlmSession {
   private readonly inner: LlmSession;
+
+  private readonly onToolResult: ((result: LlmToolResult) => void) | undefined;
 
   private readonly tally = new UsageTally();
 
@@ -22,8 +26,9 @@ export class RecordingSession implements LlmSession {
 
   private requestedToolCalls = 0;
 
-  public constructor(inner: LlmSession) {
+  public constructor(inner: LlmSession, onToolResult?: (result: LlmToolResult) => void) {
     this.inner = inner;
+    this.onToolResult = onToolResult;
   }
 
   public get finalFailure(): LlmFailureKind | undefined {
@@ -43,10 +48,14 @@ export class RecordingSession implements LlmSession {
     return this.inner.runTools(
       {
         ...hooks,
-        runTool: (call) => {
+        runTool: async (call) => {
           this.requestedToolCalls++;
 
-          return hooks.runTool(call);
+          const result = await hooks.runTool(call);
+
+          this.onToolResult?.(result);
+
+          return result;
         },
         onRefusedCall: (call, error) => {
           this.requestedToolCalls++;

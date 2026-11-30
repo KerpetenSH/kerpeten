@@ -1,8 +1,10 @@
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { MergeRequestState, PlatformKind } from "../../../capability/platform/types/platform.ts";
+import type { NotReviewedReason, ReviewGroupKind, ReviewPartStatus } from "../../../harnesses/review/types/review.ts";
 import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
 import type { SkipRule } from "../../../layer/change/types/change.ts";
+import type { GroupFit } from "../../../layer/change/types/group.ts";
 import type { PlannedFinding } from "../../../layer/comment/types/comment.ts";
 import type { FullFallbackReason, ReviewScope } from "../../review/types/review-workflow.ts";
 
@@ -83,13 +85,39 @@ export interface SkippedFileJson {
 }
 
 /**
+ * One part of the reviewer flow step in the JSON output: its number from 1, whether it held code or test files, its
+ * files, how its diff stood to the group budget and the input limit, how its session ended and how many findings it
+ * gave. `reason` says why a part is not `reviewed`; `diff_cut_at` is there when the diff of its one file was cut at
+ * the reviewer's input limit, and is that limit in characters.
+ */
+export interface ReviewPartJson {
+  readonly part: number;
+  readonly kind: ReviewGroupKind;
+  readonly files: readonly string[];
+  readonly fit: GroupFit;
+  readonly status: ReviewPartStatus;
+  readonly reason?: string;
+  readonly diff_cut_at?: number;
+  readonly findings: number;
+}
+
+/** A changed file the review did not review, in the JSON output: its path, its part and why. */
+export interface NotReviewedFileJson {
+  readonly file: string;
+  readonly part: number;
+  readonly reason: NotReviewedReason;
+}
+
+/**
  * The JSON output of a review, with its scope. `skipped_files` is always there, and empty when no changed file was
- * skipped. `diff_cut_at` is there when the diff was cut at the reviewer's input limit, and is that limit in
- * characters: the reviewer did not read the rest of the diff.
+ * skipped. `parts` are the reviewer sessions, one for each group of the diff, and `not_reviewed_files` the changed
+ * files the review did not review; both are always there, and a review with a file in `not_reviewed_files` is
+ * partial.
  */
 export interface ReviewJson extends ReviewScopeJson {
   readonly merge_request?: MergeRequestJson;
-  readonly diff_cut_at?: number;
+  readonly parts: readonly ReviewPartJson[];
+  readonly not_reviewed_files: readonly NotReviewedFileJson[];
   readonly skipped_files: readonly SkippedFileJson[];
   readonly findings: readonly PlannedFinding[];
   readonly comment_plan?: CommentPlanJson;

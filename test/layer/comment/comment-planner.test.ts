@@ -454,9 +454,11 @@ describe("comment planner: the summary of a review", () => {
     expect(planner.plan(planInput([])).summary.body).not.toContain("Partial review");
   });
 
-  test("a cut diff is said in the plan and again after the line comments, and both keep the marker at the base", () => {
-    const note = "⚠️ **Partial review:** the diff was too long to be read whole, so findings may be missing.";
-    const plan = planner.plan(planInput([finding()], { diffCut: true }));
+  test("changed files that were not reviewed are said in the plan and again after the line comments, and both keep the marker at the base", () => {
+    const note =
+      "⚠️ **Partial review:** changed files that were not reviewed: 2, so findings may be missing. The output of the review run lists them.";
+
+    const plan = planner.plan(planInput([finding()], { notReviewed: 2 }));
 
     expect(plan.summary.body).toContain(note);
     expect(plan.summary.body).toEndWith(HELD_MARKER);
@@ -466,7 +468,7 @@ describe("comment planner: the summary of a review", () => {
       results: [{ kind: "written", ref: REF }],
       headSha: HEAD,
       reviewed: WHOLE_CHANGE,
-      diffCut: true,
+      notReviewed: 2,
     });
 
     expect(after.summary.body).toContain(note);
