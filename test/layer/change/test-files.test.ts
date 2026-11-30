@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { ChangeGrouper } from "../../../src/layer/change/ChangeGrouper.ts";
 import { TestFiles } from "../../../src/layer/change/TestFiles.ts";
 
 const PATTERNS = [
@@ -26,6 +25,8 @@ const PATTERNS = [
   { pattern: "**/*Spec.{kt,scala,groovy}", test: "src/main/kotlin/UserSpec.kt", code: "src/main/kotlin/Spec.java" },
 ] as const;
 
+const builtIn = new TestFiles([]);
+
 describe("test files", () => {
   test("every built-in glob has a case here", () => {
     expect([...TestFiles.PATTERNS]).toEqual(PATTERNS.map(({ pattern }) => pattern));
@@ -33,8 +34,8 @@ describe("test files", () => {
 
   test.each(PATTERNS)("$pattern takes $test and leaves $code", ({ pattern, test: path, code }) => {
     expect(new Bun.Glob(pattern).match(path)).toBe(true);
-    expect(ChangeGrouper.isTest(path, [])).toBe(true);
-    expect(ChangeGrouper.isTest(code, [])).toBe(false);
+    expect(builtIn.has(path)).toBe(true);
+    expect(builtIn.has(code)).toBe(false);
   });
 
   test("the usual test names of each language are tests", () => {
@@ -53,23 +54,25 @@ describe("test files", () => {
       "src/test/groovy/UserSpec.groovy",
     ];
 
-    expect(paths.filter((path) => !ChangeGrouper.isTest(path, []))).toEqual([]);
+    expect(paths.filter((path) => !builtIn.has(path))).toEqual([]);
   });
 
   test("a spec folder, a fixtures folder and a name that only holds the word are code", () => {
     const paths = ["spec/openapi.yaml", "docs/spec/api.md", "fixtures/a.json", "src/testing/a.ts", "src/latest.ts"];
 
-    expect(paths.filter((path) => ChangeGrouper.isTest(path, []))).toEqual([]);
+    expect(paths.filter((path) => builtIn.has(path))).toEqual([]);
   });
 
   test("the globs keep upper and lower case apart", () => {
-    expect(ChangeGrouper.isTest("Test/a.ts", [])).toBe(false);
-    expect(ChangeGrouper.isTest("src/usertest.java", [])).toBe(false);
+    expect(builtIn.has("Test/a.ts")).toBe(false);
+    expect(builtIn.has("src/usertest.java")).toBe(false);
   });
 
   test("a glob of the project adds to the built-in ones", () => {
-    expect(ChangeGrouper.isTest("e2e/login.ts", ["e2e/**"])).toBe(true);
-    expect(ChangeGrouper.isTest("test/a.ts", ["e2e/**"])).toBe(true);
-    expect(ChangeGrouper.isTest("src/a.ts", ["e2e/**"])).toBe(false);
+    const testFiles = new TestFiles(["e2e/**"]);
+
+    expect(testFiles.has("e2e/login.ts")).toBe(true);
+    expect(testFiles.has("test/a.ts")).toBe(true);
+    expect(testFiles.has("src/a.ts")).toBe(false);
   });
 });

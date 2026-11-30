@@ -28,22 +28,23 @@ import type { DiffGroup, DiffGroups, GroupLimits, GroupUnit } from "./types/grou
 @Service("kerpeten:change-grouper")
 export class ChangeGrouper {
   public group(change: DiffResult, tests: readonly string[], limits: GroupLimits): DiffGroups {
-    ChangeGrouper.assertLimits(limits);
+    this.assertLimits(limits);
 
     const sections = GitDiff.sections(change.patch);
-    const units = ChangeGrouper.units(change, sections);
+    const units = this.units(change, sections);
+    const testFiles = new TestFiles(tests);
 
-    const code = ChangeGrouper.pack(
-      units.filter((unit) => !ChangeGrouper.isTest(unit.path, tests)),
+    const code = this.pack(
+      units.filter((unit) => !testFiles.has(unit.path)),
       limits.budgetChars,
     );
 
-    const test = ChangeGrouper.pack(
-      units.filter((unit) => ChangeGrouper.isTest(unit.path, tests)),
+    const test = this.pack(
+      units.filter((unit) => testFiles.has(unit.path)),
       limits.budgetChars,
     );
 
-    const groups = ChangeGrouper.assemble(change.patch, sections, [...code, ...test], limits);
+    const groups = this.assemble(change.patch, sections, [...code, ...test], limits);
 
     return {
       code: groups.slice(0, code.length),
@@ -51,16 +52,11 @@ export class ChangeGrouper {
     };
   }
 
-  /** Whether `path` is a test file by a built-in glob of `TestFiles` or by a glob of the project's `tests` list. */
-  public static isTest(path: string, tests: readonly string[]): boolean {
-    return [...TestFiles.PATTERNS, ...tests].some((glob) => new Bun.Glob(glob).match(path));
-  }
-
   /**
    * The order paths are grouped in: one folder name after another, the files of a folder before its subfolders, and
    * names compared by their characters, so the order depends on nothing but the paths.
    */
-  public static folderOrder(one: string, other: string): number {
+  private folderOrder(one: string, other: string): number {
     const left = one.split("/");
     const right = other.split("/");
 
@@ -81,7 +77,7 @@ export class ChangeGrouper {
     return left.length - right.length;
   }
 
-  private static assertLimits(limits: GroupLimits): void {
+  private assertLimits(limits: GroupLimits): void {
     const { budgetChars, limitChars } = limits;
 
     if (!Number.isSafeInteger(budgetChars) || budgetChars < 1) {
@@ -93,7 +89,7 @@ export class ChangeGrouper {
     }
   }
 
-  private static units(change: DiffResult, sections: readonly PatchSection[]): GroupUnit[] {
+  private units(change: DiffResult, sections: readonly PatchSection[]): GroupUnit[] {
     const listed = new Map<string, ChangedFile[]>();
 
     for (const file of change.files) listed.set(file.path, [...(listed.get(file.path) ?? []), file]);
@@ -109,11 +105,11 @@ export class ChangeGrouper {
     }
 
     return [...listed.keys()]
-      .sort((one, other) => ChangeGrouper.folderOrder(one, other))
+      .sort((one, other) => this.folderOrder(one, other))
       .map((path) => ({ path, files: listed.get(path) ?? [], chars: chars.get(path) ?? 0 }));
   }
 
-  private static pack(units: readonly GroupUnit[], budget: number): GroupUnit[][] {
+  private pack(units: readonly GroupUnit[], budget: number): GroupUnit[][] {
     const groups: GroupUnit[][] = [];
     let open: GroupUnit[] = [];
     let size = 0;
@@ -146,7 +142,7 @@ export class ChangeGrouper {
    * The groups of `groups`, in their order, each with its patch: the text before the first section, then every section
    * of the group's paths in the diff's order, as `GitDiff.filterPatch` gives it, from one walk over the sections.
    */
-  private static assemble(
+  private assemble(
     patch: string,
     sections: readonly PatchSection[],
     groups: readonly (readonly GroupUnit[])[],
@@ -169,10 +165,10 @@ export class ChangeGrouper {
       text.push(section.text);
     }
 
-    return texts.map(({ units, text }) => ChangeGrouper.build(units, text.join(""), limits));
+    return texts.map(({ units, text }) => this.build(units, text.join(""), limits));
   }
 
-  private static build(units: readonly GroupUnit[], patch: string, limits: GroupLimits): DiffGroup {
+  private build(units: readonly GroupUnit[], patch: string, limits: GroupLimits): DiffGroup {
     const chars = units.reduce((total, unit) => total + unit.chars, 0);
 
     const fit =
