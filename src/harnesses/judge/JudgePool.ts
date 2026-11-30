@@ -37,7 +37,7 @@ export class JudgePool {
   private readonly harness!: JudgeHarness;
 
   public async judge(request: JudgeStepRequest, options: JudgeStepOptions): Promise<JudgeStepResult> {
-    JudgePool.checkLimits(options.limits);
+    this.checkLimits(options.limits);
 
     const { limits, llm, log, now } = options;
 
@@ -56,8 +56,8 @@ export class JudgePool {
     const pool = new HarnessPool<ReviewerFinding, JudgeSlot>(
       {
         run: (finding, task) => this.judgeOne(state, finding, task),
-        failed: (finding, error, task) => JudgePool.failed(state, finding, error, task),
-        skipped: (finding, why, task) => JudgePool.skipped(state, finding, why, task),
+        failed: (finding, error, task) => this.failed(state, finding, error, task),
+        skipped: (finding, why, task) => this.skipped(state, finding, why, task),
       },
       {
         parallel: limits.parallel,
@@ -89,13 +89,13 @@ export class JudgePool {
     };
   }
 
-  private static findingLog(state: JudgeStepState, task: PoolTask): FindingLog {
+  private findingLog(state: JudgeStepState, task: PoolTask): FindingLog {
     return new FindingLog(state.options.log, task.index + 1);
   }
 
   private async judgeOne(state: JudgeStepState, finding: ReviewerFinding, task: PoolTask): Promise<JudgeSlot> {
     const { options } = state;
-    const log = JudgePool.findingLog(state, task);
+    const log = this.findingLog(state, task);
     const start = options.now();
 
     log.info("judging finding", { of: state.request.findings.length, file: finding.file });
@@ -163,19 +163,19 @@ export class JudgePool {
 
     if (run.completed) return { outcome: { labels: run.labels }, limit: undefined };
 
-    const limit = JudgePool.flowStepLimit(run.judgeError.reason) ?? JudgePool.flowStepLimit(run.partialReason);
+    const limit = this.flowStepLimit(run.judgeError.reason) ?? this.flowStepLimit(run.partialReason);
 
     return { outcome: { judgeError: run.judgeError }, limit };
   }
 
-  private static failed(state: JudgeStepState, finding: ReviewerFinding, error: unknown, task: PoolTask): JudgeSlot {
-    JudgePool.findingLog(state, task).warn("judge call failed", { file: finding.file, error: errorMessage(error) });
+  private failed(state: JudgeStepState, finding: ReviewerFinding, error: unknown, task: PoolTask): JudgeSlot {
+    this.findingLog(state, task).warn("judge call failed", { file: finding.file, error: errorMessage(error) });
 
     return { outcome: { judgeError: { reason: "harness_error", message: errorMessage(error) } }, limit: undefined };
   }
 
-  private static skipped(state: JudgeStepState, finding: ReviewerFinding, why: PoolSkip, task: PoolTask): JudgeSlot {
-    const log = JudgePool.findingLog(state, task);
+  private skipped(state: JudgeStepState, finding: ReviewerFinding, why: PoolSkip, task: PoolTask): JudgeSlot {
+    const log = this.findingLog(state, task);
 
     if (why.kind === "stopped") {
       const message = `the judge stopped before this finding: ${errorMessage(why.error)}`;
@@ -194,11 +194,11 @@ export class JudgePool {
     return { outcome: { judgeError }, limit: reason };
   }
 
-  private static flowStepLimit(reason: string | undefined): FlowStepLimitReason | undefined {
+  private flowStepLimit(reason: string | undefined): FlowStepLimitReason | undefined {
     return reason !== undefined && JudgePool.FLOW_STEP_LIMITS.has(reason) ? (reason as FlowStepLimitReason) : undefined;
   }
 
-  private static checkLimits(limits: JudgeStepLimits): void {
+  private checkLimits(limits: JudgeStepLimits): void {
     const checked = judgeLimitsSchema.safeParse({
       max_judge_parallel: limits.parallel,
       max_judge_tool_calls: limits.maxToolCalls,

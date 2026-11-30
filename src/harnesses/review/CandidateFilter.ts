@@ -4,14 +4,8 @@ import { HeadCommit } from "../../capability/git/HeadCommit.ts";
 import { RepoLimits } from "../../capability/repo/RepoLimits.ts";
 import type { Logger } from "../../log/Logger.ts";
 import { LineSplitter } from "../../text/LineSplitter.ts";
-import type {
-  CandidateCheck,
-  CandidateFile,
-  CandidateLines,
-  DropReason,
-  FilteredCandidates,
-  ReviewerFinding,
-} from "./types/review.ts";
+import { checkCandidate, normalizeFindingPath } from "./review-utils.ts";
+import type { CandidateFile, DropReason, FilteredCandidates, ReviewerFinding } from "./types/review.ts";
 
 /**
  * Keeps the reviewer's findings that point at real lines of the files at the run's HEAD. It reads each file once per
@@ -33,49 +27,23 @@ export class CandidateFilter {
   private readonly files = new Map<string, CandidateFile>();
   private readonly decoder = new TextDecoder("utf-8", { fatal: true });
 
-  public static normalizePath(raw: string): string | undefined {
-    let path = raw.replaceAll("\\", "/");
-
-    while (path.startsWith("./")) path = path.slice(2);
-
-    path = path.replace(/\/{2,}/g, "/");
-
-    if (path === "" || path.startsWith("/") || path.endsWith("/") || /[\0\n\r]/.test(path)) return undefined;
-    if (path.split("/").some((part) => part === "." || part === "..")) return undefined;
-
-    return path;
-  }
-
-  public static check<F extends CandidateLines>(finding: F, lines: CandidateFile): CandidateCheck<F> {
-    if (lines === "missing") return { kind: "drop", reason: "no_file" };
-    if (lines === "unreadable") return { kind: "drop", reason: "unreadable_file" };
-
-    const { start_line: start, end_line: end } = finding;
-
-    if (end < start) return { kind: "drop", reason: "bad_range" };
-    if (end > lines.length) return { kind: "drop", reason: "line_outside" };
-
-    const last = Math.min(end, start + CandidateFilter.MAX_FINDING_LINES - 1);
-
-    if (lines.slice(start - 1, last).every((line) => line.trim() === ""))
-      return { kind: "drop", reason: "blank_range" };
-
-    return { kind: "keep", finding: last === end ? finding : { ...finding, end_line: last }, clipped: last !== end };
-  }
-
   public async filter(findings: readonly ReviewerFinding[]): Promise<FilteredCandidates> {
     const kept: ReviewerFinding[] = [];
     const dropped: Partial<Record<DropReason, number>> = {};
     let clipped = 0;
 
     for (const finding of findings) {
-      const path = CandidateFilter.normalizePath(finding.file);
+      const path = normalizeFindingPath(finding.file);
       let reason: DropReason | undefined;
 
       if (path === undefined) {
         reason = "bad_path";
       } else {
-        const check = CandidateFilter.check({ ...finding, file: path }, await this.lines(path));
+        const check = checkCandidate(
+          { ...finding, file: path },
+          await this.lines(path),
+          CandidateFilter.MAX_FINDING_LINES,
+        );
 
         if (check.kind === "keep") {
           kept.push(check.finding);

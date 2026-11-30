@@ -40,7 +40,7 @@ export class ChangeFilter {
     const skipped: SkippedFile[] = [];
 
     for (const file of diff.files) {
-      const skip = ChangeFilter.skip(file.path, binary.has(file.path), lists);
+      const skip = this.skip(file.path, binary.has(file.path), lists);
 
       if (skip === undefined) files.push(file);
       else skipped.push(skip);
@@ -51,29 +51,29 @@ export class ChangeFilter {
     return {
       files,
       patch: patch.filter((path) => kept.has(path)),
-      skipped: skipped.sort((one, other) => ChangeFilter.byPath(one.path, other.path)),
+      skipped: skipped.sort((one, other) => this.byPath(one.path, other.path)),
     };
   }
 
-  private static skip(path: string, binary: boolean, lists: ChangeFilterLists): SkippedFile | undefined {
-    if (ChangeFilter.firstMatch(path, lists.include) !== undefined) return undefined;
+  private skip(path: string, binary: boolean, lists: ChangeFilterLists): SkippedFile | undefined {
+    if (this.firstMatch(path, lists.include) !== undefined) return undefined;
 
     for (const { rule, patterns } of MechanicalFiles.RULES) {
-      if (ChangeFilter.firstMatch(path, patterns) !== undefined) return { path, rule };
+      if (this.firstMatch(path, patterns) !== undefined) return { path, rule };
     }
 
     if (binary) return { path, rule: "binary" };
 
-    const pattern = ChangeFilter.firstMatch(path, lists.ignore);
+    const pattern = this.firstMatch(path, lists.ignore);
 
     return pattern === undefined ? undefined : { path, rule: "ignore", pattern };
   }
 
-  private static firstMatch(path: string, patterns: readonly string[]): string | undefined {
+  private firstMatch(path: string, patterns: readonly string[]): string | undefined {
     return patterns.find((pattern) => new Bun.Glob(pattern).match(path));
   }
 
-  private static byPath(one: string, other: string): number {
+  private byPath(one: string, other: string): number {
     if (one === other) return 0;
 
     return one < other ? -1 : 1;

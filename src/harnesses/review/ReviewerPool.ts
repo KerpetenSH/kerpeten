@@ -49,13 +49,13 @@ export class ReviewerPool {
   private readonly harness!: ReviewerHarness;
 
   public async review(request: ReviewerStageRequest, options: ReviewerStageOptions): Promise<ReviewerStage> {
-    ReviewerPool.checkLimits(options.limits);
+    this.checkLimits(options.limits);
 
     if (request.groups.length === 0) throw new Error("the reviewer flow step got no group to review");
 
     const { limits, llm, log, now } = options;
     const window = deadlines(limits.start, limits.durationMinutes);
-    const jobs = request.groups.map((review, index) => ReviewerPool.job(review, index));
+    const jobs = request.groups.map((review, index) => this.job(review, index));
 
     log.info("reviewer stage started", {
       parts: jobs.length,
@@ -67,8 +67,8 @@ export class ReviewerPool {
     const pool = new HarnessPool<ReviewerJob, ReviewerSlot>(
       {
         run: (job, task) => this.reviewOne(request, options, window, jobs.length, job, task),
-        failed: (job, error) => ReviewerPool.failed(options, jobs.length, job, error),
-        skipped: (job, why) => ReviewerPool.skipped(options, jobs.length, job, why),
+        failed: (job, error) => this.failed(options, jobs.length, job, error),
+        skipped: (job, why) => this.skipped(options, jobs.length, job, why),
       },
       {
         parallel: limits.parallel,
@@ -102,14 +102,14 @@ export class ReviewerPool {
    * The session of group `review`, the `index`th from 0: with the cut of its diff when the diff is longer than the
    * reviewer's input limit, as the context cuts it.
    */
-  private static job(review: ReviewerJob["review"], index: number): ReviewerJob {
+  private job(review: ReviewerJob["review"], index: number): ReviewerJob {
     const limit = contextSpec(ReviewerContext).MAX_PATCH_CHARS;
     const { patch } = review.group;
     const shown = cut(patch, limit);
 
     if (!shown.cut) return { number: index + 1, review };
 
-    const paths = ReviewerPool.paths(review);
+    const paths = this.paths(review);
     const path = paths.length === 1 ? paths[0] : undefined;
 
     if (path === undefined) {
@@ -122,7 +122,7 @@ export class ReviewerPool {
   }
 
   /** The request of session `job` of `count`: the diff of its group, and the part note when there is one to give. */
-  private static request(base: ReviewerStageRequest["base"], job: ReviewerJob, count: number): ReviewerRequest {
+  private request(base: ReviewerStageRequest["base"], job: ReviewerJob, count: number): ReviewerRequest {
     const noted = count > 1 || job.cut !== undefined;
 
     return {
@@ -132,11 +132,11 @@ export class ReviewerPool {
     };
   }
 
-  private static paths(review: ReviewerJob["review"]): string[] {
+  private paths(review: ReviewerJob["review"]): string[] {
     return [...new Set(review.group.files.map((file) => file.path))];
   }
 
-  private static partLog(options: ReviewerStageOptions, count: number, job: ReviewerJob): PartLog {
+  private partLog(options: ReviewerStageOptions, count: number, job: ReviewerJob): PartLog {
     return new PartLog(options.log, job.number, count);
   }
 
@@ -149,7 +149,7 @@ export class ReviewerPool {
     task: PoolTask,
   ): Promise<ReviewerSlot> {
     const { limits, now } = options;
-    const log = ReviewerPool.partLog(options, count, job);
+    const log = this.partLog(options, count, job);
     const pages = new ReadPages();
     const recorder = new RecordingLlm(options.llm, (result) => pages.record(result));
     const { group, kind } = job.review;
@@ -157,7 +157,7 @@ export class ReviewerPool {
     log.info("reviewing part", {
       of: count,
       kind,
-      files: ReviewerPool.paths(job.review).length,
+      files: this.paths(job.review).length,
       chars: group.chars,
       fit: group.fit,
     });
@@ -165,7 +165,7 @@ export class ReviewerPool {
     let run: ReviewerRun;
 
     try {
-      run = await this.harness.review(ReviewerPool.request(request.base, job, count), {
+      run = await this.harness.review(this.request(request.base, job, count), {
         llm: recorder,
         limits: { ...(limits.maxToolCalls === undefined ? {} : { maxToolCalls: limits.maxToolCalls }), ...window },
         now,
@@ -175,12 +175,12 @@ export class ReviewerPool {
     } catch (error) {
       const toolCalls = Math.min(recorder.started?.toolCalls ?? 0, limits.maxToolCalls ?? Number.POSITIVE_INFINITY);
 
-      return ReviewerPool.failed(options, count, job, error, toolCalls);
+      return this.failed(options, count, job, error, toolCalls);
     } finally {
       task.usage.add(recorder.started?.usage.calls ?? []);
     }
 
-    const slot = ReviewerPool.ran(job, run, pages);
+    const slot = this.ran(job, run, pages);
 
     log.info("part ended", {
       status: slot.part.status,
@@ -197,11 +197,11 @@ export class ReviewerPool {
   }
 
   /** The slot of session `job` whose harness gave `run`, in which it read the pages `pages` with `read_file`. */
-  private static ran(job: ReviewerJob, run: ReviewerRun, pages: ReadPages): ReviewerSlot {
+  private ran(job: ReviewerJob, run: ReviewerRun, pages: ReadPages): ReviewerSlot {
     const counts = { findings: run.findings, toolCalls: run.toolCalls, steps: run.steps };
 
     if (!run.completed) {
-      return ReviewerPool.slot(job, counts, {
+      return this.slot(job, counts, {
         status: "failed",
         reason: run.error ?? "no structured result",
         notReviewed: "failed",
@@ -214,7 +214,7 @@ export class ReviewerPool {
     const { partialReason } = run;
 
     if (partialReason !== undefined && ReviewerPool.STOPPED_EARLY.has(partialReason)) {
-      return ReviewerPool.slot(job, counts, {
+      return this.slot(job, counts, {
         status: "partial",
         reason: partialReason,
         notReviewed: partialReason as NotReviewedReason,
@@ -223,10 +223,10 @@ export class ReviewerPool {
       });
     }
 
-    const unread = ReviewerPool.unread(job, pages);
+    const unread = this.unread(job, pages);
 
     if (partialReason === undefined && unread === undefined) {
-      return ReviewerPool.slot(job, counts, {
+      return this.slot(job, counts, {
         status: "reviewed",
         reason: undefined,
         partialReason: undefined,
@@ -234,7 +234,7 @@ export class ReviewerPool {
       });
     }
 
-    return ReviewerPool.slot(job, counts, {
+    return this.slot(job, counts, {
       status: "partial",
       reason: partialReason ?? "diff_unread",
       unread,
@@ -244,7 +244,7 @@ export class ReviewerPool {
   }
 
   /** The file of job `job` whose cut diff the session did not read whole, or `undefined` when there is none. */
-  private static unread(job: ReviewerJob, pages: ReadPages): string | undefined {
+  private unread(job: ReviewerJob, pages: ReadPages): string | undefined {
     const { cut: partCut } = job;
 
     if (partCut === undefined) return undefined;
@@ -256,13 +256,13 @@ export class ReviewerPool {
     return pages.covers(partCut.path, partCut.lines) ? undefined : partCut.path;
   }
 
-  private static slot(
+  private slot(
     job: ReviewerJob,
     counts: Pick<ReviewPart, "findings" | "toolCalls" | "steps">,
     outcome: SlotOutcome,
   ): ReviewerSlot {
     const { group, kind } = job.review;
-    const files = ReviewerPool.paths(job.review);
+    const files = this.paths(job.review);
     const every = outcome.notReviewed;
 
     const notReviewed: NotReviewedFile[] =
@@ -290,7 +290,7 @@ export class ReviewerPool {
     };
   }
 
-  private static failed(
+  private failed(
     options: ReviewerStageOptions,
     count: number,
     job: ReviewerJob,
@@ -298,11 +298,11 @@ export class ReviewerPool {
     toolCalls = 0,
   ): ReviewerSlot {
     const message = errorMessage(error);
-    const log = ReviewerPool.partLog(options, count, job);
+    const log = this.partLog(options, count, job);
 
     log.warn("reviewer session failed", { error: message });
 
-    const slot = ReviewerPool.slot(
+    const slot = this.slot(
       job,
       { findings: [], toolCalls, steps: 0 },
       {
@@ -320,8 +320,8 @@ export class ReviewerPool {
     return slot;
   }
 
-  private static skipped(options: ReviewerStageOptions, count: number, job: ReviewerJob, why: PoolSkip): ReviewerSlot {
-    const log = ReviewerPool.partLog(options, count, job);
+  private skipped(options: ReviewerStageOptions, count: number, job: ReviewerJob, why: PoolSkip): ReviewerSlot {
+    const log = this.partLog(options, count, job);
 
     const [partialReason, reason]: [PartialReason, string] =
       why.kind === "deadline"
@@ -330,7 +330,7 @@ export class ReviewerPool {
 
     log.warn("part not started", { reason: partialReason });
 
-    const slot = ReviewerPool.slot(
+    const slot = this.slot(
       job,
       { findings: [], toolCalls: 0, steps: 0 },
       { status: "not_started", reason, notReviewed: "not_started", partialReason, error: reason, completed: false },
@@ -341,7 +341,7 @@ export class ReviewerPool {
     return slot;
   }
 
-  private static checkLimits(limits: ReviewerStageLimits): void {
+  private checkLimits(limits: ReviewerStageLimits): void {
     const checked = reviewerLimitsSchema.safeParse({
       max_tool_calls: limits.maxToolCalls,
       max_duration_minutes: limits.durationMinutes,

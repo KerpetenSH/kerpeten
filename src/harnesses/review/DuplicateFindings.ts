@@ -16,9 +16,7 @@ export class DuplicateFindings {
 
     for (const [index, findings] of parts.entries()) {
       for (const finding of findings) {
-        const earlier = kept.find(
-          (other) => other.part !== index + 1 && DuplicateFindings.repeats(finding, other.finding),
-        );
+        const earlier = kept.find((other) => other.part !== index + 1 && this.repeats(finding, other.finding));
 
         if (earlier === undefined) {
           kept.push({ part: index + 1, finding });
@@ -47,7 +45,7 @@ export class DuplicateFindings {
   }
 
   /** Whether `finding` is about the same lines of the same file as `other`, in the same category. */
-  public static repeats(finding: ReviewerFinding, other: ReviewerFinding): boolean {
+  private repeats(finding: ReviewerFinding, other: ReviewerFinding): boolean {
     return (
       finding.file === other.file &&
       finding.category === other.category &&
