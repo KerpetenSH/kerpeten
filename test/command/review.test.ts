@@ -567,7 +567,7 @@ describe("kerpeten review --dry-run", () => {
     expect(result.created).toEqual([]);
   });
 
-  test("a model that gives no result is a failure, not an empty review", async () => {
+  test("a model that gives no result is a failure, not an empty review, and the files it did not review are reported", async () => {
     const dir = repo();
 
     const result = await run(
@@ -579,7 +579,42 @@ describe("kerpeten review --dry-run", () => {
 
     expect(result.code).toBe(1);
     expect(result.out).toBe("");
-    expect(result.err).toContain("the reviewer gave no result (model_error): 401 invalid key");
+
+    expect(result.err.split("\n").filter((line) => line.startsWith("kerpeten review: "))).toEqual([
+      "kerpeten review: changed file not reviewed: src/a.ts (part 1: failed)",
+      expect.stringContaining("the reviewer gave no result (model_error): 401 invalid key"),
+    ]);
+  });
+
+  test("a split review whose sessions get the changed-file list cut says so on stderr", async () => {
+    const dir = repo(`${CONFIG}limits: { max_reviewer_parallel: 1 }\n`);
+
+    const files = Object.fromEntries(
+      Array.from({ length: 2_000 }, (_, i) => [`src/many/f${i}.ts`, `export const f${i} = ${i};\n`]),
+    );
+
+    write(dir, files);
+    commit(dir, "many files");
+
+    const empty = [{ text: "done" }, { text: JSON.stringify({ findings: [] }) }];
+
+    const result = await run(
+      dir,
+      ["review", "--dry-run", "--base", "main", "--json"],
+      undefined,
+      Array.from({ length: 20 }, () => empty).flat(),
+    );
+
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out).parts.length).toBeGreaterThan(1);
+
+    expect(result.err.split("\n").filter((line) => line.startsWith("kerpeten review: "))).toEqual([
+      "kerpeten review: each reviewer session got 2000 of the 2001 changed files listed; a session did not see the paths of the other parts' files left out of the list",
+    ]);
+
+    expect(promptText(result.reviewerCalls[0])).toContain(
+      "Changed files (first 2000 of 2001; the rest are not listed, and the diff below holds only the files of this part):",
+    );
   });
 
   test("a review whose repository jail cannot be built fails with its error before any model call", async () => {

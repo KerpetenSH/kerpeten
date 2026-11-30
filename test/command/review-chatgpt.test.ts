@@ -177,7 +177,7 @@ describe("kerpeten review with provider chatgpt", () => {
     }
   });
 
-  test("a plan limit in the reviewer's tool phase ends the review before the judge", async () => {
+  test("a plan limit in the reviewer's tool phase ends the review before the judge and reports the files it did not review", async () => {
     const home = await signedInHome();
 
     fake.responses.push(() => FakeChatGpt.limit());
@@ -187,6 +187,7 @@ describe("kerpeten review with provider chatgpt", () => {
     expect(result.code).toBe(ExitCode.FAILED);
     expect(result.out).toBe("");
     expect(result.err).toContain("the ChatGPT plan usage limit is reached");
+    expect(result.err).toContain("changed file not reviewed: src/a.ts (part 1: failed)");
     expect(fake.requests("/v1/responses")).toHaveLength(1);
     expect(leaks(result.out + result.err)).toEqual([]);
   });

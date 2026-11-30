@@ -376,6 +376,27 @@ describe("reviewer input", () => {
     expect(text).not.toContain(`src/f${reviewerSpec.MAX_CHANGED_FILES}.ts`);
   });
 
+  test("a session of a split review whose changed-files list is cut says that the paths of other parts' files are missing", () => {
+    const files = Array.from({ length: reviewerSpec.MAX_CHANGED_FILES + 5 }, (_, i) => `src/f${i}.ts`);
+    const part = { number: 2, count: 3 };
+    const { text } = new ReviewerContext({ ...request, changedFiles: files, part }, "N");
+
+    expect(text).toContain(
+      `Changed files (first ${reviewerSpec.MAX_CHANGED_FILES} of ${reviewerSpec.MAX_CHANGED_FILES + 5}; the rest are not listed, and the diff below holds only the files of this part):`,
+    );
+
+    expect(text).toContain(
+      "This is part 2 of 3: the diff below holds only the files of this part. The changed files are cut at the input limit, so some files of the other parts are not listed and this session cannot see their paths;",
+    );
+
+    expect(text).not.toContain("The changed files list every file of the change");
+    expect(text).not.toContain("the diff and the tools show the rest");
+
+    const whole = new ReviewerContext({ ...request, part }, "N").text;
+
+    expect(whole).toContain("The changed files list every file of the change;");
+  });
+
   test("the changed-files list stops before it would pass its character cap", () => {
     const files = Array.from({ length: 300 }, (_, i) => `${i}/`.padEnd(1_000, "p"));
     const block = ReviewerContext.changedFilesBlock(files);

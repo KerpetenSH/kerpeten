@@ -70,6 +70,7 @@ export class ReadFileTool extends RepoTool {
         truncated: false,
         notice: `start_line ${start} is past the end of the file (${total} lines); showing its last ${tail.lines.length} lines.`,
         content: tail.lines.join("\n"),
+        ...(tail.cutLines.length === 0 ? {} : { cut_lines: tail.cutLines }),
       };
     }
 
@@ -86,6 +87,7 @@ export class ReadFileTool extends RepoTool {
         ? { notice: `Output truncated. If you need more of this file, continue with start_line ${end + 1}.` }
         : {}),
       content: page.lines.join("\n"),
+      ...(page.cutLines.length === 0 ? {} : { cut_lines: page.cutLines }),
     };
   }
 }

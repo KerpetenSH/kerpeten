@@ -36,10 +36,10 @@ import type {
  * A session that fails, throws, stops at the time limit or at a model error, or does not start because the time was up
  * or the model provider stopped lists the files of its group as not reviewed, and the other sessions go on; the
  * findings of every session that gave them are kept. A session whose one file has a diff longer than the input limit
- * is told which lines of the file hold the rest of its changes; when it did not read all of them with `read_file`, or
- * the cut part has no line to read, that file is not reviewed. A run component that cannot be built stops the pool,
- * which throws the build's error. The parts keep the order of the groups. The pool and its harness keep no state of a
- * flow step.
+ * is told which lines of the file hold the rest of its changes; when it did not read all of them whole with
+ * `read_file`, or the cut part removes lines, which no tool shows, that file is not reviewed. A run component that
+ * cannot be built stops the pool, which throws the build's error. The parts keep the order of the groups. The pool and
+ * its harness keep no state of a flow step.
  */
 @Service("kerpeten:reviewer-pool")
 export class ReviewerPool {
@@ -249,7 +249,9 @@ export class ReviewerPool {
 
     if (partCut === undefined) return undefined;
 
-    if (partCut.lines === undefined) return partCut.removedLines ? partCut.path : undefined;
+    if (partCut.removedLines) return partCut.path;
+
+    if (partCut.lines === undefined) return undefined;
 
     return pages.covers(partCut.path, partCut.lines) ? undefined : partCut.path;
   }

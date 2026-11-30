@@ -80,4 +80,31 @@ describe("read pages: the lines a session read", () => {
     expect(pages.covers("src/b.ts", { from: 5000, to: 6000 })).toBe(false);
     expect(pages.covers("src/c.ts", { from: 1, to: 1 })).toBe(false);
   });
+
+  test("a line read_file cut at its line limit is not read whole, so no span holding it is covered", () => {
+    const pages = new ReadPages();
+
+    pages.record({
+      id: "x",
+      name: "read_file",
+      output: { path: "src/a.ts", start_line: 1, end_line: 2000, cut_lines: [1500] },
+      isError: false,
+    });
+
+    pages.record(read("src/a.ts", 1500, 1500));
+
+    expect(pages.covers("src/a.ts", { from: 1, to: 1499 })).toBe(true);
+    expect(pages.covers("src/a.ts", { from: 1501, to: 2000 })).toBe(true);
+    expect(pages.covers("src/a.ts", { from: 1, to: 2000 })).toBe(false);
+    expect(pages.covers("src/a.ts", { from: 1500, to: 1500 })).toBe(false);
+
+    pages.record({
+      id: "y",
+      name: "read_file",
+      output: { path: "src/b.ts", start_line: 1, end_line: 10, cut_lines: "3" },
+      isError: false,
+    });
+
+    expect(pages.covers("src/b.ts", { from: 1, to: 2 })).toBe(false);
+  });
 });

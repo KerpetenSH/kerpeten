@@ -779,6 +779,40 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     expect(summaryBody(first.bin)).toEndWith(`<!-- kerpeten:summary v1 head=${head} -->`);
   });
 
+  test("a session that reads every head-side line past the cut leaves the file not reviewed when the cut part also removes lines", async () => {
+    const { dir } = repo(PARALLEL_ONE);
+
+    write(dir, { "src/big.ts": bigFile() });
+
+    const base = commit(dir, "add a big file");
+
+    write(dir, {
+      "src/big.ts": Array.from(
+        { length: BIG_LINES },
+        (_, index) => `export const value${index} = ${index + 1};\n`,
+      ).join(""),
+    });
+
+    const head = commit(dir, "change every line of the big file");
+    const result = await run(dir, ["review", "--mr", "12"], { head, base, script: readsBigFile() });
+
+    expect(result.code).toBe(ExitCode.OK);
+
+    expect(result.lines.slice(3, 7)).toEqual([
+      "parts: 1",
+      "  part 1/1 code, 1 file, diff cut at 400000 characters: partial (diff_unread)",
+      "    src/big.ts",
+      "review: PARTIAL, not reviewed files: 1",
+    ]);
+
+    expect(promptText(result.reviewerCalls[0])).toContain(
+      "The cut part also removes lines, which are not shown anywhere: no tool reads the old side of the file, so the file counts as not reviewed whole however much of it you read.",
+    );
+
+    expect(reported(result.err)).toEqual([NOT_REVIEWED_REPORT]);
+    expect(summaryBody(result.bin)).toEndWith(`<!-- kerpeten:summary v1 head=${base} -->`);
+  });
+
   test("--json gives the parts with diff_cut_at, the file not reviewed and the note in the summary it plans; a diff that fits is one part without them", async () => {
     const { dir, base, head } = repoWithBigDiff();
 
