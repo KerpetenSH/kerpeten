@@ -277,6 +277,54 @@ describe("judge flow step", () => {
     });
   });
 
+  test("once the stop probe gives an error no further judge call starts and every finding left gets a model error", async () => {
+    const refusal = new Error("plan usage stopped the request");
+    const provider: { failure: Error | undefined } = { failure: undefined };
+    const llm = fake({ B: { onRun: () => (provider.failure = refusal) } });
+    const captured = capturingLogger();
+
+    const result = await judge(
+      { ...step(llm, { parallel: 1 }, () => 0, captured.log), stop: () => provider.failure },
+      findings("A", "B", "C", "D"),
+    );
+
+    expect(llm.events).toEqual(["start A", "end A", "start B", "end B"]);
+    expect(rationales(result.outcomes)).toEqual(["A", "B", "error", "error"]);
+
+    for (const outcome of result.outcomes.slice(2)) {
+      expect(outcome).toEqual({
+        judgeError: {
+          reason: "model_error",
+          message: "the judge stopped before this finding: plan usage stopped the request",
+        },
+      });
+    }
+
+    expect(result.partialReason).toBeUndefined();
+
+    expect(
+      captured.lines.filter((line) => line.level === "warn").map((line) => [line.message, line.fields.finding]),
+    ).toEqual([
+      ["finding not judged", 3],
+      ["finding not judged", 4],
+    ]);
+  });
+
+  test("a run component that cannot be built stops the judge stage with the build's error", async () => {
+    const run = noRun();
+    const llm = fake({ A: { onRun: () => void run.ready(JudgeHarness).catch(() => undefined) } });
+
+    const judging = RunScope.enter(run, () =>
+      pool.judge(
+        { findings: findings("A", "B", "C"), patch: "", commentLanguage: "en", promptVersion: "v1" },
+        step(llm, { parallel: 1 }),
+      ),
+    );
+
+    await expect(judging).rejects.toThrow("this run was given no JudgeHarness and has no container to build one");
+    expect(llm.events).toEqual(["start A", "end A"]);
+  });
+
   test("refuses limits outside their range before any judge call", async () => {
     const bad: Partial<JudgeStepLimits>[] = [
       { parallel: 0 },

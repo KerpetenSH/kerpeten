@@ -1,4 +1,4 @@
-import type { HarnessLogger, PartialReason, UsageTally } from "@kerpetensh/harness-kit";
+import type { HarnessLogger, PartialReason } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { ReviewerFinding } from "../../review/types/review.ts";
 import type { Deadlines, ProviderLlm, UsageEntry } from "../../types/harnesses.ts";
@@ -68,6 +68,11 @@ export interface JudgeStepOptions {
   readonly now: () => number;
   readonly log: HarnessLogger;
   readonly nonce?: string;
+  /**
+   * The error that stopped the model provider for every later call, such as a ChatGPT plan refusal; asked before each
+   * judge call.
+   */
+  readonly stop?: () => Error | undefined;
 }
 
 export interface JudgeStepRequest {
@@ -99,10 +104,7 @@ export interface JudgeStepState {
   readonly request: JudgeStepRequest;
   readonly options: JudgeStepOptions;
   readonly window: Deadlines;
-  readonly slots: (JudgeSlot | undefined)[];
-  readonly usage: UsageTally;
   toolCalls: number;
-  next: number;
 }
 
 export interface JudgeStepResult {
