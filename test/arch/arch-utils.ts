@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, normalize } from "node:path";
-import { type ClassDeclaration, ModifierFlags, type Node, type SourceFile, SyntaxKind } from "typescript/unstable/ast";
+import { dirname, join, normalize, relative } from "node:path";
+import { type ClassDeclaration, type Expression, ModifierFlags, type Node, SyntaxKind } from "typescript/unstable/ast";
 import {
   isCallExpression,
   isClassDeclaration,
@@ -9,14 +9,11 @@ import {
   isDecorator,
   isGetAccessorDeclaration,
   isIdentifier,
-  isImportDeclaration,
   isMethodDeclaration,
-  isNamedImports,
   isPropertyDeclaration,
   isSetAccessorDeclaration,
-  isStringLiteral,
 } from "typescript/unstable/ast/is";
-import { API } from "typescript/unstable/async";
+import { API, type Project, SymbolFlags } from "typescript/unstable/async";
 import type { ClassFacts, StaticsReport } from "./types/arch.ts";
 
 export const ROOT = join(import.meta.dir, "..", "..");
@@ -45,12 +42,13 @@ export function sources(): readonly [string, string][] {
  * The classes that the static rule covers among the files `paths` of the TypeScript project in `root`, and each static
  * member they declare that is not a `static readonly` field: a `#` name counts as any other. The rule covers a class
  * that a component decorator marks and every class it extends, directly or through other classes, as long as that
- * class is declared in `paths`; a base from a package or a global ends the chain. Every other class, also one in the
- * file of a component, is not checked. `paths` are relative to `root`. A base imported from a file that `paths` do not
- * declare, or an `extends` that is no plain name, fails loudly.
+ * class is declared in `paths`. The compiler resolves each base, so it is found through any import, alias or re-export;
+ * a base declared outside `paths`, in a package or the standard library, ends the chain. Every other class, also one in
+ * the file of a component, is not checked. `paths` are relative to `root`. A covered class whose base the compiler
+ * cannot resolve to a class, such as a missing import or a mixin call, fails loudly.
  */
 export async function componentStatics(root: string, paths: readonly string[]): Promise<StaticsReport> {
-  const classes = new Map((await parsedClasses(root, paths)).map((facts) => [facts.key, facts]));
+  const classes = new Map((await parsedClasses(realpathSync(root), paths)).map((facts) => [facts.key, facts]));
   const covered = new Set<string>();
 
   for (const facts of classes.values()) {
@@ -60,6 +58,8 @@ export async function componentStatics(root: string, paths: readonly string[]): 
       const current = classes.get(key);
 
       if (current === undefined) throw new Error(`the base class ${key} is not declared in the checked files`);
+
+      if (current.problem !== undefined) throw new Error(current.problem);
 
       covered.add(key);
       key = current.base;
@@ -78,16 +78,15 @@ export async function componentStatics(root: string, paths: readonly string[]): 
 
 /**
  * `componentStatics` over `files`, pairs of a path and a text that are written into a new temporary project and removed
- * again afterwards.
+ * again afterwards. The project sees the packages of the repository, so a base from a package resolves.
  */
 export async function fixtureStatics(files: readonly (readonly [string, string])[]): Promise<StaticsReport> {
-  const root = mkdtempSync(join(tmpdir(), "kerpeten-statics-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "kerpeten-statics-")));
+  const packages = join(root, "node_modules");
 
   try {
-    writeFileSync(
-      join(root, "tsconfig.json"),
-      JSON.stringify({ compilerOptions: { noLib: true, types: [] }, include: ["src"] }),
-    );
+    symlinkSync(join(ROOT, "node_modules"), packages);
+    writeFileSync(join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { types: [] }, include: ["src"] }));
 
     for (const [path, text] of files) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -99,12 +98,14 @@ export async function fixtureStatics(files: readonly (readonly [string, string])
       files.map(([path]) => path),
     );
   } finally {
+    rmSync(packages, { force: true });
     rmSync(root, { recursive: true, force: true });
   }
 }
 
 async function parsedClasses(root: string, paths: readonly string[]): Promise<readonly ClassFacts[]> {
   const config = join(root, "tsconfig.json");
+  const checked: ReadonlySet<string> = new Set(paths);
   const api = new API({ cwd: root });
 
   try {
@@ -120,7 +121,29 @@ async function parsedClasses(root: string, paths: readonly string[]): Promise<re
 
       if (source === undefined) throw new Error(`${path} is not in the program of ${config}`);
 
-      found.push(...classFacts(path, source));
+      for (const node of source.statements.filter(isClassDeclaration)) {
+        const name = node.name?.text;
+
+        if (name === undefined) throw new Error(`${path}: a class has no name`);
+
+        const base = node.heritageClauses?.find((clause) => clause.token === SyntaxKind.ExtendsKeyword)?.types[0]
+          ?.expression;
+
+        found.push({
+          key: `${path}:${name}`,
+          component: (node.modifiers ?? []).some((modifier) => isComponentDecorator(modifier)),
+          ...(base === undefined
+            ? {}
+            : await baseFacts(
+                project,
+                root,
+                checked,
+                base,
+                `${path}: class ${name} extends ${source.text.slice(base.pos, base.end).trim()}`,
+              )),
+          statics: forbiddenStatics(node, source.text),
+        });
+      }
     }
 
     return found;
@@ -129,52 +152,35 @@ async function parsedClasses(root: string, paths: readonly string[]): Promise<re
   }
 }
 
-function classFacts(path: string, source: SourceFile): readonly ClassFacts[] {
-  const declarations = source.statements.filter(isClassDeclaration);
-  const local = new Set(declarations.map((node) => node.name?.text));
-  const imported = importedNames(path, source);
+async function baseFacts(
+  project: Project,
+  root: string,
+  checked: ReadonlySet<string>,
+  base: Expression,
+  described: string,
+): Promise<Pick<ClassFacts, "base" | "problem">> {
+  const unresolved = { problem: `${described}, which the check cannot resolve to a class` };
+  const found = await project.checker.getSymbolAtLocation(base);
 
-  return declarations.map((node) => {
-    const name = node.name?.text;
+  if (found === undefined) return unresolved;
 
-    if (name === undefined) throw new Error(`${path}: a class has no name`);
+  const symbol = (found.flags & SymbolFlags.Alias) !== 0 ? await project.checker.getAliasedSymbol(found) : found;
 
-    const base = node.heritageClauses?.find((clause) => clause.token === SyntaxKind.ExtendsKeyword)?.types[0]
-      ?.expression;
+  if (await project.checker.isUnknownSymbol(symbol)) return unresolved;
 
-    if (base !== undefined && !isIdentifier(base)) throw new Error(`${path}: class ${name} extends no plain name`);
+  const inside = symbol.declarations.filter((declaration) => checked.has(relative(root, declaration.path)));
 
-    const baseKey =
-      base === undefined ? undefined : local.has(base.text) ? `${path}:${base.text}` : imported.get(base.text);
+  if (inside.length === 0) return {};
 
-    return {
-      key: `${path}:${name}`,
-      component: (node.modifiers ?? []).some((modifier) => isComponentDecorator(modifier)),
-      ...(baseKey === undefined ? {} : { base: baseKey }),
-      statics: forbiddenStatics(node, source.text),
-    };
-  });
-}
+  for (const declaration of inside) {
+    const node = await declaration.resolve();
 
-function importedNames(path: string, source: SourceFile): ReadonlyMap<string, string> {
-  const names = new Map<string, string>();
-
-  for (const node of source.statements) {
-    if (!isImportDeclaration(node) || !isStringLiteral(node.moduleSpecifier)) continue;
-
-    const specifier = node.moduleSpecifier.text;
-    const bindings = node.importClause?.namedBindings;
-
-    if (!specifier.startsWith(".") || bindings === undefined || !isNamedImports(bindings)) continue;
-
-    const target = normalize(join(dirname(path), specifier));
-
-    for (const element of bindings.elements) {
-      names.set(element.name.text, `${target}:${(element.propertyName ?? element.name).text}`);
+    if (node !== undefined && isClassDeclaration(node) && node.name !== undefined) {
+      return { base: `${relative(root, declaration.path)}:${node.name.text}` };
     }
   }
 
-  return names;
+  return unresolved;
 }
 
 function isComponentDecorator(modifier: Node): boolean {

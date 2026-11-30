@@ -112,8 +112,72 @@ test("every class up the extends chain of a component within the files is checke
   expect(report.statics).toEqual(["src/root/Root.ts: class Root has static run"]);
 });
 
-test("a base class the check cannot find fails loudly", async () => {
-  const failure = await fixtureStatics([
+test("a base reached through a default import, a re-export or a namespace import is followed", async () => {
+  const report = await fixtureStatics([
+    [
+      "src/sample/Samples.ts",
+      [
+        'import Defaulted from "../base/Defaulted.ts";',
+        'import { Again } from "../base/again.ts";',
+        'import * as bases from "../base/Plain.ts";',
+        "",
+        '@Service("kerpeten:first")',
+        "export class First extends Defaulted {}",
+        "",
+        '@Service("kerpeten:second")',
+        "export class Second extends Again {}",
+        "",
+        '@Service("kerpeten:third")',
+        "export class Third extends bases.Plain {}",
+      ].join("\n"),
+    ],
+    ["src/base/Defaulted.ts", ["export default class Defaulted {", "  public static make(): void {}", "}"].join("\n")],
+    ["src/base/again.ts", 'export { Plain as Again } from "./Plain.ts";'],
+    ["src/base/Plain.ts", ["export class Plain {", "  public static build(): void {}", "}"].join("\n")],
+  ]);
+
+  expect(report.checked).toEqual([
+    "src/sample/Samples.ts:First",
+    "src/base/Defaulted.ts:Defaulted",
+    "src/sample/Samples.ts:Second",
+    "src/base/Plain.ts:Plain",
+    "src/sample/Samples.ts:Third",
+  ]);
+
+  expect(report.statics).toEqual([
+    "src/base/Defaulted.ts: class Defaulted has static make",
+    "src/base/Plain.ts: class Plain has static build",
+  ]);
+});
+
+test("a class outside every component's chain is ignored whatever it extends", async () => {
+  const report = await fixtureStatics([
+    [
+      "src/sample/Sample.ts",
+      [
+        'import * as bases from "./Plain.ts";',
+        "",
+        "function mixed<T>(base: T): T {",
+        "  return base;",
+        "}",
+        "",
+        "export class Mixed extends mixed(Error) {}",
+        "",
+        "export class Qualified extends bases.Plain {}",
+        "",
+        '@Service("kerpeten:sample")',
+        "export class Sample {}",
+      ].join("\n"),
+    ],
+    ["src/sample/Plain.ts", ["export class Plain {", "  public static build(): void {}", "}"].join("\n")],
+  ]);
+
+  expect(report.checked).toEqual(["src/sample/Sample.ts:Sample"]);
+  expect(report.statics).toEqual([]);
+});
+
+test("a base class of a component that the check cannot resolve fails loudly", async () => {
+  const missing = await fixtureStatics([
     [
       "src/sample/Sample.ts",
       [
@@ -128,5 +192,28 @@ test("a base class the check cannot find fails loudly", async () => {
     (error: unknown) => String(error),
   );
 
-  expect(failure).toContain("the base class src/sample/Gone.ts:Gone is not declared in the checked files");
+  const mixed = await fixtureStatics([
+    [
+      "src/sample/Sample.ts",
+      [
+        "function mixed<T>(base: T): T {",
+        "  return base;",
+        "}",
+        "",
+        '@Service("kerpeten:sample")',
+        "export class Sample extends mixed(Error) {}",
+      ].join("\n"),
+    ],
+  ]).then(
+    () => "no failure",
+    (error: unknown) => String(error),
+  );
+
+  expect(missing).toContain(
+    "src/sample/Sample.ts: class Sample extends Gone, which the check cannot resolve to a class",
+  );
+
+  expect(mixed).toContain(
+    "src/sample/Sample.ts: class Sample extends mixed(Error), which the check cannot resolve to a class",
+  );
 });
