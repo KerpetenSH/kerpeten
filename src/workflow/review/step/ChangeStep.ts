@@ -6,6 +6,7 @@ import { ContextPackFile } from "../../../capability/context-pack/ContextPackFil
 import { ExtraContextFile } from "../../../capability/extra-context/ExtraContextFile.ts";
 import { Git } from "../../../capability/git/Git.ts";
 import { GitDiff } from "../../../capability/git/GitDiff.ts";
+import { changedPaths } from "../../../capability/git/git-utils.ts";
 import { HeadCommit } from "../../../capability/git/HeadCommit.ts";
 import { PlatformWords } from "../../../capability/platform/PlatformWords.ts";
 import { Prompts } from "../../../harnesses/Prompts.ts";
@@ -120,7 +121,7 @@ export class ChangeStep extends FlowStepBase {
     }
 
     const changes = this.filter.apply(await this.diff.between(baseSha, head), config);
-    const changedFiles = GitDiff.changedPaths(changes.files);
+    const changedFiles = changedPaths(changes.files);
     const prompts = this.prompts.current;
 
     const basis: ReportBasis = {

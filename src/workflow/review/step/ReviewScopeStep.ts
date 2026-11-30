@@ -4,6 +4,7 @@ import { Git } from "../../../capability/git/Git.ts";
 import { GitDiff } from "../../../capability/git/GitDiff.ts";
 import { GitError } from "../../../capability/git/GitError.ts";
 import { GitTimeoutError } from "../../../capability/git/GitTimeoutError.ts";
+import { changedPaths } from "../../../capability/git/git-utils.ts";
 import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../capability/platform/PlatformError.ts";
 import { ChangeFilter } from "../../../layer/change/ChangeFilter.ts";
@@ -148,7 +149,7 @@ export class ReviewScopeStep extends FlowStepBase {
       fromSha: from,
       patch: changes.patch,
       files: changes.files,
-      changedFiles: GitDiff.changedPaths(changes.files),
+      changedFiles: changedPaths(changes.files),
       skippedFiles: changes.skipped,
       commitMessages: await this.git.commitMessages(from, head),
     };

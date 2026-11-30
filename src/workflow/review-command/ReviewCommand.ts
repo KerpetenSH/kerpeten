@@ -7,8 +7,8 @@ import {
   Workflow,
   WorkflowBase,
 } from "@kerpetensh/harness-kit";
-import { Git } from "../../capability/git/Git.ts";
 import { GitTimeoutError } from "../../capability/git/GitTimeoutError.ts";
+import { assertRevision } from "../../capability/git/git-utils.ts";
 import { PermissionGroups } from "../../capability/PermissionGroups.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
 import { errorMessage } from "../../text/text-utils.ts";
@@ -71,7 +71,7 @@ export class ReviewCommand extends WorkflowBase<ReviewFlags, After<typeof Review
 
     if (base !== undefined) {
       try {
-        Git.assertRevision(base);
+        assertRevision(base);
       } catch {
         throw new UsageError("--base must be a commit or branch name");
       }

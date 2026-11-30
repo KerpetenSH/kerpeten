@@ -1,4 +1,4 @@
-import { GitDiff } from "../../capability/git/GitDiff.ts";
+import { Patch } from "../../capability/git/Patch.ts";
 import type { LineRange } from "./types/comment.ts";
 
 /**
@@ -19,7 +19,7 @@ export class CommentableLines {
   public static of(patch: string): CommentableLines {
     const hunks = new Map<string, LineRange[]>();
 
-    for (const section of GitDiff.sections(patch)) {
+    for (const section of new Patch(patch).sections()) {
       const ranges = CommentableLines.ranges(section.text);
 
       if (ranges.length > 0) hunks.set(section.path, [...(hunks.get(section.path) ?? []), ...ranges]);

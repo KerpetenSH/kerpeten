@@ -2,6 +2,14 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, rmSync, symlinkSync } from "node:fs";
 import { Git } from "../../../src/capability/git/Git.ts";
 import { GitDiff } from "../../../src/capability/git/GitDiff.ts";
+import {
+  assertRevision,
+  changedPaths,
+  isBinary,
+  parseNameStatus,
+  unquotePath,
+} from "../../../src/capability/git/git-utils.ts";
+import { Patch } from "../../../src/capability/git/Patch.ts";
 import { runComponent } from "../../app/app-utils.ts";
 import { commit, sh, submoduleCommit, tempRepo, write } from "./git-utils.ts";
 
@@ -64,7 +72,7 @@ describe("refs", () => {
 
   test("refuses revisions that could be read as options or ranges", async () => {
     for (const bad of ["--output=/tmp/x", "-p", "a..b", "a b", "", "a\nb", "a;b"]) {
-      expect(() => Git.assertRevision(bad)).toThrow();
+      expect(() => assertRevision(bad)).toThrow();
     }
 
     await expect((await git(repo)).mergeBase("--all", "main")).rejects.toThrow();
@@ -147,15 +155,16 @@ describe("diff", () => {
   test("gives the whole patch, lockfiles and binary files included, and cuts it by the path of each section", async () => {
     const full = await (await diff(repo)).between(base, head);
 
-    expect(GitDiff.filterPatch(full.patch, (path) => GitDiff.changedPaths(full.files).includes(path))).toBe(full.patch);
-    expect(GitDiff.filterPatch(full.patch, () => false)).toBe("");
+    expect(new Patch(full.patch).filter((path) => changedPaths(full.files).includes(path))).toBe(full.patch);
+    expect(new Patch(full.patch).filter(() => false)).toBe("");
     expect(full.patch).toContain("yarn.lock");
     expect(full.patch).toContain("Binary files /dev/null and b/bin.dat differ");
 
-    const cut = GitDiff.filterPatch(full.patch, (path) => !path.endsWith(".lock") && !path.endsWith(".dat"));
+    const cut = new Patch(full.patch).filter((path) => !path.endsWith(".lock") && !path.endsWith(".dat"));
 
     expect(
-      GitDiff.sections(cut)
+      new Patch(cut)
+        .sections()
         .map((section) => section.path)
         .sort(),
     ).toEqual(["gone.ts", 'naïve "q".ts', "new name.ts", "src/a.ts"]);
@@ -170,28 +179,28 @@ describe("diff", () => {
 
   test("the sections of a patch are its files in order, each with its path, and together the whole patch", async () => {
     const full = await (await diff(repo)).between(base, head);
-    const sections = GitDiff.sections(full.patch);
+    const sections = new Patch(full.patch).sections();
 
-    expect(sections.map((section) => section.path).sort()).toEqual(GitDiff.changedPaths(full.files));
+    expect(sections.map((section) => section.path).sort()).toEqual(changedPaths(full.files));
     expect(sections.map((section) => section.path)).toContain("new name.ts");
     expect(sections.map((section) => section.path)).toContain("gone.ts");
     expect(sections.map((section) => section.path)).toContain('naïve "q".ts');
     expect(sections.every((section) => section.text.startsWith("diff --git "))).toBe(true);
     expect(sections.map((section) => section.text).join("")).toBe(full.patch);
-    expect(GitDiff.sections("")).toEqual([]);
+    expect(new Patch("").sections()).toEqual([]);
   });
 
   test("tells a binary file by git's line before the hunks of its section", async () => {
     const full = await (await diff(repo)).between(base, head);
-    const binary = GitDiff.sections(full.patch).filter((section) => GitDiff.isBinary(section));
+    const binary = new Patch(full.patch).sections().filter((section) => isBinary(section));
 
     expect(binary.map((section) => section.path)).toEqual(["bin.dat"]);
 
     const text = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n one\n+Binary files a/y and b/y differ\n";
 
-    expect(GitDiff.isBinary({ path: "x", text })).toBe(false);
-    expect(GitDiff.isBinary({ path: "x", text: text.replace(" one\n+", " one\n") })).toBe(false);
-    expect(GitDiff.isBinary({ path: "y", text: "diff --git a/y b/y\nBinary files a/y and b/y differ\n" })).toBe(true);
+    expect(isBinary({ path: "x", text })).toBe(false);
+    expect(isBinary({ path: "x", text: text.replace(" one\n+", " one\n") })).toBe(false);
+    expect(isBinary({ path: "y", text: "diff --git a/y b/y\nBinary files a/y and b/y differ\n" })).toBe(true);
   });
 
   test("a type change has two sections under one path, and a mode change and an empty file have one without a hunk", async () => {
@@ -210,16 +219,14 @@ describe("diff", () => {
       const to = commit(other, "kinds");
       const full = await (await diff(other)).between(from, to);
 
-      expect(GitDiff.changedPaths(full.files)).toEqual(["empty.gen", "keep.ts", "kind.gen", "mode.gen"]);
+      expect(changedPaths(full.files)).toEqual(["empty.gen", "keep.ts", "kind.gen", "mode.gen"]);
       expect(full.patch.match(/^diff --git a\/kind\.gen/gm)?.length).toBe(2);
 
-      expect(GitDiff.filterPatch(full.patch, (path) => GitDiff.changedPaths(full.files).includes(path))).toBe(
-        full.patch,
-      );
+      expect(new Patch(full.patch).filter((path) => changedPaths(full.files).includes(path))).toBe(full.patch);
 
-      expect(GitDiff.filterPatch(full.patch, () => false)).toBe("");
+      expect(new Patch(full.patch).filter(() => false)).toBe("");
 
-      const cut = GitDiff.filterPatch(full.patch, (path) => !path.endsWith(".gen"));
+      const cut = new Patch(full.patch).filter((path) => !path.endsWith(".gen"));
 
       expect(cut.startsWith("diff --git a/keep.ts b/keep.ts\n")).toBe(true);
       expect(cut).not.toContain(".gen");
@@ -262,15 +269,15 @@ describe("diff", () => {
       const result = await (await diff(other)).between(from, to);
 
       expect(result.files.map((file) => file.path)).toEqual(["a.ts", "vendor/x"]);
-      expect(GitDiff.sections(result.patch).map((section) => section.path)).toEqual(["a.ts", "vendor/x"]);
+      expect(new Patch(result.patch).sections().map((section) => section.path)).toEqual(["a.ts", "vendor/x"]);
       expect(result.patch).not.toContain("Submodule");
       expect(result.patch).toContain(`+Subproject commit ${"2".repeat(40)}`);
 
-      const cut = GitDiff.filterPatch(result.patch, (path) => path !== "vendor/x");
+      const cut = new Patch(result.patch).filter((path) => path !== "vendor/x");
 
       expect(cut.startsWith("diff --git a/a.ts b/a.ts\n")).toBe(true);
       expect(cut).not.toContain("vendor/x");
-      expect(GitDiff.filterPatch(result.patch, () => false)).toBe("");
+      expect(new Patch(result.patch).filter(() => false)).toBe("");
     } finally {
       rmSync(other, { recursive: true, force: true });
     }
@@ -287,7 +294,7 @@ describe("diff", () => {
       const end = commit(other, "emoji");
       const result = await (await diff(other)).between(start, end);
 
-      expect(GitDiff.changedPaths(result.files)).toEqual(['emoji 😀 "q".ts']);
+      expect(changedPaths(result.files)).toEqual(['emoji 😀 "q".ts']);
       expect(result.patch).toContain('+++ "b/emoji 😀 \\"q\\".ts"');
     } finally {
       rmSync(other, { recursive: true, force: true });
@@ -339,36 +346,40 @@ describe("environment", () => {
 
 describe("diff parsing", () => {
   test("refuses a truncated or malformed hunk", () => {
-    expect(() => GitDiff.assertComplete("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n a\n")).toThrow(
+    expect(() => new Patch("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n a\n").assertComplete()).toThrow(
       "diff ended inside a hunk",
     );
 
-    expect(() => GitDiff.assertComplete("@@ -1,2 +1,2 @@\n a\nX\n")).toThrow("unexpected line inside a hunk");
-    expect(() => GitDiff.assertComplete("@@ -1,x +1 @@\n")).toThrow("malformed hunk header");
-    expect(() => GitDiff.assertComplete("@@ -1,2 +1,2 @@\n a\n-b\n+c\n\\ No newline at end of file\n")).not.toThrow();
-    expect(() => GitDiff.assertComplete("")).not.toThrow();
+    expect(() => new Patch("@@ -1,2 +1,2 @@\n a\nX\n").assertComplete()).toThrow("unexpected line inside a hunk");
+    expect(() => new Patch("@@ -1,x +1 @@\n").assertComplete()).toThrow("malformed hunk header");
+
+    expect(() =>
+      new Patch("@@ -1,2 +1,2 @@\n a\n-b\n+c\n\\ No newline at end of file\n").assertComplete(),
+    ).not.toThrow();
+
+    expect(() => new Patch("").assertComplete()).not.toThrow();
   });
 
   test("unquotes C-style quoted paths", () => {
-    expect(GitDiff.unquotePath('"b/na\\303\\257ve \\"q\\".ts"')).toBe('b/naïve "q".ts');
-    expect(GitDiff.unquotePath('"b/tab\\there"')).toBe("b/tab\there");
-    expect(GitDiff.unquotePath("b/plain")).toBe("b/plain");
-    expect(() => GitDiff.unquotePath('"b/bad\\x"')).toThrow();
+    expect(unquotePath('"b/na\\303\\257ve \\"q\\".ts"')).toBe('b/naïve "q".ts');
+    expect(unquotePath('"b/tab\\there"')).toBe("b/tab\there");
+    expect(unquotePath("b/plain")).toBe("b/plain");
+    expect(() => unquotePath('"b/bad\\x"')).toThrow();
   });
 
   test("keeps a character outside the BMP intact in a quoted path", () => {
-    expect(GitDiff.unquotePath('"b/\\"q\\" 😀.ts"')).toBe('b/"q" 😀.ts');
-    expect(GitDiff.unquotePath('"b/😀\\t\\360\\237\\230\\200"')).toBe("b/😀\t😀");
+    expect(unquotePath('"b/\\"q\\" 😀.ts"')).toBe('b/"q" 😀.ts');
+    expect(unquotePath('"b/😀\\t\\360\\237\\230\\200"')).toBe("b/😀\t😀");
   });
 
   test("parses name-status records including renames", () => {
-    expect(GitDiff.parseNameStatus("M\0a\0R087\0b\0c\0D\0d\0")).toEqual([
+    expect(parseNameStatus("M\0a\0R087\0b\0c\0D\0d\0")).toEqual([
       { status: "modified", path: "a" },
       { status: "renamed", path: "c", oldPath: "b" },
       { status: "deleted", path: "d" },
     ]);
 
-    expect(() => GitDiff.parseNameStatus("X\0a\0")).toThrow();
-    expect(() => GitDiff.parseNameStatus("R100\0a\0")).toThrow();
+    expect(() => parseNameStatus("X\0a\0")).toThrow();
+    expect(() => parseNameStatus("R100\0a\0")).toThrow();
   });
 });

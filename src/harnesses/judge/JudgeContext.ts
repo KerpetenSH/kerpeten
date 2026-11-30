@@ -1,5 +1,5 @@
 import { Context, ContextBase, contextSpec } from "@kerpetensh/harness-kit";
-import { GitDiff } from "../../capability/git/GitDiff.ts";
+import { Patch } from "../../capability/git/Patch.ts";
 import { cut, shortLine } from "../../text/text-utils.ts";
 import type { ReviewerFinding } from "../review/types/review.ts";
 import type { FileDiff, JudgeContextSpec, JudgeRequest } from "./types/judge.ts";
@@ -46,7 +46,7 @@ export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeRequest> {
 
   public static fileDiff(patch: string, file: string): FileDiff {
     const spec = contextSpec(JudgeContext);
-    const kept = GitDiff.filterPatch(patch, (path) => path === file);
+    const kept = new Patch(patch).filter((path) => path === file);
 
     if (kept.startsWith(spec.DIFF_HEADER)) return { text: kept, found: true };
 

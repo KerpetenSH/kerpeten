@@ -1,5 +1,6 @@
 import { Service } from "@asenajs/ioc";
-import { GitDiff } from "../../capability/git/GitDiff.ts";
+import { isBinary } from "../../capability/git/git-utils.ts";
+import { Patch } from "../../capability/git/Patch.ts";
 import type { ChangedFile, DiffResult } from "../../capability/git/types/git.ts";
 import { MechanicalFiles } from "./MechanicalFiles.ts";
 import type { ChangeFilterLists, FilteredChange, SkippedFile } from "./types/change.ts";
@@ -25,7 +26,8 @@ import type { ChangeFilterLists, FilteredChange, SkippedFile } from "./types/cha
 @Service("kerpeten:change-filter")
 export class ChangeFilter {
   public apply(diff: DiffResult, lists: ChangeFilterLists): FilteredChange {
-    const sections = GitDiff.sections(diff.patch);
+    const patch = new Patch(diff.patch);
+    const sections = patch.sections();
     const listed = new Set(diff.files.map((file) => file.path));
     const unlisted = sections.find((section) => !listed.has(section.path));
 
@@ -33,7 +35,7 @@ export class ChangeFilter {
       throw new Error(`the patch has a section for ${JSON.stringify(unlisted.path)}, which is not a changed file`);
     }
 
-    const binary = new Set(sections.filter((section) => GitDiff.isBinary(section)).map((section) => section.path));
+    const binary = new Set(sections.filter((section) => isBinary(section)).map((section) => section.path));
     const files: ChangedFile[] = [];
     const skipped: SkippedFile[] = [];
 
@@ -48,7 +50,7 @@ export class ChangeFilter {
 
     return {
       files,
-      patch: GitDiff.filterPatch(diff.patch, (path) => kept.has(path)),
+      patch: patch.filter((path) => kept.has(path)),
       skipped: skipped.sort((one, other) => ChangeFilter.byPath(one.path, other.path)),
     };
   }

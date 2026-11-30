@@ -1,5 +1,5 @@
 import { Service } from "@asenajs/ioc";
-import { GitDiff } from "../../capability/git/GitDiff.ts";
+import { Patch } from "../../capability/git/Patch.ts";
 import type { ChangedFile, DiffResult, PatchSection } from "../../capability/git/types/git.ts";
 import { TestFiles } from "./TestFiles.ts";
 import type { DiffGroup, DiffGroups, GroupLimits, GroupUnit } from "./types/group.ts";
@@ -30,7 +30,7 @@ export class ChangeGrouper {
   public group(change: DiffResult, tests: readonly string[], limits: GroupLimits): DiffGroups {
     this.assertLimits(limits);
 
-    const sections = GitDiff.sections(change.patch);
+    const sections = new Patch(change.patch).sections();
     const units = this.units(change, sections);
     const testFiles = new TestFiles(tests);
 
@@ -140,7 +140,7 @@ export class ChangeGrouper {
 
   /**
    * The groups of `groups`, in their order, each with its patch: the text before the first section, then every section
-   * of the group's paths in the diff's order, as `GitDiff.filterPatch` gives it, from one walk over the sections.
+   * of the group's paths in the diff's order, as `Patch.filter` gives it, from one walk over the sections.
    */
   private assemble(
     patch: string,
