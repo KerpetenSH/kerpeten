@@ -4,13 +4,13 @@ import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { ChatGptAuthFile } from "../../../capability/chatgpt/ChatGptAuthFile.ts";
 import { ChatGptOAuth } from "../../../capability/chatgpt/ChatGptOAuth.ts";
-import { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import { ConfigLoader } from "../../../capability/config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
 import { RipgrepSearch } from "../../../capability/repo/RipgrepSearch.ts";
 import type { PromptRole } from "../../../harnesses/types/harnesses.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
 import { ModelKeys } from "../../review-command/ModelKeys.ts";
+import { planFailureMessage } from "../../workflow-utils.ts";
 import type { InitWriteStep } from "./InitWriteStep.ts";
 
 /**
@@ -34,6 +34,9 @@ export class InitCheckStep extends FlowStepBase {
   @Inject(ChatGptAuthFile)
   private readonly file!: ChatGptAuthFile;
 
+  @Inject(ModelKeys)
+  private readonly keys!: ModelKeys;
+
   public execute(state: After<typeof InitWriteStep>) {
     const { io } = this;
 
@@ -49,7 +52,7 @@ export class InitCheckStep extends FlowStepBase {
     return {};
   }
 
-  private static roleText(roles: readonly PromptRole[]): string {
+  private roleText(roles: readonly PromptRole[]): string {
     return roles.join(" and ");
   }
 
@@ -58,7 +61,7 @@ export class InitCheckStep extends FlowStepBase {
 
     for (const role of ["reviewer", "judge"] as const) {
       const model = config.models[role];
-      const need = model.provider === "chatgpt" ? InitCheckStep.CHATGPT : ModelKeys.keyEnvName(model);
+      const need = model.provider === "chatgpt" ? InitCheckStep.CHATGPT : this.keys.keyEnvName(model);
 
       needs.set(need, [...(needs.get(need) ?? []), role]);
     }
@@ -72,14 +75,15 @@ export class InitCheckStep extends FlowStepBase {
   }
 
   private ripgrepLine(): string {
-    if (RipgrepSearch.onPath(this.env.PATH ?? RipgrepSearch.FALLBACK_PATH)) return "ok: ripgrep (rg) is on PATH";
+    if (Bun.which(RipgrepSearch.COMMAND, { PATH: this.env.PATH ?? RipgrepSearch.FALLBACK_PATH }) !== null)
+      return "ok: ripgrep (rg) is on PATH";
 
     return "missing: ripgrep (rg) is not on PATH; install it: https://github.com/BurntSushi/ripgrep";
   }
 
   private keyLine(name: string, roles: readonly PromptRole[]): string {
     const value = this.env[name];
-    const who = InitCheckStep.roleText(roles);
+    const who = this.roleText(roles);
 
     if (value !== undefined && value.trim() !== "") return `ok: ${name} is set (${who})`;
 
@@ -87,7 +91,7 @@ export class InitCheckStep extends FlowStepBase {
   }
 
   private signInLine(roles: readonly PromptRole[]): string {
-    const who = InitCheckStep.roleText(roles);
+    const who = this.roleText(roles);
 
     try {
       const tokens = this.file.read()?.tokens;
@@ -100,7 +104,7 @@ export class InitCheckStep extends FlowStepBase {
 
       return `ok: signed in to ChatGPT (${who})`;
     } catch (error) {
-      return `missing: the ChatGPT sign-in cannot be used (${who}): ${terminalLine(ChatGptPlan.failureMessage(error))}`;
+      return `missing: the ChatGPT sign-in cannot be used (${who}): ${terminalLine(planFailureMessage(error))}`;
     }
   }
 }

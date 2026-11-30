@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, rmSync, symlinkSync } from "node:fs";
 import { GitDiff } from "../../../src/capability/git/GitDiff.ts";
+import { changedPaths } from "../../../src/capability/git/git-utils.ts";
+import { Patch } from "../../../src/capability/git/Patch.ts";
 import type { DiffResult } from "../../../src/capability/git/types/git.ts";
 import { ChangeFilter } from "../../../src/layer/change/ChangeFilter.ts";
 import { runComponent } from "../../app/app-utils.ts";
@@ -272,7 +274,7 @@ describe("change filter on a diff of git", () => {
     const full = await diffOf(dir, base, head);
     const result = filter.apply(full, { ignore: ["docs/**", "*.lock"], include: [] });
 
-    expect(GitDiff.changedPaths(result.files)).toEqual(["gone.ts", 'naïve "q".ts', "new name.ts", "src/a.ts"]);
+    expect(changedPaths(result.files)).toEqual(["gone.ts", 'naïve "q".ts', "new name.ts", "src/a.ts"]);
 
     expect(result.skipped).toEqual([
       { path: "bin.dat", rule: "binary" },
@@ -291,7 +293,8 @@ describe("change filter on a diff of git", () => {
     const kept = new Set(result.files.map((file) => file.path));
 
     expect(result.patch).toBe(
-      GitDiff.sections(full.patch)
+      new Patch(full.patch)
+        .sections()
         .filter((section) => kept.has(section.path))
         .map((section) => section.text)
         .join(""),
@@ -325,7 +328,7 @@ describe("change filter on a diff of git", () => {
 
     const result = filter.apply(full, { ignore: ["*.gen"], include: [] });
 
-    expect(GitDiff.changedPaths(result.files)).toEqual(["keep.ts"]);
+    expect(changedPaths(result.files)).toEqual(["keep.ts"]);
     expect(result.patch.startsWith("diff --git a/keep.ts b/keep.ts\n")).toBe(true);
     expect(result.patch).not.toContain(".gen");
 
@@ -378,11 +381,11 @@ describe("change filter on a diff of git", () => {
       { path: "old.dat", rule: "binary" },
     ]);
 
-    expect(GitDiff.changedPaths(result.files)).toEqual(["notes.txt", "words.txt"]);
+    expect(changedPaths(result.files)).toEqual(["notes.txt", "words.txt"]);
     expect(result.patch).toContain("+Binary files a/blob.dat and b/blob.dat differ\n");
     expect(result.patch).toContain("+Binary files /dev/null and b/words.txt differ\n");
     expect(result.patch).not.toContain("\nBinary files ");
-    expect(GitDiff.sections(result.patch).map((section) => section.path)).toEqual(["notes.txt", "words.txt"]);
+    expect(new Patch(result.patch).sections().map((section) => section.path)).toEqual(["notes.txt", "words.txt"]);
 
     const included = filter.apply(diff, { ignore: [], include: ["*.dat"] });
 

@@ -4,6 +4,7 @@ import { Capability, CapabilityBase, OnFlowStart, RunValue, Use } from "@kerpete
 import { exists, regularFile } from "../../files/files-utils.ts";
 import { Git } from "../git/Git.ts";
 import { HeadCommit } from "../git/HeadCommit.ts";
+import { absolutePath, touchesGit } from "./repo-utils.ts";
 import type { Jail, JailIndex, JailResult, TrackedSets } from "./types/repo.ts";
 
 /**
@@ -53,16 +54,16 @@ export class RepoJail extends CapabilityBase implements Jail {
 
     if (!lstatSync(root).isDirectory()) throw new Error(`${this.repo} is not a directory`);
 
-    const { files, dirs } = RepoJail.trackedSets(await this.git.trackedFiles(this.head.sha));
+    const { files, dirs } = this.trackedSets(await this.git.trackedFiles(this.head.sha));
 
     this.indexed = { root, files: [...files].sort(), trackedFiles: files, trackedDirs: dirs };
   }
 
-  private static inside(root: string, target: string): boolean {
+  private inside(root: string, target: string): boolean {
     return target === root || target.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
   }
 
-  private static missing(root: string, path: string, hops = 0): JailResult {
+  private missing(root: string, path: string, hops = 0): JailResult {
     let existing = path;
 
     while (!exists(existing) && dirname(existing) !== existing) existing = dirname(existing);
@@ -73,20 +74,19 @@ export class RepoJail extends CapabilityBase implements Jail {
     try {
       real = realpathSync(existing);
     } catch {
-      return RepoJail.dangling(root, existing, rest, hops);
+      return this.dangling(root, existing, rest, hops);
     }
 
     const target = resolve(real, rest);
 
-    if (!RepoJail.inside(root, target)) return { ok: false, error: "path is outside the repository" };
+    if (!this.inside(root, target)) return { ok: false, error: "path is outside the repository" };
 
-    if (RepoJail.touchesGit(relative(root, target)))
-      return { ok: false, error: "the .git directory is not accessible" };
+    if (touchesGit(relative(root, target))) return { ok: false, error: "the .git directory is not accessible" };
 
     return { ok: false, error: "path does not exist" };
   }
 
-  private static dangling(root: string, link: string, rest: string, hops: number): JailResult {
+  private dangling(root: string, link: string, rest: string, hops: number): JailResult {
     let target: string;
     let dir: string;
 
@@ -97,21 +97,21 @@ export class RepoJail extends CapabilityBase implements Jail {
       return { ok: false, error: "path cannot be resolved" };
     }
 
-    if (!RepoJail.inside(root, dir)) return { ok: false, error: "path is outside the repository" };
-    if (RepoJail.touchesGit(relative(root, dir))) return { ok: false, error: "the .git directory is not accessible" };
+    if (!this.inside(root, dir)) return { ok: false, error: "path is outside the repository" };
+    if (touchesGit(relative(root, dir))) return { ok: false, error: "the .git directory is not accessible" };
     if (hops >= RepoJail.MAX_LINK_HOPS) return { ok: false, error: "path cannot be resolved" };
 
     const next = isAbsolute(target) ? target : `${dir}${sep}${target}`;
 
-    return RepoJail.missing(root, rest === "" ? next : `${next}${sep}${rest}`, hops + 1);
+    return this.missing(root, rest === "" ? next : `${next}${sep}${rest}`, hops + 1);
   }
 
-  private static trackedSets(tracked: readonly string[]): TrackedSets {
+  private trackedSets(tracked: readonly string[]): TrackedSets {
     const files = new Set<string>();
     const dirs = new Set<string>();
 
     for (const path of tracked) {
-      if (path === "" || RepoJail.touchesGit(path)) continue;
+      if (path === "" || touchesGit(path)) continue;
 
       files.add(path);
 
@@ -128,14 +128,6 @@ export class RepoJail extends CapabilityBase implements Jail {
     }
 
     return { files, dirs };
-  }
-
-  public static touchesGit(relativePath: string): boolean {
-    return relativePath.split(/[\\/]/).some((part) => part.toLowerCase() === ".git");
-  }
-
-  public static absolutePath(input: string): boolean {
-    return isAbsolute(input) || /^[A-Za-z]:/.test(input) || input.startsWith("\\");
   }
 
   public tracked(path: string): boolean {
@@ -163,18 +155,17 @@ export class RepoJail extends CapabilityBase implements Jail {
     if (input.includes("\0")) return { ok: false, error: "path must not contain NUL" };
     if (input.length > RepoJail.MAX_PATH_LENGTH) return { ok: false, error: "path is too long" };
 
-    if (RepoJail.absolutePath(input)) {
+    if (absolutePath(input)) {
       return { ok: false, error: "path must be relative to the repository root" };
     }
 
     const lexical = join(root, input === "" ? "." : input);
 
-    if (!RepoJail.inside(root, lexical)) return { ok: false, error: "path is outside the repository" };
+    if (!this.inside(root, lexical)) return { ok: false, error: "path is outside the repository" };
 
-    if (RepoJail.touchesGit(relative(root, lexical)))
-      return { ok: false, error: "the .git directory is not accessible" };
+    if (touchesGit(relative(root, lexical))) return { ok: false, error: "the .git directory is not accessible" };
 
-    if (!existsSync(lexical)) return RepoJail.missing(root, lexical);
+    if (!existsSync(lexical)) return this.missing(root, lexical);
 
     let real: string;
 
@@ -184,11 +175,11 @@ export class RepoJail extends CapabilityBase implements Jail {
       return { ok: false, error: "path cannot be resolved" };
     }
 
-    if (!RepoJail.inside(root, real)) return { ok: false, error: "path is outside the repository" };
+    if (!this.inside(root, real)) return { ok: false, error: "path is outside the repository" };
 
     const rel = relative(root, real);
 
-    if (RepoJail.touchesGit(rel)) return { ok: false, error: "the .git directory is not accessible" };
+    if (touchesGit(rel)) return { ok: false, error: "the .git directory is not accessible" };
 
     const relativePath = rel === "" ? "." : rel.split(sep).join("/");
 

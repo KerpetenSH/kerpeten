@@ -26,7 +26,7 @@ export class ExtraContextFile extends CapabilityBase {
   @Inject(Names.STDIN)
   private readonly stdin!: Instances[Names.STDIN];
 
-  public static check(source: string, text: string): ExtraContextResult {
+  private check(source: string, text: string): ExtraContextResult {
     const max = ExtraContextFile.MAX_CHARS;
 
     if (text.includes("\0")) return { ok: false, error: `${source}: not plain text, it holds a NUL character` };
@@ -40,12 +40,12 @@ export class ExtraContextFile extends CapabilityBase {
   }
 
   public async read(source: string): Promise<ExtraContextResult> {
-    const read = source === ExtraContextFile.STDIN ? await this.readStdin() : ExtraContextFile.readFile(source);
+    const read = source === ExtraContextFile.STDIN ? await this.readStdin() : this.readFile(source);
 
-    return read.ok ? ExtraContextFile.check(source === ExtraContextFile.STDIN ? "stdin" : source, read.text) : read;
+    return read.ok ? this.check(source === ExtraContextFile.STDIN ? "stdin" : source, read.text) : read;
   }
 
-  private static readFile(path: string): ExtraContextResult {
+  private readFile(path: string): ExtraContextResult {
     const file = readText(path, ExtraContextFile.MAX_BYTES);
 
     if (file.ok) return file;

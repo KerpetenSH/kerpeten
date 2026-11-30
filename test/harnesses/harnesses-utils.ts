@@ -5,7 +5,7 @@ import { quietLogger } from "../test-utils.ts";
 import { CapturingLogger } from "./CapturingLogger.ts";
 import type { CapturedLine } from "./types/harnesses.ts";
 
-export const log = Logger.silent();
+export const log = new Logger({ level: "error", write: () => {} });
 
 export function capturingLogger(): { readonly log: Logger; readonly lines: CapturedLine[] } {
   const lines: CapturedLine[] = [];

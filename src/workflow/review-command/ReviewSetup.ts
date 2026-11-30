@@ -12,6 +12,7 @@ import { GitTimeoutError } from "../../capability/git/GitTimeoutError.ts";
 import { RipgrepSearch } from "../../capability/repo/RipgrepSearch.ts";
 import type { PromptRole, ProviderLlm } from "../../harnesses/types/harnesses.ts";
 import { errorMessage } from "../../text/text-utils.ts";
+import { planFailureMessage } from "../workflow-utils.ts";
 import { ModelKeys } from "./ModelKeys.ts";
 import type { ReviewPreparation } from "./types/review-command.ts";
 
@@ -93,7 +94,7 @@ export class ReviewSetup {
 
       return this.chatgpt;
     } catch (error) {
-      throw new UsageError(ChatGptPlan.failureMessage(error));
+      throw new UsageError(planFailureMessage(error));
     }
   }
 

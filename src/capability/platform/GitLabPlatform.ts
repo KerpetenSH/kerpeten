@@ -3,6 +3,7 @@ import { terminalLine } from "../../text/text-utils.ts";
 import { CommentRef } from "./CommentRef.ts";
 import { GitLabCli } from "./GitLabCli.ts";
 import { PlatformError } from "./PlatformError.ts";
+import { gitlabFailure, gitlabStopped } from "./platform-utils.ts";
 import { gitlabDiscussionSchema, gitlabMergeRequestSchema } from "./schemas/gitlab-schema.ts";
 import type { GitLabDiscussion, GitLabMergeRequest, GitLabNote, GitLabPlace, GitLabPosition } from "./types/gitlab.ts";
 import type {
@@ -46,26 +47,26 @@ export class GitLabPlatform extends GitLabCli implements Platform {
 
   private static readonly WEB_PATH = /^\/(.+?)(?:\/-)?\/merge_requests\/[0-9]+\/?$/;
 
-  private static unreadable(number: number, reason: string): PlatformError {
+  private unreadable(number: number, reason: string): PlatformError {
     return new PlatformError("failed", `the answer of glab for merge request ${number} cannot be read: ${reason}`);
   }
 
   /** The address of the merge request on the web, which names its host and the path of its project. */
-  private static web(mergeRequest: GitLabMergeRequest): URL {
+  private web(mergeRequest: GitLabMergeRequest): URL {
     let url: URL;
 
     try {
       url = new URL(mergeRequest.web_url);
     } catch {
-      throw GitLabPlatform.unreadable(mergeRequest.iid, "web_url is no URL");
+      throw this.unreadable(mergeRequest.iid, "web_url is no URL");
     }
 
-    if (url.host === "") throw GitLabPlatform.unreadable(mergeRequest.iid, "web_url has no host");
+    if (url.host === "") throw this.unreadable(mergeRequest.iid, "web_url has no host");
 
     return url;
   }
 
-  private static state(mergeRequest: GitLabMergeRequest): MergeRequestState {
+  private state(mergeRequest: GitLabMergeRequest): MergeRequestState {
     if (mergeRequest.state === "locked") {
       throw new PlatformError(
         "failed",
@@ -77,7 +78,7 @@ export class GitLabPlatform extends GitLabCli implements Platform {
   }
 
   /** The side a position is on: the file before the change only for a line the change removed. */
-  private static side(position: GitLabPosition): PlatformSide {
+  private side(position: GitLabPosition): PlatformSide {
     const removed = position.position_type === "text" && (position.new_line ?? undefined) === undefined;
 
     return removed && (position.old_line ?? undefined) !== undefined ? "old" : "new";
@@ -88,7 +89,7 @@ export class GitLabPlatform extends GitLabCli implements Platform {
    * whole file. An end of the range that has no line on that side takes the position's own line, which is the last
    * line of the range; so a range whose first line is on the other side gives its last line alone.
    */
-  private static lines(position: GitLabPosition, side: PlatformSide): PlatformLines | null {
+  private lines(position: GitLabPosition, side: PlatformSide): PlatformLines | null {
     const own = (side === "old" ? position.old_line : position.new_line) ?? undefined;
 
     if (position.position_type !== "text" || own === undefined) return null;
@@ -109,9 +110,9 @@ export class GitLabPlatform extends GitLabCli implements Platform {
    * lines with their side, the old side for a note on a line the change removed. A note on a whole file has no lines
    * and no side.
    */
-  private static place(position: GitLabPosition): GitLabPlace {
-    const side = GitLabPlatform.side(position);
-    const lines = GitLabPlatform.lines(position, side);
+  private place(position: GitLabPosition): GitLabPlace {
+    const side = this.side(position);
+    const lines = this.lines(position, side);
 
     return {
       file: position.new_path ?? position.old_path ?? null,
@@ -121,10 +122,10 @@ export class GitLabPlatform extends GitLabCli implements Platform {
     };
   }
 
-  private static comment(note: GitLabNote, replyTo: string | null): PlatformComment {
+  private comment(note: GitLabNote, replyTo: string | null): PlatformComment {
     const position = note.position ?? undefined;
     const none: GitLabPlace = { file: null, lines: null, side: null, commit: null };
-    const place = position === undefined ? none : GitLabPlatform.place(position);
+    const place = position === undefined ? none : this.place(position);
 
     return {
       id: String(note.id),
@@ -139,13 +140,13 @@ export class GitLabPlatform extends GitLabCli implements Platform {
   }
 
   /** The comments of one discussion: its notes without GitLab's own event lines; every note after the first answers the first. */
-  private static thread(discussion: GitLabDiscussion): PlatformComment[] {
+  private thread(discussion: GitLabDiscussion): PlatformComment[] {
     const notes = discussion.notes.filter((note) => !note.system);
     const first = notes[0];
 
     if (first === undefined) return [];
 
-    return notes.map((note, index) => GitLabPlatform.comment(note, index === 0 ? null : String(first.id)));
+    return notes.map((note, index) => this.comment(note, index === 0 ? null : String(first.id)));
   }
 
   /**
@@ -155,23 +156,23 @@ export class GitLabPlatform extends GitLabCli implements Platform {
    * answer of another project is an error too.
    */
   public async mergeRequest(number: number): Promise<MergeRequest> {
-    GitLabCli.assertNumber(number);
+    this.assertNumber(number);
 
     const project = await this.project();
     const result = await this.get(project, [`projects/${project.segment}/merge_requests/${number}`]);
 
     if (result.kind !== "exited") {
-      throw new PlatformError("failed", `merge request ${number} was not read: ${GitLabCli.stopped(result)}`);
+      throw new PlatformError("failed", `merge request ${number} was not read: ${gitlabStopped(result)}`);
     }
 
-    if (result.exitCode !== 0) throw GitLabCli.failure(result, number, project);
+    if (result.exitCode !== 0) throw gitlabFailure(result, number, project);
 
     let answer: unknown;
 
     try {
       answer = JSON.parse(result.stdout.toString("utf8"));
     } catch {
-      throw GitLabPlatform.unreadable(number, "it is no JSON");
+      throw this.unreadable(number, "it is no JSON");
     }
 
     const parsed = gitlabMergeRequestSchema.safeParse(answer);
@@ -179,19 +180,19 @@ export class GitLabPlatform extends GitLabCli implements Platform {
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
 
-      throw GitLabPlatform.unreadable(number, `${issue?.path.join(".") ?? ""}: ${issue?.message ?? "not as expected"}`);
+      throw this.unreadable(number, `${issue?.path.join(".") ?? ""}: ${issue?.message ?? "not as expected"}`);
     }
 
     const mergeRequest = parsed.data;
 
     if (mergeRequest.iid !== number) {
-      throw GitLabPlatform.unreadable(number, `it is merge request ${mergeRequest.iid}`);
+      throw this.unreadable(number, `it is merge request ${mergeRequest.iid}`);
     }
 
-    const web = GitLabPlatform.web(mergeRequest);
+    const web = this.web(mergeRequest);
     const webPath = GitLabPlatform.WEB_PATH.exec(web.pathname)?.[1];
 
-    if (webPath === undefined) throw GitLabPlatform.unreadable(number, "web_url names no project");
+    if (webPath === undefined) throw this.unreadable(number, "web_url names no project");
 
     if (!project.is(webPath)) {
       throw new PlatformError(
@@ -200,7 +201,7 @@ export class GitLabPlatform extends GitLabCli implements Platform {
       );
     }
 
-    const state = GitLabPlatform.state(mergeRequest);
+    const state = this.state(mergeRequest);
 
     if (mergeRequest.sha === null || mergeRequest.diff_refs === null) {
       throw new PlatformError(
@@ -243,7 +244,7 @@ export class GitLabPlatform extends GitLabCli implements Platform {
    * throw a `PlatformError`, because then nothing can be read.
    */
   public async comments(number: number): Promise<PlatformComments> {
-    GitLabCli.assertNumber(number);
+    this.assertNumber(number);
 
     const project = await this.project();
 
@@ -255,7 +256,7 @@ export class GitLabPlatform extends GitLabCli implements Platform {
     );
 
     return {
-      comments: discussions.items.flatMap((discussion) => GitLabPlatform.thread(discussion)),
+      comments: discussions.items.flatMap((discussion) => this.thread(discussion)),
       complete: discussions.problems.length === 0,
       problems: discussions.problems,
     };

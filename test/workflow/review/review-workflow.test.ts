@@ -9,6 +9,7 @@ import type { KerpetenConfig } from "../../../src/capability/config/types/config
 import { ContextPackFile } from "../../../src/capability/context-pack/ContextPackFile.ts";
 import { PermissionGroups } from "../../../src/capability/PermissionGroups.ts";
 import { RepoJail } from "../../../src/capability/repo/RepoJail.ts";
+import { deadlines } from "../../../src/harnesses/harnesses-utils.ts";
 import type { JudgeOutput } from "../../../src/harnesses/judge/types/judge.ts";
 import { ReviewInputError } from "../../../src/harnesses/review/ReviewInputError.ts";
 import type { ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
@@ -875,12 +876,12 @@ describe("local review", () => {
   });
 
   test("the deadlines leave the final call a reserve", () => {
-    expect(ReviewWorkflow.deadlines(1000, 20)).toEqual({
+    expect(deadlines(1000, 20)).toEqual({
       stepDeadline: 1000 + 15 * 60_000,
       finalizeDeadline: 1000 + 20 * 60_000,
     });
 
-    expect(ReviewWorkflow.deadlines(0, 1)).toEqual({ stepDeadline: 45_000, finalizeDeadline: 60_000 });
+    expect(deadlines(0, 1)).toEqual({ stepDeadline: 45_000, finalizeDeadline: 60_000 });
   });
 });
 

@@ -1,5 +1,6 @@
 import { Service } from "@asenajs/ioc";
-import { GitDiff } from "../../capability/git/GitDiff.ts";
+import { isBinary } from "../../capability/git/git-utils.ts";
+import { Patch } from "../../capability/git/Patch.ts";
 import type { ChangedFile, DiffResult } from "../../capability/git/types/git.ts";
 import { MechanicalFiles } from "./MechanicalFiles.ts";
 import type { ChangeFilterLists, FilteredChange, SkippedFile } from "./types/change.ts";
@@ -25,7 +26,8 @@ import type { ChangeFilterLists, FilteredChange, SkippedFile } from "./types/cha
 @Service("kerpeten:change-filter")
 export class ChangeFilter {
   public apply(diff: DiffResult, lists: ChangeFilterLists): FilteredChange {
-    const sections = GitDiff.sections(diff.patch);
+    const patch = new Patch(diff.patch);
+    const sections = patch.sections();
     const listed = new Set(diff.files.map((file) => file.path));
     const unlisted = sections.find((section) => !listed.has(section.path));
 
@@ -33,12 +35,12 @@ export class ChangeFilter {
       throw new Error(`the patch has a section for ${JSON.stringify(unlisted.path)}, which is not a changed file`);
     }
 
-    const binary = new Set(sections.filter((section) => GitDiff.isBinary(section)).map((section) => section.path));
+    const binary = new Set(sections.filter((section) => isBinary(section)).map((section) => section.path));
     const files: ChangedFile[] = [];
     const skipped: SkippedFile[] = [];
 
     for (const file of diff.files) {
-      const skip = ChangeFilter.skip(file.path, binary.has(file.path), lists);
+      const skip = this.skip(file.path, binary.has(file.path), lists);
 
       if (skip === undefined) files.push(file);
       else skipped.push(skip);
@@ -48,30 +50,30 @@ export class ChangeFilter {
 
     return {
       files,
-      patch: GitDiff.filterPatch(diff.patch, (path) => kept.has(path)),
-      skipped: skipped.sort((one, other) => ChangeFilter.byPath(one.path, other.path)),
+      patch: patch.filter((path) => kept.has(path)),
+      skipped: skipped.sort((one, other) => this.byPath(one.path, other.path)),
     };
   }
 
-  private static skip(path: string, binary: boolean, lists: ChangeFilterLists): SkippedFile | undefined {
-    if (ChangeFilter.firstMatch(path, lists.include) !== undefined) return undefined;
+  private skip(path: string, binary: boolean, lists: ChangeFilterLists): SkippedFile | undefined {
+    if (this.firstMatch(path, lists.include) !== undefined) return undefined;
 
     for (const { rule, patterns } of MechanicalFiles.RULES) {
-      if (ChangeFilter.firstMatch(path, patterns) !== undefined) return { path, rule };
+      if (this.firstMatch(path, patterns) !== undefined) return { path, rule };
     }
 
     if (binary) return { path, rule: "binary" };
 
-    const pattern = ChangeFilter.firstMatch(path, lists.ignore);
+    const pattern = this.firstMatch(path, lists.ignore);
 
     return pattern === undefined ? undefined : { path, rule: "ignore", pattern };
   }
 
-  private static firstMatch(path: string, patterns: readonly string[]): string | undefined {
+  private firstMatch(path: string, patterns: readonly string[]): string | undefined {
     return patterns.find((pattern) => new Bun.Glob(pattern).match(path));
   }
 
-  private static byPath(one: string, other: string): number {
+  private byPath(one: string, other: string): number {
     if (one === other) return 0;
 
     return one < other ? -1 : 1;

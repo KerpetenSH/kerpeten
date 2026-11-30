@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { shortLine, terminalLine } from "../../text/text-utils.ts";
-import { GitLabCli } from "./GitLabCli.ts";
+import { gitlabFailure, gitlabSaid } from "./platform-utils.ts";
 import { gitlabDraftSchema, gitlabWriteErrorSchema, gitlabWrittenNoteSchema } from "./schemas/gitlab-schema.ts";
 import type {
   GitLabDraftResult,
@@ -125,10 +125,10 @@ export class GitLabWriteAnswer {
     const { project, number } = target;
     const parsed = gitlabWriteErrorSchema.safeParse(GitLabWriteAnswer.json(read));
     const message = GitLabWriteAnswer.message(parsed.success ? parsed.data : undefined);
-    const stderr = GitLabCli.said(read);
+    const stderr = gitlabSaid(read);
     const status = GitLabWriteAnswer.status(stderr, message, read.stdout.toString("utf8"));
     const said = shortLine(terminalLine(message ?? stderr), GitLabWriteAnswer.MAX_TEXT);
-    const failure = GitLabCli.failure(read, number, project);
+    const failure = gitlabFailure(read, number, project);
     const account = `the account glab is signed in to ${project.host} with`;
 
     if (failure.kind === "signed_out") return { kind: "rejected", reason: failure.message };

@@ -33,20 +33,20 @@ export class ChatGptSignIn extends CapabilityBase {
   @Inject(Names.NOW)
   private readonly now!: Instances[Names.NOW];
 
-  private static page(ok: boolean): Response {
+  private page(ok: boolean): Response {
     return new Response(ok ? ChatGptSignIn.PAGE_DONE : ChatGptSignIn.PAGE_FAILED, {
       status: ok ? 200 : 400,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
     });
   }
 
-  private static refusedNote(refused: number): string {
+  private refusedNote(refused: number): string {
     if (refused === 0) return "";
 
     return ` (${refused} callback${refused === 1 ? "" : "s"} of another sign-in ${refused === 1 ? "was" : "were"} refused)`;
   }
 
-  private static callback(url: URL, registering: boolean, savedClientId?: string): CallbackOutcome {
+  private callback(url: URL, registering: boolean, savedClientId?: string): CallbackOutcome {
     const error = url.searchParams.get("error");
 
     if (error !== null) {
@@ -106,14 +106,14 @@ export class ChatGptSignIn extends CapabilityBase {
         if (url.searchParams.get("state") !== state) {
           refused++;
 
-          return ChatGptSignIn.page(false);
+          return this.page(false);
         }
 
-        const outcome = ChatGptSignIn.callback(url, registering, base.client_id);
+        const outcome = this.callback(url, registering, base.client_id);
 
         resolve(outcome);
 
-        return outcome.ok ? signedIn.promise.then(ChatGptSignIn.page) : ChatGptSignIn.page(false);
+        return outcome.ok ? signedIn.promise.then((ok) => this.page(ok)) : this.page(false);
       },
     });
 
@@ -121,7 +121,7 @@ export class ChatGptSignIn extends CapabilityBase {
     const timeout = options.timeoutMs ?? ChatGptSignIn.DEFAULT_TIMEOUT_MS;
 
     const timer = setTimeout(
-      () => resolve({ ok: false, error: `no answer from the browser in time${ChatGptSignIn.refusedNote(refused)}` }),
+      () => resolve({ ok: false, error: `no answer from the browser in time${this.refusedNote(refused)}` }),
       timeout,
     );
 

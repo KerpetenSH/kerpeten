@@ -22,13 +22,13 @@ export class GrepTool extends RepoTool {
   @Use(RipgrepSearch)
   private readonly ripgrep!: RipgrepSearch;
 
-  private static truncated(found: readonly GrepMatch[]): unknown {
+  private truncated(found: readonly GrepMatch[]): unknown {
     const matches = found.slice(0, RepoLimits.GREP_MAX_MATCHES);
 
     return { matches, truncated: true, notice: truncationNotice(matches.length) };
   }
 
-  private static grepResult(matches: readonly GrepMatch[], exitCode: number, message: string): unknown {
+  private grepResult(matches: readonly GrepMatch[], exitCode: number, message: string): unknown {
     if (exitCode === 0 || exitCode === 1) return { matches, truncated: false };
 
     if (exitCode === 2 && GrepTool.INVALID_PATTERN.test(message)) {
@@ -78,13 +78,13 @@ export class GrepTool extends RepoTool {
       case "timed_out":
         throw new ToolError(`grep timed out after ${outcome.timeoutMs} ms`);
       case "stopped":
-        return GrepTool.truncated(rows.matches);
+        return this.truncated(rows.matches);
       case "exited":
         rows.end();
 
-        if (rows.full) return GrepTool.truncated(rows.matches);
+        if (rows.full) return this.truncated(rows.matches);
 
-        return GrepTool.grepResult(rows.matches, outcome.exitCode, outcome.stderr);
+        return this.grepResult(rows.matches, outcome.exitCode, outcome.stderr);
     }
   }
 }

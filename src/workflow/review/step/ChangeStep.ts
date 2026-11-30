@@ -6,6 +6,7 @@ import { ContextPackFile } from "../../../capability/context-pack/ContextPackFil
 import { ExtraContextFile } from "../../../capability/extra-context/ExtraContextFile.ts";
 import { Git } from "../../../capability/git/Git.ts";
 import { GitDiff } from "../../../capability/git/GitDiff.ts";
+import { changedPaths } from "../../../capability/git/git-utils.ts";
 import { HeadCommit } from "../../../capability/git/HeadCommit.ts";
 import { PlatformWords } from "../../../capability/platform/PlatformWords.ts";
 import { Prompts } from "../../../harnesses/Prompts.ts";
@@ -60,7 +61,7 @@ export class ChangeStep extends FlowStepBase {
   @Use(HeadCommit)
   private readonly head!: HeadCommit;
 
-  private static uncommittedMessage(files: readonly string[]): string {
+  private uncommittedMessage(files: readonly string[]): string {
     const rest = files.length - ChangeStep.LISTED_FILES;
     const count = files.length === 1 ? "1 tracked file has" : `${files.length} tracked files have`;
     const listed = files.slice(0, ChangeStep.LISTED_FILES).join(", ");
@@ -69,7 +70,7 @@ export class ChangeStep extends FlowStepBase {
     return `${count} uncommitted changes: ${listed}${more}; the tools read the files on disk but the review is of HEAD, so commit or stash the changes and run again`;
   }
 
-  private static otherCommitMessage(mergeRequest: ReviewedMergeRequest, head: string): string {
+  private otherCommitMessage(mergeRequest: ReviewedMergeRequest, head: string): string {
     const { number } = mergeRequest;
     const words = PlatformWords.of(mergeRequest.kind);
 
@@ -83,7 +84,7 @@ export class ChangeStep extends FlowStepBase {
     const head = this.head.sha;
 
     if (mergeRequest !== undefined && mergeRequest.headSha !== head) {
-      throw new ReviewInputError(ChangeStep.otherCommitMessage(mergeRequest, head));
+      throw new ReviewInputError(this.otherCommitMessage(mergeRequest, head));
     }
 
     const baseSha =
@@ -107,7 +108,7 @@ export class ChangeStep extends FlowStepBase {
 
     const uncommitted = await git.changedTrackedFiles();
 
-    if (uncommitted.length > 0) throw new ReviewInputError(ChangeStep.uncommittedMessage(uncommitted));
+    if (uncommitted.length > 0) throw new ReviewInputError(this.uncommittedMessage(uncommitted));
 
     let extraContext: string | undefined;
 
@@ -120,7 +121,7 @@ export class ChangeStep extends FlowStepBase {
     }
 
     const changes = this.filter.apply(await this.diff.between(baseSha, head), config);
-    const changedFiles = GitDiff.changedPaths(changes.files);
+    const changedFiles = changedPaths(changes.files);
     const prompts = this.prompts.current;
 
     const basis: ReportBasis = {

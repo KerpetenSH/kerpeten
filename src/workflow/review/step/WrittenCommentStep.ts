@@ -37,7 +37,7 @@ export class WrittenCommentStep extends FlowStepBase {
   @Use(PlatformChoice)
   private readonly platforms!: PlatformChoice;
 
-  private static written(comments: readonly PlatformComment[]): WrittenComment[] {
+  private written(comments: readonly PlatformComment[]): WrittenComment[] {
     return comments.flatMap((comment) => {
       const marker = CommentMarker.read(comment.body);
 
@@ -51,7 +51,7 @@ export class WrittenCommentStep extends FlowStepBase {
     const { mergeRequest, log } = state;
 
     const written: readonly WrittenComment[] | undefined =
-      mergeRequest === undefined ? undefined : WrittenCommentStep.written(await this.read(mergeRequest));
+      mergeRequest === undefined ? undefined : this.written(await this.read(mergeRequest));
 
     if (mergeRequest !== undefined && !state.dryRun) await this.assertWritable(mergeRequest);
 

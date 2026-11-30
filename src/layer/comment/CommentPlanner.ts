@@ -67,22 +67,20 @@ export class CommentPlanner {
 
     const first = findings.map((finding) => ({
       finding,
-      action: CommentPlanner.first(finding, written.has(headSha, finding), lines),
+      action: this.first(finding, written.has(headSha, finding), lines),
     }));
 
     const overLimit = new Set(
       first
         .filter((entry) => entry.action === "inline")
-        .sort((one, other) => CommentPlanner.byRank(one.finding, other.finding))
+        .sort((one, other) => this.byRank(one.finding, other.finding))
         .slice(maxInlineComments),
     );
 
-    const planned = first.map((entry) =>
-      CommentPlanner.planned(entry.finding, overLimit.has(entry) ? "summary" : entry.action),
-    );
+    const planned = first.map((entry) => this.planned(entry.finding, overLimit.has(entry) ? "summary" : entry.action));
 
-    const inline = CommentPlanner.ranked(planned, "inline");
-    const listed = CommentPlanner.ranked(planned, "summary");
+    const inline = this.ranked(planned, "inline");
+    const listed = this.ranked(planned, "summary");
     const duplicate = planned.filter((finding) => finding.action === "suppressed_duplicate").length;
 
     return {
@@ -91,7 +89,7 @@ export class CommentPlanner {
       summary: texts.summary(listed, {
         lineComments: inline.length,
         alreadyWritten: duplicate,
-        unjudged: CommentPlanner.unjudged(planned),
+        unjudged: this.unjudged(planned),
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
         ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
       }),
@@ -114,7 +112,7 @@ export class CommentPlanner {
     const inline = plan.findings
       .map((finding, index) => ({ finding, index }))
       .filter((entry) => entry.finding.action === "inline")
-      .sort((one, other) => CommentPlanner.byRank(one.finding, other.finding));
+      .sort((one, other) => this.byRank(one.finding, other.finding));
 
     if (results.length !== plan.lineComments.length || inline.length !== plan.lineComments.length) {
       throw new RangeError(
@@ -135,8 +133,8 @@ export class CommentPlanner {
     }
 
     const result = new Map(inline.map((entry, rank) => [entry.index, results[rank]]));
-    const findings = plan.findings.map((finding, index) => CommentPlanner.written(finding, result.get(index)));
-    const listed = CommentPlanner.ranked(findings, "summary");
+    const findings = plan.findings.map((finding, index) => this.written(finding, result.get(index)));
+    const listed = this.ranked(findings, "summary");
 
     const lineComments = plan.lineComments.flatMap((comment, index) => {
       const written = results[index];
@@ -153,7 +151,7 @@ export class CommentPlanner {
         lineComments: lineComments.length,
         alreadyWritten: plan.counts.duplicate,
         unwritten: results.filter((written) => written.kind === "failed").length,
-        unjudged: CommentPlanner.unjudged(findings),
+        unjudged: this.unjudged(findings),
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
         ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
       }),
@@ -173,14 +171,12 @@ export class CommentPlanner {
    */
   public afterSummary(plan: CommentPlan, ref: string | undefined): CommentPlan {
     const listed = plan.findings.filter((finding) => finding.action === "summary").length;
-    const shown = ref === undefined ? new Set<number>() : CommentPlanner.shown(plan);
+    const shown = ref === undefined ? new Set<number>() : this.shown(plan);
 
     const findings = plan.findings.map((finding, index) => {
       if ("judge_error" in finding || finding.action !== "summary") return finding;
 
-      return ref !== undefined && shown.has(index)
-        ? { ...finding, comment_ref: ref }
-        : CommentPlanner.planned(finding, "stored");
+      return ref !== undefined && shown.has(index) ? { ...finding, comment_ref: ref } : this.planned(finding, "stored");
     });
 
     return {
@@ -197,7 +193,7 @@ export class CommentPlanner {
    * would be too long is not written by the plan, and neither is a stored finding or a duplicate.
    */
   public writes(plan: CommentPlan): boolean[] {
-    const shown = CommentPlanner.shown(plan);
+    const shown = this.shown(plan);
 
     return plan.findings.map((finding, index) => finding.action === "inline" || shown.has(index));
   }
@@ -206,17 +202,17 @@ export class CommentPlanner {
    * The places in `plan.findings` of the findings the summary text of the plan shows: the findings of the summary in
    * the summary's order, without the last ones that the text leaves out.
    */
-  private static shown(plan: CommentPlan): Set<number> {
+  private shown(plan: CommentPlan): Set<number> {
     const listed = plan.findings
       .map((finding, index) => ({ finding, index }))
       .filter((entry) => entry.finding.action === "summary")
-      .sort((one, other) => CommentPlanner.byRank(one.finding, other.finding));
+      .sort((one, other) => this.byRank(one.finding, other.finding));
 
     return new Set(listed.slice(0, listed.length - plan.summary.omitted).map((entry) => entry.index));
   }
 
   /** A finding after its line comment was given to the platform; a finding that had no line comment stays as it is. */
-  private static written(finding: PlannedFinding, result: LineCommentResult | undefined): PlannedFinding {
+  private written(finding: PlannedFinding, result: LineCommentResult | undefined): PlannedFinding {
     if (result === undefined || "judge_error" in finding) return finding;
 
     if (result.kind === "written") return { ...finding, comment_ref: result.ref };
@@ -225,12 +221,12 @@ export class CommentPlanner {
   }
 
   /** How many of the findings the judge could not judge. */
-  private static unjudged(findings: readonly PlannedFinding[]): number {
+  private unjudged(findings: readonly PlannedFinding[]): number {
     return findings.filter((finding) => "judge_error" in finding).length;
   }
 
   /** The action of a finding before the limit of line comments is applied. */
-  private static first(finding: JudgedFinding, written: boolean, lines: CommentableLines): PlannedAction {
+  private first(finding: JudgedFinding, written: boolean, lines: CommentableLines): PlannedAction {
     if (finding.action === "stored") return "stored";
 
     if (written) return "suppressed_duplicate";
@@ -240,33 +236,33 @@ export class CommentPlanner {
     return lines.holds(finding.file, finding.start_line, finding.end_line) ? "inline" : "summary";
   }
 
-  private static planned(finding: JudgedFinding | PlannedFinding, action: PlannedAction): PlannedFinding {
+  private planned(finding: JudgedFinding | PlannedFinding, action: PlannedAction): PlannedFinding {
     return "judge_error" in finding ? finding : { ...finding, action };
   }
 
-  private static ranked(findings: readonly PlannedFinding[], action: PlannedAction): PlannedFinding[] {
-    return findings.filter((finding) => finding.action === action).sort(CommentPlanner.byRank);
+  private ranked(findings: readonly PlannedFinding[], action: PlannedAction): PlannedFinding[] {
+    return findings.filter((finding) => finding.action === action).sort((first, second) => this.byRank(first, second));
   }
 
-  private static byRank(first: RankedFinding, second: RankedFinding): number {
+  private byRank(first: RankedFinding, second: RankedFinding): number {
     return (
-      CommentPlanner.score(second) - CommentPlanner.score(first) ||
-      CommentPlanner.order(first.file, second.file) ||
+      this.score(second) - this.score(first) ||
+      this.order(first.file, second.file) ||
       first.start_line - second.start_line ||
-      CommentPlanner.order(first.title, second.title) ||
+      this.order(first.title, second.title) ||
       first.end_line - second.end_line ||
-      CommentPlanner.order(first.body, second.body) ||
-      CommentPlanner.order(first.fix, second.fix) ||
-      CommentPlanner.order(first.category, second.category)
+      this.order(first.body, second.body) ||
+      this.order(first.fix, second.fix) ||
+      this.order(first.category, second.category)
     );
   }
 
-  private static score(finding: RankedFinding): number {
+  private score(finding: RankedFinding): number {
     return "judge_error" in finding ? 0 : finding.score;
   }
 
   /** The order of two texts by their characters, the same on every machine and in every language setting. */
-  private static order(first: string, second: string): number {
+  private order(first: string, second: string): number {
     if (first === second) return 0;
 
     return first < second ? -1 : 1;

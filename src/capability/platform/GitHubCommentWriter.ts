@@ -68,7 +68,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
 
   private static readonly SHA = /^[0-9a-f]{40}$/;
 
-  private static assertLineComment(comment: PlatformLineComment): void {
+  private assertLineComment(comment: PlatformLineComment): void {
     const { file, startLine, endLine, body, marker } = comment;
     const lines = Number.isSafeInteger(startLine) && Number.isSafeInteger(endLine) && startLine >= 1;
 
@@ -82,7 +82,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
   }
 
   /** The body of the one review that holds `comments`: each on the new side, on its last line, from its first line when it has more than one. */
-  private static reviewRequest(headSha: string, comments: readonly PlatformLineComment[]): GitHubReviewRequest {
+  private reviewRequest(headSha: string, comments: readonly PlatformLineComment[]): GitHubReviewRequest {
     return {
       commit_id: headSha,
       event: "COMMENT",
@@ -97,7 +97,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
   }
 
   /** The ref of the summary comment to update; a ref of another platform or of another kind of comment is refused. */
-  private static summaryRef(existing: string): CommentRef {
+  private summaryRef(existing: string): CommentRef {
     const ref = CommentRef.parse(existing);
 
     if (ref.platform !== "github" || !ref.inConversation) {
@@ -115,7 +115,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
    * and by the marker its text ends with when the platform changed the text. So two comments on the same lines, which
    * share a marker, each get their own id as long as their texts differ.
    */
-  private static matched(
+  private matched(
     comments: readonly PlatformLineComment[],
     read: readonly GitHubWrittenComment[],
   ): (number | undefined)[] {
@@ -137,7 +137,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
   }
 
   /** The outcome of a write that could not be sent at all; an error that is no platform error is thrown again. */
-  private static unsent(error: unknown): FailedWrite {
+  private unsent(error: unknown): FailedWrite {
     if (!(error instanceof PlatformError)) throw error;
 
     return { kind: "failed", message: `not written: ${error.message}` };
@@ -156,13 +156,13 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     headSha: string,
     comments: readonly PlatformLineComment[],
   ): Promise<LineCommentWrite> {
-    GitHubCli.assertNumber(number);
+    this.assertNumber(number);
 
     if (!GitHubCommentWriter.SHA.test(headSha)) {
       throw new RangeError(`a review is written at a commit of 40 hex characters, not ${JSON.stringify(headSha)}`);
     }
 
-    for (const comment of comments) GitHubCommentWriter.assertLineComment(comment);
+    for (const comment of comments) this.assertLineComment(comment);
 
     if (comments.length === 0) return { outcomes: [], problems: [] };
 
@@ -171,7 +171,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     try {
       project = await this.repository();
     } catch (error) {
-      const failed = GitHubCommentWriter.unsent(error);
+      const failed = this.unsent(error);
 
       return { outcomes: comments.map(() => failed), problems: [] };
     }
@@ -180,15 +180,15 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
   }
 
   public async writeSummary(number: number, body: string, existing?: string): Promise<SummaryWrite> {
-    GitHubCli.assertNumber(number);
+    this.assertNumber(number);
 
-    const ref = existing === undefined ? undefined : GitHubCommentWriter.summaryRef(existing);
+    const ref = existing === undefined ? undefined : this.summaryRef(existing);
     let project: RemoteProject;
 
     try {
       project = await this.repository();
     } catch (error) {
-      return GitHubCommentWriter.unsent(error);
+      return this.unsent(error);
     }
 
     const answer =
@@ -224,7 +224,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     comments: readonly PlatformLineComment[],
   ): Promise<LineCommentWrite> {
     const { project, number, headSha } = target;
-    const request = GitHubCommentWriter.reviewRequest(headSha, comments);
+    const request = this.reviewRequest(headSha, comments);
     const answer = await this.send(project, number, GitHubCommentWriter.CREATE, `pulls/${number}/reviews`, request);
 
     if (answer.kind === "written") return this.readBack(target, answer.id, comments);
@@ -271,7 +271,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
 
     const reviewRef = CommentRef.of("github", "review", review).text;
 
-    const found = GitHubCommentWriter.matched(comments, read.items);
+    const found = this.matched(comments, read.items);
     const unknown = found.filter((id) => id === undefined).length;
 
     const outcomes = found.map(
@@ -315,7 +315,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     try {
       read = this.ended(await this.stream(write, (chunk) => output.take(chunk), limits.ms, input), output, limits);
     } catch (error) {
-      return GitHubCommentWriter.unsent(error);
+      return this.unsent(error);
     }
 
     return GitHubWriteAnswer.of(read, number, project);

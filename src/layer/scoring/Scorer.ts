@@ -56,29 +56,29 @@ export class Scorer {
   public rate(facts: JudgeFacts, category: ReviewerFinding["category"], config: ScoringConfig): Scored {
     const counted = countedVerdict(facts);
     const convention = category === Scorer.CONVENTION && counted === "verified";
-    const priority = Scorer.priority(facts, convention);
+    const priority = this.priority(facts, convention);
 
     if (counted === "refuted") return { score: 0, priority, action: "stored" };
 
-    const raw = Scorer.raw(facts, convention, config.scoring);
+    const raw = this.raw(facts, convention, config.scoring);
 
     if (counted === "unverified") {
       const score = facts.impact === "cosmetic" ? 0 : Math.round(raw * config.scoring.unverified_multiplier);
 
-      return { score, priority, action: Scorer.asked(facts) ? "summary" : "stored" };
+      return { score, priority, action: this.asked(facts) ? "summary" : "stored" };
     }
 
     const score = Math.round(raw * Scorer.SCORE_SCALE) / Scorer.SCORE_SCALE;
 
-    return { score, priority, action: Scorer.capped(Scorer.reached(score, config.thresholds), facts) };
+    return { score, priority, action: this.capped(this.reached(score, config.thresholds), facts) };
   }
 
   /** The points before the verdict counts: the impact or the convention points, without the penalties, from 0 to 100. */
-  private static raw(facts: JudgeFacts, convention: boolean, scoring: ScoringConfig["scoring"]): number {
-    const impact = Scorer.points("impact", scoring.impact, facts.impact);
+  private raw(facts: JudgeFacts, convention: boolean, scoring: ScoringConfig["scoring"]): number {
+    const impact = this.points("impact", scoring.impact, facts.impact);
     const base = convention ? Math.max(impact, scoring.convention) : impact;
 
-    const trigger = Scorer.points(
+    const trigger = this.points(
       "trigger",
       { normal: 0, "n/a": 0, unusual: scoring.trigger_penalty.unusual, unknown: scoring.trigger_penalty.unknown },
       facts.trigger,
@@ -91,11 +91,11 @@ export class Scorer {
   }
 
   /** Whether an unverified finding earns its place in the summary: a heavy impact and a question that can be answered. */
-  private static asked(facts: JudgeFacts): boolean {
+  private asked(facts: JudgeFacts): boolean {
     return Scorer.HEAVY.has(facts.impact) && facts.open_question !== undefined && facts.open_question.trim() !== "";
   }
 
-  private static reached(score: number, thresholds: ScoringConfig["thresholds"]): ScoredAction {
+  private reached(score: number, thresholds: ScoringConfig["thresholds"]): ScoredAction {
     if (score >= thresholds.inline) return "inline";
 
     if (score >= thresholds.summary) return "summary";
@@ -103,17 +103,17 @@ export class Scorer {
     return "stored";
   }
 
-  private static capped(action: ScoredAction, facts: JudgeFacts): ScoredAction {
+  private capped(action: ScoredAction, facts: JudgeFacts): ScoredAction {
     return action === "inline" && facts.origin !== "introduced" ? "summary" : action;
   }
 
-  private static priority(facts: JudgeFacts, convention: boolean): Priority {
-    const derived = Scorer.derived(facts);
+  private priority(facts: JudgeFacts, convention: boolean): Priority {
+    const derived = this.derived(facts);
 
     return convention && derived === "P3" ? "P2" : derived;
   }
 
-  private static derived(facts: JudgeFacts): Priority {
+  private derived(facts: JudgeFacts): Priority {
     const normal = facts.trigger === "normal";
 
     switch (facts.impact) {
@@ -134,7 +134,7 @@ export class Scorer {
     }
   }
 
-  private static points(field: string, table: PointTable, label: unknown): number {
+  private points(field: string, table: PointTable, label: unknown): number {
     if (typeof label !== "string" || !Object.hasOwn(table, label))
       throw new RangeError(`unknown ${field} label: ${String(label)}`);
 

@@ -89,7 +89,7 @@ export class ChatGptOAuth extends CapabilityBase {
 
   private discovered: Promise<Discovery> | undefined;
 
-  private static async oauthError(response: Response): Promise<string | undefined> {
+  private async oauthError(response: Response): Promise<string | undefined> {
     try {
       const parsed = oauthErrorSchema.safeParse(await response.json());
 
@@ -99,7 +99,7 @@ export class ChatGptOAuth extends CapabilityBase {
     }
   }
 
-  private static async verifySignature(token: SignedToken, key: Jwk): Promise<boolean> {
+  private async verifySignature(token: SignedToken, key: Jwk): Promise<boolean> {
     const algorithm = ChatGptOAuth.ALGORITHMS[token.alg];
 
     if (algorithm === undefined || key.kty !== algorithm.kty) return false;
@@ -124,7 +124,7 @@ export class ChatGptOAuth extends CapabilityBase {
     }
   }
 
-  private static invalidIdToken(why: string): ChatGptAuthError {
+  private invalidIdToken(why: string): ChatGptAuthError {
     return new ChatGptAuthError(`the ChatGPT ID token is not valid (${why}); sign-in stopped`);
   }
 
@@ -162,7 +162,7 @@ export class ChatGptOAuth extends CapabilityBase {
     });
 
     if (!response.ok) {
-      const error = await ChatGptOAuth.oauthError(response);
+      const error = await this.oauthError(response);
 
       throw new ChatGptAuthError(
         `the ChatGPT sign-in server did not accept the authorization code (HTTP ${response.status}${error === undefined ? "" : `, ${error}`}); run \`kerpeten auth login\` again`,
@@ -188,7 +188,7 @@ export class ChatGptOAuth extends CapabilityBase {
 
     if (response.ok) return { ok: true, tokens: await this.tokens(response) };
 
-    const error = await ChatGptOAuth.oauthError(response);
+    const error = await this.oauthError(response);
     const reason = `HTTP ${response.status}${error === undefined ? "" : `, ${error}`}`;
 
     return { ok: false, unusable: error !== undefined && ChatGptOAuth.UNUSABLE_REFRESH.has(error), reason };
@@ -215,7 +215,7 @@ export class ChatGptOAuth extends CapabilityBase {
 
   public async verifyIdToken(check: IdTokenCheck, now: number): Promise<IdTokenClaims> {
     const parts = check.token.split(".");
-    const invalid = ChatGptOAuth.invalidIdToken;
+    const invalid = (why: string): ChatGptAuthError => this.invalidIdToken(why);
 
     if (parts.length !== 3) throw invalid("not a JWT");
 
@@ -237,7 +237,7 @@ export class ChatGptOAuth extends CapabilityBase {
     let verified = false;
 
     for (const key of candidates) {
-      if (await ChatGptOAuth.verifySignature(signed, key)) {
+      if (await this.verifySignature(signed, key)) {
         verified = true;
         break;
       }

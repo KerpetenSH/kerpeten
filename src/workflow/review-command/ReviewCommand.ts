@@ -7,8 +7,8 @@ import {
   Workflow,
   WorkflowBase,
 } from "@kerpetensh/harness-kit";
-import { Git } from "../../capability/git/Git.ts";
 import { GitTimeoutError } from "../../capability/git/GitTimeoutError.ts";
+import { assertRevision } from "../../capability/git/git-utils.ts";
 import { PermissionGroups } from "../../capability/PermissionGroups.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
 import { errorMessage } from "../../text/text-utils.ts";
@@ -56,7 +56,7 @@ import type { ReviewFlags } from "./types/review-command.ts";
 export class ReviewCommand extends WorkflowBase<ReviewFlags, After<typeof ReviewPrintStep>, number> {
   private static readonly MR_NUMBER = /^[1-9][0-9]*$/;
 
-  private static mergeRequestNumber(value: string): number {
+  private mergeRequestNumber(value: string): number {
     const number = Number(value);
 
     if (!ReviewCommand.MR_NUMBER.test(value) || !Number.isSafeInteger(number)) {
@@ -71,14 +71,14 @@ export class ReviewCommand extends WorkflowBase<ReviewFlags, After<typeof Review
 
     if (base !== undefined) {
       try {
-        Git.assertRevision(base);
+        assertRevision(base);
       } catch {
         throw new UsageError("--base must be a commit or branch name");
       }
     }
 
     const mrFlag = args.string("mr");
-    const mr = mrFlag === undefined ? undefined : ReviewCommand.mergeRequestNumber(mrFlag);
+    const mr = mrFlag === undefined ? undefined : this.mergeRequestNumber(mrFlag);
 
     if (mr !== undefined && base !== undefined) {
       throw new UsageError("--mr and --base do not go together: the pull request or merge request names its own base");

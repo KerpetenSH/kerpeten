@@ -44,8 +44,12 @@ export class CiMergeRequest extends CapabilityBase {
   @Inject(Names.ENV)
   private readonly env!: Instances[Names.ENV];
 
+  public read(): CiMergeRequestResult {
+    return this.fromEnv(this.env);
+  }
+
   /** What `env` says of the pull request or merge request of its CI pipeline. */
-  public static fromEnv(env: Env): CiMergeRequestResult {
+  private fromEnv(env: Env): CiMergeRequestResult {
     if (env[GitHubPlatform.ACTIONS_VARIABLE] === "true") {
       const event = env[CiMergeRequest.EVENT_NAME_VARIABLE];
 
@@ -53,21 +57,17 @@ export class CiMergeRequest extends CapabilityBase {
         return { ok: true, mergeRequest: undefined };
       }
 
-      return CiMergeRequest.fromGitHubEvent(event, env[CiMergeRequest.EVENT_PATH_VARIABLE]);
+      return this.fromGitHubEvent(event, env[CiMergeRequest.EVENT_PATH_VARIABLE]);
     }
 
     const iid = env[CiMergeRequest.IID_VARIABLE];
 
-    if (env[CiMergeRequest.GITLAB_VARIABLE] === "true" && iid !== undefined) return CiMergeRequest.fromGitLab(iid);
+    if (env[CiMergeRequest.GITLAB_VARIABLE] === "true" && iid !== undefined) return this.fromGitLab(iid);
 
     return { ok: true, mergeRequest: undefined };
   }
 
-  public read(): CiMergeRequestResult {
-    return CiMergeRequest.fromEnv(this.env);
-  }
-
-  private static fromGitHubEvent(event: string, path: string | undefined): CiMergeRequestResult {
+  private fromGitHubEvent(event: string, path: string | undefined): CiMergeRequestResult {
     const variable = CiMergeRequest.EVENT_PATH_VARIABLE;
 
     if (path === undefined || path === "") {
@@ -87,7 +87,7 @@ export class CiMergeRequest extends CapabilityBase {
     return { ok: true, mergeRequest: { number: parsed.data.pull_request.number, variable } };
   }
 
-  private static fromGitLab(value: string): CiMergeRequestResult {
+  private fromGitLab(value: string): CiMergeRequestResult {
     const variable = CiMergeRequest.IID_VARIABLE;
     const number = Number(value);
 

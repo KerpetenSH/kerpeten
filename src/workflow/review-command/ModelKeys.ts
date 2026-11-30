@@ -15,12 +15,13 @@ export class ModelKeys {
   @Inject(Names.ENV)
   private readonly env!: Instances[Names.ENV];
 
-  public static keyEnvName(model: KeyModelConfig): string {
+  /** The name of the environment variable that holds the API key of `model`. */
+  public keyEnvName(model: KeyModelConfig): string {
     return model.api_key_env ?? AiSdkAdapter.ADAPTERS[model.provider].keyEnv;
   }
 
   public untrustedEndpoint(model: KeyModelConfig): string | undefined {
-    const keyName = ModelKeys.keyEnvName(model);
+    const keyName = this.keyEnvName(model);
 
     if (model.base_url === undefined && keyName === AiSdkAdapter.ADAPTERS[model.provider].keyEnv) return undefined;
 
@@ -42,7 +43,7 @@ export class ModelKeys {
       );
     }
 
-    const keyName = ModelKeys.keyEnvName(model);
+    const keyName = this.keyEnvName(model);
     const apiKey = this.env[keyName];
 
     if (apiKey === undefined || apiKey.trim() === "")

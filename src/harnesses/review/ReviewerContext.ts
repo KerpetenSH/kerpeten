@@ -206,7 +206,7 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
    * so it names no part as their owner: the diff shows the paths of this part's files, and only a left-out file of
    * another part is hidden from the session.
    */
-  public static partBlock(part: ReviewerPart, omitted: number, total: number): readonly string[] {
+  private static partBlock(part: ReviewerPart, omitted: number, total: number): readonly string[] {
     const listed =
       omitted > 0
         ? `The changed files are cut at the input limit, so ${omitted} of the ${total} changed files are not listed: the diff below shows the paths of the files of this part, and a file of another part that is not listed is not shown to this session at all`

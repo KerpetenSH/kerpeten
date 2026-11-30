@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { GitDiff } from "../../../src/capability/git/GitDiff.ts";
+import { Patch } from "../../../src/capability/git/Patch.ts";
 import type { ChangedFile, DiffResult } from "../../../src/capability/git/types/git.ts";
 import { ChangeFilter } from "../../../src/layer/change/ChangeFilter.ts";
 import { ChangeGrouper } from "../../../src/layer/change/ChangeGrouper.ts";
@@ -170,7 +171,7 @@ describe("change grouper", () => {
 
   test("parses the patch once, however many groups it makes", () => {
     const diff = addedDiff({ "a.ts": 2, "b.ts": 2, "c.ts": 2, "d.ts": 2, "test/e.ts": 2, "test/f.ts": 2 });
-    const parsed = spyOn(GitDiff, "sections");
+    const parsed = spyOn(Patch.prototype, "sections");
     const groups = grouper.group(diff, [], { budgetChars: size("a.ts", 2), limitChars: 400_000 });
 
     expect(paths(groups.code)).toEqual([["a.ts"], ["b.ts"], ["c.ts"], ["d.ts"]]);
@@ -289,12 +290,13 @@ describe("every file in exactly one group", () => {
       for (const file of diff.files) expect(grouped).toContain(file);
 
       const sections = allGroups(groups)
-        .flatMap((group) => GitDiff.sections(group.patch))
+        .flatMap((group) => new Patch(group.patch).sections())
         .map((section) => section.text)
         .sort();
 
       expect(sections).toEqual(
-        GitDiff.sections(diff.patch)
+        new Patch(diff.patch)
+          .sections()
           .map((section) => section.text)
           .sort(),
       );
@@ -356,12 +358,13 @@ describe("every file in exactly one group", () => {
     expect(paths(groups.tests)).toEqual([["pkg/x_test.go", "src/a.test.ts", "test/new name.ts", "tests/b.py"]]);
 
     const joined = allGroups(groups)
-      .flatMap((group) => GitDiff.sections(group.patch))
+      .flatMap((group) => new Patch(group.patch).sections())
       .map((section) => section.text)
       .sort();
 
     expect(joined).toEqual(
-      GitDiff.sections(change.patch)
+      new Patch(change.patch)
+        .sections()
         .map((section) => section.text)
         .sort(),
     );

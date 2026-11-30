@@ -6,6 +6,7 @@ import { configSchema } from "../../capability/config/schemas/config-schema.ts";
 import { AnswerReader } from "../../capability/stdin/AnswerReader.ts";
 import type { PromptRole } from "../../harnesses/types/harnesses.ts";
 import { terminalLine } from "../../text/text-utils.ts";
+import { planFailureMessage } from "../workflow-utils.ts";
 import type { InitAnswers, InitModel, InitProvider, Parsed, PlanModelList, ProviderChoice } from "./types/init.ts";
 
 /**
@@ -48,13 +49,13 @@ export class InitQuestions {
 
     const same = await this.question(
       "Should the judge use the same provider and model as the reviewer? [y/n]",
-      (answer) => InitQuestions.yesNo(answer),
+      (answer) => this.yesNo(answer),
     );
 
     const judge = same ? reviewer : await this.model("judge");
 
     const language = await this.question("Language of the review comments, as a tag such as en, tr or de:", (answer) =>
-      InitQuestions.language(answer),
+      this.language(answer),
     );
 
     return { reviewer, judge, language };
@@ -68,9 +69,7 @@ export class InitQuestions {
 
     for (const [index, choice] of choices.entries()) io.out(`  ${index + 1}. ${choice.label}`);
 
-    const { provider } = await this.question(InitQuestions.numberPrompt(choices.length), (answer) =>
-      InitQuestions.pick(answer, choices),
-    );
+    const { provider } = await this.question(this.numberPrompt(choices.length), (answer) => this.pick(answer, choices));
 
     if (provider === "chatgpt") return this.planModel(role);
 
@@ -96,10 +95,10 @@ export class InitQuestions {
       io.out(`  ${index + 1}. ${terminalLine(model.slug)} (${terminalLine(model.displayName)})`);
     }
 
-    return this.question(InitQuestions.numberPrompt(listed.models.length), (answer) => {
-      const picked = InitQuestions.pick(answer, listed.models);
+    return this.question(this.numberPrompt(listed.models.length), (answer) => {
+      const picked = this.pick(answer, listed.models);
 
-      return picked.ok ? InitQuestions.modelId("chatgpt", picked.value.slug) : picked;
+      return picked.ok ? this.modelId("chatgpt", picked.value.slug) : picked;
     });
   }
 
@@ -117,13 +116,13 @@ export class InitQuestions {
     } catch (error) {
       return {
         ok: false,
-        reason: `The models of your ChatGPT plan cannot be listed (${terminalLine(ChatGptPlan.failureMessage(error))})`,
+        reason: `The models of your ChatGPT plan cannot be listed (${terminalLine(planFailureMessage(error))})`,
       };
     }
   }
 
   private async typedModel(role: PromptRole, provider: InitProvider): Promise<InitModel> {
-    return this.question(`Model id of the ${role}:`, (answer) => InitQuestions.modelId(provider, answer));
+    return this.question(`Model id of the ${role}:`, (answer) => this.modelId(provider, answer));
   }
 
   private async question<T>(prompt: string, parse: (answer: string) => Parsed<T>): Promise<T> {
@@ -133,7 +132,7 @@ export class InitQuestions {
       io.out(prompt);
 
       const line = await this.answers.next();
-      const parsed = line.cut ? InitQuestions.refuse<T>("The answer is too long.") : parse(line.text.trim());
+      const parsed = line.cut ? this.refuse<T>("The answer is too long.") : parse(line.text.trim());
 
       if (parsed.ok) return parsed.value;
 
@@ -141,48 +140,48 @@ export class InitQuestions {
     }
   }
 
-  private static numberPrompt(count: number): string {
+  private numberPrompt(count: number): string {
     return `Number [1-${count}]:`;
   }
 
-  private static refuse<T>(reason: string): Parsed<T> {
+  private refuse<T>(reason: string): Parsed<T> {
     return { ok: false, reason };
   }
 
-  private static pick<T>(answer: string, items: readonly T[]): Parsed<T> {
+  private pick<T>(answer: string, items: readonly T[]): Parsed<T> {
     const item = /^[0-9]{1,4}$/.test(answer) ? items[Number(answer) - 1] : undefined;
 
-    if (item === undefined) return InitQuestions.refuse(`Type a number from 1 to ${items.length}.`);
+    if (item === undefined) return this.refuse(`Type a number from 1 to ${items.length}.`);
 
     return { ok: true, value: item };
   }
 
-  private static yesNo(answer: string): Parsed<boolean> {
+  private yesNo(answer: string): Parsed<boolean> {
     const word = answer.toLowerCase();
 
     if (word === "y" || word === "yes") return { ok: true, value: true };
     if (word === "n" || word === "no") return { ok: true, value: false };
 
-    return InitQuestions.refuse("Type y or n.");
+    return this.refuse("Type y or n.");
   }
 
-  private static modelId(provider: InitProvider, answer: string): Parsed<InitModel> {
-    if (answer === "") return InitQuestions.refuse("An answer is needed.");
+  private modelId(provider: InitProvider, answer: string): Parsed<InitModel> {
+    if (answer === "") return this.refuse("An answer is needed.");
 
     const model = { provider, model: answer };
 
     if (!configSchema.shape.models.shape.reviewer.safeParse(model).success) {
-      return InitQuestions.refuse(InitQuestions.MODEL_REASON);
+      return this.refuse(InitQuestions.MODEL_REASON);
     }
 
     return { ok: true, value: model };
   }
 
-  private static language(answer: string): Parsed<string> {
-    if (answer === "") return InitQuestions.refuse("An answer is needed.");
+  private language(answer: string): Parsed<string> {
+    if (answer === "") return this.refuse("An answer is needed.");
 
     if (!configSchema.shape.comment_language.safeParse(answer).success) {
-      return InitQuestions.refuse(InitQuestions.LANGUAGE_REASON);
+      return this.refuse(InitQuestions.LANGUAGE_REASON);
     }
 
     return { ok: true, value: answer };

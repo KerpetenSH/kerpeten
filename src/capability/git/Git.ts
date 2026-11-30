@@ -7,6 +7,7 @@ import {
 } from "@kerpetensh/harness-kit";
 import { GitError } from "./GitError.ts";
 import { GitTimeoutError } from "./GitTimeoutError.ts";
+import { assertRevision, isSha } from "./git-utils.ts";
 import type { BlobResult, GitResult } from "./types/git.ts";
 
 @Capability({
@@ -35,26 +36,12 @@ export class Git extends ProcessCapability {
    */
   public static readonly READ_MS = 120_000;
 
-  private static readonly REV = /^[A-Za-z0-9][A-Za-z0-9._/@{}^~+-]*$/;
-
-  private static readonly SHA = /^[0-9a-f]{40}$/;
-
   private static readonly NEW_IN_INDEX = /^(A[ MD]| A) /;
 
   private static readonly NO_SUCH_REMOTE_EXIT = 2;
 
   @RunValue("repo")
   private readonly repo!: string;
-
-  public static isSha(value: string): boolean {
-    return Git.SHA.test(value);
-  }
-
-  public static assertRevision(value: string): void {
-    if (!Git.REV.test(value) || value.includes("..") || value.length > 255) {
-      throw new Error(`not an acceptable revision: ${JSON.stringify(value)}`);
-    }
-  }
 
   protected processSettings(): ProcessSettings {
     return { command: "git", fixedArgs: Git.FIXED_OPTIONS, cwd: this.repo, env: "inherit" };
@@ -94,20 +81,20 @@ export class Git extends ProcessCapability {
   }
 
   public async resolveCommit(rev: string): Promise<string> {
-    Git.assertRevision(rev);
+    assertRevision(rev);
 
     const out = (
       await this.outputText(["rev-parse", "--verify", "--quiet", "--end-of-options", `${rev}^{commit}`])
     ).trim();
 
-    if (!Git.isSha(out)) throw new Error(`${rev} does not resolve to a commit`);
+    if (!isSha(out)) throw new Error(`${rev} does not resolve to a commit`);
 
     return out;
   }
 
   /** Whether the commit `sha` is in the repository; nothing is fetched. */
   public async hasCommit(sha: string): Promise<boolean> {
-    if (!Git.isSha(sha)) throw new Error("hasCommit takes a commit id");
+    if (!isSha(sha)) throw new Error("hasCommit takes a commit id");
 
     const args = ["rev-parse", "--verify", "--quiet", "--end-of-options", `${sha}^{commit}`];
     const result = await this.run(args);
@@ -122,7 +109,7 @@ export class Git extends ProcessCapability {
    * repository: git fails for a commit that is not, and that is a `GitError`, never a `false`.
    */
   public async isAncestor(ancestor: string, descendant: string): Promise<boolean> {
-    if (!Git.isSha(ancestor) || !Git.isSha(descendant)) throw new Error("isAncestor takes commit ids");
+    if (!isSha(ancestor) || !isSha(descendant)) throw new Error("isAncestor takes commit ids");
 
     const args = ["merge-base", "--is-ancestor", "--end-of-options", ancestor, descendant];
     const result = await this.run(args);
@@ -133,8 +120,8 @@ export class Git extends ProcessCapability {
   }
 
   public async mergeBase(a: string, b: string): Promise<string> {
-    Git.assertRevision(a);
-    Git.assertRevision(b);
+    assertRevision(a);
+    assertRevision(b);
 
     const result = await this.run(["merge-base", "--end-of-options", a, b]);
 
@@ -143,7 +130,7 @@ export class Git extends ProcessCapability {
 
     const sha = result.stdout.toString("utf8").trim();
 
-    if (!Git.isSha(sha)) throw new Error(`merge-base of ${a} and ${b} is not one commit`);
+    if (!isSha(sha)) throw new Error(`merge-base of ${a} and ${b} is not one commit`);
 
     return sha;
   }
@@ -161,7 +148,7 @@ export class Git extends ProcessCapability {
     const name = ref.slice(prefix.length);
 
     try {
-      Git.assertRevision(name);
+      assertRevision(name);
     } catch {
       return undefined;
     }
@@ -190,7 +177,7 @@ export class Git extends ProcessCapability {
   }
 
   public async commitMessages(base: string, head: string, max = 50): Promise<string> {
-    if (!Git.isSha(base) || !Git.isSha(head)) throw new Error("commitMessages takes commit ids");
+    if (!isSha(base) || !isSha(head)) throw new Error("commitMessages takes commit ids");
 
     const out = await this.outputText([
       "log",
@@ -227,7 +214,7 @@ export class Git extends ProcessCapability {
   }
 
   public async trackedFiles(commit: string): Promise<string[]> {
-    if (!Git.isSha(commit)) throw new Error("trackedFiles takes a commit id");
+    if (!isSha(commit)) throw new Error("trackedFiles takes a commit id");
 
     const out = await this.outputText(["ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit]);
     const files: string[] = [];
@@ -243,7 +230,7 @@ export class Git extends ProcessCapability {
   }
 
   public async readBlob(commit: string, path: string, maxBytes: number): Promise<BlobResult> {
-    if (!Git.isSha(commit)) throw new Error("readBlob takes a commit id");
+    if (!isSha(commit)) throw new Error("readBlob takes a commit id");
     if (path === "" || path.includes("\0") || path.includes("\n")) return { kind: "missing" };
 
     const spec = `${commit}:${path}`;

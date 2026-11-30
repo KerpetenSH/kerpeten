@@ -34,11 +34,7 @@ export class Logger {
     this.bound = bound;
   }
 
-  public static silent(): Logger {
-    return new Logger({ level: "error", write: () => {} });
-  }
-
-  public static parseLevel(value: string | undefined): LogLevel | undefined {
+  private parseLevel(value: string | undefined): LogLevel | undefined {
     if (value === undefined) return undefined;
 
     const lowered = value.trim().toLowerCase();
@@ -46,13 +42,13 @@ export class Logger {
     return Logger.LEVELS.find((level) => level === lowered);
   }
 
-  public static formatLine(time: Date, level: LogLevel, message: string, fields: LogFields): string {
+  private formatLine(time: Date, level: LogLevel, message: string, fields: LogFields): string {
     const parts = [time.toISOString(), level.toUpperCase(), safeJson(message)];
 
     for (const [key, value] of Object.entries(fields)) {
       if (value === undefined) continue;
 
-      parts.push(`${Logger.formatKey(key)}=${Logger.formatValue(value)}`);
+      parts.push(`${this.formatKey(key)}=${this.formatValue(value)}`);
     }
 
     return parts.join(" ");
@@ -78,14 +74,14 @@ export class Logger {
     return new Logger(this.settings, { ...this.bound, ...fields });
   }
 
-  private static formatValue(value: Exclude<LogValue, undefined>): string {
+  private formatValue(value: Exclude<LogValue, undefined>): string {
     if (typeof value === "number") return Number.isFinite(value) ? String(value) : safeJson(String(value));
     if (typeof value === "boolean") return String(value);
 
     return value !== "" && Logger.BARE.test(value) ? value : safeJson(value);
   }
 
-  private static formatKey(key: string): string {
+  private formatKey(key: string): string {
     return Logger.KEY.test(key) ? key : safeJson(key);
   }
 
@@ -96,7 +92,7 @@ export class Logger {
       throw new Error("a Logger the container did not build needs its options");
     }
 
-    return { level: Logger.parseLevel(this.env.KERPETEN_LOG_LEVEL) ?? "info", write: this.io.err };
+    return { level: this.parseLevel(this.env.KERPETEN_LOG_LEVEL) ?? "info", write: this.io.err };
   }
 
   private emit(level: LogLevel, message: string, fields: LogFields = {}): void {
@@ -104,6 +100,6 @@ export class Logger {
 
     if (Logger.RANK[level] < Logger.RANK[least]) return;
 
-    write(Logger.formatLine(now === undefined ? new Date() : now(), level, message, { ...this.bound, ...fields }));
+    write(this.formatLine(now === undefined ? new Date() : now(), level, message, { ...this.bound, ...fields }));
   }
 }

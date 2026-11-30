@@ -1,5 +1,5 @@
 import { Tool, ToolError, Use } from "@kerpetensh/harness-kit";
-import { RepoJail } from "../../capability/repo/RepoJail.ts";
+import { absolutePath, touchesGit } from "../../capability/repo/repo-utils.ts";
 import { SearchTimer } from "../../capability/repo/SearchTimer.ts";
 import { RepoTool } from "../RepoTool.ts";
 import { ToolLimits } from "../ToolLimits.ts";
@@ -16,8 +16,8 @@ export class GlobTool extends RepoTool {
   @Use(SearchTimer)
   private readonly timer!: SearchTimer;
 
-  private static unsafePattern(pattern: string): boolean {
-    if (pattern.includes("\0") || RepoJail.absolutePath(pattern) || RepoJail.touchesGit(pattern)) return true;
+  private unsafePattern(pattern: string): boolean {
+    if (pattern.includes("\0") || absolutePath(pattern) || touchesGit(pattern)) return true;
 
     return pattern.split(/[\\/]/).some((part) => part === "..");
   }
@@ -27,8 +27,7 @@ export class GlobTool extends RepoTool {
 
     if (pattern === "") throw new ToolError("pattern must name files, not only ./");
 
-    if (GlobTool.unsafePattern(pattern))
-      throw new ToolError("pattern must be relative and must not contain .. or .git");
+    if (this.unsafePattern(pattern)) throw new ToolError("pattern must be relative and must not contain .. or .git");
 
     const base = this.directory(args.path ?? ".");
 

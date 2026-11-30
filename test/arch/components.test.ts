@@ -1,28 +1,6 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
-import { markedClasses } from "./arch-utils.ts";
-
-const root = join(import.meta.dir, "..", "..");
-
-const COMPONENT_DECORATORS = [
-  "CLI",
-  "Service",
-  "Component",
-  "Harness",
-  "Tool",
-  "FlowStep",
-  "Workflow",
-  "Capability",
-  "RunService",
-];
-
-function sources(): readonly [string, string][] {
-  return [...new Bun.Glob("src/**/*.ts").scanSync({ cwd: root })]
-    .sort()
-    .map((path) => [path, readFileSync(join(root, path), "utf8")]);
-}
+import { COMPONENT_DECORATORS, markedClasses, sources } from "./arch-utils.ts";
 
 test("the container's component list holds every class of the program marked as a component, run components included", () => {
   const marked = sources().flatMap(([, source]) => markedClasses(source, COMPONENT_DECORATORS));

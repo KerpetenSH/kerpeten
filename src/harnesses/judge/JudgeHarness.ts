@@ -102,7 +102,7 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
 
     if (result.value === undefined) {
       return this.failed(request, options, counts, {
-        reason: JudgeHarness.failureReason(result, session),
+        reason: this.failureReason(result, session),
         message: result.error ?? "no structured result",
       });
     }
@@ -110,10 +110,7 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
     return { ...counts, completed: true, labels: result.value };
   }
 
-  private static failureReason(
-    result: HarnessRun<JudgeOutput>,
-    session: RecordingSession | undefined,
-  ): JudgeErrorReason {
+  private failureReason(result: HarnessRun<JudgeOutput>, session: RecordingSession | undefined): JudgeErrorReason {
     const kind = session?.finalFailure;
 
     if (kind === undefined) return result.partialReason ?? "model_error";
