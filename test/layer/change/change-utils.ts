@@ -71,3 +71,27 @@ export function textDiff(paths: readonly string[]): DiffResult {
     patch: paths.map((path) => textSection(path)).join(""),
   };
 }
+
+/** The patch section git writes for a new text file of `lines` lines, each `+line`. */
+export function addedSection(path: string, lines: number): string {
+  return [
+    `diff --git a/${path} b/${path}`,
+    "new file mode 100644",
+    "index 0000000..2222222",
+    "--- /dev/null",
+    `+++ b/${path}`,
+    `@@ -0,0 +1,${lines} @@`,
+    ...Array.from({ length: lines }, () => "+line"),
+    "",
+  ].join("\n");
+}
+
+/** A diff of new text files, one section each, with the given number of lines per path. */
+export function addedDiff(files: Readonly<Record<string, number>>): DiffResult {
+  return {
+    files: Object.keys(files).map((path) => ({ status: "added", path })),
+    patch: Object.entries(files)
+      .map(([path, lines]) => addedSection(path, lines))
+      .join(""),
+  };
+}
