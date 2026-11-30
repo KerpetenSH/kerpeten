@@ -617,6 +617,43 @@ describe("kerpeten review --dry-run", () => {
     );
   });
 
+  test("a split review in which no session started says nothing of a changed-file list cut for the sessions", async () => {
+    const dir = repo(`${CONFIG}limits: { max_reviewer_parallel: 1 }\n`);
+
+    const files = Object.fromEntries(
+      Array.from({ length: 2_000 }, (_, i) => [`src/many/f${i}.ts`, `export const f${i} = ${i};\n`]),
+    );
+
+    write(dir, files);
+    commit(dir, "many files");
+
+    const out: string[] = [];
+    const err: string[] = [];
+    const reviewer = mockClient([]);
+    let clock = 0;
+
+    const code = await KerpetenApp.run(
+      {
+        io: { out: (line) => out.push(line), err: (line) => err.push(line) },
+        env: { ...TRUSTED, KIMI_API_KEY: SECRET, PATH: process.env.PATH ?? "" },
+        cwd: dir,
+        now: () => (clock++ === 0 ? 0 : 1_000_000_000_000),
+        createClient: () => reviewer.client,
+      },
+      ["review", "--dry-run", "--base", "main", "--json"],
+    );
+
+    const lines = err.filter((line) => line.startsWith("kerpeten review: "));
+
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(reviewer.calls.length).toBe(0);
+    expect(lines.some((line) => line.includes("each reviewer session got"))).toBe(false);
+    expect(lines.length).toBe(2_002);
+    expect(lines[0]).toMatch(/^kerpeten review: changed file not reviewed: \S+ \(part 1: not_started\)$/);
+    expect(lines.at(-1)).toContain("the reviewer gave no result (time_budget)");
+  });
+
   test("a review whose repository jail cannot be built fails with its error before any model call", async () => {
     const built = spyOn(RepoJail.prototype, "build").mockRejectedValue(new Error("the jail cannot be built"));
 

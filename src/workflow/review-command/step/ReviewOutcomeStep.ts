@@ -13,8 +13,8 @@ import type { ReviewSetupStep } from "./ReviewSetupStep.ts";
  *
  * A review that ends with 1 here prints nothing on stdout, so it reports each changed file that was not reviewed on
  * stderr, one line each with its part and the reason, before its error. A review split into parts whose sessions got
- * the list of changed files cut at the reviewer's input limit reports that too: a session then did not see the paths
- * of the files of the other parts that are not listed.
+ * the list of changed files cut at the reviewer's input limit reports that too, when at least one session started: a
+ * session then did not see the paths of the files of the other parts that are not listed.
  */
 @FlowStep({
   name: "review-outcome",
@@ -62,9 +62,14 @@ export class ReviewOutcomeStep extends FlowStepBase {
     return {};
   }
 
-  /** Reports a review of more than one part whose sessions got the list of changed files cut at the input limit. */
+  /**
+   * Reports a review of more than one part whose sessions got the list of changed files cut at the input limit. A
+   * review in which no session started gave no session a list, so it reports nothing of it.
+   */
   private reportCutList(result: ReviewResult): void {
     if (result.parts.length < 2) return;
+
+    if (result.parts.every((part) => part.status === "not_started")) return;
 
     const { omitted } = ReviewerContext.changedFilesBlock(result.changedFiles);
 

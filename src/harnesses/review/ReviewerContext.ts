@@ -68,7 +68,12 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
 
     const oldSide = request.since === undefined ? "the base" : "the last reviewed commit";
     const since = request.since === undefined ? [] : this.sinceBlock(request.since, notes);
-    const part = request.part === undefined ? [] : ReviewerContext.partBlock(request.part, changed.omitted > 0);
+
+    const part =
+      request.part === undefined
+        ? []
+        : ReviewerContext.partBlock(request.part, changed.omitted, request.changedFiles.length);
+
     const skipped = ReviewerContext.skippedFilesBlock(request.skippedFiles);
 
     if (skipped.omitted > 0) notes.push(`${skipped.omitted} skipped files left out`);
@@ -196,13 +201,16 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
 
   /**
    * The note of one part of a split review: which part it is, that the diff below holds only the files of this part,
-   * whether the changed files list every file of the change or are cut at the input limit (`listCut`), and what to
-   * read of a diff cut at the input limit.
+   * whether the changed files list every file of the change or `omitted` of the `total` changed files are left out at
+   * the input limit, and what to read of a diff cut at the input limit. The note does not know whose files are left out,
+   * so it names no part as their owner: the diff shows the paths of this part's files, and only a left-out file of
+   * another part is hidden from the session.
    */
-  public static partBlock(part: ReviewerPart, listCut: boolean): readonly string[] {
-    const listed = listCut
-      ? "The changed files are cut at the input limit, so some files of the other parts are not listed and this session cannot see their paths"
-      : "The changed files list every file of the change";
+  public static partBlock(part: ReviewerPart, omitted: number, total: number): readonly string[] {
+    const listed =
+      omitted > 0
+        ? `The changed files are cut at the input limit, so ${omitted} of the ${total} changed files are not listed: the diff below shows the paths of the files of this part, and a file of another part that is not listed is not shown to this session at all`
+        : "The changed files list every file of the change";
 
     const split =
       part.count > 1

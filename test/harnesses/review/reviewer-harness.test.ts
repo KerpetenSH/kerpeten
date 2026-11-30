@@ -376,7 +376,7 @@ describe("reviewer input", () => {
     expect(text).not.toContain(`src/f${reviewerSpec.MAX_CHANGED_FILES}.ts`);
   });
 
-  test("a session of a split review whose changed-files list is cut says that the paths of other parts' files are missing", () => {
+  test("a session of a split review whose changed-files list is cut says how many files are not listed and names no part as their owner", () => {
     const files = Array.from({ length: reviewerSpec.MAX_CHANGED_FILES + 5 }, (_, i) => `src/f${i}.ts`);
     const part = { number: 2, count: 3 };
     const { text } = new ReviewerContext({ ...request, changedFiles: files, part }, "N");
@@ -386,8 +386,10 @@ describe("reviewer input", () => {
     );
 
     expect(text).toContain(
-      "This is part 2 of 3: the diff below holds only the files of this part. The changed files are cut at the input limit, so some files of the other parts are not listed and this session cannot see their paths;",
+      `This is part 2 of 3: the diff below holds only the files of this part. The changed files are cut at the input limit, so 5 of the ${reviewerSpec.MAX_CHANGED_FILES + 5} changed files are not listed: the diff below shows the paths of the files of this part, and a file of another part that is not listed is not shown to this session at all;`,
     );
+
+    expect(text).not.toContain("files of the other parts are not listed");
 
     expect(text).not.toContain("The changed files list every file of the change");
     expect(text).not.toContain("the diff and the tools show the rest");
