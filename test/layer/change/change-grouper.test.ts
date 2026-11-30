@@ -5,6 +5,7 @@ import type { ChangedFile, DiffResult } from "../../../src/capability/git/types/
 import { ChangeFilter } from "../../../src/layer/change/ChangeFilter.ts";
 import { ChangeGrouper } from "../../../src/layer/change/ChangeGrouper.ts";
 import { ChangeGroupLimits } from "../../../src/layer/change/ChangeGroupLimits.ts";
+import { TestFiles } from "../../../src/layer/change/TestFiles.ts";
 import type { DiffGroup, DiffGroups } from "../../../src/layer/change/types/group.ts";
 import { runComponent } from "../../app/app-utils.ts";
 import { commit, sh, tempRepo, write } from "../../capability/git/git-utils.ts";
@@ -262,17 +263,18 @@ describe("change grouper", () => {
 
 describe("folder order", () => {
   test("puts the files of a folder before its subfolders and keeps every folder together", () => {
-    const sorted = ["src/a/x.ts", "src/z.ts", "lib/b.ts", "src/a.ts", "src/a-b/y.ts", "src/a0.ts", "a", "a/b"].sort(
-      (one, other) => ChangeGrouper.folderOrder(one, other),
-    );
+    const diff = textDiff(["src/a/x.ts", "src/z.ts", "lib/b.ts", "src/a.ts", "src/a-b/y.ts", "src/a0.ts", "a", "a/b"]);
 
-    expect(sorted).toEqual(["a", "a/b", "lib/b.ts", "src/a.ts", "src/a0.ts", "src/z.ts", "src/a/x.ts", "src/a-b/y.ts"]);
+    expect(paths(grouper.group(diff, [], WIDE).code)).toEqual([
+      ["a", "a/b", "lib/b.ts", "src/a.ts", "src/a0.ts", "src/z.ts", "src/a/x.ts", "src/a-b/y.ts"],
+    ]);
   });
 });
 
 describe("every file in exactly one group", () => {
   test("holds for many random diffs, and no group of several files is over the budget", () => {
     const random = seeded(47);
+    const testFiles = new TestFiles(["docs/**"]);
 
     for (let round = 0; round < 300; round++) {
       const diff = randomDiff(random);
@@ -313,7 +315,7 @@ describe("every file in exactly one group", () => {
       }
 
       for (const group of groups.tests) {
-        for (const file of group.files) expect(ChangeGrouper.isTest(file.path, ["docs/**"])).toBe(true);
+        for (const file of group.files) expect(testFiles.has(file.path)).toBe(true);
       }
     }
   });
