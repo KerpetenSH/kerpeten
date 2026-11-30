@@ -79,7 +79,7 @@ export class ReviewScopeStep extends FlowStepBase {
   @Use(PlatformChoice)
   private readonly platforms!: PlatformChoice;
 
-  private static whole(change: ReviewChange, scope: ReviewScope): ReviewedChange {
+  private whole(change: ReviewChange, scope: ReviewScope): ReviewedChange {
     return {
       scope,
       fromSha: change.baseSha,
@@ -91,7 +91,7 @@ export class ReviewScopeStep extends FlowStepBase {
     };
   }
 
-  private static fallback(reason: FullFallbackReason, lastReviewedSha?: string): ReviewScope {
+  private fallback(reason: FullFallbackReason, lastReviewedSha?: string): ReviewScope {
     return { kind: "full", fallback: reason, ...(lastReviewedSha === undefined ? {} : { lastReviewedSha }) };
   }
 
@@ -100,7 +100,7 @@ export class ReviewScopeStep extends FlowStepBase {
     const head = change.headSha;
 
     if (mergeRequest === undefined || written === undefined) {
-      return { reviewed: ReviewScopeStep.whole(change, { kind: "full" }) };
+      return { reviewed: this.whole(change, { kind: "full" }) };
     }
 
     const summaries = summaryComments(written);
@@ -121,7 +121,7 @@ export class ReviewScopeStep extends FlowStepBase {
         });
       }
 
-      return { reviewed: ReviewScopeStep.whole(change, scope) };
+      return { reviewed: this.whole(change, scope) };
     }
 
     const from = scope.fromSha;
@@ -183,26 +183,26 @@ export class ReviewScopeStep extends FlowStepBase {
   ): Promise<ReviewScope> {
     const account = await this.account(log);
 
-    if (account === undefined) return ReviewScopeStep.fallback("account_unknown");
+    if (account === undefined) return this.fallback("account_unknown");
 
     const name = account.toLowerCase();
     const own = summaries.find((summary) => summary.author?.toLowerCase() === name);
 
-    if (own === undefined) return ReviewScopeStep.fallback("other_account");
+    if (own === undefined) return this.fallback("other_account");
 
     const last = own.mark.headSha;
     const head = change.headSha;
 
     if (last === head) return { kind: "incremental", fromSha: last };
 
-    if (last === change.baseSha) return ReviewScopeStep.fallback("not_whole", last);
+    if (last === change.baseSha) return this.fallback("not_whole", last);
 
-    if (!(await this.git.hasCommit(last))) return ReviewScopeStep.fallback("commit_missing", last);
+    if (!(await this.git.hasCommit(last))) return this.fallback("commit_missing", last);
 
-    if (!(await this.git.isAncestor(last, head))) return ReviewScopeStep.fallback("not_ancestor", last);
+    if (!(await this.git.isAncestor(last, head))) return this.fallback("not_ancestor", last);
 
     if ((await this.baseOf(mergeRequest.baseSha, last, log)) !== change.baseSha) {
-      return ReviewScopeStep.fallback("base_moved", last);
+      return this.fallback("base_moved", last);
     }
 
     return { kind: "incremental", fromSha: last };

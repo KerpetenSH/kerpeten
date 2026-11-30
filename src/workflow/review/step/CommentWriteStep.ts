@@ -89,20 +89,20 @@ export class CommentWriteStep extends FlowStepBase {
   private readonly platforms!: PlatformChoice;
 
   /** A planned line comment as the platform takes it, with the marker that ends its text. */
-  private static lineComment(comment: LineComment): PlatformLineComment {
+  private lineComment(comment: LineComment): PlatformLineComment {
     const { file, startLine, endLine, body } = comment;
     const marker = CommentMarker.read(body);
 
-    if (marker === undefined) throw new Error(`the line comment on ${CommentWriteStep.place(comment)} has no marker`);
+    if (marker === undefined) throw new Error(`the line comment on ${this.place(comment)} has no marker`);
 
     return { file, startLine, endLine, body, marker: marker.line() };
   }
 
-  private static place(comment: LineComment): string {
-    return CommentWriteStep.lines(comment.file, comment.startLine, comment.endLine);
+  private place(comment: LineComment): string {
+    return this.lines(comment.file, comment.startLine, comment.endLine);
   }
 
-  private static lines(file: string, startLine: number, endLine: number): string {
+  private lines(file: string, startLine: number, endLine: number): string {
     return `${terminalLine(file)}:${startLine === endLine ? startLine : `${startLine}-${endLine}`}`;
   }
 
@@ -111,7 +111,7 @@ export class CommentWriteStep extends FlowStepBase {
    * `meant` says for every finding whether the plan was, `listed` is the plan the summary was written from and
    * `final` the plan after it. A finding that was to have a line comment got there because the platform refused it.
    */
-  private static leftOut(planned: CommentPlan, meant: readonly boolean[], listed: CommentPlan, final: CommentPlan) {
+  private leftOut(planned: CommentPlan, meant: readonly boolean[], listed: CommentPlan, final: CommentPlan) {
     return final.findings.flatMap((finding, index) => {
       const written = "comment_ref" in finding && finding.comment_ref !== undefined;
 
@@ -121,7 +121,7 @@ export class CommentWriteStep extends FlowStepBase {
 
       return [
         {
-          place: CommentWriteStep.lines(finding.file, finding.start_line, finding.end_line),
+          place: this.lines(finding.file, finding.start_line, finding.end_line),
           error: refused
             ? "not written: the platform refused a comment on its lines, and the summary comment is too long to hold it"
             : "not written: the summary comment is too long to hold it",
@@ -131,7 +131,7 @@ export class CommentWriteStep extends FlowStepBase {
   }
 
   /** Why a review whose judge could not judge any of its `count` findings wrote no comment. */
-  private static unjudged(count: number): string {
+  private unjudged(count: number): string {
     return count === 1
       ? "the judge could not judge the 1 finding; the output shows it with its judge_error"
       : `the judge could not judge any of the ${count} findings; the output shows them with their judge_error`;
@@ -146,7 +146,7 @@ export class CommentWriteStep extends FlowStepBase {
       const stopped = state.plan?.adapter.failure !== undefined;
 
       return !stopped && judgedNothing(state.findings)
-        ? this.nothingWritten(log, CommentWriteStep.unjudged(state.findings.length))
+        ? this.nothingWritten(log, this.unjudged(state.findings.length))
         : { commentWrite: undefined };
     }
 
@@ -176,13 +176,13 @@ export class CommentWriteStep extends FlowStepBase {
     const lines = await writer.writeLineComments(
       number,
       change.headSha,
-      planned.map((comment) => CommentWriteStep.lineComment(comment)),
+      planned.map((comment) => this.lineComment(comment)),
       isOwnComment,
     );
 
     for (const [index, outcome] of lines.outcomes.entries()) {
       const comment = planned[index];
-      const place = comment === undefined ? "?" : CommentWriteStep.place(comment);
+      const place = comment === undefined ? "?" : this.place(comment);
 
       if (outcome.kind === "refused") {
         log.warn("line comment refused, its finding goes to the summary", { place, reason: outcome.reason });
@@ -225,7 +225,7 @@ export class CommentWriteStep extends FlowStepBase {
     const plan = this.planner.afterSummary(afterLines, summaryRef);
     const meant = this.planner.writes(commentPlan);
 
-    for (const left of summaryRef === undefined ? [] : CommentWriteStep.leftOut(commentPlan, meant, afterLines, plan)) {
+    for (const left of summaryRef === undefined ? [] : this.leftOut(commentPlan, meant, afterLines, plan)) {
       log.error("finding is written nowhere, it is stored", left);
       failures.push(`finding on ${left.place}: ${left.error}`);
     }

@@ -6,9 +6,7 @@ import {
   Workflow,
   WorkflowBase,
 } from "@kerpetensh/harness-kit";
-import { deadlines } from "../../harnesses/harnesses-utils.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
-import type { Deadlines } from "../../harnesses/types/harnesses.ts";
 import { ReviewReport } from "./ReviewReport.ts";
 import { CandidateStep } from "./step/CandidateStep.ts";
 import { ChangeStep } from "./step/ChangeStep.ts";
@@ -57,10 +55,6 @@ import type { ReviewInput, ReviewResult } from "./types/review-workflow.ts";
   ],
 })
 export class ReviewWorkflow extends WorkflowBase<ReviewInput, After<typeof CommentWriteStep>, ReviewResult> {
-  public static deadlines(start: number, minutes: number): Deadlines {
-    return deadlines(start, minutes);
-  }
-
   protected override group(input: ReviewInput): string | undefined {
     return input.group;
   }

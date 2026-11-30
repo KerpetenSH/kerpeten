@@ -56,7 +56,7 @@ import type { ReviewFlags } from "./types/review-command.ts";
 export class ReviewCommand extends WorkflowBase<ReviewFlags, After<typeof ReviewPrintStep>, number> {
   private static readonly MR_NUMBER = /^[1-9][0-9]*$/;
 
-  private static mergeRequestNumber(value: string): number {
+  private mergeRequestNumber(value: string): number {
     const number = Number(value);
 
     if (!ReviewCommand.MR_NUMBER.test(value) || !Number.isSafeInteger(number)) {
@@ -78,7 +78,7 @@ export class ReviewCommand extends WorkflowBase<ReviewFlags, After<typeof Review
     }
 
     const mrFlag = args.string("mr");
-    const mr = mrFlag === undefined ? undefined : ReviewCommand.mergeRequestNumber(mrFlag);
+    const mr = mrFlag === undefined ? undefined : this.mergeRequestNumber(mrFlag);
 
     if (mr !== undefined && base !== undefined) {
       throw new UsageError("--mr and --base do not go together: the pull request or merge request names its own base");

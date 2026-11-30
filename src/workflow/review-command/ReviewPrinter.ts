@@ -88,24 +88,20 @@ export class ReviewPrinter {
     }
 
     const output: ReviewJson = {
-      ...(result.mergeRequest === undefined
-        ? {}
-        : { merge_request: ReviewPrinter.mergeRequestFields(result.mergeRequest) }),
-      ...ReviewPrinter.scopeFields(result.scope),
-      parts: result.parts.map((part) => ReviewPrinter.partFields(part)),
-      not_reviewed_files: result.notReviewed.map((file) => ReviewPrinter.notReviewedFields(file)),
-      skipped_files: result.skippedFiles.map((file) => ReviewPrinter.skippedFileFields(file)),
-      findings: result.findings.map((finding) => ReviewPrinter.outputFields(finding)),
-      ...(result.commentPlan === undefined
-        ? {}
-        : { comment_plan: ReviewPrinter.commentPlanFields(result.commentPlan) }),
+      ...(result.mergeRequest === undefined ? {} : { merge_request: this.mergeRequestFields(result.mergeRequest) }),
+      ...this.scopeFields(result.scope),
+      parts: result.parts.map((part) => this.partFields(part)),
+      not_reviewed_files: result.notReviewed.map((file) => this.notReviewedFields(file)),
+      skipped_files: result.skippedFiles.map((file) => this.skippedFileFields(file)),
+      findings: result.findings.map((finding) => this.outputFields(finding)),
+      ...(result.commentPlan === undefined ? {} : { comment_plan: this.commentPlanFields(result.commentPlan) }),
       usage: result.usage,
     };
 
     this.io.out(safeJson(output));
   }
 
-  private static outputFields(finding: PlannedFinding): PlannedFinding {
+  private outputFields(finding: PlannedFinding): PlannedFinding {
     const { file, start_line, end_line, category, title, body, fix, evidence } = finding;
     const reviewer = { file, start_line, end_line, category, title, body, fix, evidence };
 
@@ -138,7 +134,7 @@ export class ReviewPrinter {
    * The sentences the judge gave beside its facts, each behind its name: the narrow condition of an unusual trigger,
    * the question that would settle an unverified finding, and what shows that a defect was there before the change.
    */
-  private static factSentences(finding: PlannedFinding): string[] {
+  private factSentences(finding: PlannedFinding): string[] {
     if ("judge_error" in finding) return [];
 
     const { trigger_condition, open_question, origin_evidence } = finding;
@@ -150,7 +146,7 @@ export class ReviewPrinter {
     ];
   }
 
-  private static partFields(part: ReviewPart): ReviewPartJson {
+  private partFields(part: ReviewPart): ReviewPartJson {
     const { number, kind, files, fit, status, reason, diffCutAt, findings } = part;
 
     return {
@@ -165,7 +161,7 @@ export class ReviewPrinter {
     };
   }
 
-  private static notReviewedFields(file: NotReviewedFile): NotReviewedFileJson {
+  private notReviewedFields(file: NotReviewedFile): NotReviewedFileJson {
     return { file: file.path, part: file.part, reason: file.reason };
   }
 
@@ -173,7 +169,7 @@ export class ReviewPrinter {
    * The line of part `part` of `count`: its number, its kind, its count of files, the limit its diff was cut at, and
    * how its session ended, with the reason when it is not `reviewed`.
    */
-  private static partLine(part: ReviewPart, count: number): string {
+  private partLine(part: ReviewPart, count: number): string {
     const files = part.files.length === 1 ? "1 file" : `${part.files.length} files`;
     const cutAt = part.diffCutAt === undefined ? "" : `, diff cut at ${part.diffCutAt} characters`;
     const reason = part.reason === undefined ? "" : ` (${terminalLine(part.reason)})`;
@@ -181,22 +177,22 @@ export class ReviewPrinter {
     return `  part ${part.number}/${count} ${part.kind}, ${files}${cutAt}: ${part.status}${reason}`;
   }
 
-  private static notReviewedLine(file: NotReviewedFile): string {
+  private notReviewedLine(file: NotReviewedFile): string {
     return `  ${terminalLine(file.path)} (part ${file.part}: ${file.reason})`;
   }
 
-  private static skippedFileFields(file: SkippedFile): SkippedFileJson {
+  private skippedFileFields(file: SkippedFile): SkippedFileJson {
     return { file: file.path, rule: file.rule, ...(file.pattern === undefined ? {} : { pattern: file.pattern }) };
   }
 
   /** The line of one skipped file: its path and its rule, and after the rule `ignore` the glob that matched. */
-  private static skippedFileLine(file: SkippedFile): string {
+  private skippedFileLine(file: SkippedFile): string {
     const rule = file.pattern === undefined ? file.rule : `${file.rule}: ${terminalLine(file.pattern)}`;
 
     return `  ${terminalLine(file.path)} (${rule})`;
   }
 
-  private static mergeRequestFields(mergeRequest: ReviewedMergeRequest): MergeRequestJson {
+  private mergeRequestFields(mergeRequest: ReviewedMergeRequest): MergeRequestJson {
     const { tenant, kind, host, projectId, number, title, state, headSha, baseSha } = mergeRequest;
 
     return {
@@ -211,7 +207,7 @@ export class ReviewPrinter {
     };
   }
 
-  private static scopeFields(scope: ReviewScope): ReviewScopeJson {
+  private scopeFields(scope: ReviewScope): ReviewScopeJson {
     if (scope.kind === "incremental") return { review_scope: scope.kind, reviewed_from_sha: scope.fromSha };
 
     return {
@@ -220,7 +216,7 @@ export class ReviewPrinter {
     };
   }
 
-  private static short(commit: string): string {
+  private short(commit: string): string {
     return commit.slice(0, ReviewPrinter.SHORT_COMMIT);
   }
 
@@ -228,9 +224,9 @@ export class ReviewPrinter {
    * The `scope:` line of a review of `mergeRequest` at the commit `headSha`: the whole change, the whole change with
    * the reason why the review was not incremental, the commits after the last reviewed one, or nothing new.
    */
-  private static scopeSummary(scope: ReviewScope, mergeRequest: ReviewedMergeRequest, headSha: string): string {
+  private scopeSummary(scope: ReviewScope, mergeRequest: ReviewedMergeRequest, headSha: string): string {
     if (scope.kind === "incremental") {
-      const last = `last reviewed commit ${ReviewPrinter.short(scope.fromSha)}`;
+      const last = `last reviewed commit ${this.short(scope.fromSha)}`;
       const { noun } = PlatformWords.of(mergeRequest.kind);
 
       return scope.fromSha === headSha
@@ -241,14 +237,12 @@ export class ReviewPrinter {
     if (scope.fallback === undefined) return "scope: full";
 
     const last =
-      scope.lastReviewedSha === undefined
-        ? ""
-        : ` (last reviewed commit ${ReviewPrinter.short(scope.lastReviewedSha)})`;
+      scope.lastReviewedSha === undefined ? "" : ` (last reviewed commit ${this.short(scope.lastReviewedSha)})`;
 
     return `scope: full, fallback: ${ReviewPrinter.FALLBACKS[scope.fallback]}${last}`;
   }
 
-  private static commentPlanFields(plan: CommentPlan): CommentPlanJson {
+  private commentPlanFields(plan: CommentPlan): CommentPlanJson {
     return {
       line_comments: plan.lineComments.map(({ file, startLine, endLine, body, ref }) => ({
         file,
@@ -264,20 +258,20 @@ export class ReviewPrinter {
     };
   }
 
-  private static commentPlanSummary(plan: CommentPlan): string {
+  private commentPlanSummary(plan: CommentPlan): string {
     const { inline, summary, duplicate, stored } = plan.counts;
 
     return `comment plan: ${inline} line comments, ${summary} in the summary, ${duplicate} already written, ${stored} stored`;
   }
 
   /** The line of a review that wrote its comments: how many line comments are written, and the summary comment by its ref. */
-  private static writtenSummary(plan: CommentPlan): string {
+  private writtenSummary(plan: CommentPlan): string {
     const summary = plan.summary.ref === undefined ? "not written" : terminalLine(plan.summary.ref);
 
     return `comments written: ${plan.lineComments.length} line comments, summary comment ${summary}`;
   }
 
-  private static mergeRequestSummary(
+  private mergeRequestSummary(
     mergeRequest: ReviewedMergeRequest,
     ciMergeRequest: CiMergeRequestNumber | undefined,
   ): string {
@@ -287,12 +281,12 @@ export class ReviewPrinter {
     return `merge request: #${number} ${terminalLine(title)} (${state}), ${kind} ${terminalLine(host)}, project ${terminalLine(projectId)}, tenant ${terminalLine(tenant)}${source}`;
   }
 
-  private static judgeSummary(finding: PlannedFinding): string {
+  private judgeSummary(finding: PlannedFinding): string {
     if ("judge_error" in finding) return `judge_error ${terminalLine(finding.judge_error)}, action ${finding.action}`;
 
     const ref = finding.comment_ref === undefined ? "" : `, comment_ref ${terminalLine(finding.comment_ref)}`;
 
-    const facts = `verdict ${ReviewPrinter.verdict(finding)}, impact ${finding.impact}, trigger ${finding.trigger}, fix_effort ${finding.fix_effort}, origin ${finding.origin}`;
+    const facts = `verdict ${this.verdict(finding)}, impact ${finding.impact}, trigger ${finding.trigger}, fix_effort ${finding.fix_effort}, origin ${finding.origin}`;
 
     return `${facts}, priority ${finding.priority}, score ${finding.score}, action ${finding.action}${ref}`;
   }
@@ -301,7 +295,7 @@ export class ReviewPrinter {
    * The verdict that counted for `finding`, and after it, when the judge said another, a note that names the judge's
    * verdict and, for the trigger `unknown`, why it did not count.
    */
-  private static verdict(finding: Pick<JudgeLabelFields, "verdict" | "judge_verdict" | "trigger">): string {
+  private verdict(finding: Pick<JudgeLabelFields, "verdict" | "judge_verdict" | "trigger">): string {
     if (finding.judge_verdict === undefined) return finding.verdict;
 
     const reason = finding.trigger === "unknown" ? ", but the trigger is unknown" : "";
@@ -322,22 +316,22 @@ export class ReviewPrinter {
     const { io } = this;
 
     if (result.mergeRequest !== undefined) {
-      io.out(ReviewPrinter.mergeRequestSummary(result.mergeRequest, ciMergeRequest));
+      io.out(this.mergeRequestSummary(result.mergeRequest, ciMergeRequest));
     }
 
     const from = result.scope.kind === "incremental" ? result.scope.fromSha : result.baseSha;
 
     io.out(
-      `review: ${ReviewPrinter.short(from)}..${ReviewPrinter.short(result.headSha)}, ${result.changedFiles.length} changed files, prompt reviewer ${result.promptVersion}`,
+      `review: ${this.short(from)}..${this.short(result.headSha)}, ${result.changedFiles.length} changed files, prompt reviewer ${result.promptVersion}`,
     );
 
     if (result.mergeRequest !== undefined) {
-      io.out(ReviewPrinter.scopeSummary(result.scope, result.mergeRequest, result.headSha));
+      io.out(this.scopeSummary(result.scope, result.mergeRequest, result.headSha));
     }
 
     if (result.skippedFiles.length > 0) io.out(`skipped files: ${result.skippedFiles.length}`);
 
-    for (const file of result.skippedFiles) io.out(ReviewPrinter.skippedFileLine(file));
+    for (const file of result.skippedFiles) io.out(this.skippedFileLine(file));
 
     const { parts } = result;
 
@@ -345,7 +339,7 @@ export class ReviewPrinter {
       io.out(`parts: ${parts.length}`);
 
       for (const part of parts) {
-        io.out(ReviewPrinter.partLine(part, parts.length));
+        io.out(this.partLine(part, parts.length));
 
         for (const file of part.files) io.out(`    ${terminalLine(file)}`);
       }
@@ -357,15 +351,15 @@ export class ReviewPrinter {
     if (result.notReviewed.length > 0) {
       io.out(`review: PARTIAL, not reviewed files: ${result.notReviewed.length}`);
 
-      for (const file of result.notReviewed) io.out(ReviewPrinter.notReviewedLine(file));
+      for (const file of result.notReviewed) io.out(this.notReviewedLine(file));
     }
 
     io.out(`findings: ${result.findings.length}`);
 
-    if (result.commentPlan !== undefined) io.out(ReviewPrinter.commentPlanSummary(result.commentPlan));
+    if (result.commentPlan !== undefined) io.out(this.commentPlanSummary(result.commentPlan));
 
     if (result.commentPlan !== undefined && result.unwritten !== undefined) {
-      io.out(ReviewPrinter.writtenSummary(result.commentPlan));
+      io.out(this.writtenSummary(result.commentPlan));
     }
 
     for (const finding of result.findings) {
@@ -373,7 +367,7 @@ export class ReviewPrinter {
         `- ${terminalLine(finding.file)}:${finding.start_line}-${finding.end_line} [${finding.category}] ${terminalLine(finding.title)}`,
       );
 
-      io.out(`  ${ReviewPrinter.judgeSummary(finding)}`);
+      io.out(`  ${this.judgeSummary(finding)}`);
 
       io.out(`  ${terminalLine(finding.body)}`);
 
@@ -381,7 +375,7 @@ export class ReviewPrinter {
 
       if (!("judge_error" in finding)) io.out(`  rationale ${terminalLine(finding.rationale)}`);
 
-      for (const sentence of ReviewPrinter.factSentences(finding)) io.out(`  ${sentence}`);
+      for (const sentence of this.factSentences(finding)) io.out(`  ${sentence}`);
 
       for (const item of finding.evidence) {
         io.out(

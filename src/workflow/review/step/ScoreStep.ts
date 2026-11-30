@@ -46,9 +46,9 @@ export class ScoreStep extends FlowStepBase {
     }
 
     const { verdict, impact, trigger, fix_effort, origin, rationale } = outcome.labels;
-    const question = ScoreStep.given(outcome.labels.open_question);
-    const condition = ScoreStep.given(outcome.labels.trigger_condition);
-    const before = ScoreStep.given(outcome.labels.origin_evidence);
+    const question = this.given(outcome.labels.open_question);
+    const condition = this.given(outcome.labels.trigger_condition);
+    const before = this.given(outcome.labels.origin_evidence);
 
     const facts: JudgeFacts = {
       verdict,
@@ -67,7 +67,7 @@ export class ScoreStep extends FlowStepBase {
     return {
       ...finding,
       ...facts,
-      ...ScoreStep.counted(facts),
+      ...this.counted(facts),
       ...sentences,
       rationale,
       ...this.scorer.rate(facts, finding.category, config),
@@ -75,14 +75,14 @@ export class ScoreStep extends FlowStepBase {
   }
 
   /** The verdict that counted for `facts`, and the judge's own beside it when the two differ. */
-  private static counted(facts: JudgeFacts): CountedVerdict {
+  private counted(facts: JudgeFacts): CountedVerdict {
     const verdict = countedVerdict(facts);
 
     return verdict === facts.verdict ? { verdict } : { verdict, judge_verdict: facts.verdict };
   }
 
   /** A sentence of the judge's answer as the finding carries it: left out when the answer has none. */
-  private static given(sentence: string | null | undefined): string | undefined {
+  private given(sentence: string | null | undefined): string | undefined {
     return sentence ?? undefined;
   }
 }
