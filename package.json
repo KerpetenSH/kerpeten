@@ -1,6 +1,6 @@
 {
   "name": "kerpeten",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A code review CLI: a reviewer model finds defects in a change, a judge model checks each finding.",
   "author": "LibirSoft",
   "license": "MIT",
