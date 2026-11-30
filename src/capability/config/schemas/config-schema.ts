@@ -144,6 +144,17 @@ export const thresholdsSchema = z
 
 export const scoringConfigSchema = z.strictObject({ scoring: scoringSchema, thresholds: thresholdsSchema });
 
+/**
+ * The limits of the reviewer flow step from `.kerpeten.yml`. `max_tool_calls` holds for each reviewer session,
+ * `max_duration_minutes` for the whole flow step, counted from the start of the review, and `max_reviewer_parallel`
+ * is the most sessions that run at the same time; the reviewer flow step checks its own limits against the same bounds.
+ */
+export const reviewerLimitsSchema = z.strictObject({
+  max_tool_calls: z.int().min(1).max(1000).optional(),
+  max_duration_minutes: z.int().min(1).max(360).default(60),
+  max_reviewer_parallel: z.int().min(1).max(16).default(4),
+});
+
 /** The limits of the judge flow step from `.kerpeten.yml`; the judge flow step checks its own limits against the same bounds. */
 export const judgeLimitsSchema = z.strictObject({
   max_judge_tool_calls: z.int().min(1).max(1000).optional(),
@@ -160,8 +171,7 @@ export const configSchema = z.strictObject({
   limits: z
     .strictObject({
       max_inline_comments: z.int().min(0).max(100).default(10),
-      max_tool_calls: z.int().min(1).max(1000).optional(),
-      max_duration_minutes: z.int().min(1).max(360).default(60),
+      ...reviewerLimitsSchema.shape,
       ...judgeLimitsSchema.shape,
     })
     .prefault({}),

@@ -29,7 +29,16 @@ export class ReviewReport {
   }
 
   public static empty(basis: ReportBasis): ReviewResult {
-    return { ...ReviewReport.head(basis), findings: [], partial: false, usage: [], toolCalls: 0, judgeToolCalls: 0 };
+    return {
+      ...ReviewReport.head(basis),
+      findings: [],
+      partial: false,
+      parts: [],
+      notReviewed: [],
+      usage: [],
+      toolCalls: 0,
+      judgeToolCalls: 0,
+    };
   }
 
   public static of(basis: ReportBasis, outcome: ReviewOutcome): ReviewResult {
@@ -45,11 +54,12 @@ export class ReviewReport {
       ...(commentWrite === undefined ? {} : { unwritten: commentWrite.failures }),
       dropped: candidates.dropped,
       clipped: candidates.clipped,
-      partial: partialReason !== undefined,
+      partial: partialReason !== undefined || review.notReviewed.length > 0,
       ...(partialReason === undefined ? {} : { partialReason }),
       ...(review.partialReason === undefined ? {} : { reviewerPartialReason: review.partialReason }),
       ...(judged?.partialReason === undefined ? {} : { judgePartialReason: judged.partialReason }),
-      ...(review.diffCutAt === undefined ? {} : { diffCutAt: review.diffCutAt }),
+      parts: review.parts,
+      notReviewed: review.notReviewed,
       ...(review.completed ? {} : { failure: review.error ?? "no structured result" }),
       usage: judged === undefined ? [review.usage] : [review.usage, judged.usage],
       toolCalls: review.toolCalls,

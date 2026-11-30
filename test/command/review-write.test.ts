@@ -280,6 +280,8 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
     expect(Object.keys(printed)).toEqual([
       "merge_request",
       "review_scope",
+      "parts",
+      "not_reviewed_files",
       "skipped_files",
       "findings",
       "comment_plan",

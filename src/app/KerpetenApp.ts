@@ -32,6 +32,8 @@ import { Harnesses } from "../harnesses/Harnesses.ts";
 import { JudgePool } from "../harnesses/judge/JudgePool.ts";
 import { Prompts } from "../harnesses/Prompts.ts";
 import { CandidateFilter } from "../harnesses/review/CandidateFilter.ts";
+import { DuplicateFindings } from "../harnesses/review/DuplicateFindings.ts";
+import { ReviewerPool } from "../harnesses/review/ReviewerPool.ts";
 import { RuleFiles } from "../harnesses/review/RuleFiles.ts";
 import { ChangeFilter } from "../layer/change/ChangeFilter.ts";
 import { ChangeGrouper } from "../layer/change/ChangeGrouper.ts";
@@ -117,6 +119,8 @@ export class KerpetenApp {
     CommentPlanner,
     Prompts,
     JudgePool,
+    ReviewerPool,
+    DuplicateFindings,
     ReviewSetup,
     ModelKeys,
     ReviewPrinter,

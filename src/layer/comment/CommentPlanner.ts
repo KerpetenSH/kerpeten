@@ -93,7 +93,7 @@ export class CommentPlanner {
         alreadyWritten: duplicate,
         unjudged: CommentPlanner.unjudged(planned),
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
-        ...(input.diffCut === true ? { diffCut: true } : {}),
+        ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
       }),
       counts: {
         inline: inline.length,
@@ -155,7 +155,7 @@ export class CommentPlanner {
         unwritten: results.filter((written) => written.kind === "failed").length,
         unjudged: CommentPlanner.unjudged(findings),
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
-        ...(input.diffCut === true ? { diffCut: true } : {}),
+        ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
       }),
       counts: {
         inline: lineComments.length,

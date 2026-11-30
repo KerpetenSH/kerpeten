@@ -84,6 +84,7 @@ describe("comment plan flow step", () => {
       scope: { kind: "incremental" as const, fromSha: last },
       fromSha: last,
       patch: "",
+      files: [],
       changedFiles: [],
       skippedFiles: [],
       commitMessages: "",
@@ -137,14 +138,22 @@ describe("comment plan flow step", () => {
     expect(step.execute(state).commentPlan?.summary.body).not.toContain("Partial review");
   });
 
-  test("a review whose diff was cut at the reviewer's input limit says so in the summary and keeps the marker at the base", async () => {
+  test("a review that left changed files not reviewed counts them in the summary and keeps the marker at the base", async () => {
     const { repo } = repoWithBranch();
     const step = await reviewComponent(CommentPlanStep);
     const state = await scoredState(repo, []);
-    const review = { ...reviewerRun([good]), diffCutAt: 400_000 };
+
+    const review = {
+      ...reviewerRun([good]),
+      notReviewed: [{ path: "src/big.ts", part: 1, reason: "diff_unread" as const }],
+    };
+
     const body = step.execute({ ...state, review }).commentPlan?.summary.body ?? "";
 
-    expect(body).toContain("⚠️ **Partial review:** the diff was too long to be read whole, so findings may be missing.");
+    expect(body).toContain(
+      "⚠️ **Partial review:** changed files that were not reviewed: 1, so findings may be missing. The output of the review run lists them.",
+    );
+
     expect(body).toEndWith(`<!-- kerpeten:summary v1 head=${state.change.baseSha} -->`);
     expect(step.execute(state).commentPlan?.summary.body).toEndWith(`head=${state.change.headSha} -->`);
   });

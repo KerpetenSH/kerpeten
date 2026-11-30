@@ -265,6 +265,8 @@ describe("kerpeten review --dry-run --mr", () => {
     expect(Object.keys(printed)).toEqual([
       "merge_request",
       "review_scope",
+      "parts",
+      "not_reviewed_files",
       "skipped_files",
       "findings",
       "comment_plan",
@@ -289,7 +291,16 @@ describe("kerpeten review --dry-run --mr", () => {
     });
 
     expect(local.code).toBe(ExitCode.OK);
-    expect(Object.keys(JSON.parse(local.out))).toEqual(["review_scope", "skipped_files", "findings", "usage"]);
+
+    expect(Object.keys(JSON.parse(local.out))).toEqual([
+      "review_scope",
+      "parts",
+      "not_reviewed_files",
+      "skipped_files",
+      "findings",
+      "usage",
+    ]);
+
     expect(local.err).toContain('"review started" command=review mode=local-branch provider=anthropic');
     expect(ghCalls(local.bin)).toEqual([]);
   });
@@ -527,7 +538,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
       expect(result.out).not.toContain(GH_TOKEN);
       expect(result.err).not.toContain(GH_TOKEN);
-      expect(result.err).toContain('"tool call" command=review harness=reviewer tool=grep');
+      expect(result.err).toContain('"tool call" command=review part=1/1 harness=reviewer tool=grep');
       expect(readFileSync(join(dumps, "gh-env.txt"), "utf8")).toContain(`GH_TOKEN=${GH_TOKEN}`);
 
       const ripgrepEnv = readFileSync(join(dumps, "rg-env.txt"), "utf8");
@@ -1031,7 +1042,14 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       judgeScript: JUDGED_HIGH,
     });
 
-    expect(Object.keys(JSON.parse(json.out))).toEqual(["review_scope", "skipped_files", "findings", "usage"]);
+    expect(Object.keys(JSON.parse(json.out))).toEqual([
+      "review_scope",
+      "parts",
+      "not_reviewed_files",
+      "skipped_files",
+      "findings",
+      "usage",
+    ]);
   });
 });
 
@@ -1095,6 +1113,8 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
     expect(Object.keys(printed)).toEqual([
       "merge_request",
       "review_scope",
+      "parts",
+      "not_reviewed_files",
       "skipped_files",
       "findings",
       "comment_plan",
@@ -1284,7 +1304,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
       expect(result.out).not.toContain(GITLAB_TOKEN);
       expect(result.err).not.toContain(GITLAB_TOKEN);
-      expect(result.err).toContain('"tool call" command=review harness=reviewer tool=grep');
+      expect(result.err).toContain('"tool call" command=review part=1/1 harness=reviewer tool=grep');
       expect(readFileSync(join(dumps, "glab-env.txt"), "utf8")).toContain(`GITLAB_TOKEN=${GITLAB_TOKEN}`);
 
       const ripgrepEnv = readFileSync(join(dumps, "rg-env.txt"), "utf8");
@@ -1525,7 +1545,16 @@ describe("kerpeten review --dry-run --mr: the platform of the repository", () =>
     const result = await run(dir, ["review", "--dry-run", "--base", "main", "--json"], {});
 
     expect(result.code).toBe(ExitCode.OK);
-    expect(Object.keys(JSON.parse(result.out))).toEqual(["review_scope", "skipped_files", "findings", "usage"]);
+
+    expect(Object.keys(JSON.parse(result.out))).toEqual([
+      "review_scope",
+      "parts",
+      "not_reviewed_files",
+      "skipped_files",
+      "findings",
+      "usage",
+    ]);
+
     expect(ghCalls(result.bin)).toEqual([]);
     expect(glabCalls(result.bin)).toEqual([]);
   });

@@ -416,7 +416,7 @@ describe("read_file", () => {
     rmSync(join(box.repo, "wide.txt"));
   });
 
-  test("cuts each long line at 2000 characters with a visible mark, without splitting a character", async () => {
+  test("cuts each long line at 2000 characters with a visible mark, without splitting a character, and names the cut lines", async () => {
     try {
       writeFileSync(join(box.repo, "minified.js"), `${"é".repeat(ToolLimits.READ_FILE_MAX_BYTES)}\nshort\n`);
 
@@ -429,16 +429,29 @@ describe("read_file", () => {
         total_lines: 2,
         truncated: false,
         content: `1\t${"é".repeat(ToolLimits.READ_FILE_MAX_LINE_CHARS)}${ToolLimits.LINE_CUT_SUFFIX}\n2\tshort`,
+        cut_lines: [1],
       });
+
+      const tail = output(await tools.execute("read_file", { path: "minified.js", start_line: 9 }));
+
+      expect(tail).toMatchObject({ start_line: 1, end_line: 2, cut_lines: [1] });
+
+      expect(output(await tools.execute("read_file", { path: "minified.js", start_line: 2 }))).not.toHaveProperty(
+        "cut_lines",
+      );
 
       writeFileSync(
         join(box.repo, "minified.js"),
         `${"x".repeat(ToolLimits.READ_FILE_MAX_LINE_CHARS - 1)}\u{1F600}\r\n${"y".repeat(ToolLimits.READ_FILE_MAX_LINE_CHARS)}\r\n`,
       );
 
-      expect(output(await tools.execute("read_file", { path: "minified.js" })).content).toBe(
+      const mixed = output(await tools.execute("read_file", { path: "minified.js" }));
+
+      expect(mixed.content).toBe(
         `1\t${"x".repeat(ToolLimits.READ_FILE_MAX_LINE_CHARS - 1)}${ToolLimits.LINE_CUT_SUFFIX}\n2\t${"y".repeat(ToolLimits.READ_FILE_MAX_LINE_CHARS)}`,
       );
+
+      expect(mixed.cut_lines).toEqual([1]);
     } finally {
       rmSync(join(box.repo, "minified.js"), { force: true });
     }

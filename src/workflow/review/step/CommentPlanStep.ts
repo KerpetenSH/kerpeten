@@ -54,7 +54,7 @@ export class CommentPlanStep extends FlowStepBase {
       reviewed: reviewedCommits(state.reviewed),
       maxInlineComments: config.limits.max_inline_comments,
       ...(partialReason === undefined ? {} : { partialReason }),
-      ...(review.diffCutAt === undefined ? {} : { diffCut: true }),
+      ...(review.notReviewed.length === 0 ? {} : { notReviewed: review.notReviewed.length }),
     });
 
     const cut = commentPlan.lineComments.filter((comment) => comment.cut).length;

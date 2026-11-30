@@ -5,7 +5,7 @@ import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
 import type { JudgeOutput } from "../../../src/harnesses/judge/types/judge.ts";
-import type { ReviewerFinding, ReviewerRun } from "../../../src/harnesses/review/types/review.ts";
+import type { ReviewerFinding, ReviewerStage } from "../../../src/harnesses/review/types/review.ts";
 import type { CandidateStep } from "../../../src/workflow/review/step/CandidateStep.ts";
 import { ChangeStep } from "../../../src/workflow/review/step/ChangeStep.ts";
 import type { ReviewScopeStep } from "../../../src/workflow/review/step/ReviewScopeStep.ts";
@@ -101,6 +101,7 @@ export function wholeChange(change: ReviewChange): ReviewedChange {
     scope: { kind: "full" },
     fromSha: change.baseSha,
     patch: change.patch,
+    files: change.files,
     changedFiles: change.changedFiles,
     skippedFiles: change.skippedFiles,
     commitMessages: "",
@@ -114,18 +115,31 @@ export async function scoped(repo: string): Promise<After<typeof ReviewScopeStep
   return { ...state, reviewed: wholeChange(state.change) };
 }
 
-export function reviewerRun(findings: readonly ReviewerFinding[]): ReviewerRun {
+/** The reviewer flow step of one part, reviewed whole, that gave `findings`. */
+export function reviewerRun(findings: readonly ReviewerFinding[]): ReviewerStage {
   return {
     completed: true,
     findings,
     partialReason: undefined,
-    diffCutAt: undefined,
     error: undefined,
     usage: { role: "reviewer", provider: "anthropic", model: "m", input_tokens: 1, output_tokens: 1, calls: 1 },
     unknownUsageCalls: 0,
     toolCalls: 0,
     steps: 1,
     promptVersion: "v1",
+    parts: [
+      {
+        number: 1,
+        kind: "code",
+        files: ["src/a.ts"],
+        fit: "within_budget",
+        status: "reviewed",
+        findings,
+        toolCalls: 0,
+        steps: 1,
+      },
+    ],
+    notReviewed: [],
   };
 }
 

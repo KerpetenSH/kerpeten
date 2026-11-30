@@ -1,4 +1,5 @@
 import type { JudgeOutput } from "../../../src/harnesses/judge/types/judge.ts";
+import type { ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
 import type { LogFields } from "../../../src/log/types/log.ts";
 
 export interface CapturedLine {
@@ -18,4 +19,24 @@ export interface FakeJudgeAnswer {
   readonly steps?: number;
   readonly toolCalls?: number;
   readonly onRun?: () => void;
+}
+
+/**
+ * What a fake reviewer session does: wait `delayMs`, throw, run `reads` as `read_file` calls, and then give `findings`,
+ * or fail with `error` when it has none.
+ */
+export interface FakeReviewerAnswer {
+  readonly findings?: readonly ReviewerFinding[] | undefined;
+  readonly error?: string;
+  readonly throws?: boolean;
+  readonly delayMs?: number;
+  readonly inputTokens?: number;
+  readonly reads?: readonly FakeRead[];
+  readonly onRun?: () => void;
+}
+
+export interface FakeRead {
+  readonly path: string;
+  readonly start_line?: number;
+  readonly end_line?: number;
 }

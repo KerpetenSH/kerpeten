@@ -255,6 +255,8 @@ describe("kerpeten review --dry-run: skipped files", () => {
         { file: "bun.lock", rule: "lockfile" },
         { file: "dist/app.min.js", rule: "minified" },
       ],
+      parts: [],
+      not_reviewed_files: [],
       findings: [],
       usage: [],
     });
@@ -344,11 +346,11 @@ describe("kerpeten review --dry-run", () => {
     const calls = result.err.split("\n").filter((line) => line.includes('"tool call"'));
 
     expect(calls.map((line) => line.slice(line.indexOf('"tool call"')))).toEqual([
-      '"tool call" command=review harness=reviewer tool=read_file input="path=src/a.ts" ok=true calls=1',
-      '"tool call" command=review harness=reviewer tool=list_dir input="" ok=true calls=2',
-      '"tool call" command=review harness=reviewer tool=grep input="pattern=div" ok=true calls=3',
-      '"tool call" command=review harness=reviewer tool=glob input="pattern=**/*.ts" ok=true calls=4',
-      '"tool call" command=review harness=reviewer tool=read_file input="path=../x" ok=false calls=5',
+      '"tool call" command=review part=1/1 harness=reviewer tool=read_file input="path=src/a.ts" ok=true calls=1',
+      '"tool call" command=review part=1/1 harness=reviewer tool=list_dir input="" ok=true calls=2',
+      '"tool call" command=review part=1/1 harness=reviewer tool=grep input="pattern=div" ok=true calls=3',
+      '"tool call" command=review part=1/1 harness=reviewer tool=glob input="pattern=**/*.ts" ok=true calls=4',
+      '"tool call" command=review part=1/1 harness=reviewer tool=read_file input="path=../x" ok=false calls=5',
     ]);
 
     const progress = result.err
@@ -357,10 +359,10 @@ describe("kerpeten review --dry-run", () => {
       .map((line) => line.slice(line.indexOf(" INFO ") + 6).replace(/ ms=\d+/, " ms=N"));
 
     expect(progress).toEqual([
-      '"model step" command=review harness=reviewer step=1 ms=N input_tokens=100 output_tokens=10',
-      '"model step" command=review harness=reviewer step=2 ms=N input_tokens=100 output_tokens=10',
-      '"final answer" command=review harness=reviewer ok=true ms=N attempts=1 input_tokens=100 output_tokens=10',
-      '"reviewer ended" command=review completed=true findings=1 steps=2 tool_calls=5 ms=N',
+      '"model step" command=review part=1/1 harness=reviewer step=1 ms=N input_tokens=100 output_tokens=10',
+      '"model step" command=review part=1/1 harness=reviewer step=2 ms=N input_tokens=100 output_tokens=10',
+      '"final answer" command=review part=1/1 harness=reviewer ok=true ms=N attempts=1 input_tokens=100 output_tokens=10',
+      '"reviewer ended" command=review completed=true parts=1 findings=1 steps=2 tool_calls=5 ms=N',
     ]);
   });
 
@@ -565,7 +567,7 @@ describe("kerpeten review --dry-run", () => {
     expect(result.created).toEqual([]);
   });
 
-  test("a model that gives no result is a failure, not an empty review", async () => {
+  test("a model that gives no result is a failure, not an empty review, and the files it did not review are reported", async () => {
     const dir = repo();
 
     const result = await run(
@@ -577,7 +579,79 @@ describe("kerpeten review --dry-run", () => {
 
     expect(result.code).toBe(1);
     expect(result.out).toBe("");
-    expect(result.err).toContain("the reviewer gave no result (model_error): 401 invalid key");
+
+    expect(result.err.split("\n").filter((line) => line.startsWith("kerpeten review: "))).toEqual([
+      "kerpeten review: changed file not reviewed: src/a.ts (part 1: failed)",
+      expect.stringContaining("the reviewer gave no result (model_error): 401 invalid key"),
+    ]);
+  });
+
+  test("a split review whose sessions get the changed-file list cut says so on stderr", async () => {
+    const dir = repo(`${CONFIG}limits: { max_reviewer_parallel: 1 }\n`);
+
+    const files = Object.fromEntries(
+      Array.from({ length: 2_000 }, (_, i) => [`src/many/f${i}.ts`, `export const f${i} = ${i};\n`]),
+    );
+
+    write(dir, files);
+    commit(dir, "many files");
+
+    const empty = [{ text: "done" }, { text: JSON.stringify({ findings: [] }) }];
+
+    const result = await run(
+      dir,
+      ["review", "--dry-run", "--base", "main", "--json"],
+      undefined,
+      Array.from({ length: 20 }, () => empty).flat(),
+    );
+
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out).parts.length).toBeGreaterThan(1);
+
+    expect(result.err.split("\n").filter((line) => line.startsWith("kerpeten review: "))).toEqual([
+      "kerpeten review: each reviewer session got 2000 of the 2001 changed files listed; a session did not see the paths of the other parts' files left out of the list",
+    ]);
+
+    expect(promptText(result.reviewerCalls[0])).toContain(
+      "Changed files (first 2000 of 2001; the rest are not listed, and the diff below holds only the files of this part):",
+    );
+  });
+
+  test("a split review in which no session started says nothing of a changed-file list cut for the sessions", async () => {
+    const dir = repo(`${CONFIG}limits: { max_reviewer_parallel: 1 }\n`);
+
+    const files = Object.fromEntries(
+      Array.from({ length: 2_000 }, (_, i) => [`src/many/f${i}.ts`, `export const f${i} = ${i};\n`]),
+    );
+
+    write(dir, files);
+    commit(dir, "many files");
+
+    const out: string[] = [];
+    const err: string[] = [];
+    const reviewer = mockClient([]);
+    let clock = 0;
+
+    const code = await KerpetenApp.run(
+      {
+        io: { out: (line) => out.push(line), err: (line) => err.push(line) },
+        env: { ...TRUSTED, KIMI_API_KEY: SECRET, PATH: process.env.PATH ?? "" },
+        cwd: dir,
+        now: () => (clock++ === 0 ? 0 : 1_000_000_000_000),
+        createClient: () => reviewer.client,
+      },
+      ["review", "--dry-run", "--base", "main", "--json"],
+    );
+
+    const lines = err.filter((line) => line.startsWith("kerpeten review: "));
+
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(reviewer.calls.length).toBe(0);
+    expect(lines.some((line) => line.includes("each reviewer session got"))).toBe(false);
+    expect(lines.length).toBe(2_002);
+    expect(lines[0]).toMatch(/^kerpeten review: changed file not reviewed: \S+ \(part 1: not_started\)$/);
+    expect(lines.at(-1)).toContain("the reviewer gave no result (time_budget)");
   });
 
   test("a review whose repository jail cannot be built fails with its error before any model call", async () => {
@@ -1279,6 +1353,8 @@ describe("kerpeten review --dry-run", () => {
 
     expect(JSON.parse(result.out)).toEqual({
       review_scope: "full",
+      parts: [{ part: 1, kind: "code", files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 0 }],
+      not_reviewed_files: [],
       skipped_files: [],
       findings: [],
       usage: [expect.objectContaining({ role: "reviewer" })],

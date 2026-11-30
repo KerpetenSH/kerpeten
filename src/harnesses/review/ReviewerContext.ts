@@ -2,11 +2,14 @@ import { Context, ContextBase, contextSpec } from "@kerpetensh/harness-kit";
 import type { SkippedFile } from "../../layer/change/types/change.ts";
 import { LineSplitter } from "../../text/LineSplitter.ts";
 import { cut, shortLine, terminalLine } from "../../text/text-utils.ts";
+import { ToolLimits } from "../../tools/ToolLimits.ts";
 import type {
   DiscussedFinding,
   ListBlock,
+  PartCut,
   ReviewedSince,
   ReviewerContextSpec,
+  ReviewerPart,
   ReviewerRequest,
   RuleFile,
 } from "./types/review.ts";
@@ -24,6 +27,14 @@ import type {
  * not in its instructions: one sentence before the changed files, the messages of those commits in a data block, and
  * a heading of the diff that says its old side is the last reviewed commit. Its tools still read the whole files at
  * the head commit.
+ *
+ * A request with a part note is one session of a split review. The note stands before the changed files: which part
+ * of how many it is, that the diff holds the files of this part alone while the changed files are all of them or,
+ * when their list is cut at its limit, that the paths of some files of the other parts are not shown, and, when the
+ * diff of the part's one file is cut at the input limit, which lines of that file at the head commit hold the rest of
+ * its changes and that they are to be read with `read_file` page by page; a cut part that removes lines leaves the
+ * file not reviewed whole, since no tool reads them, and the note says so. A request without a part note gets no
+ * such text, so the review of one part whose diff fits is the review of the whole diff.
  */
 @Context({
   MAX_PATCH_CHARS: 400_000,
@@ -57,6 +68,12 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
 
     const oldSide = request.since === undefined ? "the base" : "the last reviewed commit";
     const since = request.since === undefined ? [] : this.sinceBlock(request.since, notes);
+
+    const part =
+      request.part === undefined
+        ? []
+        : ReviewerContext.partBlock(request.part, changed.omitted, request.changedFiles.length);
+
     const skipped = ReviewerContext.skippedFilesBlock(request.skippedFiles);
 
     if (skipped.omitted > 0) notes.push(`${skipped.omitted} skipped files left out`);
@@ -78,8 +95,9 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
       this.dataBlock("description", description.text),
       "",
       ...since,
+      ...part,
       changed.omitted > 0
-        ? `Changed files (first ${request.changedFiles.length - changed.omitted} of ${request.changedFiles.length}; the diff and the tools show the rest):`
+        ? `Changed files (first ${request.changedFiles.length - changed.omitted} of ${request.changedFiles.length}; ${(request.part?.count ?? 1) > 1 ? "the rest are not listed, and the diff below holds only the files of this part" : "the diff and the tools show the rest"}):`
         : "Changed files:",
       this.dataBlock("changed-files", changed.text),
       "",
@@ -93,7 +111,7 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
             "",
           ]),
       patch.cut
-        ? `Diff (${request.since === undefined ? "" : `a/ is ${oldSide}; `}cut at ${this.spec.MAX_PATCH_CHARS} characters; the files at the head commit hold the new code of the cut part but not its removed lines, read only the lines you need):`
+        ? `Diff (${request.since === undefined ? "" : `a/ is ${oldSide}; `}cut at ${this.spec.MAX_PATCH_CHARS} characters; ${request.part?.cut === undefined ? "the files at the head commit hold the new code of the cut part but not its removed lines, read only the lines you need" : "the note above says how to read the rest"}):`
         : `Diff (unified, a/ is ${oldSide}, b/ is the head):`,
       this.dataBlock("diff", patch.text),
       "",
@@ -179,6 +197,46 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
     }
 
     return { text: lines.length === 0 ? "(none)" : lines.join("\n"), omitted: files.length - lines.length };
+  }
+
+  /**
+   * The note of one part of a split review: which part it is, that the diff below holds only the files of this part,
+   * whether the changed files list every file of the change or `omitted` of the `total` changed files are left out at
+   * the input limit, and what to read of a diff cut at the input limit. The note does not know whose files are left out,
+   * so it names no part as their owner: the diff shows the paths of this part's files, and only a left-out file of
+   * another part is hidden from the session.
+   */
+  public static partBlock(part: ReviewerPart, omitted: number, total: number): readonly string[] {
+    const listed =
+      omitted > 0
+        ? `The changed files are cut at the input limit, so ${omitted} of the ${total} changed files are not listed: the diff below shows the paths of the files of this part, and a file of another part that is not listed is not shown to this session at all`
+        : "The changed files list every file of the change";
+
+    const split =
+      part.count > 1
+        ? [
+            `This review is split into ${part.count} parts by files, each reviewed in a session of its own. This is part ${part.number} of ${part.count}: the diff below holds only the files of this part. ${listed}; the other parts review the diffs of the other files, and the tools read any file at the head commit.`,
+          ]
+        : [];
+
+    return [...split, ...(part.cut === undefined ? [] : [ReviewerContext.cutNote(part.cut)]), ""];
+  }
+
+  /** What a part whose one file has a diff longer than the input limit is told about the part of the diff it cannot see. */
+  private static cutNote(cut: PartCut): string {
+    const head = `The diff of the file of this part is longer than the input limit, so the diff below is cut at ${cut.limit} characters.`;
+
+    if (cut.lines === undefined) {
+      return `${head} The cut part has no line in the file at the head commit, so nothing of it can be read; the file counts as not reviewed whole.${cut.removedLines ? " The lines the cut part removes are not shown anywhere: no tool reads the old side of the file." : ""}`;
+    }
+
+    const { from, to } = cut.lines;
+
+    const removed = cut.removedLines
+      ? " The cut part also removes lines, which are not shown anywhere: no tool reads the old side of the file, so the file counts as not reviewed whole however much of it you read."
+      : ` A line you do not read, or one longer than ${ToolLimits.READ_FILE_MAX_LINE_CHARS} characters that read_file cuts, leaves the file not reviewed whole.`;
+
+    return `${head} The rest of its changes are on lines ${from} to ${to} of the file at the head commit. Read those lines with read_file page by page before you finish, from start_line ${from} on; each call returns at most ${ToolLimits.READ_FILE_MAX_LINES} lines, and its notice gives the start_line to continue with.${removed}`;
   }
 
   /**
