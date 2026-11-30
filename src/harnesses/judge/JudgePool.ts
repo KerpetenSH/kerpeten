@@ -1,5 +1,5 @@
 import { Inject, Service } from "@asenajs/ioc";
-import { UsageTally } from "@kerpetensh/harness-kit";
+import { HarnessPool, type PoolSkip, type PoolTask } from "@kerpetensh/harness-kit";
 import { judgeLimitsSchema } from "../../capability/config/schemas/config-schema.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { deadlines, usageEntry } from "../harnesses-utils.ts";
@@ -20,11 +20,14 @@ import type {
 } from "./types/judge.ts";
 
 /**
- * Judges every finding in its own judge call, at most `parallel` calls at a time. The calls share one deadline counted
- * from the start of the flow step; a call that fails, throws or finds the deadline passed gives that finding a judge error
- * and leaves the others alone. The flow step is partial only when the time limit leaves a finding with a judge error, also
- * when a call stopped at that limit and its final answer then failed for another reason. The outcomes keep the order of
- * the findings. The pool and its judge harness keep no state of a flow step; it all lives in the flow step's own state.
+ * Judges every finding in its own judge call, in the kit's `HarnessPool`: at most `parallel` calls at a time. The calls
+ * share one deadline counted from the start of the flow step; a call that fails, throws or finds the deadline passed
+ * gives that finding a judge error and leaves the others alone. When the stop probe of the options gives an error, no
+ * further call starts and each finding left gets a `model_error` that names that error. The flow step is partial only
+ * when the time limit leaves a finding with a judge error, also when a call stopped at that limit and its final answer
+ * then failed for another reason. The outcomes keep the order of the findings. A run component that cannot be built
+ * stops the pool, which throws the build's error. The pool and its judge harness keep no state of a flow step; it all
+ * lives in the flow step's own state.
  */
 @Service("kerpeten:judge-pool")
 export class JudgePool {
@@ -42,23 +45,33 @@ export class JudgePool {
       request,
       options,
       window: deadlines(now(), limits.durationMinutes),
-      slots: [],
-      usage: new UsageTally(),
       toolCalls: 0,
-      next: 0,
     };
 
-    const workers = Math.min(limits.parallel, request.findings.length);
+    log.info("judge stage started", {
+      findings: request.findings.length,
+      parallel: Math.min(limits.parallel, request.findings.length),
+    });
 
-    log.info("judge stage started", { findings: request.findings.length, parallel: workers });
+    const pool = new HarnessPool<ReviewerFinding, JudgeSlot>(
+      {
+        run: (finding, task) => this.judgeOne(state, finding, task),
+        failed: (finding, error, task) => JudgePool.failed(state, finding, error, task),
+        skipped: (finding, why, task) => JudgePool.skipped(state, finding, why, task),
+      },
+      {
+        parallel: limits.parallel,
+        deadline: state.window.stepDeadline,
+        now,
+        ...(options.stop === undefined ? {} : { stop: options.stop }),
+      },
+    );
 
-    await Promise.all(Array.from({ length: workers }, () => this.work(state)));
-
-    const slots = state.slots.map((slot) => slot ?? JudgePool.missing());
+    const { results: slots, usage } = await pool.run(request.findings);
 
     const partialReason = slots.find((slot) => slot.limit !== undefined)?.limit;
 
-    const totals = state.usage.totals;
+    const totals = usage.totals;
 
     log.info("judge stage ended", {
       judged: slots.filter((slot) => "labels" in slot.outcome).length,
@@ -76,23 +89,14 @@ export class JudgePool {
     };
   }
 
-  private async work(state: JudgeStepState): Promise<void> {
-    while (state.next < state.request.findings.length) {
-      const index = state.next;
-
-      state.next++;
-
-      state.slots[index] = await this.judgeOne(state, index);
-    }
+  private static findingLog(state: JudgeStepState, task: PoolTask): FindingLog {
+    return new FindingLog(state.options.log, task.index + 1);
   }
 
-  private async judgeOne(state: JudgeStepState, index: number): Promise<JudgeSlot> {
-    const finding = state.request.findings[index] as ReviewerFinding;
+  private async judgeOne(state: JudgeStepState, finding: ReviewerFinding, task: PoolTask): Promise<JudgeSlot> {
     const { options } = state;
-    const log = new FindingLog(options.log, index + 1);
+    const log = JudgePool.findingLog(state, task);
     const start = options.now();
-
-    if (start >= state.window.stepDeadline) return JudgePool.outOfTime(finding, log);
 
     log.info("judging finding", { of: state.request.findings.length, file: finding.file });
 
@@ -112,7 +116,7 @@ export class JudgePool {
 
       return slot;
     } finally {
-      state.usage.add(recorder.started?.usage.calls ?? []);
+      task.usage.add(recorder.started?.usage.calls ?? []);
     }
   }
 
@@ -164,7 +168,23 @@ export class JudgePool {
     return { outcome: { judgeError: run.judgeError }, limit };
   }
 
-  private static outOfTime(finding: ReviewerFinding, log: FindingLog): JudgeSlot {
+  private static failed(state: JudgeStepState, finding: ReviewerFinding, error: unknown, task: PoolTask): JudgeSlot {
+    JudgePool.findingLog(state, task).warn("judge call failed", { file: finding.file, error: errorMessage(error) });
+
+    return { outcome: { judgeError: { reason: "harness_error", message: errorMessage(error) } }, limit: undefined };
+  }
+
+  private static skipped(state: JudgeStepState, finding: ReviewerFinding, why: PoolSkip, task: PoolTask): JudgeSlot {
+    const log = JudgePool.findingLog(state, task);
+
+    if (why.kind === "stopped") {
+      const message = `the judge stopped before this finding: ${errorMessage(why.error)}`;
+
+      log.warn("finding not judged", { file: finding.file, reason: "model_error", error: errorMessage(why.error) });
+
+      return { outcome: { judgeError: { reason: "model_error", message } }, limit: undefined };
+    }
+
     const reason: FlowStepLimitReason = "time_budget";
 
     log.warn("finding not judged", { file: finding.file, reason });
@@ -176,13 +196,6 @@ export class JudgePool {
 
   private static flowStepLimit(reason: string | undefined): FlowStepLimitReason | undefined {
     return reason !== undefined && JudgePool.FLOW_STEP_LIMITS.has(reason) ? (reason as FlowStepLimitReason) : undefined;
-  }
-
-  private static missing(): JudgeSlot {
-    return {
-      outcome: { judgeError: { reason: "harness_error", message: "the finding was not judged" } },
-      limit: undefined,
-    };
   }
 
   private static checkLimits(limits: JudgeStepLimits): void {

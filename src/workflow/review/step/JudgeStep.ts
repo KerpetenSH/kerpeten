@@ -5,7 +5,10 @@ import type { Instances } from "../../../app/types/app.ts";
 import { JudgePool } from "../../../harnesses/judge/JudgePool.ts";
 import type { CandidateStep } from "./CandidateStep.ts";
 
-/** Judges every kept finding in the judge pool; with no kept finding no judge runs and `judged` is undefined. */
+/**
+ * Judges every kept finding in the judge pool; with no kept finding no judge runs and `judged` is undefined. Once the
+ * ChatGPT plan stopped, no further judge call starts.
+ */
 @FlowStep({
   name: "judge",
   description:
@@ -19,7 +22,7 @@ export class JudgeStep extends FlowStepBase {
   private readonly judges!: JudgePool;
 
   public async execute(state: After<typeof CandidateStep>) {
-    const { config, judgeClient, log, candidates, change } = state;
+    const { config, judgeClient, log, candidates, change, plan } = state;
 
     if (candidates.kept.length === 0) return { judged: undefined };
 
@@ -42,6 +45,7 @@ export class JudgeStep extends FlowStepBase {
         },
         now: this.now,
         log,
+        ...(plan === undefined ? {} : { stop: () => plan.adapter.failure }),
       },
     );
 
