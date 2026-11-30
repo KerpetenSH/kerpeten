@@ -925,6 +925,24 @@ describe("kerpeten review --dry-run", () => {
     expect(result.err).toContain("judge_provider=openai judge_model=j");
   });
 
+  test("both models can run on a model server on this machine over plain http", async () => {
+    const local = "http://localhost:11434/v1";
+
+    const config = `models:\n  reviewer: { provider: openai, model: qwen3-coder, base_url: "${local}", api_key_env: LOCAL_API_KEY }\n  judge: { provider: openai, model: qwen3-coder, base_url: "${local}", api_key_env: LOCAL_API_KEY }\n`;
+
+    const result = await run(repo(config), ["review", "--dry-run", "--base", "main", "--json"], {
+      LOCAL_API_KEY: "local",
+      KERPETEN_TRUSTED_ENDPOINTS: `LOCAL_API_KEY=${local}`,
+    });
+
+    expect(result.code).toBe(0);
+
+    expect(result.created).toEqual([
+      { provider: "openai", model: "qwen3-coder", apiKey: "local", baseUrl: local, zdr: true },
+      { provider: "openai", model: "qwen3-coder", apiKey: "local", baseUrl: local, zdr: true },
+    ]);
+  });
+
   test("works from a subdirectory of the repository", async () => {
     const dir = repo();
     const result = await run(join(dir, "src"), ["review", "--dry-run", "--base", "main", "--json"]);
@@ -1071,6 +1089,12 @@ describe("kerpeten review --dry-run", () => {
       "models:\n  reviewer: { provider: openai, model: m, api_key_env: STRIPE_API_KEY }\n  judge: { provider: openai, model: m }\n",
       { STRIPE_API_KEY: SECRET },
       '"STRIPE_API_KEY=openai"',
+    ],
+    [
+      "a model server on this machine with no confirmation",
+      'models:\n  reviewer: { provider: openai, model: m, base_url: "http://localhost:11434/v1", api_key_env: LOCAL_API_KEY }\n  judge: { provider: openai, model: m }\n',
+      { LOCAL_API_KEY: "local", OPENAI_API_KEY: SECRET },
+      '"LOCAL_API_KEY=http://localhost:11434/v1"',
     ],
     ["the Kimi endpoint with no confirmation", CONFIG, { KIMI_API_KEY: SECRET }, `"KIMI_API_KEY=${KIMI_URL}"`],
     [

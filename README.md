@@ -23,7 +23,7 @@ Fewer false alarms, because every finding is checked twice.
 
 - **Checked findings.** A finding the judge refutes gets a score of 0.
 - **Read-only.** The models can read your code. They cannot change files or run commands.
-- **Your models.** Anthropic, OpenAI, OpenRouter or your ChatGPT plan.
+- **Any model.** A local model (Ollama, LM Studio, llama.cpp, vLLM), any model on OpenRouter, Anthropic, OpenAI or your ChatGPT plan.
 - **Your rules.** Breaking a rule in `AGENTS.md` or `CLAUDE.md` is a finding too.
 - **Comments on your PR.** Works with GitHub pull requests and GitLab merge requests.
 
@@ -33,7 +33,7 @@ Fewer false alarms, because every finding is checked twice.
 npm install -g kerpeten     # also needs ripgrep (rg) on your PATH
 cd your-repository
 kerpeten init               # pick your models, writes .kerpeten.yml
-export ANTHROPIC_API_KEY="<your key>"
+export OPENROUTER_API_KEY="<your key>"   # or a local model, see Models
 kerpeten review --dry-run   # review your branch, print the findings
 ```
 
@@ -68,6 +68,20 @@ Posting comments uses the GitHub CLI (`gh`) or the GitLab CLI (`glab`).
 | `openai` | `OPENAI_API_KEY` |
 | `openrouter` | `OPENROUTER_API_KEY` |
 | `chatgpt` | `kerpeten auth login` |
+| A local model | A server on your machine that speaks the OpenAI API, such as Ollama or LM Studio |
+
+A local model is set by hand in `.kerpeten.yml`. For Ollama:
+
+```yaml
+models:
+  reviewer: { provider: openai, model: qwen3-coder, base_url: "http://localhost:11434/v1", api_key_env: LOCAL_API_KEY }
+  judge: { provider: openai, model: qwen3-coder, base_url: "http://localhost:11434/v1", api_key_env: LOCAL_API_KEY }
+```
+
+```sh
+export LOCAL_API_KEY=local   # the server does not check it, but it must not be empty
+export KERPETEN_TRUSTED_ENDPOINTS=LOCAL_API_KEY=http://localhost:11434/v1
+```
 
 The reviewer and the judge can use different models.
 

@@ -14,6 +14,9 @@ export class ConfigLoader extends CapabilityBase {
 
   public static readonly MAX_CONFIG_BYTES = 1_048_576;
 
+  /** The hosts a model's `base_url` may reach over plain `http`: a model server on this machine. */
+  public static readonly LOOPBACK_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
+
   public parse(text: string): ConfigResult {
     let parsed: unknown;
 
@@ -96,6 +99,22 @@ export class ConfigLoader extends CapabilityBase {
     return [];
   }
 
+  private static baseUrlProblems(path: string, value: string | undefined): string[] {
+    const problems = ConfigLoader.urlProblems(path, value, ["https:", "http:"]);
+
+    if (value === undefined || problems.length > 0) return problems;
+
+    const url = new URL(value);
+
+    if (url.protocol === "http:" && !ConfigLoader.LOOPBACK_HOSTS.includes(url.hostname)) {
+      return [
+        `${path}: must be an https URL; plain http is allowed only for ${ConfigLoader.LOOPBACK_HOSTS.join(", ")}`,
+      ];
+    }
+
+    return [];
+  }
+
   private static semanticProblems(config: KerpetenConfig): string[] {
     const problems: string[] = [];
 
@@ -103,7 +122,7 @@ export class ConfigLoader extends CapabilityBase {
       const model = config.models[role];
 
       if (model.provider !== "chatgpt") {
-        problems.push(...ConfigLoader.urlProblems(`/models/${role}/base_url`, model.base_url, ["https:"]));
+        problems.push(...ConfigLoader.baseUrlProblems(`/models/${role}/base_url`, model.base_url));
       }
     }
 
