@@ -36,7 +36,7 @@ const points = z
 const multiplier = z.number().min(0).max(1);
 
 /**
- * A glob of `ignore` or `include`: matched against the path of a changed file from the repository root, with upper
+ * A glob of `ignore`, `include` or `tests`: matched against the path of a changed file from the repository root, with upper
  * and lower case kept apart. It does not start with `/` or `./`, because it is already relative to the root, and not
  * with `!`, because a glob is never negated: `include` is what brings a file back.
  */
@@ -49,7 +49,8 @@ const glob = z
 
 /**
  * A list of globs from `.kerpeten.yml`, empty when the key is left out. `ignore` adds to the built-in rules for
- * mechanical files; a changed file that matches `include` is reviewed whatever else matches it.
+ * mechanical files; a changed file that matches `include` is reviewed whatever else matches it; `tests` adds to the
+ * built-in globs of test files, which are grouped apart from the code.
  */
 const globs = z
   .array(glob)
@@ -166,6 +167,7 @@ export const configSchema = z.strictObject({
     .prefault({}),
   ignore: globs,
   include: globs,
+  tests: globs,
   comment_language: z
     .string()
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/)
