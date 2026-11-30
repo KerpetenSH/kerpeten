@@ -11,7 +11,7 @@ import type { ContextFileResult } from "./types/context-pack.ts";
 export class ContextPackFile extends CapabilityBase {
   public static readonly MAX_CONTEXT_FILE_BYTES = 5_000_000;
 
-  public static parse(value: unknown): ContextFileResult {
+  private parse(value: unknown): ContextFileResult {
     const result = contextPackSchema.safeParse(value);
 
     if (result.success) return { ok: true, pack: result.data };
@@ -26,7 +26,7 @@ export class ContextPackFile extends CapabilityBase {
 
     if (!file.ok) return { ok: false, error: file.error };
 
-    const result = ContextPackFile.parse(file.value);
+    const result = this.parse(file.value);
 
     return result.ok ? result : { ok: false, error: `${path}: ${result.error}` };
   }

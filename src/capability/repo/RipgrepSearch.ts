@@ -27,11 +27,7 @@ export class RipgrepSearch extends ProcessCapability {
   private readonly pathEnv!: string;
 
   /** Whether ripgrep is found on `pathEnv`, the PATH a review gives it; nothing is run. */
-  public static onPath(pathEnv: string): boolean {
-    return Bun.which(RipgrepSearch.COMMAND, { PATH: pathEnv }) !== null;
-  }
-
-  private static rgArgs(query: RipgrepQuery): string[] {
+  private rgArgs(query: RipgrepQuery): string[] {
     return [
       "--no-config",
       "--no-messages",
@@ -57,7 +53,7 @@ export class RipgrepSearch extends ProcessCapability {
   }
 
   public async search(query: RipgrepQuery, take: (chunk: Uint8Array) => boolean): Promise<RipgrepOutcome> {
-    const outcome = await this.stream(RipgrepSearch.rgArgs(query), take, this.timer.timeoutMs);
+    const outcome = await this.stream(this.rgArgs(query), take, this.timer.timeoutMs);
 
     if (outcome.kind !== "exited") return outcome;
 

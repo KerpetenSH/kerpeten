@@ -26,7 +26,7 @@ export class InitWriteStep extends FlowStepBase {
   private readonly writer!: ConfigFileWriter;
 
   public execute(state: After<typeof InitQuestionStep>) {
-    const text = InitWriteStep.text(state.answers);
+    const text = this.text(state.answers);
     const config = this.loaded(text, state.answers);
     const path = this.writer.create(state.repo, text);
 
@@ -35,20 +35,20 @@ export class InitWriteStep extends FlowStepBase {
     return { config };
   }
 
-  private static text(answers: InitAnswers): string {
+  private text(answers: InitAnswers): string {
     const data = {
-      models: { reviewer: InitWriteStep.model(answers.reviewer), judge: InitWriteStep.model(answers.judge) },
+      models: { reviewer: this.model(answers.reviewer), judge: this.model(answers.judge) },
       comment_language: answers.language,
     };
 
     return `${Bun.YAML.stringify(data, null, 2)}\n`;
   }
 
-  private static model(model: InitModel): InitModel {
+  private model(model: InitModel): InitModel {
     return { provider: model.provider, model: model.model };
   }
 
-  private static same(loaded: ModelConfig, answer: InitModel): boolean {
+  private same(loaded: ModelConfig, answer: InitModel): boolean {
     return loaded.provider === answer.provider && loaded.model === answer.model;
   }
 
@@ -64,8 +64,8 @@ export class InitWriteStep extends FlowStepBase {
     const { config } = result;
 
     if (
-      !InitWriteStep.same(config.models.reviewer, answers.reviewer) ||
-      !InitWriteStep.same(config.models.judge, answers.judge) ||
+      !this.same(config.models.reviewer, answers.reviewer) ||
+      !this.same(config.models.judge, answers.judge) ||
       config.comment_language !== answers.language
     ) {
       throw new Error(

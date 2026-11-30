@@ -42,7 +42,7 @@ export class InitTargetStep extends FlowStepBase {
     }
 
     if (this.writer.taken(repo)) {
-      return this.end(this.command.fail(ExitCode.USAGE, ConfigFileWriter.existsMessage(ConfigFileWriter.path(repo))));
+      return this.end(this.command.fail(ExitCode.USAGE, this.writer.existsMessage(this.writer.path(repo))));
     }
 
     this.io.out(`kerpeten init writes ${ConfigLoader.CONFIG_FILE} to ${repo}. Answer each question on its own line.`);

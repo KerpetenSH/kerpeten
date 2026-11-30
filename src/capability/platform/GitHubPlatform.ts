@@ -55,27 +55,27 @@ export class GitHubPlatform extends GitHubCli implements Platform {
   @RunValue("log")
   private readonly log!: Logger;
 
-  private static unreadable(number: number, reason: string): PlatformError {
+  private unreadable(number: number, reason: string): PlatformError {
     return new PlatformError("failed", `the answer of gh for pull request ${number} cannot be read: ${reason}`);
   }
 
-  private static unreadableAccount(reason: string): PlatformError {
+  private unreadableAccount(reason: string): PlatformError {
     return new PlatformError(
       "failed",
       `the answer of gh for the account it is signed in with cannot be read: ${reason}`,
     );
   }
 
-  private static host(pull: GitHubPullRequest): string {
+  private host(pull: GitHubPullRequest): string {
     let url: URL;
 
     try {
       url = new URL(pull.html_url);
     } catch {
-      throw GitHubPlatform.unreadable(pull.number, "html_url is no URL");
+      throw this.unreadable(pull.number, "html_url is no URL");
     }
 
-    if (url.host === "") throw GitHubPlatform.unreadable(pull.number, "html_url has no host");
+    if (url.host === "") throw this.unreadable(pull.number, "html_url has no host");
 
     return url.host.toLowerCase();
   }
@@ -86,7 +86,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
    * count on the side of the comment's last line. A comment whose first line is on the other side gives its last
    * line alone. A comment on a whole file has no lines and no side, whatever line gh names for it.
    */
-  private static lineComment(comment: GitHubReviewComment): PlatformComment {
+  private lineComment(comment: GitHubReviewComment): PlatformComment {
     const current = comment.line ?? undefined;
     const end = current ?? comment.original_line ?? undefined;
     const first = current === undefined ? comment.original_start_line : comment.start_line;
@@ -108,7 +108,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
     };
   }
 
-  private static conversationComment(comment: GitHubIssueComment): PlatformComment {
+  private conversationComment(comment: GitHubIssueComment): PlatformComment {
     return {
       id: String(comment.id),
       ref: CommentRef.of("github", "issue_comment", comment.id).text,
@@ -124,7 +124,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
     };
   }
 
-  private static reviewBody(review: GitHubReview, body: string): PlatformComment {
+  private reviewBody(review: GitHubReview, body: string): PlatformComment {
     return {
       id: String(review.id),
       ref: CommentRef.of("github", "review", review.id).text,
@@ -161,7 +161,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
     try {
       answer = JSON.parse(result.stdout.toString("utf8"));
     } catch {
-      throw GitHubPlatform.unreadable(number, "it is no JSON");
+      throw this.unreadable(number, "it is no JSON");
     }
 
     const parsed = githubPullRequestSchema.safeParse(answer);
@@ -169,12 +169,12 @@ export class GitHubPlatform extends GitHubCli implements Platform {
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
 
-      throw GitHubPlatform.unreadable(number, `${issue?.path.join(".") ?? ""}: ${issue?.message ?? "not as expected"}`);
+      throw this.unreadable(number, `${issue?.path.join(".") ?? ""}: ${issue?.message ?? "not as expected"}`);
     }
 
     const pull = parsed.data;
 
-    if (pull.number !== number) throw GitHubPlatform.unreadable(number, `it is pull request ${pull.number}`);
+    if (pull.number !== number) throw this.unreadable(number, `it is pull request ${pull.number}`);
 
     if (!project.is(pull.base.repo.full_name)) {
       throw new PlatformError(
@@ -185,7 +185,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
 
     return {
       kind: "github",
-      host: GitHubPlatform.host(pull),
+      host: this.host(pull),
       projectId: String(pull.base.repo.id),
       number: pull.number,
       title: pull.title,
@@ -239,7 +239,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
     try {
       answer = JSON.parse(result.stdout.toString("utf8"));
     } catch {
-      throw GitHubPlatform.unreadableAccount("it is no JSON");
+      throw this.unreadableAccount("it is no JSON");
     }
 
     const parsed = githubAccountSchema.safeParse(answer);
@@ -247,7 +247,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
 
-      throw GitHubPlatform.unreadableAccount(`${issue?.path.join(".") ?? ""}: ${issue?.message ?? "not as expected"}`);
+      throw this.unreadableAccount(`${issue?.path.join(".") ?? ""}: ${issue?.message ?? "not as expected"}`);
     }
 
     return parsed.data.login;
@@ -281,13 +281,13 @@ export class GitHubPlatform extends GitHubCli implements Platform {
 
     return {
       comments: [
-        ...onLines.items.map((comment) => GitHubPlatform.lineComment(comment)),
+        ...onLines.items.map((comment) => this.lineComment(comment)),
         ...reviews.items.flatMap((review) => {
           const body = review.body ?? "";
 
-          return body.trim() === "" ? [] : [GitHubPlatform.reviewBody(review, body)];
+          return body.trim() === "" ? [] : [this.reviewBody(review, body)];
         }),
-        ...conversation.items.map((comment) => GitHubPlatform.conversationComment(comment)),
+        ...conversation.items.map((comment) => this.conversationComment(comment)),
       ],
       complete: problems.length === 0,
       problems,

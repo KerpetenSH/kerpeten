@@ -102,7 +102,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
     message: "not written: no draft comment was made for it",
   };
 
-  private static assertLineComment(comment: PlatformLineComment): void {
+  private assertLineComment(comment: PlatformLineComment): void {
     const { file, startLine, endLine, body, marker } = comment;
     const lines = Number.isSafeInteger(startLine) && Number.isSafeInteger(endLine) && startLine >= 1;
 
@@ -116,7 +116,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
   }
 
   /** The ref of the summary note to update; a ref of another platform is refused. */
-  private static summaryRef(existing: string): CommentRef {
+  private summaryRef(existing: string): CommentRef {
     const ref = CommentRef.parse(existing);
 
     if (ref.platform !== "gitlab" || !ref.inConversation) {
@@ -127,14 +127,14 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
   }
 
   /** The outcome of a write that could not be sent at all; an error that is no platform error is thrown again. */
-  private static unsent(error: unknown): FailedWrite {
+  private unsent(error: unknown): FailedWrite {
     if (!(error instanceof PlatformError)) throw error;
 
     return { kind: "failed", message: `not written: ${error.message}` };
   }
 
   /** Why nothing is written while the account has `count` drafts of its own on the merge request, and what to do. */
-  private static held(target: GitLabWriteTarget, count: number): string {
+  private held(target: GitLabWriteTarget, count: number): string {
     const { project, number } = target;
     const drafts = count === 1 ? "1 draft comment" : `${count} draft comments`;
 
@@ -146,7 +146,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
    * with the type `new` and its new number. For an unchanged line the form is the one GitLab's documentation gives
    * and no call has confirmed yet: no type, and both numbers.
    */
-  private static rangeEnd(line: number, at: GitLabDiffLine): GitLabRangeEnd {
+  private rangeEnd(line: number, at: GitLabDiffLine): GitLabRangeEnd {
     return at.kind === "added" ? { type: "new", new_line: line } : { old_line: at.oldLine, new_line: line };
   }
 
@@ -155,7 +155,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
    * no place for it: the file is not in the diff, GitLab does not show its lines, or a line of the comment is in no
    * hunk.
    */
-  private static position(diff: GitLabDiff, comment: PlatformLineComment): GitLabDraftPosition | string {
+  private position(diff: GitLabDiff, comment: PlatformLineComment): GitLabDraftPosition | string {
     const file = diff.files.get(comment.file);
 
     if (file === undefined) return "GitLab does not show the file in the diff of the merge request";
@@ -197,8 +197,8 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
       ...(comment.startLine < comment.endLine
         ? {
             line_range: {
-              start: GitLabCommentWriter.rangeEnd(comment.startLine, first),
-              end: GitLabCommentWriter.rangeEnd(comment.endLine, last),
+              start: this.rangeEnd(comment.startLine, first),
+              end: this.rangeEnd(comment.endLine, last),
             },
           }
         : {}),
@@ -211,7 +211,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
    * marker its text ends with when the platform changed the text. So two comments on the same lines, which share a
    * marker, each get their own id as long as their texts differ.
    */
-  private static matched(
+  private matched(
     comments: readonly PlatformLineComment[],
     notes: readonly GitLabPublishedNote[],
   ): (number | undefined)[] {
@@ -236,7 +236,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
    * What a write that ended before the publish says for every comment that was to be published. Nothing of the run is
    * on the merge request then, whatever became of the draft the write ended at.
    */
-  private static unpublished(stopped: GitLabUnwritten): FailedWrite {
+  private unpublished(stopped: GitLabUnwritten): FailedWrite {
     if (stopped.kind !== "unknown") return { kind: "failed", message: `not written: ${stopped.reason}` };
 
     return {
@@ -249,10 +249,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
    * The outcome of each comment, in the order of the comments: `refused` for one without a place, and for every other
    * what `drafted` gives for its place in the list.
    */
-  private static outcomes(
-    drafting: GitLabDrafting,
-    drafted: (index: number) => LineCommentOutcome,
-  ): LineCommentOutcome[] {
+  private outcomes(drafting: GitLabDrafting, drafted: (index: number) => LineCommentOutcome): LineCommentOutcome[] {
     return drafting.placed.map((placed, index) =>
       placed !== undefined && "refused" in placed ? { kind: "refused", reason: placed.refused } : drafted(index),
     );
@@ -262,7 +259,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
    * Why the note of a published comment was not found: the discussions could not all be read, for the reasons
    * `problems`, or the note is not among them; `still` is the drafts that are left, or why they could not be read.
    */
-  private static unfound(problems: readonly string[], still: ReadonlySet<number> | string): string {
+  private unfound(problems: readonly string[], still: ReadonlySet<number> | string): string {
     if (problems.length > 0) {
       return `the notes could not all be read back to find the comment among them: ${problems.join("; ")}`;
     }
@@ -273,12 +270,12 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
   }
 
   /** The ids of the drafts that were made. */
-  private static drafts(drafting: GitLabDrafting): number[] {
+  private drafts(drafting: GitLabDrafting): number[] {
     return drafting.placed.flatMap((placed) => (placed !== undefined && "draft" in placed ? [placed.draft] : []));
   }
 
   /** One line for drafts of this write that could not be deleted, for the reasons `reasons`; none when all were. */
-  private static leftBehind(target: GitLabWriteTarget, reasons: readonly string[]): string[] {
+  private leftBehind(target: GitLabWriteTarget, reasons: readonly string[]): string[] {
     if (reasons.length === 0) return [];
 
     const stay =
@@ -295,7 +292,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
     const target: GitLabWriteTarget = { project: await this.project(), number };
     const foreign = (await this.pending(target)).filter((draft) => !own(draft.note)).length;
 
-    return foreign === 0 ? undefined : GitLabCommentWriter.held(target, foreign);
+    return foreign === 0 ? undefined : this.held(target, foreign);
   }
 
   public async writeLineComments(
@@ -310,7 +307,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
       throw new RangeError(`a review is written at a commit of 40 hex characters, not ${JSON.stringify(headSha)}`);
     }
 
-    for (const comment of comments) GitLabCommentWriter.assertLineComment(comment);
+    for (const comment of comments) this.assertLineComment(comment);
 
     if (comments.length === 0) return { outcomes: [], problems: [] };
 
@@ -325,27 +322,27 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
       await this.clearDrafts({ project, number }, own);
       target = { project, number, refs, files: await this.diffFiles({ project, number }) };
     } catch (error) {
-      const failed = GitLabCommentWriter.unsent(error);
+      const failed = this.unsent(error);
 
       return { outcomes: comments.map(() => failed), problems: [] };
     }
 
     const drafting = await this.draft(target, comments);
-    const made = GitLabCommentWriter.drafts(drafting);
+    const made = this.drafts(drafting);
 
     if (drafting.stopped !== undefined) {
-      const failed = GitLabCommentWriter.unpublished(drafting.stopped);
+      const failed = this.unpublished(drafting.stopped);
       const left = await this.remove(target, made);
 
       return {
-        outcomes: GitLabCommentWriter.outcomes(drafting, () => failed),
-        problems: GitLabCommentWriter.leftBehind(target, left),
+        outcomes: this.outcomes(drafting, () => failed),
+        problems: this.leftBehind(target, left),
       };
     }
 
     if (made.length === 0) {
       return {
-        outcomes: GitLabCommentWriter.outcomes(drafting, () => GitLabCommentWriter.NOT_DRAFTED),
+        outcomes: this.outcomes(drafting, () => GitLabCommentWriter.NOT_DRAFTED),
         problems: [],
       };
     }
@@ -363,8 +360,8 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
       const left = publish.kind === "unknown" ? [] : await this.remove(target, made);
 
       return {
-        outcomes: GitLabCommentWriter.outcomes(drafting, () => failed),
-        problems: GitLabCommentWriter.leftBehind(target, left),
+        outcomes: this.outcomes(drafting, () => failed),
+        problems: this.leftBehind(target, left),
       };
     }
 
@@ -374,13 +371,13 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
   public async writeSummary(number: number, body: string, existing?: string): Promise<SummaryWrite> {
     GitLabCli.assertNumber(number);
 
-    const ref = existing === undefined ? undefined : GitLabCommentWriter.summaryRef(existing);
+    const ref = existing === undefined ? undefined : this.summaryRef(existing);
     let target: GitLabWriteTarget;
 
     try {
       target = { project: await this.project(), number };
     } catch (error) {
-      return GitLabCommentWriter.unsent(error);
+      return this.unsent(error);
     }
 
     const answer =
@@ -480,7 +477,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
     const drafts = await this.pending(target);
     const foreign = drafts.filter((draft) => !own(draft.note)).length;
 
-    if (foreign > 0) throw new PlatformError("failed", GitLabCommentWriter.held(target, foreign));
+    if (foreign > 0) throw new PlatformError("failed", this.held(target, foreign));
 
     const [reason] = await this.remove(
       target,
@@ -524,7 +521,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
     const placed: (GitLabDrafted | undefined)[] = comments.map(() => undefined);
 
     for (const [index, comment] of comments.entries()) {
-      const position = GitLabCommentWriter.position(target, comment);
+      const position = this.position(target, comment);
 
       if (typeof position === "string") {
         placed[index] = { refused: position };
@@ -627,7 +624,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
       return placed !== undefined && "draft" in placed ? [{ index, comment, draft: placed.draft }] : [];
     });
 
-    const found = GitLabCommentWriter.matched(
+    const found = this.matched(
       sent.map((entry) => entry.comment),
       notes,
     );
@@ -642,7 +639,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
       if (id !== undefined) {
         written.set(entry.index, { kind: "written", ref: CommentRef.of("gitlab", "note", id).text });
       } else if (typeof still !== "string" && still.has(entry.draft)) {
-        problems.push(...GitLabCommentWriter.leftBehind(target, await this.remove(target, [entry.draft])));
+        problems.push(...this.leftBehind(target, await this.remove(target, [entry.draft])));
 
         written.set(entry.index, {
           kind: "failed",
@@ -654,17 +651,14 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
           entry.index,
           GitLabWriteAnswer.failure({
             kind: "unknown",
-            reason: `GitLab published the drafts, but ${GitLabCommentWriter.unfound(read.problems, still)}`,
+            reason: `GitLab published the drafts, but ${this.unfound(read.problems, still)}`,
           }),
         );
       }
     }
 
     return {
-      outcomes: GitLabCommentWriter.outcomes(
-        drafting,
-        (index) => written.get(index) ?? GitLabCommentWriter.NOT_DRAFTED,
-      ),
+      outcomes: this.outcomes(drafting, (index) => written.get(index) ?? GitLabCommentWriter.NOT_DRAFTED),
       problems,
     };
   }

@@ -8,6 +8,7 @@ import { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import { ChatGptSignIn } from "../../../capability/chatgpt/ChatGptSignIn.ts";
 import type { AuthRecord } from "../../../capability/chatgpt/types/chatgpt.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
+import { planFailureMessage } from "../../workflow-utils.ts";
 import type { AuthInput } from "../types/auth.ts";
 
 /** Signs in to ChatGPT, signs out or shows the sign-in, as the action says, and adds the exit code. */
@@ -44,7 +45,7 @@ export class AuthStep extends FlowStepBase {
     try {
       path = this.file.path;
     } catch (error) {
-      return this.command.fail(ExitCode.USAGE, ChatGptPlan.failureMessage(error));
+      return this.command.fail(ExitCode.USAGE, planFailureMessage(error));
     }
 
     try {
@@ -53,7 +54,7 @@ export class AuthStep extends FlowStepBase {
 
       return await this.status(path, state.models);
     } catch (error) {
-      return this.command.fail(ExitCode.FAILED, terminalLine(ChatGptPlan.failureMessage(error)));
+      return this.command.fail(ExitCode.FAILED, terminalLine(planFailureMessage(error)));
     }
   }
 

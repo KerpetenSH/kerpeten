@@ -1,7 +1,7 @@
 import type { Effort, KeyProvider } from "@kerpetensh/harness-kit/ai-sdk";
 import { z } from "zod";
 import type { Model } from "../../../api/types/api.generated.ts";
-import { ConfigLoader } from "../ConfigLoader.ts";
+import { noControlCharacters } from "../config-utils.ts";
 
 const PROVIDERS = ["openrouter", "anthropic", "openai"] as const satisfies readonly (Model["provider"] & KeyProvider)[];
 
@@ -45,7 +45,7 @@ const glob = z
   .min(1)
   .max(512)
   .regex(/^(?!\/)(?!\.\/)(?!!)/u)
-  .refine((text) => ConfigLoader.noControlCharacters(text), CONTROL_MESSAGE);
+  .refine((text) => noControlCharacters(text), CONTROL_MESSAGE);
 
 /**
  * A list of globs from `.kerpeten.yml`, empty when the key is left out. `ignore` adds to the built-in rules for
@@ -62,7 +62,7 @@ const modelId = z
   .min(1)
   .max(200)
   .regex(/^\S+$/u)
-  .refine((text) => ConfigLoader.noControlCharacters(text), CONTROL_MESSAGE);
+  .refine((text) => noControlCharacters(text), CONTROL_MESSAGE);
 
 const keyModel = z.strictObject({
   provider: z.enum(PROVIDERS),

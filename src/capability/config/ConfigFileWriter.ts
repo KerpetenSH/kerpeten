@@ -18,28 +18,30 @@ import { ConfigLoader } from "./ConfigLoader.ts";
 export class ConfigFileWriter extends CapabilityBase {
   private static readonly FILE_MODE = 0o644;
 
-  public static path(root: string): string {
+  /** The path of `.kerpeten.yml` in `root`. */
+  public path(root: string): string {
     return join(root, ConfigLoader.CONFIG_FILE);
   }
 
-  public static existsMessage(path: string): string {
+  /** Why init does not write a `.kerpeten.yml` that is already at `path`. */
+  public existsMessage(path: string): string {
     return `${path} already exists; init does not change it. Edit it by hand, or remove it and run \`kerpeten init\` again`;
   }
 
   /** Whether something, a file, a directory or a link, is at the path of `.kerpeten.yml` in `root`. */
   public taken(root: string): boolean {
-    return exists(ConfigFileWriter.path(root));
+    return exists(this.path(root));
   }
 
   /** Creates `.kerpeten.yml` in `root` with `text` and returns its path; a file that cannot be written whole is removed. */
   public create(root: string, text: string): string {
-    const path = ConfigFileWriter.path(root);
+    const path = this.path(root);
     let fd: number;
 
     try {
       fd = openSync(path, "wx", ConfigFileWriter.FILE_MODE);
     } catch (error) {
-      if ((error as ErrnoLike | null)?.code === "EEXIST") throw new Error(ConfigFileWriter.existsMessage(path));
+      if ((error as ErrnoLike | null)?.code === "EEXIST") throw new Error(this.existsMessage(path));
 
       throw error;
     }

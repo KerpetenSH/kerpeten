@@ -48,7 +48,7 @@ export class ConfigLoader extends CapabilityBase {
     }
 
     const config = parsedConfig.data;
-    const problems = ConfigLoader.semanticProblems(config);
+    const problems = this.semanticProblems(config);
 
     if (problems.length > 0) return { ok: false, errors: problems };
 
@@ -71,15 +71,11 @@ export class ConfigLoader extends CapabilityBase {
     return result.ok ? result : { ok: false, errors: result.errors.map((error) => `${path}: ${error}`) };
   }
 
-  public static noControlCharacters(text: string): boolean {
-    return ![...text].some((character) => character < " ");
-  }
-
   public hash(config: KerpetenConfig): string {
-    return new Bun.CryptoHasher("sha256").update(JSON.stringify(ConfigLoader.canonical(config))).digest("hex");
+    return new Bun.CryptoHasher("sha256").update(JSON.stringify(this.canonical(config))).digest("hex");
   }
 
-  private static urlProblems(path: string, value: string | undefined, protocols: readonly string[]): string[] {
+  private urlProblems(path: string, value: string | undefined, protocols: readonly string[]): string[] {
     if (value === undefined) return [];
 
     let url: URL;
@@ -99,8 +95,8 @@ export class ConfigLoader extends CapabilityBase {
     return [];
   }
 
-  private static baseUrlProblems(path: string, value: string | undefined): string[] {
-    const problems = ConfigLoader.urlProblems(path, value, ["https:", "http:"]);
+  private baseUrlProblems(path: string, value: string | undefined): string[] {
+    const problems = this.urlProblems(path, value, ["https:", "http:"]);
 
     if (value === undefined || problems.length > 0) return problems;
 
@@ -115,30 +111,30 @@ export class ConfigLoader extends CapabilityBase {
     return [];
   }
 
-  private static semanticProblems(config: KerpetenConfig): string[] {
+  private semanticProblems(config: KerpetenConfig): string[] {
     const problems: string[] = [];
 
     for (const role of ["reviewer", "judge"] as const) {
       const model = config.models[role];
 
       if (model.provider !== "chatgpt") {
-        problems.push(...ConfigLoader.baseUrlProblems(`/models/${role}/base_url`, model.base_url));
+        problems.push(...this.baseUrlProblems(`/models/${role}/base_url`, model.base_url));
       }
     }
 
-    problems.push(...ConfigLoader.urlProblems("/backend/url", config.backend?.url, ["https:", "http:"]));
+    problems.push(...this.urlProblems("/backend/url", config.backend?.url, ["https:", "http:"]));
 
     return problems;
   }
 
-  private static canonical(value: unknown): unknown {
-    if (Array.isArray(value)) return value.map((item) => ConfigLoader.canonical(item));
+  private canonical(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map((item) => this.canonical(item));
 
     if (typeof value === "object" && value !== null) {
       return Object.fromEntries(
         Object.keys(value)
           .sort()
-          .map((key) => [key, ConfigLoader.canonical((value as Record<string, unknown>)[key])]),
+          .map((key) => [key, this.canonical((value as Record<string, unknown>)[key])]),
       );
     }
 

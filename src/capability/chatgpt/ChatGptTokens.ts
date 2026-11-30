@@ -28,7 +28,7 @@ export class ChatGptTokens {
 
   private refreshing: Promise<string> | undefined;
 
-  private static usable(record: AuthRecord | undefined): UsableSignIn {
+  private usable(record: AuthRecord | undefined): UsableSignIn {
     if (record?.tokens === undefined || record.client_id === undefined) {
       throw new ChatGptAuthError(`not signed in to ChatGPT; ${ChatGptTokens.LOGIN}`);
     }
@@ -41,7 +41,7 @@ export class ChatGptTokens {
   }
 
   public async accessToken(): Promise<string> {
-    const { tokens } = ChatGptTokens.usable(this.file.read());
+    const { tokens } = this.usable(this.file.read());
 
     if (this.fresh(tokens)) return tokens.access_token;
 
@@ -63,7 +63,7 @@ export class ChatGptTokens {
   }
 
   private async refresh(): Promise<string> {
-    const { record, tokens, clientId } = ChatGptTokens.usable(this.file.read());
+    const { record, tokens, clientId } = this.usable(this.file.read());
 
     if (this.fresh(tokens) || this.tooEarly(tokens)) return tokens.access_token;
 
