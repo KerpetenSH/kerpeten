@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { GitDiff } from "../../../src/capability/git/GitDiff.ts";
 import type { ChangedFile, DiffResult } from "../../../src/capability/git/types/git.ts";
@@ -29,6 +29,8 @@ const WIDE = { budgetChars: ChangeGroupLimits.BUDGET_CHARS, limitChars: 400_000 
 const dirs: string[] = [];
 
 afterEach(() => {
+  mock.restore();
+
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -163,6 +165,18 @@ describe("change grouper", () => {
       ["huge.ts", "over_limit", size("huge.ts", 400)],
       ["small.ts", "within_budget", size("small.ts", 1)],
     ]);
+  });
+
+  test("parses the patch once, however many groups it makes", () => {
+    const diff = addedDiff({ "a.ts": 2, "b.ts": 2, "c.ts": 2, "d.ts": 2, "test/e.ts": 2, "test/f.ts": 2 });
+    const parsed = spyOn(GitDiff, "sections");
+    const groups = grouper.group(diff, [], { budgetChars: size("a.ts", 2), limitChars: 400_000 });
+
+    expect(paths(groups.code)).toEqual([["a.ts"], ["b.ts"], ["c.ts"], ["d.ts"]]);
+    expect(paths(groups.tests)).toEqual([["test/e.ts"], ["test/f.ts"]]);
+    expect(groups.code[2]?.patch).toBe(addedSection("c.ts", 2));
+    expect(groups.tests[1]?.patch).toBe(addedSection("test/f.ts", 2));
+    expect(parsed).toHaveBeenCalledTimes(1);
   });
 
   test("a type change keeps both of its sections in one group", () => {

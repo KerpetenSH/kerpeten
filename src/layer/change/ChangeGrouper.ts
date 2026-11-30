@@ -1,6 +1,6 @@
 import { Service } from "@asenajs/ioc";
 import { GitDiff } from "../../capability/git/GitDiff.ts";
-import type { ChangedFile, DiffResult } from "../../capability/git/types/git.ts";
+import type { ChangedFile, DiffResult, PatchSection } from "../../capability/git/types/git.ts";
 import { TestFiles } from "./TestFiles.ts";
 import type { DiffGroup, DiffGroups, GroupLimits, GroupUnit } from "./types/group.ts";
 
@@ -21,19 +21,33 @@ import type { DiffGroup, DiffGroups, GroupLimits, GroupUnit } from "./types/grou
  *
  * Every changed file is in exactly one group. A patch section of a file the diff does not list is refused, as the
  * change filter refuses it: it could be in no group.
+ *
+ * The patch is parsed once: its sections give each path its size and, walked once in the diff's order, each group its
+ * patch.
  */
 @Service("kerpeten:change-grouper")
 export class ChangeGrouper {
   public group(change: DiffResult, tests: readonly string[], limits: GroupLimits): DiffGroups {
     ChangeGrouper.assertLimits(limits);
 
-    const units = ChangeGrouper.units(change);
-    const code = units.filter((unit) => !ChangeGrouper.isTest(unit.path, tests));
-    const test = units.filter((unit) => ChangeGrouper.isTest(unit.path, tests));
+    const sections = GitDiff.sections(change.patch);
+    const units = ChangeGrouper.units(change, sections);
+
+    const code = ChangeGrouper.pack(
+      units.filter((unit) => !ChangeGrouper.isTest(unit.path, tests)),
+      limits.budgetChars,
+    );
+
+    const test = ChangeGrouper.pack(
+      units.filter((unit) => ChangeGrouper.isTest(unit.path, tests)),
+      limits.budgetChars,
+    );
+
+    const groups = ChangeGrouper.assemble(change.patch, sections, [...code, ...test], limits);
 
     return {
-      code: ChangeGrouper.pack(code, limits.budgetChars).map((group) => ChangeGrouper.build(change, group, limits)),
-      tests: ChangeGrouper.pack(test, limits.budgetChars).map((group) => ChangeGrouper.build(change, group, limits)),
+      code: groups.slice(0, code.length),
+      tests: groups.slice(code.length),
     };
   }
 
@@ -79,14 +93,14 @@ export class ChangeGrouper {
     }
   }
 
-  private static units(change: DiffResult): GroupUnit[] {
+  private static units(change: DiffResult, sections: readonly PatchSection[]): GroupUnit[] {
     const listed = new Map<string, ChangedFile[]>();
 
     for (const file of change.files) listed.set(file.path, [...(listed.get(file.path) ?? []), file]);
 
     const chars = new Map<string, number>();
 
-    for (const section of GitDiff.sections(change.patch)) {
+    for (const section of sections) {
       if (!listed.has(section.path)) {
         throw new Error(`the patch has a section for ${JSON.stringify(section.path)}, which is not a changed file`);
       }
@@ -128,8 +142,37 @@ export class ChangeGrouper {
     return groups;
   }
 
-  private static build(change: DiffResult, units: readonly GroupUnit[], limits: GroupLimits): DiffGroup {
-    const paths = new Set(units.map((unit) => unit.path));
+  /**
+   * The groups of `groups`, in their order, each with its patch: the text before the first section, then every section
+   * of the group's paths in the diff's order, as `GitDiff.filterPatch` gives it, from one walk over the sections.
+   */
+  private static assemble(
+    patch: string,
+    sections: readonly PatchSection[],
+    groups: readonly (readonly GroupUnit[])[],
+    limits: GroupLimits,
+  ): DiffGroup[] {
+    const sectionChars = sections.reduce((total, section) => total + section.text.length, 0);
+    const head = patch.slice(0, patch.length - sectionChars);
+    const texts = groups.map((units) => ({ units, text: [head] }));
+    const owner = new Map<string, string[]>();
+
+    for (const { units, text } of texts) {
+      for (const unit of units) owner.set(unit.path, text);
+    }
+
+    for (const section of sections) {
+      const text = owner.get(section.path);
+
+      if (text === undefined) throw new Error(`the patch section of ${JSON.stringify(section.path)} is in no group`);
+
+      text.push(section.text);
+    }
+
+    return texts.map(({ units, text }) => ChangeGrouper.build(units, text.join(""), limits));
+  }
+
+  private static build(units: readonly GroupUnit[], patch: string, limits: GroupLimits): DiffGroup {
     const chars = units.reduce((total, unit) => total + unit.chars, 0);
 
     const fit =
@@ -137,7 +180,7 @@ export class ChangeGrouper {
 
     return {
       files: units.flatMap((unit) => unit.files),
-      patch: GitDiff.filterPatch(change.patch, (path) => paths.has(path)),
+      patch,
       chars,
       fit,
     };
