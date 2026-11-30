@@ -149,9 +149,14 @@ describe("config", () => {
       "/models/reviewer/base_url",
     ],
     [
-      "a plain http judge base_url",
-      MODELS.replace("provider: openrouter", 'provider: openrouter, base_url: "http://127.0.0.1:8080/v1"'),
-      "/models/judge/base_url",
+      "a plain http judge base_url on another host",
+      MODELS.replace("provider: openrouter", 'provider: openrouter, base_url: "http://192.168.1.20:8080/v1"'),
+      "/models/judge/base_url: must be an https URL; plain http is allowed only for localhost, 127.0.0.1, [::1]",
+    ],
+    [
+      "a plain http base_url on a host that only starts with localhost",
+      MODELS.replace("https://api.kimi.com", "http://localhost.example.com"),
+      "/models/reviewer/base_url: must be an https URL",
     ],
     [
       "a base_url with credentials",
@@ -368,6 +373,14 @@ describe("config", () => {
       '/models/reviewer: missing required key "model"',
     );
   });
+
+  for (const url of ["http://localhost:11434/v1", "http://127.0.0.1:1234/v1", "http://[::1]:8080/v1"]) {
+    test(`accepts the plain http base_url ${url} of a model server on this machine`, () => {
+      expect(ok(MODELS.replace("https://api.kimi.com/coding/v1", url)).models.reviewer).toMatchObject({
+        base_url: url,
+      });
+    });
+  }
 
   test("accepts an http backend URL with a port and path", () => {
     expect(ok(`${MODELS}backend: { url: "http://kerpeten.internal:8080/base" }\n`).backend?.url).toBe(

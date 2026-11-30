@@ -19,11 +19,6 @@ const RESERVED_KEY_ENV = /^(CI_|GITHUB_|GITLAB_|GLAB_|GH_|KERPETEN_|ACTIONS_|RUN
 
 const CONTROL_MESSAGE = "must not contain control characters";
 
-const httpsUrl = z
-  .string()
-  .max(2048)
-  .regex(/^https:\/\/[^\s/@?#]+(\/\S*)?$/u);
-
 const httpUrl = z
   .string()
   .max(2048)
@@ -71,7 +66,7 @@ const modelId = z
 const keyModel = z.strictObject({
   provider: z.enum(PROVIDERS),
   model: modelId,
-  base_url: httpsUrl.optional(),
+  base_url: httpUrl.optional(),
   api_key_env: z
     .string()
     .max(128)
