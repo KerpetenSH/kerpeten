@@ -9,9 +9,10 @@ import { LimitedOutput } from "./LimitedOutput.ts";
 import { OriginProject } from "./OriginProject.ts";
 import { PlatformError } from "./PlatformError.ts";
 import { PlatformLimits } from "./PlatformLimits.ts";
+import { gitlabFailure, gitlabSaid, gitlabStopped } from "./platform-utils.ts";
 import type { RemoteProject } from "./RemoteProject.ts";
 import { gitlabAccountSchema } from "./schemas/gitlab-schema.ts";
-import type { PlatformExit, PlatformList, PlatformRead, PlatformReadLimits, PlatformStop } from "./types/platform.ts";
+import type { PlatformList, PlatformRead, PlatformReadLimits } from "./types/platform.ts";
 
 /**
  * What the two GitLab capabilities share, the one that reads a merge request and the one that writes its comments: how
@@ -50,10 +51,6 @@ export abstract class GitLabCli extends ProcessCapability {
     GLAB_CHECK_UPDATE: "false",
   };
 
-  private static readonly ERROR_TITLE = /^ERROR /;
-
-  private static readonly MS_PER_SECOND = 1000;
-
   private static readonly PROJECT_NAMES = 2;
 
   private static readonly ACCOUNT = "user";
@@ -67,54 +64,13 @@ export abstract class GitLabCli extends ProcessCapability {
   @RunValue("repo")
   private readonly repo!: string;
 
-  /**
-   * Why a call of glab failed. glab sends the request without a sign-in to a host it is not signed in to, and keeps
-   * a token of the environment from a host it does not know; GitLab answers that with 401, or with 404 for a project
-   * that is not public.
-   */
-  public static failure(result: PlatformExit, number: number, project: RemoteProject): PlatformError {
-    const stderr = GitLabCli.said(result);
-    const signIn = `\`glab auth login --hostname ${project.host}\``;
-
-    if (stderr.includes("HTTP 401")) {
-      return new PlatformError(
-        "signed_out",
-        `GitLab at ${project.host} did not accept the sign-in of glab (HTTP 401): run ${signIn}, or correct the token in GITLAB_TOKEN when that variable is set, and run again`,
-      );
-    }
-
-    if (stderr.includes("HTTP 404")) {
-      return new PlatformError(
-        "not_found",
-        `merge request ${number} was not found in ${project.name}, the project of the origin remote: check the number; GitLab gives the same answer for a private project that glab cannot read, so check too that glab is signed in to ${project.host} (${signIn}) with an account that can read the project; a merge request of another project, such as the one a fork was made from, is not read`,
-      );
-    }
-
-    return new PlatformError(
-      "failed",
-      `glab api failed (exit ${result.exitCode}): ${stderr === "" ? "it gave no error text" : stderr}`,
-    );
-  }
-
-  /** What glab wrote to stderr for a call that ended, on one line that is safe for a terminal, without its error title. */
-  public static said(result: PlatformExit): string {
-    return terminalLine(result.stderr).replace(GitLabCli.ERROR_TITLE, "");
-  }
-
-  /** What a call that was stopped at a limit says, after the name of what was asked for. */
-  public static stopped(read: PlatformStop): string {
-    if (read.kind === "too_large") return `glab printed more than ${read.bytes} bytes, and the read stopped there`;
-
-    return `glab did not finish within ${read.ms / GitLabCli.MS_PER_SECOND} seconds, and the read stopped there`;
-  }
-
-  protected static assertNumber(number: number): void {
+  protected assertNumber(number: number): void {
     if (!Number.isSafeInteger(number) || number < 1) {
       throw new Error(`not a merge request number: ${JSON.stringify(number)}`);
     }
   }
 
-  private static unreadableAccount(reason: string): PlatformError {
+  private unreadableAccount(reason: string): PlatformError {
     return new PlatformError(
       "failed",
       `the answer of glab for the account it is signed in with cannot be read: ${reason}`,
@@ -175,7 +131,7 @@ export abstract class GitLabCli extends ProcessCapability {
     const result = await this.get(project, [...GitLabCli.ALL_PAGES, `${path}?per_page=${GitLabCli.PAGE_SIZE}`]);
 
     const failure =
-      result.kind !== "exited" || result.exitCode === 0 ? undefined : GitLabCli.failure(result, number, project);
+      result.kind !== "exited" || result.exitCode === 0 ? undefined : gitlabFailure(result, number, project);
 
     if (failure !== undefined && failure.kind !== "failed") throw failure;
 
@@ -191,7 +147,7 @@ export abstract class GitLabCli extends ProcessCapability {
 
     const unread = lines.items.length - items.length;
 
-    if (result.kind !== "exited") problems.push(`${path}: ${GitLabCli.stopped(result)}`);
+    if (result.kind !== "exited") problems.push(`${path}: ${gitlabStopped(result)}`);
     else if (failure !== undefined) problems.push(`${path}: ${failure.message}`);
     else if (!lines.whole) problems.push(`${path}: the answer of glab is not the lines of entries it should be`);
 
@@ -209,11 +165,11 @@ export abstract class GitLabCli extends ProcessCapability {
     const result = await this.get(project, [GitLabCli.ACCOUNT]);
 
     if (result.kind !== "exited") {
-      throw new PlatformError("failed", `the account of glab was not read: ${GitLabCli.stopped(result)}`);
+      throw new PlatformError("failed", `the account of glab was not read: ${gitlabStopped(result)}`);
     }
 
     if (result.exitCode !== 0) {
-      const stderr = GitLabCli.said(result);
+      const stderr = gitlabSaid(result);
 
       throw new PlatformError(
         "failed",
@@ -226,7 +182,7 @@ export abstract class GitLabCli extends ProcessCapability {
     try {
       answer = JSON.parse(result.stdout.toString("utf8"));
     } catch {
-      throw GitLabCli.unreadableAccount("it is no JSON");
+      throw this.unreadableAccount("it is no JSON");
     }
 
     const parsed = gitlabAccountSchema.safeParse(answer);
@@ -234,7 +190,7 @@ export abstract class GitLabCli extends ProcessCapability {
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
 
-      throw GitLabCli.unreadableAccount(`${issue?.path.join(".") ?? ""}: ${issue?.message ?? "not as expected"}`);
+      throw this.unreadableAccount(`${issue?.path.join(".") ?? ""}: ${issue?.message ?? "not as expected"}`);
     }
 
     return parsed.data.username;

@@ -1,5 +1,5 @@
 import { shortLine, terminalLine } from "../../text/text-utils.ts";
-import { GitHubCli } from "./GitHubCli.ts";
+import { githubFailure } from "./platform-utils.ts";
 import type { RemoteProject } from "./RemoteProject.ts";
 import { githubWriteErrorSchema, githubWrittenSchema } from "./schemas/github-schema.ts";
 import type { GitHubBlock, GitHubWriteError, GitHubWriteResult } from "./types/github.ts";
@@ -82,7 +82,7 @@ export class GitHubWriteAnswer {
     const errors = GitHubWriteAnswer.errors(body?.errors);
     const texts = [body?.message, ...errors].filter((text) => text !== undefined && text.trim() !== "");
     const said = shortLine(terminalLine(texts.length === 0 ? stderr : texts.join(": ")), GitHubWriteAnswer.MAX_TEXT);
-    const failure = GitHubCli.failure(read, number, project);
+    const failure = githubFailure(read, number, project);
 
     if (failure.kind === "signed_out") return { kind: "failed", message: `not written: ${failure.message}` };
 

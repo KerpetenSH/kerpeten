@@ -156,7 +156,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     headSha: string,
     comments: readonly PlatformLineComment[],
   ): Promise<LineCommentWrite> {
-    GitHubCli.assertNumber(number);
+    this.assertNumber(number);
 
     if (!GitHubCommentWriter.SHA.test(headSha)) {
       throw new RangeError(`a review is written at a commit of 40 hex characters, not ${JSON.stringify(headSha)}`);
@@ -180,7 +180,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
   }
 
   public async writeSummary(number: number, body: string, existing?: string): Promise<SummaryWrite> {
-    GitHubCli.assertNumber(number);
+    this.assertNumber(number);
 
     const ref = existing === undefined ? undefined : this.summaryRef(existing);
     let project: RemoteProject;

@@ -4,6 +4,7 @@ import { terminalLine } from "../../text/text-utils.ts";
 import { CommentRef } from "./CommentRef.ts";
 import { GitHubCli } from "./GitHubCli.ts";
 import { PlatformError } from "./PlatformError.ts";
+import { githubFailure, githubStopped } from "./platform-utils.ts";
 import {
   githubAccountSchema,
   githubIssueCommentSchema,
@@ -145,16 +146,16 @@ export class GitHubPlatform extends GitHubCli implements Platform {
    * and so does an answer that is not the pull request asked for or not of that repository.
    */
   public async mergeRequest(number: number): Promise<MergeRequest> {
-    GitHubCli.assertNumber(number);
+    this.assertNumber(number);
 
     const project = await this.repository();
     const result = await this.get(project, [`repos/${project.path}/pulls/${number}`]);
 
     if (result.kind !== "exited") {
-      throw new PlatformError("failed", `pull request ${number} was not read: ${GitHubCli.stopped(result)}`);
+      throw new PlatformError("failed", `pull request ${number} was not read: ${githubStopped(result)}`);
     }
 
-    if (result.exitCode !== 0) throw GitHubCli.failure(result, number, project);
+    if (result.exitCode !== 0) throw githubFailure(result, number, project);
 
     let answer: unknown;
 
@@ -215,7 +216,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
     const result = await this.get(project, [GitHubPlatform.ACCOUNT]);
 
     if (result.kind !== "exited") {
-      throw new PlatformError("failed", `the account of gh was not read: ${GitHubCli.stopped(result)}`);
+      throw new PlatformError("failed", `the account of gh was not read: ${githubStopped(result)}`);
     }
 
     if (result.exitCode !== 0) {
@@ -263,7 +264,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
    * `PlatformError`, because then nothing can be read.
    */
   public async comments(number: number): Promise<PlatformComments> {
-    GitHubCli.assertNumber(number);
+    this.assertNumber(number);
 
     const project = await this.repository();
     const pull = `repos/${project.path}/pulls/${number}`;

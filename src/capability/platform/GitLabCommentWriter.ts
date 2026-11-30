@@ -5,6 +5,7 @@ import { GitLabDiffLines } from "./GitLabDiffLines.ts";
 import { GitLabWriteAnswer } from "./GitLabWriteAnswer.ts";
 import { LimitedOutput } from "./LimitedOutput.ts";
 import { PlatformError } from "./PlatformError.ts";
+import { gitlabFailure, gitlabStopped } from "./platform-utils.ts";
 import {
   gitlabDiffFileSchema,
   gitlabDiffTargetSchema,
@@ -287,7 +288,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
   }
 
   public async blocked(number: number, own: OwnText): Promise<string | undefined> {
-    GitLabCli.assertNumber(number);
+    this.assertNumber(number);
 
     const target: GitLabWriteTarget = { project: await this.project(), number };
     const foreign = (await this.pending(target)).filter((draft) => !own(draft.note)).length;
@@ -301,7 +302,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
     comments: readonly PlatformLineComment[],
     own: OwnText,
   ): Promise<LineCommentWrite> {
-    GitLabCli.assertNumber(number);
+    this.assertNumber(number);
 
     if (!GitLabCommentWriter.SHA.test(headSha)) {
       throw new RangeError(`a review is written at a commit of 40 hex characters, not ${JSON.stringify(headSha)}`);
@@ -369,7 +370,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
   }
 
   public async writeSummary(number: number, body: string, existing?: string): Promise<SummaryWrite> {
-    GitLabCli.assertNumber(number);
+    this.assertNumber(number);
 
     const ref = existing === undefined ? undefined : this.summaryRef(existing);
     let target: GitLabWriteTarget;
@@ -408,10 +409,10 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
     const result = await this.get(project, [`projects/${project.segment}/merge_requests/${number}`]);
 
     if (result.kind !== "exited") {
-      throw new PlatformError("failed", `merge request ${number} was not read: ${GitLabCli.stopped(result)}`);
+      throw new PlatformError("failed", `merge request ${number} was not read: ${gitlabStopped(result)}`);
     }
 
-    if (result.exitCode !== 0) throw GitLabCli.failure(result, number, project);
+    if (result.exitCode !== 0) throw gitlabFailure(result, number, project);
 
     let answer: unknown;
 

@@ -3,6 +3,7 @@ import { terminalLine } from "../../text/text-utils.ts";
 import { CommentRef } from "./CommentRef.ts";
 import { GitLabCli } from "./GitLabCli.ts";
 import { PlatformError } from "./PlatformError.ts";
+import { gitlabFailure, gitlabStopped } from "./platform-utils.ts";
 import { gitlabDiscussionSchema, gitlabMergeRequestSchema } from "./schemas/gitlab-schema.ts";
 import type { GitLabDiscussion, GitLabMergeRequest, GitLabNote, GitLabPlace, GitLabPosition } from "./types/gitlab.ts";
 import type {
@@ -155,16 +156,16 @@ export class GitLabPlatform extends GitLabCli implements Platform {
    * answer of another project is an error too.
    */
   public async mergeRequest(number: number): Promise<MergeRequest> {
-    GitLabCli.assertNumber(number);
+    this.assertNumber(number);
 
     const project = await this.project();
     const result = await this.get(project, [`projects/${project.segment}/merge_requests/${number}`]);
 
     if (result.kind !== "exited") {
-      throw new PlatformError("failed", `merge request ${number} was not read: ${GitLabCli.stopped(result)}`);
+      throw new PlatformError("failed", `merge request ${number} was not read: ${gitlabStopped(result)}`);
     }
 
-    if (result.exitCode !== 0) throw GitLabCli.failure(result, number, project);
+    if (result.exitCode !== 0) throw gitlabFailure(result, number, project);
 
     let answer: unknown;
 
@@ -243,7 +244,7 @@ export class GitLabPlatform extends GitLabCli implements Platform {
    * throw a `PlatformError`, because then nothing can be read.
    */
   public async comments(number: number): Promise<PlatformComments> {
-    GitLabCli.assertNumber(number);
+    this.assertNumber(number);
 
     const project = await this.project();
 
