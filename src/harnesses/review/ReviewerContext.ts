@@ -126,7 +126,7 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
             this.dataBlock("extra-context", request.extraContext),
             "",
           ]),
-      "Review the change now. Use a tool only to settle a concrete suspicion. When you are done, reply briefly without a tool call; you are then asked for the findings as a structured result.",
+      "Review the change now. Use a tool only to settle a concrete suspicion. When you are done, end with a short reply without a tool call, as your instructions describe.",
     ];
   }
 

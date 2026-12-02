@@ -40,7 +40,7 @@ export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeRequest> {
             this.dataBlock("extra-context", request.extraContext),
             "",
           ]),
-      "Try to refute the finding first. Use a tool only for a fact you still need. When you have decided, reply briefly without a tool call; you are then asked for the labels as a structured result.",
+      "Try to refute the finding first. Use a tool only for a fact you still need. When you have decided, end with a short reply without a tool call, as your instructions describe.",
     ];
   }
 

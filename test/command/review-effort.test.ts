@@ -4,9 +4,9 @@ import type { AiSdkSettings } from "@kerpetensh/harness-kit/ai-sdk";
 import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
 import { ConfigLoader } from "../../src/capability/config/ConfigLoader.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
-import { mockClient } from "../test-utils.ts";
+import { mockClient, savedFindings } from "../test-utils.ts";
 
-const ANSWER = [{ text: "done" }, { text: JSON.stringify({ findings: [] }) }];
+const ANSWER = savedFindings([]);
 
 const dirs: string[] = [];
 

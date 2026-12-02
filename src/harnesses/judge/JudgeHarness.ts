@@ -11,6 +11,7 @@ import { reviewerFinding } from "../review/schemas/reviewer-output-schema.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { JudgeContext } from "./JudgeContext.ts";
 import { JudgeInputError } from "./JudgeInputError.ts";
+import { JudgeVerdictBook } from "./JudgeVerdictBook.ts";
 import { RecordingLlm } from "./RecordingLlm.ts";
 import type { RecordingSession } from "./RecordingSession.ts";
 import { judgeOutput } from "./schemas/judge-output-schema.ts";
@@ -47,6 +48,10 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
 
   protected instructions(request: JudgeRequest): string {
     return this.prompts.render("judge", request.promptVersion, { comment_language: request.commentLanguage });
+  }
+
+  protected override answerBook(request: JudgeRequest): JudgeVerdictBook | undefined {
+    return this.prompts.answersWithTools("judge", request.promptVersion) ? new JudgeVerdictBook() : undefined;
   }
 
   protected context(request: JudgeRequest, options: RoleHarnessOptions): string {

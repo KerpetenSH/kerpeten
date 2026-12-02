@@ -24,7 +24,7 @@ import type {
   FakeDraft,
   FakeGitLabRules,
 } from "../capability/platform/types/fake-gitlab.ts";
-import { mockClient, promptText } from "../test-utils.ts";
+import { mockClient, promptText, savedFindings, submittedVerdict } from "../test-utils.ts";
 
 const KEY = "sk-test-secret-value-123";
 
@@ -112,11 +112,11 @@ const labels = {
   evidence: [{ location: "src/a.ts:2" }],
 };
 
-const REVIEW = [{ text: "done" }, { text: JSON.stringify({ findings: [finding] }) }];
+const REVIEW = savedFindings([finding]);
 
-const LATER_REVIEW = [{ text: "done" }, { text: JSON.stringify({ findings: [later] }) }];
+const LATER_REVIEW = savedFindings([later]);
 
-const JUDGED = [{ text: "done" }, { text: JSON.stringify(labels) }];
+const JUDGED = submittedVerdict(labels);
 
 const NO_MODEL: Parameters<typeof mockClient>[0] = [];
 
@@ -282,7 +282,7 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
 
     expect(result.lines.slice(0, 8)).toEqual([
       MERGE_REQUEST,
-      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v4`,
+      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v5`,
       "scope: full",
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
@@ -370,7 +370,7 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
 
     expect(second.lines).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v4`,
+      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v5`,
       `scope: nothing new since last reviewed commit ${short(head)}; --full reviews the whole merge request again`,
       "findings: 0",
       "tool calls: 0",
@@ -398,7 +398,7 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
 
     expect(second.lines.slice(0, 6)).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v4`,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v5`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
@@ -461,7 +461,7 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
   test("a mention, a reference and a quick action a model wrote reach the merge request as code", async () => {
     const { dir, base, head } = repo();
     const acting = { ...finding, title: "@ada broke !12", body: "/close\ncc @acme/reviewers, see #7 and ~bug" };
-    const script = [{ text: "done" }, { text: JSON.stringify({ findings: [acting] }) }];
+    const script = savedFindings([acting]);
     const result = await run(dir, ["review", "--mr", "12"], { head, base, script });
 
     expect(result.code).toBe(ExitCode.OK);

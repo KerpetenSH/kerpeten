@@ -10,15 +10,23 @@ import type { z } from "zod";
 import type { FakeJudgeAnswer } from "../types/harnesses.ts";
 import type { FakeJudgeLlm } from "./FakeJudgeLlm.ts";
 
+/**
+ * A judge session that plays `answer`. When the harness gives it the answer tool `submit_verdict`, it submits the labels
+ * with that tool after its other tool calls; otherwise it gives them in the final call.
+ */
 export class FakeJudgeSession implements LlmSession {
   public static readonly FINAL_INPUT_TOKENS = 50;
 
+  public static readonly SUBMIT = "submit_verdict";
+
   private readonly llm: FakeJudgeLlm;
   private readonly answer: FakeJudgeAnswer;
+  private readonly submits: boolean;
 
-  public constructor(llm: FakeJudgeLlm, answer: FakeJudgeAnswer) {
+  public constructor(llm: FakeJudgeLlm, answer: FakeJudgeAnswer, submits = false) {
     this.llm = llm;
     this.answer = answer;
+    this.submits = submits;
   }
 
   public async runTools(hooks: ToolPhaseHooks): Promise<ToolPhaseOutcome> {
@@ -37,6 +45,10 @@ export class FakeJudgeSession implements LlmSession {
         const result = await hooks.runTool({ id: `${name}-${call}`, name: "list_dir", input: { path: "." } });
 
         this.llm.toolOutputs.push(result.output);
+      }
+
+      if (this.submits && this.answer.labels !== undefined) {
+        await hooks.runTool({ id: `${name}-verdict`, name: FakeJudgeSession.SUBMIT, input: this.answer.labels });
       }
 
       let steps = 0;

@@ -5,11 +5,12 @@ import { JudgeContext } from "../../../src/harnesses/judge/JudgeContext.ts";
 import { JudgeHarness } from "../../../src/harnesses/judge/JudgeHarness.ts";
 import { judgeOutput } from "../../../src/harnesses/judge/schemas/judge-output-schema.ts";
 import type { JudgeOutput, JudgeRequest } from "../../../src/harnesses/judge/types/judge.ts";
+import { Prompts } from "../../../src/harnesses/Prompts.ts";
 import { ReviewerHarness } from "../../../src/harnesses/review/ReviewerHarness.ts";
 import type { ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
 import { FactLabels } from "../../../src/layer/scoring/FactLabels.ts";
 import type { Logger } from "../../../src/log/Logger.ts";
-import { limits, mockClient, noRun, promptText } from "../../test-utils.ts";
+import { limits, mockClient, noRun, promptText, submittedVerdict, submitVerdict } from "../../test-utils.ts";
 import { capturingLogger, component, log } from "../harnesses-utils.ts";
 import { FakeToolsJudge } from "./FakeToolsJudge.ts";
 
@@ -462,6 +463,117 @@ describe("judge run", () => {
     await expect(judge({ client: mock.client, request: { ...request, promptVersion: "v999" } })).rejects.toThrow(
       "no judge prompt v999",
     );
+  });
+});
+
+describe("judge answer tools", () => {
+  const current: JudgeRequest = { ...request, promptVersion: "v6" };
+
+  test("the current prompt version answers with answer tools", async () => {
+    const prompts = await component(Prompts, []);
+
+    expect(prompts.current.judge).toBe(current.promptVersion);
+    expect(prompts.answersWithTools("judge", prompts.current.judge)).toBe(true);
+  });
+
+  test("with the current prompt version the labels come from submit_verdict: no final call and no answer format on any call", async () => {
+    const captured = capturingLogger();
+
+    const mock = mockClient([
+      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }, submitVerdict(labels)] },
+      { text: "done" },
+    ]);
+
+    const run = await judge({ client: mock.client, request: current, log: captured.log });
+
+    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined, toolCalls: 1, promptVersion: "v6" });
+    expect(run.usage).toMatchObject({ calls: 2 });
+    expect(mock.calls.length).toBe(2);
+    expect(mock.calls.map((call) => call.responseFormat?.type)).toEqual([undefined, undefined]);
+    expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual(["read_file", "submit_verdict"]);
+    expect(promptText(mock.calls[1])).toContain("labels submitted");
+
+    expect(captured.lines.find((line) => line.message === "final answer")?.fields).toMatchObject({
+      source: "answer_tools",
+      ok: true,
+      attempts: 0,
+    });
+  });
+
+  test("a later submission replaces the one before it", async () => {
+    const refuted: JudgeOutput = { ...labels, verdict: "refuted", rationale: "y is checked by the caller." };
+
+    const mock = mockClient([{ toolCalls: [submitVerdict(labels)] }, ...submittedVerdict(refuted)]);
+
+    const run = await judge({ client: mock.client, request: current });
+
+    expect(run).toMatchObject({ completed: true, labels: refuted });
+    expect(promptText(mock.calls[2])).toContain("labels replaced");
+  });
+
+  test("labels outside the judge schema are refused to the model, which can submit again", async () => {
+    const mock = mockClient([
+      { toolCalls: [submitVerdict({ ...labels, impact: "cosmetic", fix_effort: "n/a" })] },
+      ...submittedVerdict(labels),
+    ]);
+
+    const run = await judge({ client: mock.client, request: current });
+
+    expect(run).toMatchObject({ completed: true, labels });
+    expect(promptText(mock.calls[1])).toContain("impact cosmetic takes trigger n/a");
+  });
+
+  test("a judge that never calls submit_verdict ends with a judge error and no labels", async () => {
+    const captured = capturingLogger();
+    const mock = mockClient([{ text: JSON.stringify(labels) }]);
+
+    const run = await judge({ client: mock.client, request: current, log: captured.log });
+
+    expect(mock.calls.length).toBe(1);
+
+    expect(run).toMatchObject({
+      completed: false,
+      partialReason: "model_error",
+      judgeError: { reason: "model_error", message: "the model gave no answer with its answer tools" },
+    });
+
+    expect("labels" in run).toBe(false);
+
+    expect(captured.lines).toContainEqual({
+      level: "warn",
+      message: "judge gave no result",
+      fields: { file: "src/a.ts", reason: "model_error", error: "the model gave no answer with its answer tools" },
+    });
+  });
+
+  test("a verdict submitted before a failed model step is dropped and gives a judge error", async () => {
+    const mock = mockClient([
+      { toolCalls: [submitVerdict(labels)] },
+      { error: new Error("service_unavailable_error") },
+    ]);
+
+    const run = await judge({ client: mock.client, request: current });
+
+    expect(mock.calls.length).toBe(2);
+    expect(run).toMatchObject({ completed: false, partialReason: "model_error" });
+    expect("labels" in run).toBe(false);
+
+    if (run.completed) throw new Error("expected a judge error");
+
+    expect(run.judgeError.reason).toBe("model_error");
+    expect(run.judgeError.message).toStartWith("the judge's model step failed: ");
+    expect(run.judgeError.message).toContain("service_unavailable_error");
+  });
+
+  test("with judge v5 the closing reply and the final call with the answer format still give the labels", async () => {
+    const mock = mockClient([{ text: "done" }, { text: JSON.stringify(labels) }]);
+
+    const run = await judge({ client: mock.client, request: { ...request, promptVersion: "v5" } });
+
+    expect(run).toMatchObject({ completed: true, labels, promptVersion: "v5" });
+    expect(mock.calls.length).toBe(2);
+    expect(mock.calls[1]?.responseFormat?.type).toBe("json");
+    expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual(["read_file"]);
   });
 });
 

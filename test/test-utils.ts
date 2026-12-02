@@ -9,6 +9,7 @@ import type {
   LanguageModelV4CallOptions,
   LanguageModelV4GenerateResult,
   Scripted,
+  ScriptedCall,
   ScriptedModel,
   Usage,
 } from "./types/mock.ts";
@@ -54,6 +55,33 @@ export function mockClient(script: readonly (Scripted | [Scripted, Usage])[]) {
       maxRetries: 0,
     }),
   };
+}
+
+/** A call of the reviewer's answer tool `save_finding` that saves `finding`. */
+export function saveFinding(finding: unknown): ScriptedCall {
+  return { name: "save_finding", input: finding };
+}
+
+/**
+ * A reviewer that answers with its answer tools: one step saves every finding with `save_finding`, then a short reply
+ * without a tool call ends the session. A reviewer with no finding only replies.
+ */
+export function savedFindings(findings: readonly unknown[]): Scripted[] {
+  const closing: Scripted = { text: "done" };
+
+  if (findings.length === 0) return [closing];
+
+  return [{ toolCalls: findings.map((finding) => saveFinding(finding)) }, closing];
+}
+
+/** A call of the judge's answer tool `submit_verdict` that submits `labels`. */
+export function submitVerdict(labels: unknown): ScriptedCall {
+  return { name: "submit_verdict", input: labels };
+}
+
+/** A judge that answers with its answer tool: one step submits `labels` with `submit_verdict`, then a short reply ends it. */
+export function submittedVerdict(labels: unknown): Scripted[] {
+  return [{ toolCalls: [submitVerdict(labels)] }, { text: "done" }];
 }
 
 export function limits(

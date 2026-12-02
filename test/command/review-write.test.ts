@@ -15,7 +15,7 @@ import {
   pullJson,
 } from "../capability/platform/platform-utils.ts";
 import type { FakeGitHubRules, FakeIssueComment } from "../capability/platform/types/fake-github.ts";
-import { mockClient } from "../test-utils.ts";
+import { mockClient, savedFindings, submittedVerdict } from "../test-utils.ts";
 
 const KEY = "sk-test-secret-value-123";
 
@@ -72,13 +72,13 @@ const labels = {
   evidence: [{ location: "src/a.ts:2" }],
 };
 
-const REVIEW = [{ text: "done" }, { text: JSON.stringify({ findings: [finding] }) }];
+const REVIEW = savedFindings([finding]);
 
-const NO_FINDINGS = [{ text: "done" }, { text: JSON.stringify({ findings: [] }) }];
+const NO_FINDINGS = savedFindings([]);
 
-const JUDGED = [{ text: "done" }, { text: JSON.stringify(labels) }];
+const JUDGED = submittedVerdict(labels);
 
-const JUDGED_HIGH = [{ text: "done" }, { text: JSON.stringify({ ...labels, impact: "broken_core" }) }];
+const JUDGED_HIGH = submittedVerdict({ ...labels, impact: "broken_core" });
 
 const AGAIN = "run again: what is already written is not written a second time";
 
@@ -329,7 +329,7 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
       open_question: "Can a caller pass 0 for y?",
     };
 
-    const judgeScript = [{ text: "done" }, { text: JSON.stringify(asked) }];
+    const judgeScript = submittedVerdict(asked);
     const result = await run(dir, ["review", "--mr", "12", "--json"], { head, base, judgeScript });
     const printed = JSON.parse(result.out);
 
@@ -428,7 +428,7 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
   test("a mention and an issue reference a model wrote reach the pull request as code", async () => {
     const { dir, base, head } = repo();
     const acting = { ...finding, title: "@octocat broke #12", body: "cc @acme/reviewers, see acme/shop#7" };
-    const script = [{ text: "done" }, { text: JSON.stringify({ findings: [acting] }) }];
+    const script = savedFindings([acting]);
     const result = await run(dir, ["review", "--mr", "12"], { head, base, script });
 
     expect(result.code).toBe(ExitCode.OK);
@@ -680,8 +680,8 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
 
     const head = commit(dir, "judge one finding at a time");
     const findings = [finding, { ...finding, title: "Never judged" }];
-    const script = [{ text: "done" }, { text: JSON.stringify({ findings }) }];
-    const judgeScript = [{ text: "done" }, { text: JSON.stringify({ ...labels, verdict: "refuted" }) }];
+    const script = savedFindings(findings);
+    const judgeScript = submittedVerdict({ ...labels, verdict: "refuted" });
     const result = await run(dir, ["review", "--mr", "12"], { head, base, script, judgeScript });
 
     expect(result.code).toBe(ExitCode.OK);

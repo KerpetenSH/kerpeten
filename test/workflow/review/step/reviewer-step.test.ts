@@ -6,17 +6,24 @@ import { ReviewerStep } from "../../../../src/workflow/review/step/ReviewerStep.
 import { runStep } from "../../../app/app-utils.ts";
 import { commit, write } from "../../../capability/git/git-utils.ts";
 import { capturingLogger, log } from "../../../harnesses/harnesses-utils.ts";
-import { mockClient, promptText } from "../../../test-utils.ts";
+import { mockClient, promptText, savedFindings } from "../../../test-utils.ts";
 import type { LanguageModelV4CallOptions } from "../../../types/mock.ts";
 import { cleanDirs, config, good, repoWithBranch, reviewComponent, scoped } from "../review-utils.ts";
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
-/** What a model call sends, with the nonce of its data blocks replaced, so two runs of one request compare equal. */
+const CALL_ID = /"call-\d+"/g;
+
+/**
+ * What a model call sends, with the nonce of its data blocks and the ids of the scripted tool calls replaced, so two
+ * runs of one request compare equal.
+ */
 function sent(call: LanguageModelV4CallOptions | undefined): string {
   const { prompt, tools, toolChoice, maxOutputTokens, responseFormat } = call ?? ({} as LanguageModelV4CallOptions);
 
-  return JSON.stringify({ prompt, tools, toolChoice, maxOutputTokens, responseFormat }).replace(UUID, "NONCE");
+  return JSON.stringify({ prompt, tools, toolChoice, maxOutputTokens, responseFormat })
+    .replace(UUID, "NONCE")
+    .replace(CALL_ID, '"CALL"');
 }
 
 afterEach(cleanDirs);
@@ -25,7 +32,7 @@ describe("reviewer flow step", () => {
   test("adds the reviewer's run on the change, with the tools of the permission group", async () => {
     const { repo } = repoWithBranch();
     const state = await scoped(repo);
-    const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [good] }) }]);
+    const mock = mockClient(savedFindings([good]));
     const captured = capturingLogger();
 
     const added = await runStep(
@@ -36,7 +43,17 @@ describe("reviewer flow step", () => {
 
     expect(Object.keys(added)).toEqual(["review"]);
     expect(added.review).toMatchObject({ completed: true, findings: [good], toolCalls: 0 });
-    expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual(["list_dir", "read_file", "grep", "glob"]);
+
+    expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual([
+      "list_dir",
+      "read_file",
+      "grep",
+      "glob",
+      "save_finding",
+      "list_findings",
+      "remove_finding",
+    ]);
+
     expect(promptText(mock.calls[0])).toContain("It divides.");
 
     expect(captured.lines.filter((line) => line.message === "permission group").map((line) => line.fields)).toEqual([
@@ -47,7 +64,7 @@ describe("reviewer flow step", () => {
   test("passes the skipped files of the reviewed part to the reviewer, not those of the whole change, and no block when there is none", async () => {
     const { repo } = repoWithBranch();
     const state = await scoped(repo);
-    const script = [{ text: "done" }, { text: JSON.stringify({ findings: [] }) }];
+    const script = savedFindings([]);
     const none = mockClient(script);
     const some = mockClient(script);
     const reviewerStep = await reviewComponent(ReviewerStep);
@@ -85,7 +102,7 @@ describe("reviewer flow step", () => {
           { name: "list_dir", input: { path: "." } },
         ],
       },
-      { text: JSON.stringify({ findings: [] }) },
+      ...savedFindings([]),
     ]);
 
     const added = await runStep(await reviewComponent(ReviewerStep), {
@@ -101,7 +118,7 @@ describe("reviewer flow step", () => {
   test("a review of one group sends the model exactly the request the reviewer harness gets for the whole diff, as before the split", async () => {
     const { repo } = repoWithBranch();
     const state = await scoped(repo);
-    const script = [{ text: "done" }, { text: JSON.stringify({ findings: [good] }) }];
+    const script = savedFindings([good]);
     const viaStep = mockClient(script);
     const direct = mockClient(script);
 
@@ -150,12 +167,7 @@ describe("reviewer flow step", () => {
     const state = await scoped(repo);
     const tested = { ...good, file: "test/a.test.ts", start_line: 1, end_line: 1 };
 
-    const mock = mockClient([
-      { text: "done" },
-      { text: JSON.stringify({ findings: [good] }) },
-      { text: "done" },
-      { text: JSON.stringify({ findings: [tested] }) },
-    ]);
+    const mock = mockClient([...savedFindings([good]), ...savedFindings([tested])]);
 
     const captured = capturingLogger();
 

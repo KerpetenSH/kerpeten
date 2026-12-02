@@ -12,7 +12,7 @@ import { RepoJail } from "../../src/capability/repo/RepoJail.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
 import { StuckGit } from "../capability/git/StuckGit.ts";
 import { StuckGitRoot } from "../capability/git/StuckGitRoot.ts";
-import { mockClient, promptText } from "../test-utils.ts";
+import { mockClient, promptText, savedFindings, saveFinding, submittedVerdict } from "../test-utils.ts";
 
 const SECRET = "sk-test-secret-value-123";
 
@@ -66,7 +66,7 @@ async function run(
   cwd: string,
   argv: string[],
   env: Record<string, string> = { ...TRUSTED, KIMI_API_KEY: SECRET },
-  script = [{ text: "done" }, { text: JSON.stringify({ findings: [finding] }) }],
+  script: Parameters<typeof mockClient>[0] = savedFindings([finding]),
   judgeScript: Parameters<typeof mockClient>[0] = [],
   stdin: string | Uint8Array | undefined = undefined,
 ) {
@@ -309,8 +309,8 @@ describe("kerpeten review --dry-run", () => {
           { name: "read_file", input: { path: "x" } },
         ],
       },
-      { text: JSON.stringify({ findings: [finding] }) },
-    ] as never);
+      { toolCalls: [saveFinding(finding)] },
+    ]);
 
     expect(result.code).toBe(0);
     expect(result.out).toContain("review: PARTIAL (tool_call_budget)");
@@ -329,12 +329,11 @@ describe("kerpeten review --dry-run", () => {
           { name: "read_file", input: { path: "../x" } },
         ],
       },
-      { text: "done" },
-      { text: JSON.stringify({ findings: [finding] }) },
-    ] as never);
+      ...savedFindings([finding]),
+    ]);
 
     expect(result.code).toBe(0);
-    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v4$/m);
+    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v5$/m);
     expect(result.out).toContain("findings: 1");
     expect(result.out).toContain("usage: reviewer anthropic/mock-model: 3 calls, 300 input tokens, 30 output tokens");
     expect(result.out).toContain("tool calls: 5");
@@ -355,14 +354,19 @@ describe("kerpeten review --dry-run", () => {
 
     const progress = result.err
       .split("\n")
-      .filter((line) => /"(model step|final answer|reviewer ended)"/.test(line) && !line.includes("harness=judge"))
+      .filter(
+        (line) =>
+          /"(model step|answer tool call|final answer|reviewer ended)"/.test(line) && !line.includes("harness=judge"),
+      )
       .map((line) => line.slice(line.indexOf(" INFO ") + 6).replace(/ ms=\d+/, " ms=N"));
 
     expect(progress).toEqual([
       '"model step" command=review part=1/1 harness=reviewer step=1 ms=N input_tokens=100 output_tokens=10',
+      '"answer tool call" command=review part=1/1 harness=reviewer tool=save_finding ok=true',
       '"model step" command=review part=1/1 harness=reviewer step=2 ms=N input_tokens=100 output_tokens=10',
-      '"final answer" command=review part=1/1 harness=reviewer source=final_call ok=true ms=N attempts=1 input_tokens=100 output_tokens=10',
-      '"reviewer ended" command=review completed=true parts=1 findings=1 steps=2 tool_calls=5 ms=N',
+      '"model step" command=review part=1/1 harness=reviewer step=3 ms=N input_tokens=100 output_tokens=10',
+      '"final answer" command=review part=1/1 harness=reviewer source=answer_tools ok=true ms=N attempts=0 input_tokens=0 output_tokens=0',
+      '"reviewer ended" command=review completed=true parts=1 findings=1 steps=3 tool_calls=5 ms=N',
     ]);
   });
 
@@ -388,10 +392,13 @@ describe("kerpeten review --dry-run", () => {
       evidence: [{ location: "src/a.ts:2" }],
     };
 
-    const result = await run(dir, ["review", "--dry-run", "--base", "main", "--json"], undefined, undefined, [
-      { text: "done" },
-      { text: JSON.stringify(labels) },
-    ]);
+    const result = await run(
+      dir,
+      ["review", "--dry-run", "--base", "main", "--json"],
+      undefined,
+      undefined,
+      submittedVerdict(labels),
+    );
 
     expect(result.code).toBe(0);
 
@@ -432,7 +439,7 @@ describe("kerpeten review --dry-run", () => {
       evidence: [{ location: "src/a.ts:2" }],
     };
 
-    const judge = [{ text: "done" }, { text: JSON.stringify(labels) }];
+    const judge = submittedVerdict(labels);
 
     const fromFile = await run(
       repo(),
@@ -465,7 +472,6 @@ describe("kerpeten review --dry-run", () => {
   test("without --extra-context the messages have no extra context block", async () => {
     const result = await run(repo(), ["review", "--dry-run", "--base", "main", "--json"], undefined, undefined, [
       { text: "done" },
-      { text: "{}" },
     ]);
 
     expect(result.code).toBe(0);
@@ -596,7 +602,7 @@ describe("kerpeten review --dry-run", () => {
     write(dir, files);
     commit(dir, "many files");
 
-    const empty = [{ text: "done" }, { text: JSON.stringify({ findings: [] }) }];
+    const empty = savedFindings([]);
 
     const result = await run(
       dir,
@@ -661,11 +667,7 @@ describe("kerpeten review --dry-run", () => {
       repo(),
       ["review", "--dry-run", "--base", "main", "--json"],
       { ...TRUSTED, KIMI_API_KEY: SECRET },
-      [
-        { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] },
-        { text: "done" },
-        { text: JSON.stringify({ findings: [finding] }) },
-      ] as never,
+      [{ toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] }, ...savedFindings([finding])],
     );
 
     expect(result.code).toBe(1);
@@ -690,8 +692,8 @@ describe("kerpeten review --dry-run", () => {
             { name: "read_file", input: { path: "x" } },
           ],
         },
-        { text: JSON.stringify({ findings: [finding] }) },
-      ] as never,
+        { toolCalls: [saveFinding(finding)] },
+      ],
     );
 
     expect(result.code).toBe(0);
@@ -709,7 +711,7 @@ describe("kerpeten review --dry-run", () => {
     };
 
     const dropped = { ...finding, file: "src/\u001b[31mx\u009b.ts" };
-    const script = [{ text: "done" }, { text: JSON.stringify({ findings: [hostile, dropped] }) }];
+    const script = savedFindings([hostile, dropped]);
 
     const control = (output: string) =>
       [...output].some((char) => {
@@ -750,13 +752,9 @@ describe("kerpeten review --dry-run", () => {
     };
 
     const config = `${CONFIG}limits: { max_judge_parallel: 1 }\n`;
-    const reviewer = [{ text: "done" }, { text: JSON.stringify({ findings: [finding, second] }) }];
+    const reviewer = savedFindings([finding, second]);
 
-    const judge = [
-      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] },
-      { text: "done" },
-      { text: JSON.stringify(labels) },
-    ] as never;
+    const judge = [{ toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] }, ...submittedVerdict(labels)];
 
     const env = { ...TRUSTED, KIMI_API_KEY: SECRET };
     const text = await run(repo(config), ["review", "--dry-run", "--base", "main"], env, reviewer, judge);
@@ -773,7 +771,7 @@ describe("kerpeten review --dry-run", () => {
 
     expect(text.out).not.toContain("\u001b");
     expect(text.out).toContain("usage: reviewer anthropic/mock-model: 2 calls");
-    expect(text.out).toMatch(/^usage: judge anthropic\/mock-model: 5 calls, 300 input tokens, 30 output tokens$/m);
+    expect(text.out).toMatch(/^usage: judge anthropic\/mock-model: 4 calls, 300 input tokens, 30 output tokens$/m);
     expect(text.out).toMatch(/^judge tool calls: 1$/m);
 
     const json = await run(repo(config), ["review", "--dry-run", "--base", "main", "--json"], env, reviewer, judge);
@@ -827,7 +825,7 @@ describe("kerpeten review --dry-run", () => {
         role: "judge",
         provider: "anthropic",
         model: "mock-model",
-        calls: 5,
+        calls: 4,
         input_tokens: 300,
         output_tokens: 30,
       }),
@@ -856,12 +854,11 @@ describe("kerpeten review --dry-run", () => {
     ];
 
     const config = `${CONFIG}limits: { max_judge_parallel: 1 }\n`;
-    const reviewer = [{ text: "done" }, { text: JSON.stringify({ findings }) }];
+    const reviewer = savedFindings(findings);
 
-    const judge = answers.flatMap((answer, index) => [
-      { text: "done" },
-      { text: JSON.stringify(index === 0 ? { ...answer, open_question: null, trigger_condition: null } : answer) },
-    ]);
+    const judge = answers.flatMap((answer, index) =>
+      submittedVerdict(index === 0 ? { ...answer, open_question: null, trigger_condition: null } : answer),
+    );
 
     const env = { ...TRUSTED, KIMI_API_KEY: SECRET };
     const text = await run(repo(config), ["review", "--dry-run", "--base", "main"], env, reviewer, judge);
@@ -925,8 +922,8 @@ describe("kerpeten review --dry-run", () => {
     ];
 
     const config = `${CONFIG}limits: { max_judge_parallel: 1 }\n`;
-    const reviewer = [{ text: "done" }, { text: JSON.stringify({ findings }) }];
-    const judge = answers.flatMap((answer) => [{ text: "done" }, { text: JSON.stringify(answer) }]);
+    const reviewer = savedFindings(findings);
+    const judge = answers.flatMap((answer) => submittedVerdict(answer));
     const env = { ...TRUSTED, KIMI_API_KEY: SECRET };
     const text = await run(repo(config), ["review", "--dry-run", "--base", "main"], env, reviewer, judge);
 
@@ -977,7 +974,7 @@ describe("kerpeten review --dry-run", () => {
         KERPETEN_TRUSTED_ENDPOINTS: "JUDGE_API_KEY=https://judge.example/v1",
       },
       undefined,
-      [{ text: "done" }, { text: JSON.stringify(labels) }],
+      submittedVerdict(labels),
     );
 
     expect(result.code).toBe(0);
@@ -1341,14 +1338,16 @@ describe("kerpeten review --dry-run", () => {
   }, 10_000);
 
   test("starts the review with the permission group of the flag", async () => {
-    const result = await run(repo(), ["review", "--dry-run", "--base", "main", "--json", "--read"], undefined, [
-      { text: "done" },
-      { text: '{"findings":[]}' },
-    ]);
+    const result = await run(
+      repo(),
+      ["review", "--dry-run", "--base", "main", "--json", "--read"],
+      undefined,
+      savedFindings([]),
+    );
 
     expect(result.code).toBe(0);
     expect(result.err).toContain('"permission group" command=review group=read permissions="repo:read, repo:search"');
-    expect(result.calls.length).toBe(2);
+    expect(result.calls.length).toBe(1);
     expect(result.judgeCalls.length).toBe(0);
 
     expect(JSON.parse(result.out)).toEqual({

@@ -8,6 +8,7 @@ import { usageEntry } from "../harnesses-utils.ts";
 import { Prompts } from "../Prompts.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
+import { ReviewerFindingsBook } from "./ReviewerFindingsBook.ts";
 import { reviewerOutput } from "./schemas/reviewer-output-schema.ts";
 import type { ReviewerOutput, ReviewerRequest, ReviewerRun } from "./types/review.ts";
 
@@ -37,6 +38,10 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
     return this.prompts.render("reviewer", request.promptVersion, { comment_language: request.commentLanguage });
   }
 
+  protected override answerBook(request: ReviewerRequest): ReviewerFindingsBook | undefined {
+    return this.prompts.answersWithTools("reviewer", request.promptVersion) ? new ReviewerFindingsBook() : undefined;
+  }
+
   protected context(request: ReviewerRequest, options: RoleHarnessOptions): string {
     const context = new ReviewerContext(request, options.nonce ?? crypto.randomUUID());
 
@@ -53,9 +58,11 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
       options.log.warn("model usage without token counts", { calls: result.totals.unknownCounts });
     }
 
+    const answered = result.value !== undefined && !this.unanswered(request, result.partialReason, result.value);
+
     return {
-      completed: result.value !== undefined,
-      findings: result.value?.findings ?? [],
+      completed: answered,
+      findings: answered ? (result.value?.findings ?? []) : [],
       partialReason: result.partialReason,
       diffCutAt: ReviewerContext.diffCutAt(request.patch),
       error: result.error,
@@ -65,5 +72,17 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
       steps: result.steps,
       promptVersion: request.promptVersion,
     };
+  }
+
+  /**
+   * Whether a run that wrote its findings with answer tools ended on a failed model step before it saved any. Its empty
+   * list is no answer of the model, so the review gives no result rather than an empty one.
+   */
+  private unanswered(request: ReviewerRequest, reason: PartialReason | undefined, value: ReviewerOutput): boolean {
+    return (
+      reason === "model_error" &&
+      value.findings.length === 0 &&
+      this.prompts.answersWithTools("reviewer", request.promptVersion)
+    );
   }
 }

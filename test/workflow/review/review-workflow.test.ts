@@ -19,7 +19,7 @@ import { commit, sh, tempRepo, write } from "../../capability/git/git-utils.ts";
 import { log } from "../../harnesses/harnesses-utils.ts";
 import { FakeJudgeLlm } from "../../harnesses/judge/FakeJudgeLlm.ts";
 import type { FakeJudgeAnswer } from "../../harnesses/types/harnesses.ts";
-import { mockClient, promptText } from "../../test-utils.ts";
+import { mockClient, promptText, savedFindings, saveFinding } from "../../test-utils.ts";
 import { reviewComponent } from "./review-utils.ts";
 
 const workflow = await reviewComponent(ReviewWorkflow);
@@ -142,7 +142,7 @@ describe("local review", () => {
       { ...good, start_line: 5, end_line: 84 },
     ];
 
-    const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings }) }]);
+    const mock = mockClient(savedFindings(findings));
 
     const result = await workflow.run({
       dryRun: true,
@@ -169,7 +169,7 @@ describe("local review", () => {
 
     expect(result.usage).toEqual([
       { role: "reviewer", provider: "anthropic", model: "mock-model", input_tokens: 200, output_tokens: 20, calls: 2 },
-      { role: "judge", provider: "openai", model: "judge-model", input_tokens: 300, output_tokens: 40, calls: 4 },
+      { role: "judge", provider: "openai", model: "judge-model", input_tokens: 200, output_tokens: 20, calls: 2 },
     ]);
 
     const first = promptText(mock.calls[0]);
@@ -195,7 +195,7 @@ describe("local review", () => {
       { ...good, file: "src/nope.ts" },
     ];
 
-    const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings }) }]);
+    const mock = mockClient(savedFindings(findings));
 
     const result = await workflow.run({
       dryRun: true,
@@ -271,7 +271,7 @@ describe("local review", () => {
     const result = await workflow.run({
       dryRun: true,
       config: config(),
-      reviewerClient: mockClient([{ text: "done" }, { text: '{"findings":[]}' }]).client,
+      reviewerClient: mockClient(savedFindings([])).client,
       judgeClient: judgeLlm(),
       log,
       repo,
@@ -300,8 +300,7 @@ describe("local review", () => {
           { name: "glob", input: { pattern: "**/*.ts" } },
         ],
       },
-      { text: "done" },
-      { text: '{"findings":[]}' },
+      ...savedFindings([]),
     ]);
 
     await workflow.run({
@@ -338,8 +337,7 @@ describe("local review", () => {
           { name: "glob", input: { pattern: "**/*.lock" } },
         ],
       },
-      { text: "done" },
-      { text: '{"findings":[]}' },
+      ...savedFindings([]),
     ]);
 
     const result = await workflow.run({
@@ -400,7 +398,7 @@ describe("local review", () => {
           { name: "list_dir", input: { path: "." } },
         ],
       },
-      { text: JSON.stringify({ findings: [good] }) },
+      { toolCalls: [saveFinding(good)] },
     ]);
 
     const result = await workflow.run({
@@ -460,7 +458,7 @@ describe("local review", () => {
     sh(repo, ["update-ref", "refs/remotes/origin/main", base]);
     sh(repo, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
 
-    const mock = mockClient([{ text: "done" }, { text: '{"findings":[]}' }]);
+    const mock = mockClient(savedFindings([]));
 
     const result = await workflow.run({
       dryRun: true,
@@ -477,7 +475,7 @@ describe("local review", () => {
 
   test("known findings from a context file reach the reviewer", async () => {
     const { repo } = repoWithBranch();
-    const mock = mockClient([{ text: "done" }, { text: '{"findings":[]}' }]);
+    const mock = mockClient(savedFindings([]));
 
     await workflow.run({
       dryRun: true,
@@ -500,7 +498,7 @@ describe("local review", () => {
     expect(PermissionGroups.SET.names).toEqual(["all", "read"]);
 
     for (const group of [undefined, "all", "read"]) {
-      const mock = mockClient([{ text: "done" }, { text: '{"findings":[]}' }]);
+      const mock = mockClient(savedFindings([]));
 
       await workflow.run({
         dryRun: true,
@@ -516,7 +514,7 @@ describe("local review", () => {
 
       expect({ group, tools: mock.calls[0]?.tools?.map((tool) => tool.name) }).toEqual({
         group,
-        tools: ["list_dir", "read_file", "grep", "glob"],
+        tools: ["list_dir", "read_file", "grep", "glob", "save_finding", "list_findings", "remove_finding"],
       });
     }
 
@@ -579,7 +577,7 @@ describe("local review", () => {
     const second = { ...good, start_line: 5, end_line: 6, title: "Second" };
     const third = { ...good, start_line: 7, end_line: 8, title: "Third" };
     const fourth = { ...good, start_line: 9, end_line: 10, title: "Fourth" };
-    const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [good, second, third, fourth] }) }]);
+    const mock = mockClient(savedFindings([good, second, third, fourth]));
 
     const judge = judgeLlm((context) => {
       const title = FakeJudgeLlm.titleOf(context);
@@ -589,7 +587,7 @@ describe("local review", () => {
       }
 
       if (title === "Second") return { labels: { ...labels, verdict: "refuted" } };
-      if (title === "Third") return { labels: undefined, error: "overloaded" };
+      if (title === "Third") return { labels: undefined };
 
       return { labels: { ...labels, verdict: "unverified", fix_effort: "hard" } };
     });
@@ -608,7 +606,12 @@ describe("local review", () => {
     expect(result.findings).toEqual([
       { ...good, file: "src/a.ts", ...judged, impact: "broken_core", priority: "P0", score: 90, action: "inline" },
       { ...second, file: "src/a.ts", ...judged, verdict: "refuted", score: 0, action: "stored" },
-      { ...third, file: "src/a.ts", judge_error: "model_error: overloaded", action: "stored" },
+      {
+        ...third,
+        file: "src/a.ts",
+        judge_error: "model_error: the model gave no answer with its answer tools",
+        action: "stored",
+      },
       {
         ...fourth,
         file: "src/a.ts",
@@ -627,7 +630,7 @@ describe("local review", () => {
 
   test("a judge whose model step failed leaves its finding unjudged, stored with its judge error", async () => {
     const { repo } = repoWithBranch();
-    const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [good] }) }]);
+    const mock = mockClient(savedFindings([good]));
 
     const result = await workflow.run({
       dryRun: true,
@@ -654,7 +657,7 @@ describe("local review", () => {
 
   test("the reviewer and the judge run on their own provider and model and report usage apart", async () => {
     const { repo } = repoWithBranch();
-    const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [good] }) }]);
+    const mock = mockClient(savedFindings([good]));
 
     const judge = new FakeJudgeLlm(
       (context) => ({ name: FakeJudgeLlm.titleOf(context), labels }),
@@ -675,7 +678,7 @@ describe("local review", () => {
 
     expect(result.usage).toEqual([
       { role: "reviewer", provider: "anthropic", model: "mock-model", input_tokens: 200, output_tokens: 20, calls: 2 },
-      { role: "judge", provider: "openrouter", model: "z-ai/glm-5", input_tokens: 150, output_tokens: 20, calls: 2 },
+      { role: "judge", provider: "openrouter", model: "z-ai/glm-5", input_tokens: 100, output_tokens: 10, calls: 1 },
     ]);
 
     expect(mock.calls.length).toBe(2);
@@ -686,7 +689,7 @@ describe("local review", () => {
   test("no finding means no judge call and no judge usage", async () => {
     const { repo } = repoWithBranch();
     const judge = judgeLlm();
-    const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [{ ...good, file: "nope.ts" }] }) }]);
+    const mock = mockClient(savedFindings([{ ...good, file: "nope.ts" }]));
 
     const result = await workflow.run({
       dryRun: true,
@@ -713,7 +716,7 @@ describe("local review", () => {
     const result = await (await reviewComponent(ReviewWorkflow, () => clock.now)).run({
       dryRun: true,
       config: config("limits: { max_judge_parallel: 1, max_judge_duration_minutes: 1 }\n"),
-      reviewerClient: mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [good, second] }) }]).client,
+      reviewerClient: mockClient(savedFindings([good, second])).client,
       judgeClient: judgeLlm(() => ({ onRun: () => (clock.now += 50_000) })),
       log,
       repo,
@@ -737,7 +740,7 @@ describe("local review", () => {
     const { repo } = repoWithBranch();
     const clock = { now: 0 };
     const second = { ...good, start_line: 5, end_line: 6, title: "Second" };
-    const reviewer = mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [good, second] }) }]).client;
+    const reviewer = mockClient(savedFindings([good, second])).client;
 
     const slowReviewer: ProviderLlm = {
       provider: reviewer.provider,
@@ -746,15 +749,16 @@ describe("local review", () => {
         const session = reviewer.start(input);
 
         return {
-          runTools: (hooks, signal) => session.runTools(hooks, signal),
-          closingAnswer: <T>(output: z.ZodType<T>) => session.closingAnswer(output),
-          finalize: async <T>(request: string, output: z.ZodType<T>, signal: AbortSignal) => {
-            const outcome = await session.finalize(request, output, signal);
+          runTools: async (hooks, signal) => {
+            const outcome = await session.runTools(hooks, signal);
 
             clock.now += 30 * 60_000;
 
             return outcome;
           },
+          closingAnswer: <T>(output: z.ZodType<T>) => session.closingAnswer(output),
+          finalize: <T>(request: string, output: z.ZodType<T>, signal: AbortSignal) =>
+            session.finalize(request, output, signal),
         };
       },
     };
@@ -786,7 +790,7 @@ describe("local review", () => {
       const result = await workflow.run({
         dryRun: true,
         config: config(extra),
-        reviewerClient: mockClient([{ text: "done" }, { text: JSON.stringify({ findings }) }]).client,
+        reviewerClient: mockClient(savedFindings(findings)).client,
         judgeClient: judge,
         log,
         repo,
@@ -834,11 +838,7 @@ describe("local review", () => {
     const result = await workflow.run({
       dryRun: true,
       config: config(),
-      reviewerClient: mockClient([
-        { toolCalls: [{ name: "list_dir", input: {} }] },
-        { text: "done" },
-        { text: JSON.stringify({ findings }) },
-      ]).client,
+      reviewerClient: mockClient([{ toolCalls: [{ name: "list_dir", input: {} }] }, ...savedFindings(findings)]).client,
       judgeClient: judge,
       log,
       repo,
@@ -859,7 +859,7 @@ describe("local review", () => {
     const broken = new Error("the jail cannot be built");
     const built = spyOn(RepoJail.prototype, "build").mockRejectedValue(broken);
     const findings = [2, 5, 7].map((line) => ({ ...good, start_line: line, end_line: line, title: `L${line}` }));
-    const reviewer = mockClient([{ text: "done" }, { text: JSON.stringify({ findings }) }]);
+    const reviewer = mockClient(savedFindings(findings));
     const judge = judgeLlm(() => ({ toolCalls: 2 }));
 
     const review = workflow.run({

@@ -27,7 +27,7 @@ import {
   slurped,
 } from "../capability/platform/platform-utils.ts";
 import type { CliAnswer, CliName, GhAnswer } from "../capability/platform/types/platform.ts";
-import { mockClient, promptText } from "../test-utils.ts";
+import { mockClient, promptText, savedFindings, submittedVerdict } from "../test-utils.ts";
 
 const KEY = "sk-test-secret-value-123";
 
@@ -96,11 +96,11 @@ const labels = {
   evidence: [{ location: "src/a.ts:2" }],
 };
 
-const REVIEW = [{ text: "done" }, { text: JSON.stringify({ findings: [finding] }) }];
+const REVIEW = savedFindings([finding]);
 
-const JUDGED = [{ text: "done" }, { text: JSON.stringify(labels) }];
+const JUDGED = submittedVerdict(labels);
 
-const JUDGED_HIGH = [{ text: "done" }, { text: JSON.stringify({ ...labels, impact: "broken_core" }) }];
+const JUDGED_HIGH = submittedVerdict({ ...labels, impact: "broken_core" });
 
 const NOTE = "<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>";
 
@@ -221,7 +221,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v4`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v5`,
       "scope: full",
     ]);
 
@@ -526,7 +526,7 @@ describe("kerpeten review --dry-run --mr", () => {
           bin,
           before: `env > '${join(dumps, "gh-env.txt")}'`,
           script: [{ toolCalls: [{ name: "grep", input: { pattern: "div" } }] }, ...REVIEW] as never,
-          judgeScript: [{ text: "done" }, { text: JSON.stringify(labels) }],
+          judgeScript: submittedVerdict(labels),
         },
       );
 
@@ -693,8 +693,8 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     ];
 
     const options = {
-      script: [{ text: "done" }, { text: JSON.stringify({ findings }) }],
-      judgeScript: answers.flatMap((answer) => [{ text: "done" }, { text: JSON.stringify(answer) }]),
+      script: savedFindings(findings),
+      judgeScript: answers.flatMap((answer) => submittedVerdict(answer)),
     };
 
     const pull = { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) } };
@@ -777,7 +777,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       ["review", "--dry-run", "--mr", "12", "--json"],
       { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) } },
       {
-        script: [{ text: "done" }, { text: JSON.stringify({ findings: [finding, onLock] }) }],
+        script: savedFindings([finding, onLock]),
         judgeScript: [...JUDGED_HIGH, ...JUDGED_HIGH],
       },
     );
@@ -984,7 +984,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       fix: `Throw.\n${forged}`,
     };
 
-    const script = [{ text: "done" }, { text: JSON.stringify({ findings: [hostile] }) }];
+    const script = savedFindings([hostile]);
     const answers = { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) } };
     const text = await run(dir, ["review", "--dry-run", "--mr", "12"], answers, { script, judgeScript: JUDGED_HIGH });
 
@@ -1077,7 +1077,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), gitlab gitlab.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v4`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v5`,
       "scope: full",
     ]);
 
@@ -1292,7 +1292,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
           bin,
           before: `env > '${join(dumps, "glab-env.txt")}'`,
           script: [{ toolCalls: [{ name: "grep", input: { pattern: "div" } }] }, ...REVIEW] as never,
-          judgeScript: [{ text: "done" }, { text: JSON.stringify(labels) }],
+          judgeScript: submittedVerdict(labels),
         },
       );
 
@@ -1827,7 +1827,7 @@ describe("kerpeten review in CI without --mr", () => {
 
       expect(result.out.split("\n").slice(0, 3)).toEqual([
         "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default, number from GITHUB_EVENT_PATH",
-        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v4`,
+        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v5`,
         "scope: full",
       ]);
 

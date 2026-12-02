@@ -10,7 +10,7 @@ import { reviewerOutput } from "../../../src/harnesses/review/schemas/reviewer-o
 import type { ReviewerFinding, ReviewerRequest } from "../../../src/harnesses/review/types/review.ts";
 import { FactLabels } from "../../../src/layer/scoring/FactLabels.ts";
 import type { Logger } from "../../../src/log/Logger.ts";
-import { limits, mockClient, noRun, promptText } from "../../test-utils.ts";
+import { limits, mockClient, noRun, promptText, savedFindings, saveFinding } from "../../test-utils.ts";
 import { capturingLogger, component, log } from "../harnesses-utils.ts";
 import { FakeToolsReviewer } from "./FakeToolsReviewer.ts";
 import { HangingToolsReviewer } from "./HangingToolsReviewer.ts";
@@ -150,6 +150,23 @@ describe("prompt files", () => {
     expect(() => prompts.template("reviewer", "toString")).toThrow();
   });
 
+  test("reviewer v5 and judge v6 answer with answer tools, every earlier version with a final call, and an unknown version is refused", () => {
+    expect(prompts.answersWithTools("reviewer", "v5")).toBe(true);
+    expect(prompts.answersWithTools("judge", "v6")).toBe(true);
+
+    for (const version of ["v1", "v2", "v3", "v4"]) {
+      expect({ version, tools: prompts.answersWithTools("reviewer", version) }).toEqual({ version, tools: false });
+    }
+
+    for (const version of ["v1", "v2", "v3", "v4", "v5"]) {
+      expect({ version, tools: prompts.answersWithTools("judge", version) }).toEqual({ version, tools: false });
+    }
+
+    expect(() => prompts.answersWithTools("reviewer", "v999")).toThrow("no reviewer prompt v999");
+    expect(() => prompts.answersWithTools("judge", "v6.1")).toThrow("no judge prompt v6.1");
+    expect(() => prompts.answersWithTools("judge", "toString")).toThrow();
+  });
+
   test("rendering fills every placeholder and refuses an unknown one", () => {
     const rendered = prompts.fill(prompts.template("reviewer", "v1"), { comment_language: "tr" });
 
@@ -160,8 +177,8 @@ describe("prompt files", () => {
 
   test("the judge prompt is a locked role with its own current version", () => {
     expect(prompts.roles).toEqual(["reviewer", "judge"]);
-    expect(prompts.current.judge).toBe("v5");
-    expect(lock.judge?.v5).toBeDefined();
+    expect(prompts.current.judge).toBe("v6");
+    expect(lock.judge?.v6).toBeDefined();
 
     const rendered = prompts.render("judge", "v1", { comment_language: "tr" });
 
@@ -170,17 +187,17 @@ describe("prompt files", () => {
     expect(() => prompts.template("judge", "v999")).toThrow("no judge prompt v999");
   });
 
-  test("the current judge prompt is v5, the file the lock pins under that name", () => {
-    const file = readFileSync(join(promptsDir, "judge", "v5.md"));
+  test("the current judge prompt is v6, the file the lock pins under that name", () => {
+    const file = readFileSync(join(promptsDir, "judge", "v6.md"));
 
-    expect(prompts.current.judge).toBe("v5");
+    expect(prompts.current.judge).toBe("v6");
     expect(prompts.template("judge", prompts.current.judge)).toBe(new TextDecoder().decode(file));
-    expect(lock.judge?.v5).toBe(sha256(file));
+    expect(lock.judge?.v6).toBe(sha256(file));
     expect(factPrompts().map(([version]) => version)).toContain(prompts.current.judge);
   });
 
   test("every judge prompt from v5 on asks for facts: it never names a priority, a score or where a finding goes", () => {
-    expect(factPrompts().map(([version]) => version)).toContain("v5");
+    expect(factPrompts().map(([version]) => version)).toEqual(expect.arrayContaining(["v5", "v6"]));
 
     for (const [version, text] of factPrompts()) {
       for (const word of JUDGE_FORBIDDEN_WORDS) {
@@ -597,7 +614,7 @@ describe("reviewer input", () => {
       "(none)",
       "=== END DATA rules N ===",
       "",
-      "Review the change now. Use a tool only to settle a concrete suspicion. When you are done, reply briefly without a tool call; you are then asked for the findings as a structured result.",
+      "Review the change now. Use a tool only to settle a concrete suspicion. When you are done, end with a short reply without a tool call, as your instructions describe.",
     ]);
 
     expect(notes).toEqual([]);
@@ -920,6 +937,158 @@ describe("reviewer run", () => {
     expect(run).toMatchObject({ partialReason: "time_budget", toolCalls: 1, findings: [finding] });
     expect(promptText(mock.calls[1])).toContain("wait_forever did not finish before the time limit");
   }, 5_000);
+});
+
+describe("reviewer answer tools", () => {
+  const second: ReviewerFinding = { ...finding, start_line: 1, end_line: 1, title: "Export without a test" };
+
+  test("the current prompt version answers with answer tools", () => {
+    expect(prompts.answersWithTools("reviewer", prompts.current.reviewer)).toBe(true);
+  });
+
+  test("with the current prompt version the findings come from save_finding calls: no final call and no answer format on any call", async () => {
+    const captured = capturingLogger();
+
+    const mock = mockClient([
+      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }, saveFinding(finding)] },
+      ...savedFindings([second]),
+    ]);
+
+    const run = await review({
+      client: mock.client,
+      request: { ...request, promptVersion: prompts.current.reviewer },
+      limits: limits(),
+      now: () => 0,
+      log: captured.log,
+    });
+
+    expect(run).toMatchObject({
+      completed: true,
+      findings: [finding, second],
+      partialReason: undefined,
+      toolCalls: 1,
+      steps: 3,
+      promptVersion: "v5",
+    });
+
+    expect(run.usage).toMatchObject({ calls: 3, input_tokens: 300, output_tokens: 30 });
+    expect(mock.calls.length).toBe(3);
+    expect(mock.calls.map((call) => call.responseFormat?.type)).toEqual([undefined, undefined, undefined]);
+
+    expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual([
+      "read_file",
+      "save_finding",
+      "list_findings",
+      "remove_finding",
+    ]);
+
+    expect(promptText(mock.calls[1])).toContain("saved as finding 1; 1 saved");
+
+    expect(captured.lines.filter((line) => line.message === "answer tool call").map((line) => line.fields)).toEqual([
+      { harness: "reviewer-test", tool: "save_finding", ok: true },
+      { harness: "reviewer-test", tool: "save_finding", ok: true },
+    ]);
+
+    expect(captured.lines.find((line) => line.message === "final answer")?.fields).toMatchObject({
+      source: "answer_tools",
+      ok: true,
+      attempts: 0,
+    });
+  });
+
+  test("a finding taken back with remove_finding is not in the answer, and a session that saves none answers with no findings", async () => {
+    const mock = mockClient([
+      { toolCalls: [saveFinding(finding), saveFinding(second)] },
+      { toolCalls: [{ name: "remove_finding", input: { number: 1 } }] },
+      { text: "done" },
+    ]);
+
+    const run = await review({
+      client: mock.client,
+      request: { ...request, promptVersion: "v5" },
+      limits: limits(),
+      now: () => 0,
+      log,
+    });
+
+    expect(run).toMatchObject({ completed: true, findings: [second], toolCalls: 0 });
+
+    const empty = await review({
+      client: mockClient(savedFindings([])).client,
+      request: { ...request, promptVersion: "v5" },
+      limits: limits(),
+      now: () => 0,
+      log,
+    });
+
+    expect(empty).toMatchObject({ completed: true, findings: [], partialReason: undefined, steps: 1 });
+  });
+
+  test("a finding outside the schema is refused to the model and is not in the answer", async () => {
+    const mock = mockClient([
+      { toolCalls: [saveFinding({ ...finding, category: "style" })] },
+      ...savedFindings([finding]),
+    ]);
+
+    const run = await review({
+      client: mock.client,
+      request: { ...request, promptVersion: "v5" },
+      limits: limits(),
+      now: () => 0,
+      log,
+    });
+
+    expect(run).toMatchObject({ completed: true, findings: [finding] });
+    expect(promptText(mock.calls[1])).toContain("category");
+  });
+
+  test("a used-up tool call budget leaves one more step in which the model can save its findings", async () => {
+    const mock = mockClient([
+      {
+        toolCalls: [
+          { name: "read_file", input: { path: "a" } },
+          { name: "read_file", input: { path: "b" } },
+        ],
+      },
+      { toolCalls: [saveFinding(finding), { name: "read_file", input: { path: "c" } }] },
+      { text: "never asked for" },
+    ]);
+
+    const run = await review({
+      client: mock.client,
+      request: { ...request, promptVersion: "v5" },
+      limits: limits({ maxToolCalls: 1 }),
+      now: () => 0,
+      log,
+    });
+
+    expect(run).toMatchObject({
+      completed: true,
+      partialReason: "tool_call_budget",
+      toolCalls: 1,
+      findings: [finding],
+    });
+
+    expect(mock.calls.length).toBe(2);
+  });
+
+  test("with reviewer v4 the closing reply and the final call with the answer format still give the findings", async () => {
+    const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [finding] }) }]);
+
+    const run = await review({
+      client: mock.client,
+      request: { ...request, promptVersion: "v4" },
+      limits: limits(),
+      now: () => 0,
+      log,
+    });
+
+    expect(prompts.answersWithTools("reviewer", "v4")).toBe(false);
+    expect(run).toMatchObject({ completed: true, findings: [finding], promptVersion: "v4" });
+    expect(mock.calls.length).toBe(2);
+    expect(mock.calls[1]?.responseFormat?.type).toBe("json");
+    expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual(["read_file"]);
+  });
 });
 
 describe("usage summary", () => {
