@@ -12,4 +12,5 @@ New prompt versions: reviewer v5 and judge v6. The model writes its answer with 
 - A reply that is cut off at `max_output_tokens` before the model called a tool or finished it counts as a failed step: the review keeps the findings saved so far and says that it was cut short, and with none saved it gives no result. Seen with GLM-5.4 at 16,000 output tokens, where both parts of a review ended this way and looked like a clean review with no findings. Raise `max_output_tokens` when this error shows.
 - The last line of the reviewer's and the judge's input no longer says that a structured result is asked for afterwards.
 - The language section of both prompts no longer suggests that the comment language differs from English. With the tag `en`, Claude Sonnet 5.5 wrote the judge's rationale in German, French or Portuguese in three of seven findings.
+- The closing reply of both roles is the single word `Done`. Nobody reads it, since the answer is in the tools, and on Claude Sonnet 5.5 the closing replies were 20% of the reviewer's and 16% of the judge's output tokens.
 - Earlier prompt versions keep their final call unchanged.
