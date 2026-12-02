@@ -10,6 +10,5 @@ New prompt versions: reviewer v5 and judge v6. The model writes its answer with 
 - Calls of these tools do not count toward `tool_call_budget`. When the budget runs out, the model gets one more step in which only they run, so it can still save what it confirmed.
 - A reviewer whose model step fails before it saved a finding gives no result, not an empty review; the error is the failed step's error.
 - The last line of the reviewer's and the judge's input no longer says that a structured result is asked for afterwards.
-- The reviewer prompt now says how to review test code: a test with an assertion that cannot fail, or one that never checks what its name says, is a `bug`; a test that could be stricter is a missing test and stays out. Before, Claude Sonnet 5.5 saw an unawaited `.rejects` assertion and left it out as a test-quality point in two of three runs; with the rule it reported it in three of three.
 - The language section of both prompts no longer suggests that the comment language differs from English. With the tag `en`, Claude Sonnet 5.5 wrote the judge's rationale in German, French or Portuguese in three of seven findings.
 - Earlier prompt versions keep their final call unchanged.
