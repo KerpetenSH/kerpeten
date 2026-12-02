@@ -81,11 +81,9 @@ const JUDGE_FORBIDDEN_WORDS = [
 
 const JUDGE_FORBIDDEN_PHRASES = ["block the merge", "(critical)"];
 
-const FIRST_FACT_PROMPT = 5;
-
-/** The judge prompts that ask for facts, each with its version: v5 and every later one. */
+/** The judge prompts, each with its version. */
 function factPrompts(): [string, string][] {
-  return Object.entries(prompts.embedded.judge).filter(([version]) => Number(version.slice(1)) >= FIRST_FACT_PROMPT);
+  return Object.entries(prompts.embedded.judge);
 }
 
 const request: ReviewerRequest = {
@@ -97,7 +95,7 @@ const request: ReviewerRequest = {
   known: [{ title: "Old finding", file: "src/b.ts", reason: "intended" }],
   rules: [],
   commentLanguage: "tr",
-  promptVersion: "v1",
+  promptVersion: "v5",
 };
 
 const finding: ReviewerFinding = {
@@ -150,28 +148,11 @@ describe("prompt files", () => {
     expect(() => prompts.template("reviewer", "toString")).toThrow();
   });
 
-  test("reviewer v5 and judge v6 answer with a notebook, every earlier version with a final call, and an unknown version is refused", () => {
-    expect(prompts.usesNotebook("reviewer", "v5")).toBe(true);
-    expect(prompts.usesNotebook("judge", "v6")).toBe(true);
-
-    for (const version of ["v1", "v2", "v3", "v4"]) {
-      expect({ version, tools: prompts.usesNotebook("reviewer", version) }).toEqual({ version, tools: false });
-    }
-
-    for (const version of ["v1", "v2", "v3", "v4", "v5"]) {
-      expect({ version, tools: prompts.usesNotebook("judge", version) }).toEqual({ version, tools: false });
-    }
-
-    expect(() => prompts.usesNotebook("reviewer", "v999")).toThrow("no reviewer prompt v999");
-    expect(() => prompts.usesNotebook("judge", "v6.1")).toThrow("no judge prompt v6.1");
-    expect(() => prompts.usesNotebook("judge", "toString")).toThrow();
-  });
-
   test("rendering fills every placeholder and refuses an unknown one", () => {
-    const rendered = prompts.fill(prompts.template("reviewer", "v1"), { comment_language: "tr" });
+    const rendered = prompts.fill(prompts.template("reviewer", prompts.current.reviewer), { comment_language: "tr" });
 
     expect(rendered).not.toContain("{{");
-    expect(rendered).toContain("the code tr");
+    expect(rendered).toContain("Its tag is `tr`");
     expect(() => prompts.fill("{{nope}}", { comment_language: "tr" })).toThrow("unknown variable nope");
   });
 
@@ -180,10 +161,10 @@ describe("prompt files", () => {
     expect(prompts.current.judge).toBe("v6");
     expect(lock.judge?.v6).toBeDefined();
 
-    const rendered = prompts.render("judge", "v1", { comment_language: "tr" });
+    const rendered = prompts.render("judge", prompts.current.judge, { comment_language: "tr" });
 
     expect(rendered).not.toContain("{{");
-    expect(rendered).toContain("the code tr");
+    expect(rendered).toContain("Its tag is `tr`");
     expect(() => prompts.template("judge", "v999")).toThrow("no judge prompt v999");
   });
 
@@ -196,8 +177,8 @@ describe("prompt files", () => {
     expect(factPrompts().map(([version]) => version)).toContain(prompts.current.judge);
   });
 
-  test("every judge prompt from v5 on asks for facts: it never names a priority, a score or where a finding goes", () => {
-    expect(factPrompts().map(([version]) => version)).toEqual(expect.arrayContaining(["v5", "v6"]));
+  test("every judge prompt asks for facts: it never names a priority, a score or where a finding goes", () => {
+    expect(factPrompts().map(([version]) => version)).toEqual(["v6"]);
 
     for (const [version, text] of factPrompts()) {
       for (const word of JUDGE_FORBIDDEN_WORDS) {
@@ -216,8 +197,8 @@ describe("prompt files", () => {
     }
   });
 
-  test("the forbidden words are found in the judge prompt that named them, so the check can fail", () => {
-    const old = prompts.template("judge", "v4");
+  test("the forbidden words are found in a text that names them, so the check can fail", () => {
+    const old = "A P0 or a P1 finding can block the merge; a P2 has a lower priority and a lower score.";
 
     const found = JUDGE_FORBIDDEN_WORDS.filter((word) =>
       new RegExp(`(?<![A-Za-z0-9_])${word}(?![A-Za-z0-9_])`, "i").test(old),
@@ -227,7 +208,7 @@ describe("prompt files", () => {
     expect(JUDGE_FORBIDDEN_PHRASES.filter((phrase) => old.toLowerCase().includes(phrase))).toEqual(["block the merge"]);
   });
 
-  test("every judge prompt from v5 on names every value of every label and the three sentence fields", () => {
+  test("every judge prompt names every value of every label and the three sentence fields", () => {
     const values = [
       ...FactLabels.IMPACTS,
       ...FactLabels.TRIGGERS,
@@ -751,11 +732,10 @@ describe("reviewer output", () => {
 });
 
 describe("reviewer run", () => {
-  test("returns findings that pass the reviewer output schema, with usage and prompt version", async () => {
+  test("returns findings that pass the reviewer finding schema, with usage and prompt version", async () => {
     const mock = mockClient([
       [{ toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] }, { input: 120, output: 8, cacheRead: 100 }],
-      { text: "done" },
-      { text: JSON.stringify({ findings: [finding] }) },
+      ...savedFindings([finding]),
     ]);
 
     const run = await review({
@@ -781,65 +761,19 @@ describe("reviewer run", () => {
     });
 
     expect(run.usage.cache_read_tokens).toBe(100);
-    expect(run.promptVersion).toBe("v1");
+    expect(run.promptVersion).toBe("v5");
 
     const first = promptText(mock.calls[0]);
 
-    expect(first).toContain("the code tr");
+    expect(first).toContain("Its tag is `tr`");
     expect(first).toContain("BEGIN DATA diff N1");
-  });
-
-  test("findings outside the reviewer output schema are refused and the review is partial with no findings", async () => {
-    const bad = { findings: [{ ...finding, category: "style" }] };
-
-    const mock = mockClient([
-      { text: "done" },
-      { text: JSON.stringify(bad) },
-      { text: JSON.stringify({ findings: [{ ...finding, extra: 1 }] }) },
-      { text: "not json" },
-    ]);
-
-    const run = await review({
-      client: mock.client,
-      request,
-      limits: limits(),
-      now: () => 0,
-      log,
-    });
-
-    expect(run.findings).toEqual([]);
-    expect(run.completed).toBe(false);
-    expect(run.partialReason).toBe("model_error");
-    expect(run.usage.calls).toBe(4);
-  });
-
-  test("an empty final answer is asked for again and the findings of the next answer are kept", async () => {
-    const mock = mockClient([
-      { text: "done" },
-      { toolCalls: [], finish: "length" },
-      { text: JSON.stringify({ findings: [finding] }) },
-    ]);
-
-    const run = await review({
-      client: mock.client,
-      request,
-      limits: limits(),
-      now: () => 0,
-      log,
-    });
-
-    expect(run.completed).toBe(true);
-    expect(run.partialReason).toBeUndefined();
-    expect(run.findings.map((found) => found.title)).toEqual([finding.title]);
-    expect(run.usage.calls).toBe(3);
-    expect(mock.calls.length).toBe(3);
   });
 
   test("a call without token counts is warned about and counted", async () => {
     const captured = capturingLogger();
 
     const run = await review({
-      client: mockClient([{ error: new Error("down") }, { text: JSON.stringify({ findings: [finding] }) }]).client,
+      client: mockClient([{ error: new Error("down") }]).client,
       request,
       limits: limits(),
       now: () => 0,
@@ -857,7 +791,7 @@ describe("reviewer run", () => {
     const clean = capturingLogger();
 
     await review({
-      client: mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [] }) }]).client,
+      client: mockClient(savedFindings([])).client,
       request,
       limits: limits(),
       now: () => 0,
@@ -868,10 +802,8 @@ describe("reviewer run", () => {
   });
 
   test("a diff longer than the input limit gives the limit as diffCutAt; a diff that fits gives none", async () => {
-    const answer = [{ text: "done" }, { text: JSON.stringify({ findings: [finding] }) }];
-
     const cut = await review({
-      client: mockClient(answer).client,
+      client: mockClient(savedFindings([finding])).client,
       request: { ...request, patch: "+".repeat(reviewerSpec.MAX_PATCH_CHARS + 1) },
       limits: limits(),
       now: () => 0,
@@ -883,7 +815,7 @@ describe("reviewer run", () => {
     expect(cut.diffCutAt).toBe(reviewerSpec.MAX_PATCH_CHARS);
 
     const whole = await review({
-      client: mockClient(answer).client,
+      client: mockClient(savedFindings([finding])).client,
       request: { ...request, patch: "+".repeat(reviewerSpec.MAX_PATCH_CHARS) },
       limits: limits(),
       now: () => 0,
@@ -893,34 +825,13 @@ describe("reviewer run", () => {
     expect(whole.diffCutAt).toBeUndefined();
   });
 
-  test("a full budget gives a partial review that keeps the findings", async () => {
-    const mock = mockClient([
-      {
-        toolCalls: [
-          { name: "read_file", input: { path: "a" } },
-          { name: "read_file", input: { path: "b" } },
-        ],
-      },
-      { text: JSON.stringify({ findings: [finding] }) },
-    ]);
-
-    const run = await review({
-      client: mock.client,
-      request,
-      limits: limits({ maxToolCalls: 1 }),
-      now: () => 0,
-      log,
-    });
-
-    expect(run).toMatchObject({ partialReason: "tool_call_budget", toolCalls: 1, findings: [finding] });
-  });
-
-  test("a tool that does not end holds the review no longer than its time limit, and the review is partial", async () => {
+  test("a tool that does not end holds the review no longer than its time limit, and the review is partial with the findings written before it", async () => {
     const hanging = await component(HangingToolsReviewer, [HangingToolsReviewer]);
 
     const mock = mockClient([
+      { toolCalls: [saveFinding(finding)] },
       { toolCalls: [{ name: "wait_forever", input: {} }] },
-      { text: JSON.stringify({ findings: [finding] }) },
+      { text: "never asked for" },
     ]);
 
     const start = Date.now();
@@ -934,19 +845,15 @@ describe("reviewer run", () => {
     });
 
     expect(Date.now() - start).toBeLessThan(2_000);
-    expect(run).toMatchObject({ partialReason: "time_budget", toolCalls: 1, findings: [finding] });
-    expect(promptText(mock.calls[1])).toContain("wait_forever did not finish before the time limit");
+    expect(run).toMatchObject({ completed: true, partialReason: "time_budget", toolCalls: 1, findings: [finding] });
+    expect(mock.calls.length).toBe(2);
   }, 5_000);
 });
 
 describe("reviewer notebook", () => {
   const second: ReviewerFinding = { ...finding, start_line: 1, end_line: 1, title: "Export without a test" };
 
-  test("the current prompt version answers with a notebook", () => {
-    expect(prompts.usesNotebook("reviewer", prompts.current.reviewer)).toBe(true);
-  });
-
-  test("with the current prompt version the findings come from the notebook: no final call and no answer format on any call", async () => {
+  test("the findings come from the notebook: no final call and no answer format on any call", async () => {
     const captured = capturingLogger();
 
     const mock = mockClient([
@@ -1008,7 +915,7 @@ describe("reviewer notebook", () => {
 
     const run = await review({
       client: mock.client,
-      request: { ...request, promptVersion: "v5" },
+      request,
       limits: limits(),
       now: () => 0,
       log,
@@ -1018,7 +925,7 @@ describe("reviewer notebook", () => {
 
     const empty = await review({
       client: mockClient(savedFindings([])).client,
-      request: { ...request, promptVersion: "v5" },
+      request,
       limits: limits(),
       now: () => 0,
       log,
@@ -1035,7 +942,7 @@ describe("reviewer notebook", () => {
 
     const run = await review({
       client: mock.client,
-      request: { ...request, promptVersion: "v5" },
+      request,
       limits: limits(),
       now: () => 0,
       log,
@@ -1059,7 +966,7 @@ describe("reviewer notebook", () => {
 
     const run = await review({
       client: mock.client,
-      request: { ...request, promptVersion: "v5" },
+      request,
       limits: limits({ maxToolCalls: 1 }),
       now: () => 0,
       log,
@@ -1111,24 +1018,6 @@ describe("reviewer notebook", () => {
       partialReason: "model_error",
       error: "the model's reply was cut off at its output limit before it ended the run",
     });
-  });
-
-  test("with reviewer v4 the closing reply and the final call with the answer format still give the findings", async () => {
-    const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [finding] }) }]);
-
-    const run = await review({
-      client: mock.client,
-      request: { ...request, promptVersion: "v4" },
-      limits: limits(),
-      now: () => 0,
-      log,
-    });
-
-    expect(prompts.usesNotebook("reviewer", "v4")).toBe(false);
-    expect(run).toMatchObject({ completed: true, findings: [finding], promptVersion: "v4" });
-    expect(mock.calls.length).toBe(2);
-    expect(mock.calls[1]?.responseFormat?.type).toBe("json");
-    expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual(["read_file"]);
   });
 });
 

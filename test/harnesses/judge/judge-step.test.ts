@@ -8,7 +8,6 @@ import { noRun } from "../../test-utils.ts";
 import { capturingLogger, component, log } from "../harnesses-utils.ts";
 import type { FakeJudgeAnswer } from "../types/harnesses.ts";
 import { FakeJudgeLlm } from "./FakeJudgeLlm.ts";
-import { FakeJudgeSession } from "./FakeJudgeSession.ts";
 
 const base: ReviewerFinding = {
   file: "src/a.ts",
@@ -63,7 +62,7 @@ function step(
 
 function judge(options: JudgeStepOptions, names: ReviewerFinding[]) {
   return RunScope.enter(noRun(), () =>
-    pool.judge({ findings: names, patch: "", commentLanguage: "en", promptVersion: "v1" }, options),
+    pool.judge({ findings: names, patch: "", commentLanguage: "en", promptVersion: "v6" }, options),
   );
 }
 
@@ -112,7 +111,7 @@ describe("judge flow step", () => {
     expect(result.partialReason).toBeUndefined();
   });
 
-  test("a finding whose judge had a failed model step gets a judge error and no labels", async () => {
+  test("a finding whose judge had a failed model step gets a judge error with the step's error and no labels", async () => {
     const llm = fake({ B: { stepError: "service_unavailable_error" } });
 
     const result = await judge(step(llm), findings("A", "B", "C"));
@@ -120,7 +119,7 @@ describe("judge flow step", () => {
     expect(result.outcomes[0]).toEqual({ labels: labels("A") });
 
     expect(result.outcomes[1]).toEqual({
-      judgeError: { reason: "model_error", message: "the judge's model step failed: service_unavailable_error" },
+      judgeError: { reason: "model_error", message: "service_unavailable_error" },
     });
 
     expect(result.outcomes[2]).toEqual({ labels: labels("C") });
@@ -187,16 +186,19 @@ describe("judge flow step", () => {
     expect(llm.events).toEqual(["start A", "end A"]);
   });
 
-  test("a call stopped by the deadline whose final answer then fails makes the flow step partial", async () => {
+  test("a call stopped by the deadline before it wrote a verdict makes the flow step partial", async () => {
     const clock = { now: 1_000 };
-    const llm = fake({ A: { labels: undefined, error: "overloaded", onRun: () => (clock.now += 50_000) } });
+    const llm = fake({ A: { labels: undefined, onRun: () => (clock.now += 50_000) } });
 
     const result = await judge(
       step(llm, { parallel: 1, durationMinutes: 1 }, () => clock.now),
       findings("A"),
     );
 
-    expect(result.outcomes[0]).toEqual({ judgeError: { reason: "model_error", message: "overloaded" } });
+    expect(result.outcomes[0]).toEqual({
+      judgeError: { reason: "time_budget", message: "the judge ended without a verdict in its notebook" },
+    });
+
     expect(result.partialReason).toBe("time_budget");
   });
 
@@ -237,8 +239,8 @@ describe("judge flow step", () => {
     expect(rationales(result.outcomes)).toEqual(["A", "B", "C"]);
     expect(result.partialReason).toBeUndefined();
     expect(result.unknownUsageCalls).toBe(2);
-    expect(result.usage.input_tokens).toBe(100 + 3 * FakeJudgeSession.FINAL_INPUT_TOKENS);
-    expect(result.usage.calls).toBe(6);
+    expect(result.usage.input_tokens).toBe(100);
+    expect(result.usage.calls).toBe(3);
   });
 
   test("a call that throws after tool calls still counts them, within the tool limit", async () => {
@@ -286,9 +288,9 @@ describe("judge flow step", () => {
       role: "judge",
       provider: "openai",
       model: "judge-model",
-      input_tokens: 3 * (100 + FakeJudgeSession.FINAL_INPUT_TOKENS),
-      output_tokens: 60,
-      calls: 6,
+      input_tokens: 300,
+      output_tokens: 30,
+      calls: 3,
     });
   });
 
@@ -331,7 +333,7 @@ describe("judge flow step", () => {
 
     const judging = RunScope.enter(run, () =>
       pool.judge(
-        { findings: findings("A", "B", "C"), patch: "", commentLanguage: "en", promptVersion: "v1" },
+        { findings: findings("A", "B", "C"), patch: "", commentLanguage: "en", promptVersion: "v6" },
         step(llm, { parallel: 1 }),
       ),
     );

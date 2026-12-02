@@ -14,4 +14,4 @@ New prompt versions: reviewer v5 and judge v6. The model writes its answer into 
 - The last line of the reviewer's and the judge's input no longer says that a structured result is asked for afterwards.
 - The language section of both prompts no longer suggests that the comment language differs from English. With the tag `en`, Claude Sonnet 5.5 wrote the judge's rationale in German, French or Portuguese in three of seven findings.
 - The reviewer's closing reply is the single word `Done`. Nobody reads it, since the findings are in the notebook, and on Claude Sonnet 5.5 the closing replies were 20% of the reviewer's output tokens.
-- Earlier prompt versions keep their final call unchanged.
+- The earlier prompt files (reviewer v1 to v4, judge v1 to v5) are removed, and with them the final call: each role has one prompt.

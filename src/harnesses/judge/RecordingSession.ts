@@ -2,7 +2,6 @@ import {
   type CallUsage,
   type ClosingAnswer,
   type FinalizeOutcome,
-  type LlmFailureKind,
   type LlmSession,
   type LlmToolResult,
   type ToolPhaseHooks,
@@ -24,17 +23,11 @@ export class RecordingSession implements LlmSession {
 
   private readonly tally = new UsageTally();
 
-  private failure: LlmFailureKind | undefined;
-
   private requestedToolCalls = 0;
 
   public constructor(inner: LlmSession, onToolResult?: (result: LlmToolResult) => void) {
     this.inner = inner;
     this.onToolResult = onToolResult;
-  }
-
-  public get finalFailure(): LlmFailureKind | undefined {
-    return this.failure;
   }
 
   public get usage(): UsageTally {
@@ -75,19 +68,13 @@ export class RecordingSession implements LlmSession {
   }
 
   public async closingAnswer<T>(output: z.ZodType<T>): Promise<ClosingAnswer<T> | undefined> {
-    const answer = await this.inner.closingAnswer(output);
-
-    if (answer?.ok === true) this.failure = undefined;
-
-    return answer;
+    return this.inner.closingAnswer(output);
   }
 
   public async finalize<T>(request: string, output: z.ZodType<T>, signal: AbortSignal): Promise<FinalizeOutcome<T>> {
     const outcome = await this.inner.finalize(request, output, signal);
 
     this.record(outcome.usage);
-
-    this.failure = outcome.ok ? undefined : outcome.kind;
 
     return outcome;
   }

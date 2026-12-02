@@ -27,7 +27,7 @@ const base: ReviewerStageBase = {
   known: [],
   rules: [],
   commentLanguage: "en",
-  promptVersion: "v4",
+  promptVersion: "v5",
 };
 
 function finding(file: string, title = `In ${file}`): ReviewerFinding {

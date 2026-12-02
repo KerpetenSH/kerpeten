@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { Harness, HarnessBase, type HarnessRun, Notebook, type PartialReason } from "@kerpetensh/harness-kit";
+import { Harness, HarnessBase, Notebook, type PartialReason } from "@kerpetensh/harness-kit";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
 import { GrepTool } from "../../tools/grep/GrepTool.ts";
 import { ListDirTool } from "../../tools/list-dir/ListDirTool.ts";
@@ -9,7 +9,7 @@ import { Prompts } from "../Prompts.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
 import { reviewerFinding, reviewerOutput } from "./schemas/reviewer-output-schema.ts";
-import type { ReviewerFinding, ReviewerOutput, ReviewerRequest, ReviewerRun } from "./types/review.ts";
+import type { ReviewerOutput, ReviewerRequest, ReviewerRun } from "./types/review.ts";
 
 @Harness({
   name: "reviewer",
@@ -46,16 +46,11 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
   }
 
   /**
-   * Reviews one part of a change. With a prompt version that uses a notebook, the model writes each finding into the
-   * notebook built here and the run's value is those findings; an earlier version answers in the final call.
+   * Reviews one part of a change. The model writes each finding into the notebook built here, and the run's value is
+   * those findings. A notebook that a failed model step left empty is no answer of the model, so the review then
+   * gives no result and not an empty one.
    */
   public async review(request: ReviewerRequest, options: RoleHarnessOptions): Promise<ReviewerRun> {
-    if (!this.prompts.usesNotebook("reviewer", request.promptVersion)) {
-      const result = await this.run(request, options);
-
-      return this.reviewerRun(request, options, result, result.value?.findings);
-    }
-
     const notes = new Notebook({
       entry: reviewerFinding,
       holds: "one finding you have confirmed, with the fields the instructions describe for a finding",
@@ -65,20 +60,6 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
     const result = await this.runWithNotes(request, options, notes);
     const findings = result.value ?? [];
     const unanswered = result.partialReason === "model_error" && findings.length === 0;
-
-    return this.reviewerRun(request, options, result, unanswered ? undefined : findings);
-  }
-
-  /**
-   * The run as the review reads it. `findings` is `undefined` when the run gave no answer: a final call that failed, or
-   * a notebook that a failed model step left empty, which is no answer of the model and so no empty review.
-   */
-  private reviewerRun(
-    request: ReviewerRequest,
-    options: RoleHarnessOptions,
-    result: HarnessRun<unknown>,
-    findings: readonly ReviewerFinding[] | undefined,
-  ): ReviewerRun {
     const usage = usageEntry("reviewer", options.llm.provider, options.llm.model, result.totals);
 
     if (result.totals.unknownCounts > 0) {
@@ -86,8 +67,8 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
     }
 
     return {
-      completed: findings !== undefined,
-      findings: findings ?? [],
+      completed: !unanswered,
+      findings,
       partialReason: result.partialReason,
       diffCutAt: ReviewerContext.diffCutAt(request.patch),
       error: result.error,

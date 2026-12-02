@@ -30,9 +30,7 @@ export class FakeJudgeLlm implements ProviderLlm {
   public start(input: SessionInput): LlmSession {
     this.contexts.push(input.context);
 
-    const submits = input.tools.some((tool) => tool.name === FakeJudgeSession.SUBMIT);
-
-    return new FakeJudgeSession(this, this.answer(input.context), submits);
+    return new FakeJudgeSession(this, this.answer(input.context));
   }
 
   public enter(name: string): void {

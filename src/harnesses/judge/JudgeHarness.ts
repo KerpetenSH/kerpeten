@@ -18,17 +18,8 @@ import { reviewerFinding } from "../review/schemas/reviewer-output-schema.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { JudgeContext } from "./JudgeContext.ts";
 import { JudgeInputError } from "./JudgeInputError.ts";
-import { RecordingLlm } from "./RecordingLlm.ts";
-import type { RecordingSession } from "./RecordingSession.ts";
 import { judgeOutput } from "./schemas/judge-output-schema.ts";
-import type {
-  JudgeError,
-  JudgeErrorReason,
-  JudgeOutput,
-  JudgeRequest,
-  JudgeRun,
-  JudgeRunCounts,
-} from "./types/judge.ts";
+import type { JudgeError, JudgeOutput, JudgeRequest, JudgeRun, JudgeRunCounts } from "./types/judge.ts";
 
 @Harness({
   name: "judge",
@@ -72,9 +63,10 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
 
   /**
    * Judges one finding. A prompt version that does not exist is refused first: the bare `prompts.template` call
-   * throws for it. A run whose model step failed gives a judge error with the reason `model_error` and no labels,
-   * even when the final call still answered: that answer was not made with the investigation a verdict needs. An
-   * answer after the tool call budget or the time budget was used up is kept.
+   * throws for it. The model writes its labels into a notebook that takes one note, which ends the run, and the run's
+   * value is that note. A notebook that the run left empty gives a judge error; a model that ended on its own without
+   * a verdict counts as a `model_error`. Labels written before the tool call budget or the time budget ran out are
+   * kept.
    */
   public async judge(request: JudgeRequest, options: RoleHarnessOptions): Promise<JudgeRun> {
     this.prompts.template("judge", request.promptVersion);
@@ -85,48 +77,6 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
       return this.failed(request, options, undefined, { reason: "invalid_input", message: checked.error.message });
     }
 
-    if (this.prompts.usesNotebook("judge", request.promptVersion)) return this.judgeWithNotes(request, options);
-
-    const recorder = new RecordingLlm(options.llm);
-    let result: HarnessRun<JudgeOutput>;
-    let session: RecordingSession | undefined;
-
-    try {
-      const running = this.run(request, { ...options, llm: recorder });
-
-      session = recorder.takeStarted();
-      result = await running;
-    } catch (error) {
-      if (!(error instanceof JudgeInputError)) throw error;
-
-      return this.failed(request, options, undefined, { reason: "harness_error", message: error.message });
-    }
-
-    const counts = this.counts(request, options, result);
-
-    if (result.value !== undefined && result.partialReason === "model_error") {
-      return this.failed(request, options, counts, {
-        reason: "model_error",
-        message: `the judge's model step failed: ${result.error ?? "no error text"}`,
-      });
-    }
-
-    if (result.value === undefined) {
-      return this.failed(request, options, counts, {
-        reason: this.failureReason(result, session),
-        message: result.error ?? "no structured result",
-      });
-    }
-
-    return { ...counts, completed: true, labels: result.value };
-  }
-
-  /**
-   * Judges one finding with a notebook that takes one note: the model writes its labels into it, which ends the run,
-   * and the run's value is that one note. A notebook that the run left empty gives a judge error; a model
-   * that ended on its own without a verdict counts as a `model_error`.
-   */
-  private async judgeWithNotes(request: JudgeRequest, options: RoleHarnessOptions): Promise<JudgeRun> {
     const notes = new Notebook({
       entry: judgeOutput,
       holds: "your labels for the finding, with the fields the instructions describe",
@@ -173,16 +123,6 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
       steps: result.steps,
       promptVersion: request.promptVersion,
     };
-  }
-
-  private failureReason(result: HarnessRun<JudgeOutput>, session: RecordingSession | undefined): JudgeErrorReason {
-    if (result.partialReason === "model_error") return "model_error";
-
-    const kind = session?.finalFailure;
-
-    if (kind === undefined) return result.partialReason ?? "model_error";
-
-    return kind === "aborted" ? "time_budget" : "model_error";
   }
 
   private failed(

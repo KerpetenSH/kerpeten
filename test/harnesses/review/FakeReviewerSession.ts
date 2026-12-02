@@ -10,8 +10,12 @@ import type { z } from "zod";
 import type { FakeReviewerAnswer } from "../types/harnesses.ts";
 import type { FakeReviewerLlm } from "./FakeReviewerLlm.ts";
 
+/**
+ * A reviewer session that plays `answer`: one model step makes its reads and writes each finding into the notebook,
+ * and a second one is the closing reply. Without findings the second step fails with `error`.
+ */
 export class FakeReviewerSession implements LlmSession {
-  public static readonly FINAL_INPUT_TOKENS = 50;
+  public static readonly CLOSING_INPUT_TOKENS = 50;
 
   private readonly llm: FakeReviewerLlm;
   private readonly answer: FakeReviewerAnswer;
@@ -37,10 +41,25 @@ export class FakeReviewerSession implements LlmSession {
         this.llm.toolOutputs.push(result.output);
       }
 
-      hooks.onUsage(FakeReviewerSession.usage(this.answer.inputTokens ?? 100));
-      hooks.shouldStop();
+      for (const [index, finding] of (this.answer.findings ?? []).entries()) {
+        await hooks.runTool({
+          id: `note-${index}`,
+          name: "write_note",
+          input: { key: `finding-${index + 1}`, value: finding },
+        });
+      }
 
-      return { ok: true, steps: 1 };
+      hooks.onUsage(FakeReviewerSession.usage(this.answer.inputTokens ?? 100));
+
+      if (hooks.shouldStop()) return { ok: true, steps: 1 };
+
+      hooks.onUsage(FakeReviewerSession.usage(FakeReviewerSession.CLOSING_INPUT_TOKENS));
+
+      if (this.answer.findings === undefined) {
+        return { ok: false, kind: "model_error", error: this.answer.error ?? "no answer", steps: 2 };
+      }
+
+      return { ok: true, steps: 2 };
     } finally {
       this.llm.leave();
     }
@@ -50,14 +69,8 @@ export class FakeReviewerSession implements LlmSession {
     return undefined;
   }
 
-  public async finalize<T>(_request: string, output: z.ZodType<T>): Promise<FinalizeOutcome<T>> {
-    const usage = [FakeReviewerSession.usage(FakeReviewerSession.FINAL_INPUT_TOKENS)];
-
-    if (this.answer.findings === undefined) {
-      return { ok: false, kind: "model_error", error: this.answer.error ?? "no answer", usage };
-    }
-
-    return { ok: true, value: output.parse({ findings: this.answer.findings }), usage };
+  public async finalize<T>(_request: string, _output: z.ZodType<T>): Promise<FinalizeOutcome<T>> {
+    throw new Error("a reviewer session has no final call");
   }
 
   private static usage(inputTokens: number): CallUsage {

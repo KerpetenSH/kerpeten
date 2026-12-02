@@ -11,22 +11,20 @@ import type { FakeJudgeAnswer } from "../types/harnesses.ts";
 import type { FakeJudgeLlm } from "./FakeJudgeLlm.ts";
 
 /**
- * A judge session that plays `answer`. When the harness gives it the notebook tool `write_note`, it writes the labels
- * with that tool after its other tool calls; otherwise it gives them in the final call.
+ * A judge session that plays `answer`: it makes its tool calls, then its model steps, and writes the labels into the
+ * notebook in its last step. A `stepError` is a failed model step before any labels are written. Without labels it
+ * ends on its own with an empty notebook, or as a failed model step when it has an `error`; a session the harness
+ * stopped ends as stopped.
  */
 export class FakeJudgeSession implements LlmSession {
-  public static readonly FINAL_INPUT_TOKENS = 50;
-
   public static readonly SUBMIT = "write_note";
 
   private readonly llm: FakeJudgeLlm;
   private readonly answer: FakeJudgeAnswer;
-  private readonly submits: boolean;
 
-  public constructor(llm: FakeJudgeLlm, answer: FakeJudgeAnswer, submits = false) {
+  public constructor(llm: FakeJudgeLlm, answer: FakeJudgeAnswer) {
     this.llm = llm;
     this.answer = answer;
-    this.submits = submits;
   }
 
   public async runTools(hooks: ToolPhaseHooks): Promise<ToolPhaseOutcome> {
@@ -47,27 +45,36 @@ export class FakeJudgeSession implements LlmSession {
         this.llm.toolOutputs.push(result.output);
       }
 
-      if (this.submits && this.answer.labels !== undefined) {
-        await hooks.runTool({
-          id: `${name}-verdict`,
-          name: FakeJudgeSession.SUBMIT,
-          input: { key: "verdict", value: this.answer.labels },
-        });
-      }
-
+      const { labels, stepError } = this.answer;
+      const total = this.answer.steps ?? 1;
       let steps = 0;
+      let stopped = false;
 
-      while (steps < (this.answer.steps ?? 1)) {
+      while (steps < total) {
         steps++;
+
+        if (steps === total && labels !== undefined && stepError === undefined) {
+          await hooks.runTool({
+            id: `${name}-verdict`,
+            name: FakeJudgeSession.SUBMIT,
+            input: { key: "verdict", value: labels },
+          });
+        }
+
         hooks.onUsage(FakeJudgeSession.usage(this.answer.inputTokens ?? 100));
 
-        if (hooks.shouldStop()) break;
+        stopped = hooks.shouldStop();
+
+        if (stopped) break;
       }
 
       if (this.answer.throwsAfterUsage === true) throw new Error(`session of ${name} broke after a model call`);
 
-      if (this.answer.stepError !== undefined)
-        return { ok: false, kind: "model_error", error: this.answer.stepError, steps };
+      if (stepError !== undefined) return { ok: false, kind: "model_error", error: stepError, steps };
+
+      if (!stopped && labels === undefined && this.answer.error !== undefined) {
+        return { ok: false, kind: "model_error", error: this.answer.error, steps };
+      }
 
       return { ok: true, steps };
     } finally {
@@ -79,14 +86,8 @@ export class FakeJudgeSession implements LlmSession {
     return undefined;
   }
 
-  public async finalize<T>(_request: string, output: z.ZodType<T>): Promise<FinalizeOutcome<T>> {
-    const usage = [FakeJudgeSession.usage(FakeJudgeSession.FINAL_INPUT_TOKENS)];
-
-    if (this.answer.labels === undefined) {
-      return { ok: false, kind: "model_error", error: this.answer.error ?? "no answer", usage };
-    }
-
-    return { ok: true, value: output.parse(this.answer.labels), usage };
+  public async finalize<T>(_request: string, _output: z.ZodType<T>): Promise<FinalizeOutcome<T>> {
+    throw new Error("a judge session has no final call");
   }
 
   private static usage(inputTokens: number): CallUsage {
