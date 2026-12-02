@@ -1,4 +1,11 @@
-import type { CallUsage, FinalizeOutcome, LlmSession, ToolPhaseHooks, ToolPhaseOutcome } from "@kerpetensh/harness-kit";
+import type {
+  CallUsage,
+  ClosingAnswer,
+  FinalizeOutcome,
+  LlmSession,
+  ToolPhaseHooks,
+  ToolPhaseOutcome,
+} from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { FakeJudgeAnswer } from "../types/harnesses.ts";
 import type { FakeJudgeLlm } from "./FakeJudgeLlm.ts";
@@ -43,10 +50,17 @@ export class FakeJudgeSession implements LlmSession {
 
       if (this.answer.throwsAfterUsage === true) throw new Error(`session of ${name} broke after a model call`);
 
+      if (this.answer.stepError !== undefined)
+        return { ok: false, kind: "model_error", error: this.answer.stepError, steps };
+
       return { ok: true, steps };
     } finally {
       this.llm.leave(name);
     }
+  }
+
+  public async closingAnswer<T>(_output: z.ZodType<T>): Promise<ClosingAnswer<T> | undefined> {
+    return undefined;
   }
 
   public async finalize<T>(_request: string, output: z.ZodType<T>): Promise<FinalizeOutcome<T>> {

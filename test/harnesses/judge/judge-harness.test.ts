@@ -257,6 +257,45 @@ describe("judge run", () => {
     expect("labels" in run).toBe(false);
   });
 
+  test("a verdict after a failed model step is dropped and gives a judge error", async () => {
+    const captured = capturingLogger();
+    const mock = mockClient([{ error: new Error("service_unavailable_error") }, { text: JSON.stringify(labels) }]);
+
+    const run = await judge({ client: mock.client, log: captured.log });
+
+    expect(mock.calls.length).toBe(2);
+    expect(run).toMatchObject({ completed: false, partialReason: "model_error", toolCalls: 0 });
+    expect("labels" in run).toBe(false);
+
+    if (run.completed) throw new Error("expected a judge error");
+
+    expect(run.judgeError.reason).toBe("model_error");
+    expect(run.judgeError.message).toStartWith("the judge's model step failed: ");
+    expect(run.judgeError.message).toContain("service_unavailable_error");
+
+    expect(captured.lines).toContainEqual({
+      level: "warn",
+      message: "judge gave no result",
+      fields: { file: "src/a.ts", reason: "model_error", error: run.judgeError.message },
+    });
+  });
+
+  test("a failed model step followed by a final call that runs out of time stays a model error", async () => {
+    const start = Date.now();
+
+    const run = await judge({
+      client: mockClient([{ error: new Error("overloaded") }, { wait: true }]).client,
+      limits: limits({ stepDeadline: start + 25, finalizeDeadline: start + 50 }),
+      now: Date.now,
+    });
+
+    expect(run).toMatchObject({
+      completed: false,
+      partialReason: "model_error",
+      judgeError: { reason: "model_error" },
+    });
+  });
+
   test("output outside the judge schema gives a judge error", async () => {
     const run = await judge({
       client: mockClient([

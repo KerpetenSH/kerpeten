@@ -112,6 +112,21 @@ describe("judge flow step", () => {
     expect(result.partialReason).toBeUndefined();
   });
 
+  test("a finding whose judge had a failed model step gets a judge error and no labels", async () => {
+    const llm = fake({ B: { stepError: "service_unavailable_error" } });
+
+    const result = await judge(step(llm), findings("A", "B", "C"));
+
+    expect(result.outcomes[0]).toEqual({ labels: labels("A") });
+
+    expect(result.outcomes[1]).toEqual({
+      judgeError: { reason: "model_error", message: "the judge's model step failed: service_unavailable_error" },
+    });
+
+    expect(result.outcomes[2]).toEqual({ labels: labels("C") });
+    expect(result.partialReason).toBeUndefined();
+  });
+
   test("every line of a judge call carries the number of its finding, with a line at its start and its end", async () => {
     const llm = fake({ A: { delayMs: 20 }, C: { labels: undefined, error: "overloaded" } });
     const captured = capturingLogger();
