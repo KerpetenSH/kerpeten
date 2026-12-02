@@ -4,7 +4,6 @@ import {
   HarnessBase,
   type HarnessRun,
   Notebook,
-  type NotebookRun,
   type PartialReason,
   UsageTally,
 } from "@kerpetensh/harness-kit";
@@ -124,7 +123,7 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
 
   /**
    * Judges one finding with a notebook that takes one note: the model writes its labels into it, which ends the run,
-   * and the labels are read from the notebook here. A notebook that the run left empty gives a judge error; a model
+   * and the run's value is that one note. A notebook that the run left empty gives a judge error; a model
    * that ended on its own without a verdict counts as a `model_error`.
    */
   private async judgeWithNotes(request: JudgeRequest, options: RoleHarnessOptions): Promise<JudgeRun> {
@@ -134,7 +133,7 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
       capacity: 1,
     });
 
-    let result: NotebookRun;
+    let result: HarnessRun<JudgeOutput[]>;
 
     try {
       result = await this.runWithNotes(request, options, notes);
@@ -145,7 +144,7 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
     }
 
     const counts = this.counts(request, options, result);
-    const [labels] = notes.values();
+    const [labels] = result.value ?? [];
 
     if (labels === undefined) {
       const reason = result.partialReason ?? "model_error";
@@ -161,7 +160,7 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
     return { ...counts, completed: true, labels };
   }
 
-  private counts(request: JudgeRequest, options: RoleHarnessOptions, result: NotebookRun): JudgeRunCounts {
+  private counts(request: JudgeRequest, options: RoleHarnessOptions, result: HarnessRun<unknown>): JudgeRunCounts {
     if (result.totals.unknownCounts > 0) {
       options.log.warn("model usage without token counts", { calls: result.totals.unknownCounts });
     }

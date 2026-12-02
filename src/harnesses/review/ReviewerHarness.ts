@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { Harness, HarnessBase, Notebook, type NotebookRun, type PartialReason } from "@kerpetensh/harness-kit";
+import { Harness, HarnessBase, type HarnessRun, Notebook, type PartialReason } from "@kerpetensh/harness-kit";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
 import { GrepTool } from "../../tools/grep/GrepTool.ts";
 import { ListDirTool } from "../../tools/list-dir/ListDirTool.ts";
@@ -47,8 +47,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
 
   /**
    * Reviews one part of a change. With a prompt version that uses a notebook, the model writes each finding into the
-   * notebook built here and the findings are read from it when the run returns; an earlier version answers in the
-   * final call.
+   * notebook built here and the run's value is those findings; an earlier version answers in the final call.
    */
   public async review(request: ReviewerRequest, options: RoleHarnessOptions): Promise<ReviewerRun> {
     if (!this.prompts.usesNotebook("reviewer", request.promptVersion)) {
@@ -64,7 +63,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
     });
 
     const result = await this.runWithNotes(request, options, notes);
-    const findings = notes.values();
+    const findings = result.value ?? [];
     const unanswered = result.partialReason === "model_error" && findings.length === 0;
 
     return this.reviewerRun(request, options, result, unanswered ? undefined : findings);
@@ -77,7 +76,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
   private reviewerRun(
     request: ReviewerRequest,
     options: RoleHarnessOptions,
-    result: NotebookRun,
+    result: HarnessRun<unknown>,
     findings: readonly ReviewerFinding[] | undefined,
   ): ReviewerRun {
     const usage = usageEntry("reviewer", options.llm.provider, options.llm.model, result.totals);
