@@ -72,7 +72,8 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
   }
 
   /**
-   * Judges one finding. A run whose model step failed gives a judge error with the reason `model_error` and no labels,
+   * Judges one finding. A prompt version that does not exist is refused first: the bare `prompts.template` call
+   * throws for it. A run whose model step failed gives a judge error with the reason `model_error` and no labels,
    * even when the final call still answered: that answer was not made with the investigation a verdict needs. An
    * answer after the tool call budget or the time budget was used up is kept.
    */
