@@ -1,4 +1,11 @@
-import type { CallUsage, FinalizeOutcome, LlmSession, ToolPhaseHooks, ToolPhaseOutcome } from "@kerpetensh/harness-kit";
+import type {
+  CallUsage,
+  ClosingAnswer,
+  FinalizeOutcome,
+  LlmSession,
+  ToolPhaseHooks,
+  ToolPhaseOutcome,
+} from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { FakeReviewerAnswer } from "../types/harnesses.ts";
 import type { FakeReviewerLlm } from "./FakeReviewerLlm.ts";
@@ -37,6 +44,10 @@ export class FakeReviewerSession implements LlmSession {
     } finally {
       this.llm.leave();
     }
+  }
+
+  public async closingAnswer<T>(_output: z.ZodType<T>): Promise<ClosingAnswer<T> | undefined> {
+    return undefined;
   }
 
   public async finalize<T>(_request: string, output: z.ZodType<T>): Promise<FinalizeOutcome<T>> {

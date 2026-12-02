@@ -12,6 +12,7 @@ export interface FakeJudgeAnswer {
   readonly name: string;
   readonly labels?: JudgeOutput | undefined;
   readonly error?: string;
+  readonly stepError?: string;
   readonly throws?: boolean;
   readonly throwsAfterUsage?: boolean;
   readonly delayMs?: number;

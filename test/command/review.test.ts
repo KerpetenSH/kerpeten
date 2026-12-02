@@ -361,7 +361,7 @@ describe("kerpeten review --dry-run", () => {
     expect(progress).toEqual([
       '"model step" command=review part=1/1 harness=reviewer step=1 ms=N input_tokens=100 output_tokens=10',
       '"model step" command=review part=1/1 harness=reviewer step=2 ms=N input_tokens=100 output_tokens=10',
-      '"final answer" command=review part=1/1 harness=reviewer ok=true ms=N attempts=1 input_tokens=100 output_tokens=10',
+      '"final answer" command=review part=1/1 harness=reviewer source=final_call ok=true ms=N attempts=1 input_tokens=100 output_tokens=10',
       '"reviewer ended" command=review completed=true parts=1 findings=1 steps=2 tool_calls=5 ms=N',
     ]);
   });

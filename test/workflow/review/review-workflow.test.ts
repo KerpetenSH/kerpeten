@@ -625,6 +625,33 @@ describe("local review", () => {
     expect(judge.contexts.length).toBe(4);
   });
 
+  test("a judge whose model step failed leaves its finding unjudged, stored with its judge error", async () => {
+    const { repo } = repoWithBranch();
+    const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [good] }) }]);
+
+    const result = await workflow.run({
+      dryRun: true,
+      config: config(),
+      reviewerClient: mock.client,
+      judgeClient: judgeLlm(() => ({ stepError: "service_unavailable_error" })),
+      log,
+      repo,
+      base: "main",
+      pathEnv: "",
+    });
+
+    expect(result.findings).toEqual([
+      {
+        ...good,
+        file: "src/a.ts",
+        judge_error: "model_error: the judge's model step failed: service_unavailable_error",
+        action: "stored",
+      },
+    ]);
+
+    expect(result.partial).toBe(false);
+  });
+
   test("the reviewer and the judge run on their own provider and model and report usage apart", async () => {
     const { repo } = repoWithBranch();
     const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [good] }) }]);
@@ -720,6 +747,7 @@ describe("local review", () => {
 
         return {
           runTools: (hooks, signal) => session.runTools(hooks, signal),
+          closingAnswer: <T>(output: z.ZodType<T>) => session.closingAnswer(output),
           finalize: async <T>(request: string, output: z.ZodType<T>, signal: AbortSignal) => {
             const outcome = await session.finalize(request, output, signal);
 
