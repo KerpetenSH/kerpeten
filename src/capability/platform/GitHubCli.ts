@@ -118,7 +118,7 @@ export abstract class GitHubCli extends ProcessCapability {
 
     if (failure !== undefined && failure.kind !== "failed") throw failure;
 
-    const pages = SlurpedPages.read(result.stdout.toString("utf8"));
+    const pages = new SlurpedPages(result.stdout.toString("utf8"));
     const items: T[] = [];
     const problems: string[] = [];
 

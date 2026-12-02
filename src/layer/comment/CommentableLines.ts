@@ -12,20 +12,16 @@ export class CommentableLines {
 
   private readonly hunks: ReadonlyMap<string, readonly LineRange[]>;
 
-  private constructor(hunks: ReadonlyMap<string, readonly LineRange[]>) {
-    this.hunks = hunks;
-  }
-
-  public static of(patch: string): CommentableLines {
+  public constructor(patch: string) {
     const hunks = new Map<string, LineRange[]>();
 
     for (const section of new Patch(patch).sections()) {
-      const ranges = CommentableLines.ranges(section.text);
+      const ranges = this.ranges(section.text);
 
       if (ranges.length > 0) hunks.set(section.path, [...(hunks.get(section.path) ?? []), ...ranges]);
     }
 
-    return new CommentableLines(hunks);
+    this.hunks = hunks;
   }
 
   /** Whether the whole range from `start` to `end` lies inside one hunk of `file`. */
@@ -35,7 +31,7 @@ export class CommentableLines {
     return (this.hunks.get(file) ?? []).some((hunk) => hunk.start <= start && end <= hunk.end);
   }
 
-  private static ranges(section: string): LineRange[] {
+  private ranges(section: string): LineRange[] {
     const ranges: LineRange[] = [];
     let oldLeft = 0;
     let newLeft = 0;

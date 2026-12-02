@@ -3,7 +3,7 @@ import { Git } from "../../capability/git/Git.ts";
 import { HeadCommit } from "../../capability/git/HeadCommit.ts";
 import { RepoLimits } from "../../capability/repo/RepoLimits.ts";
 import type { Logger } from "../../log/Logger.ts";
-import { LineSplitter } from "../../text/LineSplitter.ts";
+import { splitLines } from "../../text/text-utils.ts";
 import { checkCandidate, normalizeFindingPath } from "./review-utils.ts";
 import type { CandidateFile, DropReason, FilteredCandidates, ReviewerFinding } from "./types/review.ts";
 
@@ -79,7 +79,7 @@ export class CandidateFilter {
 
     if (blob.kind === "blob") {
       try {
-        lines = LineSplitter.split(this.decoder.decode(blob.bytes));
+        lines = splitLines(this.decoder.decode(blob.bytes));
       } catch {
         lines = "unreadable";
       }

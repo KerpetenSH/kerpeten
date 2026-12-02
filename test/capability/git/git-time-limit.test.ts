@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProcessCapability } from "@kerpetensh/harness-kit";
+import { startKerpeten } from "../../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { Git } from "../../../src/capability/git/Git.ts";
 import { GitRoot } from "../../../src/capability/git/GitRoot.ts";
@@ -65,7 +66,7 @@ describe("the time limit of git", () => {
   test("finding the repository fails the same way when git does not finish", async () => {
     const dir = stuck("git");
 
-    const { app } = await KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env: {}, cwd: dir }, [
+    const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env: {}, cwd: dir }, [
       ...KerpetenApp.COMPONENTS.filter((component) => component !== GitRoot),
       StuckGitRoot,
     ]);

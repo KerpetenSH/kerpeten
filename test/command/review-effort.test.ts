@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { realpathSync, rmSync } from "node:fs";
 import type { AiSdkSettings } from "@kerpetensh/harness-kit/ai-sdk";
-import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
+import { runKerpeten } from "../../src/app/app-utils.ts";
 import { ConfigLoader } from "../../src/capability/config/ConfigLoader.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
 import { mockClient, savedFindings } from "../test-utils.ts";
@@ -32,7 +32,7 @@ async function review(config: string) {
   const err: string[] = [];
   const dir = repo(config);
 
-  const code = await KerpetenApp.run(
+  const code = await runKerpeten(
     {
       io: { out: () => {}, err: (line) => err.push(line) },
       env: { OPENAI_API_KEY: "test-key", PATH: process.env.PATH ?? "" },

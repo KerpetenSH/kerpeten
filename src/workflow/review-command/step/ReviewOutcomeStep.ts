@@ -1,5 +1,5 @@
 import { type After, ExitCode, FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
-import { ReviewerContext } from "../../../harnesses/review/ReviewerContext.ts";
+import { changedFilesBlock } from "../../../harnesses/review/review-utils.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
 import type { ReviewResult } from "../../review/types/review-workflow.ts";
 import { planStopMessage } from "../review-command-utils.ts";
@@ -71,7 +71,7 @@ export class ReviewOutcomeStep extends FlowStepBase {
 
     if (result.parts.every((part) => part.status === "not_started")) return;
 
-    const { omitted } = ReviewerContext.changedFilesBlock(result.changedFiles);
+    const { omitted } = changedFilesBlock(result.changedFiles);
 
     if (omitted === 0) return;
 

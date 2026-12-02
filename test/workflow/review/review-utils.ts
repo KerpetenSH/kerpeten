@@ -1,6 +1,7 @@
 import { rmSync } from "node:fs";
 import type { Class } from "@asenajs/ioc";
 import { type After, WorkflowEnd } from "@kerpetensh/harness-kit";
+import { startKerpeten } from "../../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
@@ -20,10 +21,7 @@ export const dirs: string[] = [];
 
 /** A component of a started container of the components the CLI runs with, whose clock is `now`. */
 export async function reviewComponent<T>(target: Class<T>, now: () => number = () => 0): Promise<T> {
-  const { app } = await KerpetenApp.start(
-    { io: { out: () => {}, err: () => {} }, env: {}, now },
-    KerpetenApp.COMPONENTS,
-  );
+  const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env: {}, now }, KerpetenApp.COMPONENTS);
 
   return app.resolve(target);
 }

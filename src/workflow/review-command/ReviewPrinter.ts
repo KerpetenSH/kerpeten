@@ -1,7 +1,7 @@
 import { Inject, Service } from "@asenajs/ioc";
 import { type KitInstances, KitNames } from "@kerpetensh/harness-kit";
 import type { CiMergeRequestNumber } from "../../capability/ci/types/ci.ts";
-import { PlatformWords } from "../../capability/platform/PlatformWords.ts";
+import { platformWords } from "../../capability/platform/platform-utils.ts";
 import { CandidateFilter } from "../../harnesses/review/CandidateFilter.ts";
 import type { JudgeLabelFields, NotReviewedFile, ReviewPart } from "../../harnesses/review/types/review.ts";
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
@@ -227,7 +227,7 @@ export class ReviewPrinter {
   private scopeSummary(scope: ReviewScope, mergeRequest: ReviewedMergeRequest, headSha: string): string {
     if (scope.kind === "incremental") {
       const last = `last reviewed commit ${this.short(scope.fromSha)}`;
-      const { noun } = PlatformWords.of(mergeRequest.kind);
+      const { noun } = platformWords(mergeRequest.kind);
 
       return scope.fromSha === headSha
         ? `scope: nothing new since ${last}; --full reviews the whole ${noun} again`

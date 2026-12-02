@@ -5,11 +5,11 @@ import { cut, errorMessage } from "../../text/text-utils.ts";
 import { deadlines, usageEntry } from "../harnesses-utils.ts";
 import { RecordingLlm } from "../judge/RecordingLlm.ts";
 import type { Deadlines } from "../types/harnesses.ts";
-import { DiffCuts } from "./DiffCuts.ts";
 import { PartLog } from "./PartLog.ts";
 import { ReadPages } from "./ReadPages.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
 import { ReviewerHarness } from "./ReviewerHarness.ts";
+import { unreadDiff } from "./review-utils.ts";
 import type {
   NotReviewedFile,
   NotReviewedReason,
@@ -116,7 +116,7 @@ export class ReviewerPool {
       throw new Error(`a group of ${paths.length} files has a diff longer than the input limit of ${limit} characters`);
     }
 
-    const partCut: PartCut = { path, limit, ...DiffCuts.unread(patch, shown.text.length) };
+    const partCut: PartCut = { path, limit, ...unreadDiff(patch, shown.text.length) };
 
     return { number: index + 1, review, cut: partCut };
   }

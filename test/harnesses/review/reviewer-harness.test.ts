@@ -6,6 +6,7 @@ import type { Usage } from "../../../src/api/types/api.generated.ts";
 import { usageEntry } from "../../../src/harnesses/harnesses-utils.ts";
 import { Prompts } from "../../../src/harnesses/Prompts.ts";
 import { ReviewerContext } from "../../../src/harnesses/review/ReviewerContext.ts";
+import { changedFilesBlock, discussedBlock, skippedFilesBlock } from "../../../src/harnesses/review/review-utils.ts";
 import { reviewerFinding } from "../../../src/harnesses/review/schemas/reviewer-output-schema.ts";
 import type { ReviewerFinding, ReviewerRequest } from "../../../src/harnesses/review/types/review.ts";
 import { FactLabels } from "../../../src/layer/scoring/FactLabels.ts";
@@ -275,17 +276,17 @@ describe("reviewer input", () => {
       file: "f",
     }));
 
-    const block = ReviewerContext.discussedBlock(known);
+    const block = discussedBlock(known);
 
     expect(block.omitted).toBe(5);
     expect(block.text.split("\n")[0]).toBe("- known: f: t0");
-    expect(ReviewerContext.discussedBlock([]).text).toBe("(none)");
-    expect(ReviewerContext.discussedBlock([{ title: "a\nb", file: "x" }]).text).toBe("- known: x: a b");
+    expect(discussedBlock([]).text).toBe("(none)");
+    expect(discussedBlock([{ title: "a\nb", file: "x" }]).text).toBe("- known: x: a b");
   });
 
   test("the discussed block stops before it would pass its character cap", () => {
     const known = Array.from({ length: 150 }, (_, i) => ({ title: `${i}`.padEnd(400, "x"), file: "f" }));
-    const block = ReviewerContext.discussedBlock(known);
+    const block = discussedBlock(known);
 
     expect(block.text.length).toBeLessThanOrEqual(reviewerSpec.MAX_DISCUSSED_CHARS);
     expect(block.omitted).toBeGreaterThan(0);
@@ -358,7 +359,7 @@ describe("reviewer input", () => {
 
   test("the changed-files list stops at its count cap and the cut is noted", () => {
     const files = Array.from({ length: reviewerSpec.MAX_CHANGED_FILES + 5 }, (_, i) => `src/f${i}.ts`);
-    const block = ReviewerContext.changedFilesBlock(files);
+    const block = changedFilesBlock(files);
 
     expect(block.omitted).toBe(5);
     expect(block.text.split("\n")).toEqual(files.slice(0, reviewerSpec.MAX_CHANGED_FILES));
@@ -399,7 +400,7 @@ describe("reviewer input", () => {
 
   test("the changed-files list stops before it would pass its character cap", () => {
     const files = Array.from({ length: 300 }, (_, i) => `${i}/`.padEnd(1_000, "p"));
-    const block = ReviewerContext.changedFilesBlock(files);
+    const block = changedFilesBlock(files);
 
     expect(block.text.length).toBeLessThanOrEqual(reviewerSpec.MAX_CHANGED_FILES_CHARS);
     expect(block.omitted).toBeGreaterThan(0);
@@ -629,7 +630,7 @@ describe("reviewer input", () => {
   test("the skipped-files list stops at its count cap, and the heading and a note say so", () => {
     const max = reviewerSpec.MAX_SKIPPED_FILES;
     const skippedFiles = Array.from({ length: max + 7 }, (_, i) => ({ path: `f${i}.lock`, rule: "lockfile" as const }));
-    const block = ReviewerContext.skippedFilesBlock(skippedFiles);
+    const block = skippedFilesBlock(skippedFiles);
 
     expect(max).toBe(200);
     expect(block.omitted).toBe(7);
@@ -654,7 +655,7 @@ describe("reviewer input", () => {
       rule: "generated" as const,
     }));
 
-    const block = ReviewerContext.skippedFilesBlock(skippedFiles);
+    const block = skippedFilesBlock(skippedFiles);
 
     expect(max).toBe(10_000);
     expect(block.text.length).toBeLessThanOrEqual(max);
@@ -665,7 +666,7 @@ describe("reviewer input", () => {
 
     expect(notes).toEqual(["40 skipped files left out"]);
     expect(text).toContain("Skipped files (first 10 of 50; ");
-    expect(ReviewerContext.skippedFilesBlock([])).toEqual({ text: "(none)", omitted: 0 });
+    expect(skippedFilesBlock([])).toEqual({ text: "(none)", omitted: 0 });
   });
 
   test("a hostile path of a skipped file stays one line inside the data block", () => {
@@ -695,7 +696,7 @@ describe("reviewer input", () => {
   });
 
   test("a short changed-files list is given whole", () => {
-    expect(ReviewerContext.changedFilesBlock([])).toEqual({ text: "(none)", omitted: 0 });
+    expect(changedFilesBlock([])).toEqual({ text: "(none)", omitted: 0 });
 
     const { text, notes } = new ReviewerContext({ ...request, changedFiles: ["a.ts", "b.ts"] }, "N");
 

@@ -96,7 +96,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
 
     return {
       id: String(comment.id),
-      ref: CommentRef.of("github", "review_comment", comment.id).text,
+      ref: new CommentRef("github", "review_comment", comment.id).text,
       kind: "line",
       author: comment.user?.login ?? null,
       body: comment.body,
@@ -112,7 +112,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
   private conversationComment(comment: GitHubIssueComment): PlatformComment {
     return {
       id: String(comment.id),
-      ref: CommentRef.of("github", "issue_comment", comment.id).text,
+      ref: new CommentRef("github", "issue_comment", comment.id).text,
       kind: "general",
       author: comment.user?.login ?? null,
       body: comment.body,
@@ -128,7 +128,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
   private reviewBody(review: GitHubReview, body: string): PlatformComment {
     return {
       id: String(review.id),
-      ref: CommentRef.of("github", "review", review.id).text,
+      ref: new CommentRef("github", "review", review.id).text,
       kind: "general",
       author: review.user?.login ?? null,
       body,

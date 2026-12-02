@@ -1,8 +1,8 @@
-import { Context, ContextBase, contextSpec } from "@kerpetensh/harness-kit";
-import { Patch } from "../../capability/git/Patch.ts";
+import { Context, ContextBase } from "@kerpetensh/harness-kit";
 import { cut, shortLine } from "../../text/text-utils.ts";
 import type { ReviewerFinding } from "../review/types/review.ts";
-import type { FileDiff, JudgeContextSpec, JudgeRequest } from "./types/judge.ts";
+import { judgeFileDiff } from "./judge-utils.ts";
+import type { JudgeContextSpec, JudgeRequest } from "./types/judge.ts";
 
 @Context({
   MAX_DIFF_CHARS: 100_000,
@@ -14,8 +14,8 @@ import type { FileDiff, JudgeContextSpec, JudgeRequest } from "./types/judge.ts"
 })
 export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeRequest> {
   protected sections(request: JudgeRequest, notes: string[]): readonly string[] {
-    const finding = JudgeContext.findingText(request.finding, notes);
-    const diff = JudgeContext.fileDiff(request.patch, request.finding.file);
+    const finding = this.findingText(request.finding, notes);
+    const diff = judgeFileDiff(request.patch, request.finding.file);
     const patch = cut(diff.text, this.spec.MAX_DIFF_CHARS);
 
     if (patch.cut) notes.push(`diff cut at ${this.spec.MAX_DIFF_CHARS} characters`);
@@ -44,19 +44,8 @@ export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeRequest> {
     ];
   }
 
-  public static fileDiff(patch: string, file: string): FileDiff {
-    const spec = contextSpec(JudgeContext);
-    const kept = new Patch(patch).filter((path) => path === file);
-
-    if (kept.startsWith(spec.DIFF_HEADER)) return { text: kept, found: true };
-
-    const at = kept.indexOf(`\n${spec.DIFF_HEADER}`);
-
-    return at < 0 ? { text: "", found: false } : { text: kept.slice(at + 1), found: true };
-  }
-
-  private static findingText(finding: ReviewerFinding, notes: string[]): string {
-    const spec = contextSpec(JudgeContext);
+  private findingText(finding: ReviewerFinding, notes: string[]): string {
+    const { spec } = this;
     const title = cut(finding.title, spec.MAX_TEXT_CHARS);
     const body = cut(finding.body, spec.MAX_TEXT_CHARS);
     const fix = cut(finding.fix, spec.MAX_TEXT_CHARS);

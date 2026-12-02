@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { JudgeStepResult } from "../../../../src/harnesses/judge/types/judge.ts";
 import type { JudgedFinding } from "../../../../src/harnesses/review/types/review.ts";
-import { CommentMarker } from "../../../../src/layer/comment/CommentMarker.ts";
+import {
+  findingCommentMarker,
+  readCommentMarker,
+  summaryCommentMarker,
+} from "../../../../src/layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../../src/layer/comment/types/comment.ts";
 import { CommentPlanStep } from "../../../../src/workflow/review/step/CommentPlanStep.ts";
 import { candidates, cleanDirs, config, good, repoWithBranch, reviewComponent, reviewerRun } from "../review-utils.ts";
@@ -47,11 +51,11 @@ describe("comment plan flow step", () => {
       { file: "src/a.ts", startLine: 2, endLine: 2 },
     ]);
 
-    expect(CommentMarker.read(commentPlan?.lineComments[0]?.body ?? "")?.mark).toEqual(
-      CommentMarker.finding(head, "src/a.ts", 2, 2).mark,
+    expect(readCommentMarker(commentPlan?.lineComments[0]?.body ?? "")?.mark).toEqual(
+      findingCommentMarker(head, "src/a.ts", 2, 2).mark,
     );
 
-    expect(CommentMarker.read(commentPlan?.summary.body ?? "")?.mark).toEqual(CommentMarker.summary(head).mark);
+    expect(readCommentMarker(commentPlan?.summary.body ?? "")?.mark).toEqual(summaryCommentMarker(head).mark);
   });
 
   test("the limit of the configuration and the comments already written reach the plan, and the fixed texts stay English", async () => {
@@ -67,7 +71,7 @@ describe("comment plan flow step", () => {
     expect(limited.commentPlan?.findings.map((finding) => finding.action)).toEqual(["summary"]);
     expect(limited.commentPlan?.summary.body).toStartWith("## Kerpeten review\n");
 
-    const mark = CommentMarker.finding(head, "src/a.ts", 2, 2).mark;
+    const mark = findingCommentMarker(head, "src/a.ts", 2, 2).mark;
     const written = [{ kind: "line" as const, mark, ref: "github:review_comment/7", author: "the-user" }];
     const again = step.execute({ ...state, written });
 
@@ -98,18 +102,16 @@ describe("comment plan flow step", () => {
       `Reviewed only the commits after ${last.slice(0, 12)}. Earlier findings are not listed again.`,
     );
 
-    expect(CommentMarker.read(commentPlan?.summary.body ?? "")?.mark).toEqual(CommentMarker.summary(head).mark);
+    expect(readCommentMarker(commentPlan?.summary.body ?? "")?.mark).toEqual(summaryCommentMarker(head).mark);
 
     const review = { ...reviewerRun([good]), partialReason: "tool_call_budget" as const };
     const partial = step.execute({ ...state, reviewed, review }).commentPlan;
 
-    expect(CommentMarker.read(partial?.summary.body ?? "")?.mark).toEqual(CommentMarker.summary(last).mark);
+    expect(readCommentMarker(partial?.summary.body ?? "")?.mark).toEqual(summaryCommentMarker(last).mark);
 
     const whole = step.execute({ ...state, review }).commentPlan;
 
-    expect(CommentMarker.read(whole?.summary.body ?? "")?.mark).toEqual(
-      CommentMarker.summary(state.change.baseSha).mark,
-    );
+    expect(readCommentMarker(whole?.summary.body ?? "")?.mark).toEqual(summaryCommentMarker(state.change.baseSha).mark);
   });
 
   test("a review that ended early says so in the summary, with the reviewer's reason before the judge's", async () => {

@@ -11,8 +11,7 @@ import { ChangeFilter } from "../../../layer/change/ChangeFilter.ts";
 import type { WrittenSummary } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { errorMessage } from "../../../text/text-utils.ts";
-import { ReviewReport } from "../ReviewReport.ts";
-import { summaryComments } from "../review-utils.ts";
+import { emptyReport, reportBasis, summaryComments } from "../review-utils.ts";
 import type {
   FullFallbackReason,
   ReviewChange,
@@ -139,7 +138,7 @@ export class ReviewScopeStep extends FlowStepBase {
         commitMessages: "",
       };
 
-      return this.end(ReviewReport.empty(ReviewReport.basis(change, nothing)));
+      return this.end(emptyReport(reportBasis(change, nothing)));
     }
 
     const changes = this.filter.apply(await this.diff.between(from, head), config);
@@ -164,7 +163,7 @@ export class ReviewScopeStep extends FlowStepBase {
     if (reviewed.patch.trim() === "") {
       log.info("nothing to review", { from, head, skipped_files: reviewed.skippedFiles.length });
 
-      return this.end(ReviewReport.empty(ReviewReport.basis(change, reviewed)));
+      return this.end(emptyReport(reportBasis(change, reviewed)));
     }
 
     return { reviewed };

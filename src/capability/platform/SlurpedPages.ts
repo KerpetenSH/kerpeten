@@ -7,29 +7,21 @@ export class SlurpedPages {
   public readonly items: readonly unknown[];
   public readonly whole: boolean;
 
-  private constructor(items: readonly unknown[], whole: boolean) {
-    this.items = items;
-    this.whole = whole;
-  }
+  /** The entries of the text gh printed. */
+  public constructor(text: string) {
+    const parsed = this.parse(text);
 
-  public static read(text: string): SlurpedPages {
-    const parsed = SlurpedPages.parse(text);
+    const elements: readonly unknown[] = Array.isArray(parsed)
+      ? parsed
+      : this.elements(text).map((element) => this.parse(element));
 
-    if (Array.isArray(parsed)) return SlurpedPages.of(parsed, true);
-
-    return SlurpedPages.of(
-      SlurpedPages.elements(text).map((element) => SlurpedPages.parse(element)),
-      false,
-    );
-  }
-
-  private static of(elements: readonly unknown[], whole: boolean): SlurpedPages {
     const pages = elements.filter((element) => Array.isArray(element));
 
-    return new SlurpedPages(pages.flat(), whole && pages.length === elements.length);
+    this.items = pages.flat();
+    this.whole = Array.isArray(parsed) && pages.length === elements.length;
   }
 
-  private static parse(text: string): unknown {
+  private parse(text: string): unknown {
     try {
       return JSON.parse(text);
     } catch {
@@ -38,7 +30,7 @@ export class SlurpedPages {
   }
 
   /** The text of each array or object that stands whole, one level inside the outer array. */
-  private static elements(text: string): string[] {
+  private elements(text: string): string[] {
     const found: string[] = [];
     const open = text.search(/\S/);
 

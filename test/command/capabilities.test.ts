@@ -2,12 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CapabilityRegistry, type CapabilitySpec, ExitCode } from "@kerpetensh/harness-kit";
+import { runKerpeten, startKerpeten } from "../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
 
 const root = join(import.meta.dir, "..", "..");
 
 async function registered(): Promise<readonly CapabilitySpec[]> {
-  const { app } = await KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env: {} }, KerpetenApp.COMPONENTS);
+  const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env: {} }, KerpetenApp.COMPONENTS);
 
   try {
     return (await app.resolve(CapabilityRegistry)).specs;
@@ -20,9 +21,7 @@ describe("capabilities", () => {
   test("prints every capability with its permission and description, then the permission groups and the harnesses", async () => {
     const out: string[] = [];
 
-    const code = await KerpetenApp.run({ io: { out: (line) => out.push(line), err: () => {} }, env: {} }, [
-      "capabilities",
-    ]);
+    const code = await runKerpeten({ io: { out: (line) => out.push(line), err: () => {} }, env: {} }, ["capabilities"]);
 
     expect(code).toBe(ExitCode.OK);
 

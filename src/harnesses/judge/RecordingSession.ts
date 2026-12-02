@@ -82,15 +82,15 @@ export class RecordingSession implements LlmSession {
   private record(calls: readonly CallUsage[]): void {
     this.tally.add(
       calls.map((call) => ({
-        inputTokens: RecordingSession.known(call.inputTokens),
-        outputTokens: RecordingSession.known(call.outputTokens),
-        cacheReadTokens: RecordingSession.known(call.cacheReadTokens),
-        cacheWriteTokens: RecordingSession.known(call.cacheWriteTokens),
+        inputTokens: this.known(call.inputTokens),
+        outputTokens: this.known(call.outputTokens),
+        cacheReadTokens: this.known(call.cacheReadTokens),
+        cacheWriteTokens: this.known(call.cacheWriteTokens),
       })),
     );
   }
 
-  private static known(count: number | undefined): number | undefined {
+  private known(count: number | undefined): number | undefined {
     return count !== undefined && Number.isFinite(count) && count >= 0 ? count : undefined;
   }
 }

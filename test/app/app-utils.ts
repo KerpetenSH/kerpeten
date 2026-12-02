@@ -1,5 +1,6 @@
 import type { Class } from "@asenajs/ioc";
 import { PermissionGroupSet, Run, type RunClass, RunScope } from "@kerpetensh/harness-kit";
+import { startKerpeten } from "../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
 import type { StartedApp } from "../../src/app/types/app.ts";
 import type { TestRunOptions } from "./types/app.ts";
@@ -10,7 +11,7 @@ function container(components: readonly Class[]): Promise<StartedApp> {
   let app = started.get(components);
 
   if (app === undefined) {
-    app = KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env: {} }, components);
+    app = startKerpeten({ io: { out: () => {}, err: () => {} }, env: {} }, components);
     started.set(components, app);
   }
 

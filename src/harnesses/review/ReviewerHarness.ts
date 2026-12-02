@@ -8,6 +8,7 @@ import { usageEntry } from "../harnesses-utils.ts";
 import { Prompts } from "../Prompts.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
+import { reviewerDiffCutAt } from "./review-utils.ts";
 import { reviewerFinding } from "./schemas/reviewer-output-schema.ts";
 import type { ReviewerRequest, ReviewerRun } from "./types/review.ts";
 
@@ -65,7 +66,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, never, RoleHar
       completed: !unanswered,
       findings,
       partialReason: result.partialReason,
-      diffCutAt: ReviewerContext.diffCutAt(request.patch),
+      diffCutAt: reviewerDiffCutAt(request.patch),
       error: result.error,
       usage,
       unknownUsageCalls: result.totals.unknownCounts,

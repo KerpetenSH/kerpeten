@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode, PermissionGroupSet } from "@kerpetensh/harness-kit";
 import type { AiSdkSettings } from "@kerpetensh/harness-kit/ai-sdk";
+import { runKerpeten } from "../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
 import { Git } from "../../src/capability/git/Git.ts";
 import { GitRoot } from "../../src/capability/git/GitRoot.ts";
@@ -76,7 +77,7 @@ async function run(
   const reviewerMock = mockClient(script);
   const judgeMock = mockClient(judgeScript);
 
-  const code = await KerpetenApp.run(
+  const code = await runKerpeten(
     {
       io: { out: (l) => out.push(l), err: (l) => err.push(l) },
       env: { ...env, PATH: process.env.PATH ?? "" },
@@ -639,7 +640,7 @@ describe("kerpeten review --dry-run", () => {
     const reviewer = mockClient([]);
     let clock = 0;
 
-    const code = await KerpetenApp.run(
+    const code = await runKerpeten(
       {
         io: { out: (line) => out.push(line), err: (line) => err.push(line) },
         env: { ...TRUSTED, KIMI_API_KEY: SECRET, PATH: process.env.PATH ?? "" },
@@ -1259,7 +1260,7 @@ describe("kerpeten review --dry-run", () => {
       const err: string[] = [];
       const out: string[] = [];
 
-      const code = await KerpetenApp.run(
+      const code = await runKerpeten(
         {
           io: { out: (line) => out.push(line), err: (line) => err.push(line) },
           env: { ...TRUSTED, KIMI_API_KEY: SECRET, PATH: process.env.PATH ?? "" },
@@ -1302,7 +1303,7 @@ describe("kerpeten review --dry-run", () => {
     dirs.push(dir);
     writeFileSync(join(dir, "git"), "#!/bin/sh\nexec /bin/sleep 30\n", { mode: 0o755 });
 
-    const code = await KerpetenApp.run(
+    const code = await runKerpeten(
       { io: { out: (line) => out.push(line), err: (line) => err.push(line) }, env: {}, cwd: dir, now: () => 0 },
       ["review", "--dry-run", "--base", "main"],
       [...KerpetenApp.COMPONENTS.filter((component) => component !== GitRoot), StuckGitRoot],
@@ -1320,7 +1321,7 @@ describe("kerpeten review --dry-run", () => {
 
     writeFileSync(join(dir, StuckGit.PROGRAM), "#!/bin/sh\nexec /bin/sleep 30\n", { mode: 0o755 });
 
-    const code = await KerpetenApp.run(
+    const code = await runKerpeten(
       {
         io: { out: (line) => out.push(line), err: (line) => err.push(line) },
         env: { ...TRUSTED, KIMI_API_KEY: SECRET, PATH: process.env.PATH ?? "" },

@@ -2,10 +2,10 @@ import { Inject } from "@asenajs/ioc";
 import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../capability/platform/PlatformError.ts";
-import { PlatformWords } from "../../../capability/platform/PlatformWords.ts";
+import { platformWords } from "../../../capability/platform/platform-utils.ts";
 import type { PlatformLineComment, PlatformWriter, SummaryWrite } from "../../../capability/platform/types/platform.ts";
-import { CommentMarker } from "../../../layer/comment/CommentMarker.ts";
 import { CommentPlanner } from "../../../layer/comment/CommentPlanner.ts";
+import { readCommentMarker } from "../../../layer/comment/comment-utils.ts";
 import type { CommentPlan, LineComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
@@ -91,7 +91,7 @@ export class CommentWriteStep extends FlowStepBase {
   /** A planned line comment as the platform takes it, with the marker that ends its text. */
   private lineComment(comment: LineComment): PlatformLineComment {
     const { file, startLine, endLine, body } = comment;
-    const marker = CommentMarker.read(body);
+    const marker = readCommentMarker(body);
 
     if (marker === undefined) throw new Error(`the line comment on ${this.place(comment)} has no marker`);
 
@@ -262,7 +262,7 @@ export class CommentWriteStep extends FlowStepBase {
    */
   private async moved(mergeRequest: ReviewedMergeRequest, headSha: string): Promise<string | undefined> {
     const { number } = mergeRequest;
-    const { noun } = PlatformWords.of(mergeRequest.kind);
+    const { noun } = platformWords(mergeRequest.kind);
 
     try {
       const platform = await this.platforms.platform();

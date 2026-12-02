@@ -3,9 +3,8 @@ import { cut, oneLine, shortLine } from "../../text/text-utils.ts";
 import type { CutText } from "../../text/types/text.ts";
 import { countedVerdict } from "../scoring/scoring-utils.ts";
 import type { Priority } from "../scoring/types/scoring.ts";
-import { CommentMarker } from "./CommentMarker.ts";
 import { CommentWords } from "./CommentWords.ts";
-import { SafeMarkdown } from "./SafeMarkdown.ts";
+import { findingCommentMarker, safeBlock, safeCode, safeLine, summaryCommentMarker } from "./comment-utils.ts";
 import type {
   CommentWordSet,
   LineComment,
@@ -92,8 +91,8 @@ export class CommentTexts {
   public constructor(headSha: string, reviewed: ReviewedCommits) {
     this.headSha = headSha;
     this.reviewed = reviewed;
-    this.wholeMarker = CommentMarker.summary(headSha).line();
-    this.heldMarker = CommentMarker.summary(reviewed.fromSha).line();
+    this.wholeMarker = summaryCommentMarker(headSha).line();
+    this.heldMarker = summaryCommentMarker(reviewed.fromSha).line();
   }
 
   /**
@@ -102,20 +101,20 @@ export class CommentTexts {
    */
   public lineComment(finding: RankedFinding): LineComment {
     const { file, start_line: startLine, end_line: endLine } = finding;
-    const marker = CommentMarker.finding(this.headSha, file, startLine, endLine).line();
+    const marker = findingCommentMarker(this.headSha, file, startLine, endLine).line();
     const title = this.title(finding);
-    const head = [CommentTexts.lineLabels(finding), `**${title.text}**`];
+    const head = [this.lineLabels(finding), `**${title.text}**`];
     const fix = this.fix(finding);
     const note = `<sub>${this.words.thumbsDown}</sub>\n${marker}`;
-    const tail = [...CommentTexts.ruled(fix.text), ...CommentTexts.ruled(note)];
-    const taken = CommentTexts.joined([...head, ...tail]).length + CommentTexts.PARAGRAPH.length;
+    const tail = [...this.ruled(fix.text), ...this.ruled(note)];
+    const taken = this.joined([...head, ...tail]).length + CommentTexts.PARAGRAPH.length;
     const body = this.fitted(finding.body, CommentTexts.MAX_COMMENT - taken);
 
     return {
       file,
       startLine,
       endLine,
-      body: CommentTexts.joined([...head, body.text, ...tail]),
+      body: this.joined([...head, body.text, ...tail]),
       cut: title.cut || body.cut || fix.cut,
     };
   }
@@ -149,17 +148,17 @@ export class CommentTexts {
       ...(reviewed.incremental ? [words.since(reviewed.fromSha.slice(0, CommentTexts.SHORT_COMMIT))] : []),
       ...(unwritten > 0 ? [words.unwritten(unwritten)] : []),
       ...(unjudged > 0 ? [words.unjudged(unjudged)] : []),
-      ...(facts.partialReason === undefined ? [] : [words.partial(CommentTexts.reason(facts.partialReason))]),
+      ...(facts.partialReason === undefined ? [] : [words.partial(this.reason(facts.partialReason))]),
       ...(notReviewed > 0 ? [words.notReviewed(notReviewed)] : []),
       ...(quiet ? [words.nothing] : []),
     ];
 
-    const items = listed.map((finding) => CommentTexts.joined(CommentTexts.ruled(this.summaryItem(finding))));
-    const shown = this.shown(CommentTexts.joined([...intro, marker]).length, items);
+    const items = listed.map((finding) => this.joined(this.ruled(this.summaryItem(finding))));
+    const shown = this.shown(this.joined([...intro, marker]).length, items);
     const omitted = items.length - shown;
 
     return {
-      body: CommentTexts.joined([
+      body: this.joined([
         ...intro,
         ...items.slice(0, shown),
         ...(omitted > 0 ? [this.omittedNote(omitted)] : []),
@@ -169,16 +168,16 @@ export class CommentTexts {
     };
   }
 
-  private static joined(parts: readonly string[]): string {
+  private joined(parts: readonly string[]): string {
     return parts.filter((part) => part !== "").join(CommentTexts.PARAGRAPH);
   }
 
   /** A rule and `text` after it, as two parts to join with an empty line between them; nothing for an empty text. */
-  private static ruled(text: string): string[] {
+  private ruled(text: string): string[] {
     return text === "" ? [] : [CommentTexts.RULE, text];
   }
 
-  private static categoryName(finding: RankedFinding): string {
+  private categoryName(finding: RankedFinding): string {
     const name: string | undefined = CommentTexts.CATEGORY_NAMES[finding.category];
 
     if (name === undefined) throw new RangeError(`a finding has an unknown category: ${String(finding.category)}`);
@@ -187,26 +186,26 @@ export class CommentTexts {
   }
 
   /** The first line of a line comment: the priority with its badge and the category, or the category alone for a finding the judge could not judge. */
-  private static lineLabels(finding: RankedFinding): string {
-    const category = CommentTexts.categoryName(finding);
+  private lineLabels(finding: RankedFinding): string {
+    const category = this.categoryName(finding);
 
     if ("judge_error" in finding) return category;
 
-    const priority = `${CommentTexts.priorityBadge(finding.priority)} **${finding.priority}**`;
+    const priority = `${this.priorityBadge(finding.priority)} **${finding.priority}**`;
 
     return [priority, category].join(CommentTexts.LABEL_SEPARATOR);
   }
 
   /** The heading of a finding of the summary: the priority with its badge and the title, or the title alone for a finding the judge could not judge. */
-  private static summaryHeading(finding: RankedFinding, title: string): string {
+  private summaryHeading(finding: RankedFinding, title: string): string {
     if ("judge_error" in finding) return `### ${title}`;
 
-    const priority = `${CommentTexts.priorityBadge(finding.priority)} ${finding.priority}`;
+    const priority = `${this.priorityBadge(finding.priority)} ${finding.priority}`;
 
     return `### ${[priority, title].join(CommentTexts.LABEL_SEPARATOR)}`;
   }
 
-  private static priorityBadge(priority: Priority): string {
+  private priorityBadge(priority: Priority): string {
     const badge: string | undefined = CommentTexts.PRIORITY_BADGES[priority];
 
     if (badge === undefined) throw new RangeError(`a finding has an unknown priority: ${String(priority)}`);
@@ -214,27 +213,27 @@ export class CommentTexts {
     return badge;
   }
 
-  private static place(finding: RankedFinding): string {
+  private place(finding: RankedFinding): string {
     const { file, start_line: start, end_line: end } = finding;
 
-    return SafeMarkdown.code(start === end ? `${file}:${start}` : `${file}:${start}-${end}`);
+    return safeCode(start === end ? `${file}:${start}` : `${file}:${start}-${end}`);
   }
 
-  private static reason(reason: string): string {
-    return SafeMarkdown.code(shortLine(reason, CommentTexts.MAX_REASON));
+  private reason(reason: string): string {
+    return safeCode(shortLine(reason, CommentTexts.MAX_REASON));
   }
 
   /** The text without the empty lines before it and the space after it. */
-  private static trimmed(text: string): string {
+  private trimmed(text: string): string {
     return text.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
   }
 
   private summaryItem(finding: RankedFinding): string {
-    const place = [CommentTexts.place(finding), CommentTexts.categoryName(finding)].join(CommentTexts.LABEL_SEPARATOR);
+    const place = [this.place(finding), this.categoryName(finding)].join(CommentTexts.LABEL_SEPARATOR);
     const body = this.fitted(finding.body, CommentTexts.MAX_SUMMARY_BODY);
 
-    return CommentTexts.joined([
-      CommentTexts.summaryHeading(finding, this.title(finding).text),
+    return this.joined([
+      this.summaryHeading(finding, this.title(finding).text),
       place,
       body.text,
       this.question(finding),
@@ -244,7 +243,7 @@ export class CommentTexts {
 
   /** The note that counts the findings the summary does not show, after a rule. */
   private omittedNote(omitted: number): string {
-    return CommentTexts.joined(CommentTexts.ruled(this.words.omitted(omitted)));
+    return this.joined(this.ruled(this.words.omitted(omitted)));
   }
 
   /**
@@ -288,7 +287,7 @@ export class CommentTexts {
     const short = cut(line, CommentTexts.MAX_TITLE);
 
     return {
-      text: SafeMarkdown.line(short.cut ? `${short.text}${CommentTexts.TITLE_CUT}` : short.text),
+      text: safeLine(short.cut ? `${short.text}${CommentTexts.TITLE_CUT}` : short.text),
       cut: short.cut,
     };
   }
@@ -305,7 +304,7 @@ export class CommentTexts {
     const heading = this.words.fix;
     const fitted = this.fitted(fix, CommentTexts.MAX_FIX - heading.length - CommentTexts.PARAGRAPH.length);
 
-    return { text: CommentTexts.joined([heading, fitted.text]), cut: fitted.cut };
+    return { text: this.joined([heading, fitted.text]), cut: fitted.cut };
   }
 
   /**
@@ -313,8 +312,8 @@ export class CommentTexts {
    * the longest start of it is kept that, made safe, leaves room for the note.
    */
   private fitted(text: string, room: number): CutText {
-    const source = CommentTexts.trimmed(text);
-    const whole = SafeMarkdown.block(source);
+    const source = this.trimmed(text);
+    const whole = safeBlock(source);
 
     if (whole.length <= room) return { text: whole, cut: false };
 
@@ -328,14 +327,14 @@ export class CommentTexts {
     while (tooLong - fits > 1) {
       const middle = Math.floor((fits + tooLong) / 2);
 
-      if (CommentTexts.start(source, middle).length <= left) fits = middle;
+      if (this.start(source, middle).length <= left) fits = middle;
       else tooLong = middle;
     }
 
-    return { text: CommentTexts.joined([CommentTexts.start(source, fits), this.words.cut]), cut: true };
+    return { text: this.joined([this.start(source, fits), this.words.cut]), cut: true };
   }
 
-  private static start(source: string, length: number): string {
-    return SafeMarkdown.block(cut(source, length).text.trimEnd());
+  private start(source: string, length: number): string {
+    return safeBlock(cut(source, length).text.trimEnd());
   }
 }

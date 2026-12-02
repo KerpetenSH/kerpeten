@@ -17,7 +17,7 @@ function numbered(count: number, tag = "line"): string {
 }
 
 describe("the lines a comment can sit on", () => {
-  const lines = CommentableLines.of(PATCH);
+  const lines = new CommentableLines(PATCH);
 
   test("every new line of a hunk counts, a changed line and a context line alike", () => {
     expect(lines.holds("src/a.ts", 6, 6)).toBe(true);
@@ -70,7 +70,7 @@ describe("the lines a comment can sit on", () => {
   test("a file that was only renamed and a file that is not in the patch hold nothing", () => {
     expect(lines.holds("moved-here.ts", 1, 1)).toBe(false);
     expect(lines.holds("src/untouched.ts", 1, 1)).toBe(false);
-    expect(CommentableLines.of("").holds("src/a.ts", 1, 1)).toBe(false);
+    expect(new CommentableLines("").holds("src/a.ts", 1, 1)).toBe(false);
   });
 
   test("a hunk that only removes lines adds no line", () => {
@@ -88,7 +88,7 @@ describe("the lines a comment can sit on", () => {
       "",
     ].join("\n");
 
-    const removed = CommentableLines.of(removal);
+    const removed = new CommentableLines(removal);
 
     expect(removed.holds("x.ts", 4, 4)).toBe(false);
     expect(removed.holds("x.ts", 5, 5)).toBe(false);
@@ -110,7 +110,7 @@ describe("the lines a comment can sit on", () => {
       "",
     ].join("\n");
 
-    const read = CommentableLines.of(tricky);
+    const read = new CommentableLines(tricky);
 
     expect(read.holds("notes.md", 1, 3)).toBe(true);
     expect(read.holds("notes.md", 50, 50)).toBe(false);
@@ -120,9 +120,12 @@ describe("the lines a comment can sit on", () => {
   test("a patch that is not whole is refused", () => {
     const head = "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n";
 
-    expect(() => CommentableLines.of(`${head}@@ -1,2 +1,3 @@\n one\n`)).toThrow("diff ended inside a hunk");
-    expect(() => CommentableLines.of(`${head}@@ nonsense @@\n`)).toThrow("malformed hunk header");
-    expect(() => CommentableLines.of(`${head}@@ -1,2 +1,2 @@\n one\nstray\n`)).toThrow("unexpected line inside a hunk");
+    expect(() => new CommentableLines(`${head}@@ -1,2 +1,3 @@\n one\n`)).toThrow("diff ended inside a hunk");
+    expect(() => new CommentableLines(`${head}@@ nonsense @@\n`)).toThrow("malformed hunk header");
+
+    expect(() => new CommentableLines(`${head}@@ -1,2 +1,2 @@\n one\nstray\n`)).toThrow(
+      "unexpected line inside a hunk",
+    );
   });
 
   test("reads the patch git makes: two hunks, a rename, an added, a deleted and a quoted file, a file without a last line end", async () => {
@@ -154,7 +157,7 @@ describe("the lines a comment can sit on", () => {
 
     const head = commit(repo, "change");
     const diff = await runComponent(GitDiff, { repo });
-    const read = CommentableLines.of((await diff.between(base, head)).patch);
+    const read = new CommentableLines((await diff.between(base, head)).patch);
 
     expect(read.holds("src/a.ts", 2, 9)).toBe(true);
     expect(read.holds("src/a.ts", 1, 2)).toBe(false);

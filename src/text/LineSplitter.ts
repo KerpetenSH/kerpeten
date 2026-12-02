@@ -12,12 +12,6 @@ export class LineSplitter {
     this.maxChars = maxChars;
   }
 
-  public static split(text: string): string[] {
-    const splitter = new LineSplitter();
-
-    return [...splitter.push(text), ...splitter.end()].map((line) => line.text);
-  }
-
   public push(text: string): SplitLine[] {
     let chunk = text;
 

@@ -8,13 +8,13 @@ import { Git } from "../../../capability/git/Git.ts";
 import { GitDiff } from "../../../capability/git/GitDiff.ts";
 import { changedPaths } from "../../../capability/git/git-utils.ts";
 import { HeadCommit } from "../../../capability/git/HeadCommit.ts";
-import { PlatformWords } from "../../../capability/platform/PlatformWords.ts";
+import { platformWords } from "../../../capability/platform/platform-utils.ts";
 import { Prompts } from "../../../harnesses/Prompts.ts";
 import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
 import type { DiscussedFinding } from "../../../harnesses/review/types/review.ts";
 import { ChangeFilter } from "../../../layer/change/ChangeFilter.ts";
 import { errorMessage } from "../../../text/text-utils.ts";
-import { ReviewReport } from "../ReviewReport.ts";
+import { emptyReport } from "../review-utils.ts";
 import type { ReportBasis, ReviewChange, ReviewedMergeRequest } from "../types/review-workflow.ts";
 import type { MergeRequestStep } from "./MergeRequestStep.ts";
 
@@ -72,7 +72,7 @@ export class ChangeStep extends FlowStepBase {
 
   private otherCommitMessage(mergeRequest: ReviewedMergeRequest, head: string): string {
     const { number } = mergeRequest;
-    const words = PlatformWords.of(mergeRequest.kind);
+    const words = platformWords(mergeRequest.kind);
 
     return `HEAD is at ${head} but ${words.noun} ${number} is at ${mergeRequest.headSha}; the review is of the ${words.noun}'s last commit, so run \`${words.checkoutCommand(number)}\`, or push your commits, and run again`;
   }
@@ -136,7 +136,7 @@ export class ChangeStep extends FlowStepBase {
     if (changes.patch.trim() === "") {
       log.info("nothing to review", { base: baseSha, head, skipped_files: changes.skipped.length });
 
-      return this.end(ReviewReport.empty(basis));
+      return this.end(emptyReport(basis));
     }
 
     const described = mergeRequest !== undefined && mergeRequest.description.trim() !== "";
@@ -172,7 +172,7 @@ export class ChangeStep extends FlowStepBase {
 
   private async mergeRequestBase(mergeRequest: ReviewedMergeRequest, head: string): Promise<string> {
     const { baseSha, number } = mergeRequest;
-    const { noun } = PlatformWords.of(mergeRequest.kind);
+    const { noun } = platformWords(mergeRequest.kind);
 
     if (!(await this.git.hasCommit(baseSha))) {
       throw new ReviewInputError(

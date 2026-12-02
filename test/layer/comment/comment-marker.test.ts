@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { CommentMarker } from "../../../src/layer/comment/CommentMarker.ts";
+import {
+  findingCommentMarker,
+  readCommentMarker,
+  summaryCommentMarker,
+} from "../../../src/layer/comment/comment-utils.ts";
 import { HEAD, OTHER_HEAD } from "./comment-utils.ts";
 
 const PATHS = [
@@ -18,22 +23,22 @@ const PATHS = [
 
 describe("comment marker", () => {
   test("a finding marker is one HTML comment with the version, the commit, the path as base64url and the lines", () => {
-    expect(CommentMarker.finding(HEAD, "src/a.ts", 2, 4).line()).toBe(
+    expect(findingCommentMarker(HEAD, "src/a.ts", 2, 4).line()).toBe(
       `<!-- kerpeten:finding v1 head=${HEAD} file=c3JjL2EudHM lines=2-4 -->`,
     );
   });
 
   test("a summary marker is one HTML comment with the version and the commit", () => {
-    expect(CommentMarker.summary(HEAD).line()).toBe(`<!-- kerpeten:summary v1 head=${HEAD} -->`);
+    expect(summaryCommentMarker(HEAD).line()).toBe(`<!-- kerpeten:summary v1 head=${HEAD} -->`);
   });
 
   test("what is written is read back the same, whatever the path holds", () => {
     for (const file of PATHS) {
-      const line = CommentMarker.finding(HEAD, file, 7, 123456).line();
+      const line = findingCommentMarker(HEAD, file, 7, 123456).line();
 
       expect(line).toMatch(/^<!-- kerpeten:finding v1 head=a{40} file=[A-Za-z0-9_-]+ lines=7-123456 -->$/);
 
-      expect(CommentMarker.read(`Some text.\n\n${line}`)?.mark).toEqual({
+      expect(readCommentMarker(`Some text.\n\n${line}`)?.mark).toEqual({
         kind: "finding",
         version: 1,
         headSha: HEAD,
@@ -43,7 +48,7 @@ describe("comment marker", () => {
       });
     }
 
-    expect(CommentMarker.read(`## Review\n\n${CommentMarker.summary(OTHER_HEAD).line()}\n`)?.mark).toEqual({
+    expect(readCommentMarker(`## Review\n\n${summaryCommentMarker(OTHER_HEAD).line()}\n`)?.mark).toEqual({
       kind: "summary",
       version: 1,
       headSha: OTHER_HEAD,
@@ -51,24 +56,24 @@ describe("comment marker", () => {
   });
 
   test("the marker is read only as the last line that is not empty", () => {
-    const real = CommentMarker.finding(HEAD, "src/a.ts", 2, 4).line();
-    const fake = CommentMarker.finding(OTHER_HEAD, "src/fake.ts", 9, 9).line();
+    const real = findingCommentMarker(HEAD, "src/a.ts", 2, 4).line();
+    const fake = findingCommentMarker(OTHER_HEAD, "src/fake.ts", 9, 9).line();
 
-    expect(CommentMarker.read(real)?.mark.headSha).toBe(HEAD);
-    expect(CommentMarker.read(`text\n${real}\n\n  \n\t\n`)?.mark.headSha).toBe(HEAD);
-    expect(CommentMarker.read(`text\r\n${real}\r\n`)?.mark.headSha).toBe(HEAD);
-    expect(CommentMarker.read(`text\r${real}\r`)?.mark.headSha).toBe(HEAD);
-    expect(CommentMarker.read(`${fake}\ntext\n${real}`)?.mark).toEqual(CommentMarker.read(real)?.mark);
-    expect(CommentMarker.read(`${real}\nlast words`)).toBeUndefined();
-    expect(CommentMarker.read(`${real}\n${fake}`)?.mark.headSha).toBe(OTHER_HEAD);
-    expect(CommentMarker.read("")).toBeUndefined();
-    expect(CommentMarker.read("\n\n")).toBeUndefined();
-    expect(CommentMarker.read("an ordinary comment")).toBeUndefined();
+    expect(readCommentMarker(real)?.mark.headSha).toBe(HEAD);
+    expect(readCommentMarker(`text\n${real}\n\n  \n\t\n`)?.mark.headSha).toBe(HEAD);
+    expect(readCommentMarker(`text\r\n${real}\r\n`)?.mark.headSha).toBe(HEAD);
+    expect(readCommentMarker(`text\r${real}\r`)?.mark.headSha).toBe(HEAD);
+    expect(readCommentMarker(`${fake}\ntext\n${real}`)?.mark).toEqual(readCommentMarker(real)?.mark);
+    expect(readCommentMarker(`${real}\nlast words`)).toBeUndefined();
+    expect(readCommentMarker(`${real}\n${fake}`)?.mark.headSha).toBe(OTHER_HEAD);
+    expect(readCommentMarker("")).toBeUndefined();
+    expect(readCommentMarker("\n\n")).toBeUndefined();
+    expect(readCommentMarker("an ordinary comment")).toBeUndefined();
   });
 
   test("the last line must be the marker as a whole, written the one way the writer writes it", () => {
-    const real = CommentMarker.finding(HEAD, "src/a.ts", 2, 4).line();
-    const summary = CommentMarker.summary(HEAD).line();
+    const real = findingCommentMarker(HEAD, "src/a.ts", 2, 4).line();
+    const summary = summaryCommentMarker(HEAD).line();
 
     const refused = [
       `text ${real}`,
@@ -102,19 +107,19 @@ describe("comment marker", () => {
       `<!-- kerpeten:summary v1 head=${HEAD} lines=1-2 -->`,
     ];
 
-    for (const line of refused) expect({ line, read: CommentMarker.read(line) }).toEqual({ line, read: undefined });
+    for (const line of refused) expect({ line, read: readCommentMarker(line) }).toEqual({ line, read: undefined });
   });
 
   test("the writer refuses what the reader could not give back", () => {
-    expect(() => CommentMarker.finding("main", "a.ts", 1, 1)).toThrow("a commit of 40 hex characters");
-    expect(() => CommentMarker.finding(HEAD.toUpperCase(), "a.ts", 1, 1)).toThrow("a commit of 40 hex characters");
-    expect(() => CommentMarker.summary(`${HEAD}0`)).toThrow("a commit of 40 hex characters");
-    expect(() => CommentMarker.finding(HEAD, "", 1, 1)).toThrow("cannot hold the path");
-    expect(() => CommentMarker.finding(HEAD, "half \ud83d pair", 1, 1)).toThrow("cannot hold the path");
-    expect(() => CommentMarker.finding(HEAD, "a.ts", 0, 1)).toThrow("cannot hold the lines 0-1");
-    expect(() => CommentMarker.finding(HEAD, "a.ts", 3, 2)).toThrow("cannot hold the lines 3-2");
-    expect(() => CommentMarker.finding(HEAD, "a.ts", 1.5, 2)).toThrow("cannot hold the lines");
-    expect(() => CommentMarker.finding(HEAD, "a.ts", 1, 1_000_000_000)).toThrow("cannot hold the lines");
-    expect(CommentMarker.finding(HEAD, "a.ts", 1, CommentMarker.MAX_LINE).line()).toContain("lines=1-999999999 -->");
+    expect(() => findingCommentMarker("main", "a.ts", 1, 1)).toThrow("a commit of 40 hex characters");
+    expect(() => findingCommentMarker(HEAD.toUpperCase(), "a.ts", 1, 1)).toThrow("a commit of 40 hex characters");
+    expect(() => summaryCommentMarker(`${HEAD}0`)).toThrow("a commit of 40 hex characters");
+    expect(() => findingCommentMarker(HEAD, "", 1, 1)).toThrow("cannot hold the path");
+    expect(() => findingCommentMarker(HEAD, "half \ud83d pair", 1, 1)).toThrow("cannot hold the path");
+    expect(() => findingCommentMarker(HEAD, "a.ts", 0, 1)).toThrow("cannot hold the lines 0-1");
+    expect(() => findingCommentMarker(HEAD, "a.ts", 3, 2)).toThrow("cannot hold the lines 3-2");
+    expect(() => findingCommentMarker(HEAD, "a.ts", 1.5, 2)).toThrow("cannot hold the lines");
+    expect(() => findingCommentMarker(HEAD, "a.ts", 1, 1_000_000_000)).toThrow("cannot hold the lines");
+    expect(findingCommentMarker(HEAD, "a.ts", 1, CommentMarker.MAX_LINE).line()).toContain("lines=1-999999999 -->");
   });
 });

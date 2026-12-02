@@ -33,6 +33,6 @@ export class OriginProject {
       );
     }
 
-    return RemoteProject.parse(url);
+    return new RemoteProject(url);
   }
 }

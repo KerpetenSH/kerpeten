@@ -3,6 +3,7 @@ import { contextSpec, HarnessWiring, harnessSpec } from "@kerpetensh/harness-kit
 import { PermissionGroups } from "../../../src/capability/PermissionGroups.ts";
 import { JudgeContext } from "../../../src/harnesses/judge/JudgeContext.ts";
 import { JudgeHarness } from "../../../src/harnesses/judge/JudgeHarness.ts";
+import { judgeFileDiff } from "../../../src/harnesses/judge/judge-utils.ts";
 import { judgeOutput } from "../../../src/harnesses/judge/schemas/judge-output-schema.ts";
 import type { JudgeOutput, JudgeRequest } from "../../../src/harnesses/judge/types/judge.ts";
 import { ReviewerHarness } from "../../../src/harnesses/review/ReviewerHarness.ts";
@@ -144,8 +145,8 @@ describe("judge input", () => {
       "",
     ].join("\n");
 
-    expect(JudgeContext.fileDiff(`${sectionB}${renamed}`, "src/a.ts")).toEqual({ text: renamed, found: true });
-    expect(JudgeContext.fileDiff(renamed, "src/old.ts").found).toBe(false);
+    expect(judgeFileDiff(`${sectionB}${renamed}`, "src/a.ts")).toEqual({ text: renamed, found: true });
+    expect(judgeFileDiff(renamed, "src/old.ts").found).toBe(false);
   });
 
   test("a large file diff is cut at its cap and the cut is noted", () => {

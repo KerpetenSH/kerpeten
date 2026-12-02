@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
-import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
+import { runKerpeten } from "../../src/app/app-utils.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
 import { FakeGitHub } from "../capability/platform/FakeGitHub.ts";
 import {
@@ -185,7 +185,7 @@ async function run(
 
   const before = gitHub(bin).calls.length;
 
-  const code = await KerpetenApp.run(
+  const code = await runKerpeten(
     {
       io: { out: (line) => out.push(line), err: (line) => err.push(line) },
       env: { ...ENV, ...options.env, PATH: `${bin}:${process.env.PATH ?? ""}` },

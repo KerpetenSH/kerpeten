@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
+import { runKerpeten } from "../../src/app/app-utils.ts";
 
 const root = join(import.meta.dir, "..", "..");
 
@@ -9,7 +9,7 @@ describe("self-check", () => {
     const lines: string[] = [];
     const problems: string[] = [];
 
-    await KerpetenApp.run({ io: { out: (line) => lines.push(line), err: (line) => problems.push(line) }, env: {} }, [
+    await runKerpeten({ io: { out: (line) => lines.push(line), err: (line) => problems.push(line) }, env: {} }, [
       "self-check",
     ]);
 

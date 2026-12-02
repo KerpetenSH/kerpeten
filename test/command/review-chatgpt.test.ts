@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
-import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
+import { runKerpeten } from "../../src/app/app-utils.ts";
 import { plan, signIn, tempHome } from "../capability/chatgpt/chatgpt-utils.ts";
 import { FakeChatGpt } from "../capability/chatgpt/FakeChatGpt.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
@@ -71,7 +71,7 @@ async function review(
   const err: string[] = [];
   const path = process.env.PATH ?? "";
 
-  const code = await KerpetenApp.run(
+  const code = await runKerpeten(
     {
       io: { out: (line) => out.push(line), err: (line) => err.push(line) },
       env: { HOME: home, PATH: place.bin === undefined ? path : `${place.bin}:${path}`, KERPETEN_LOG_LEVEL: "debug" },

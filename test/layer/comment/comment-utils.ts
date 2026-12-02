@@ -1,6 +1,6 @@
 import type { JudgedFinding, JudgeErrorFields, ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
 import { CommentableLines } from "../../../src/layer/comment/CommentableLines.ts";
-import { CommentMarker } from "../../../src/layer/comment/CommentMarker.ts";
+import { findingCommentMarker } from "../../../src/layer/comment/comment-utils.ts";
 import type {
   CommentPlanInput,
   PlannedFinding,
@@ -135,7 +135,7 @@ export function planInput(
 ): CommentPlanInput {
   return {
     findings,
-    lines: CommentableLines.of(PATCH),
+    lines: new CommentableLines(PATCH),
     written: [],
     headSha: HEAD,
     reviewed: WHOLE_CHANGE,
@@ -148,7 +148,7 @@ export function planInput(
 export function writtenLine(file: string, startLine: number, endLine: number, headSha = HEAD): WrittenComment {
   return {
     kind: "line",
-    mark: CommentMarker.finding(headSha, file, startLine, endLine).mark,
+    mark: findingCommentMarker(headSha, file, startLine, endLine).mark,
     ref: "github:review_comment/1",
     author: "the-user",
   };
@@ -161,7 +161,7 @@ export function actions(findings: readonly PlannedFinding[]): string[] {
 
 /** The marker line of the line comment of `planned` at `HEAD`. */
 export function findingMarker(planned: RankedFinding, headSha = HEAD): string {
-  return CommentMarker.finding(headSha, planned.file, planned.start_line, planned.end_line).line();
+  return findingCommentMarker(headSha, planned.file, planned.start_line, planned.end_line).line();
 }
 
 /** The HTML a Markdown renderer makes of `text`. */

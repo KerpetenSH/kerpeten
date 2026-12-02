@@ -8,7 +8,7 @@ import type {
   SummaryWrite,
 } from "../../../../src/capability/platform/types/platform.ts";
 import type { JudgedFinding } from "../../../../src/harnesses/review/types/review.ts";
-import { CommentMarker } from "../../../../src/layer/comment/CommentMarker.ts";
+import { findingCommentMarker, summaryCommentMarker } from "../../../../src/layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../../src/layer/comment/types/comment.ts";
 import { CommentPlanStep } from "../../../../src/workflow/review/step/CommentPlanStep.ts";
 import { CommentWriteStep } from "../../../../src/workflow/review/step/CommentWriteStep.ts";
@@ -134,14 +134,14 @@ describe("comment write flow step", () => {
           startLine: 2,
           endLine: 2,
           body: plan?.lineComments[0]?.body ?? "",
-          marker: CommentMarker.finding(head, "src/a.ts", 2, 2).line(),
+          marker: findingCommentMarker(head, "src/a.ts", 2, 2).line(),
         },
         {
           file: "src/a.ts",
           startLine: 1,
           endLine: 1,
           body: plan?.lineComments[1]?.body ?? "",
-          marker: CommentMarker.finding(head, "src/a.ts", 1, 1).line(),
+          marker: findingCommentMarker(head, "src/a.ts", 1, 1).line(),
         },
       ],
     });
@@ -274,14 +274,14 @@ describe("comment write flow step", () => {
     return [
       {
         kind: "line",
-        mark: CommentMarker.finding(other, "src/a.ts", 2, 2).mark,
+        mark: findingCommentMarker(other, "src/a.ts", 2, 2).mark,
         ref: "github:review_comment/5",
         author,
       },
-      { kind: "general", mark: CommentMarker.summary(head).mark, ref: "github:review/6", author },
-      { kind: "line", mark: CommentMarker.summary(head).mark, ref: "github:review_comment/7", author },
-      { kind: "general", mark: CommentMarker.summary(other).mark, ref: "github:issue_comment/77", author },
-      { kind: "general", mark: CommentMarker.summary(head).mark, ref: "github:issue_comment/78", author },
+      { kind: "general", mark: summaryCommentMarker(head).mark, ref: "github:review/6", author },
+      { kind: "line", mark: summaryCommentMarker(head).mark, ref: "github:review_comment/7", author },
+      { kind: "general", mark: summaryCommentMarker(other).mark, ref: "github:issue_comment/77", author },
+      { kind: "general", mark: summaryCommentMarker(head).mark, ref: "github:issue_comment/78", author },
     ];
   }
 

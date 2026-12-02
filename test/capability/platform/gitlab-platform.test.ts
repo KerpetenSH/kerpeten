@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PermissionGroupSet, Run } from "@kerpetensh/harness-kit";
+import { startKerpeten } from "../../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { GitLabPlatform } from "../../../src/capability/platform/GitLabPlatform.ts";
 import { JsonLines } from "../../../src/capability/platform/JsonLines.ts";
@@ -923,7 +924,7 @@ describe("GitLab platform: the environment of glab", () => {
       UNSET: undefined,
     };
 
-    const { app } = await KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env }, COMPONENTS);
+    const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env }, COMPONENTS);
 
     try {
       const glabCommand = fakeGlab(
@@ -957,25 +958,25 @@ describe("GitLab platform: the environment of glab", () => {
 
 describe("JSON lines", () => {
   test("lines that are whole give their entries in order", () => {
-    expect(JsonLines.read('{"a":1}\n[2]\n3\n')).toMatchObject({ items: [{ a: 1 }, [2], 3], whole: true });
+    expect(new JsonLines('{"a":1}\n[2]\n3\n')).toMatchObject({ items: [{ a: 1 }, [2], 3], whole: true });
 
-    expect(JsonLines.read('{"body":"a line\\nbreak and a ] }"}\n')).toMatchObject({
+    expect(new JsonLines('{"body":"a line\\nbreak and a ] }"}\n')).toMatchObject({
       items: [{ body: "a line\nbreak and a ] }" }],
       whole: true,
     });
 
-    expect(JsonLines.read("")).toMatchObject({ items: [], whole: true });
+    expect(new JsonLines("")).toMatchObject({ items: [], whole: true });
   });
 
   test("a text that does not end in a newline keeps the lines before its tail and is not whole", () => {
-    expect(JsonLines.read('{"a":1}\n{"b":2')).toMatchObject({ items: [{ a: 1 }], whole: false });
-    expect(JsonLines.read('{"a":1}\n{"message":"502 Bad Gateway"}')).toMatchObject({ items: [{ a: 1 }], whole: false });
-    expect(JsonLines.read('{"a":1}')).toMatchObject({ items: [], whole: false });
+    expect(new JsonLines('{"a":1}\n{"b":2')).toMatchObject({ items: [{ a: 1 }], whole: false });
+    expect(new JsonLines('{"a":1}\n{"message":"502 Bad Gateway"}')).toMatchObject({ items: [{ a: 1 }], whole: false });
+    expect(new JsonLines('{"a":1}')).toMatchObject({ items: [], whole: false });
   });
 
   test("a line that is no JSON is left out and the text is not whole", () => {
-    expect(JsonLines.read('{"a":1}\n<html>\n{"b":2}\n')).toMatchObject({ items: [{ a: 1 }, { b: 2 }], whole: false });
-    expect(JsonLines.read('{"a":1}\n\n')).toMatchObject({ items: [{ a: 1 }], whole: false });
-    expect(JsonLines.read('\u001b[1m{\u001b[0m"a":1}\n')).toMatchObject({ items: [], whole: false });
+    expect(new JsonLines('{"a":1}\n<html>\n{"b":2}\n')).toMatchObject({ items: [{ a: 1 }, { b: 2 }], whole: false });
+    expect(new JsonLines('{"a":1}\n\n')).toMatchObject({ items: [{ a: 1 }], whole: false });
+    expect(new JsonLines('\u001b[1m{\u001b[0m"a":1}\n')).toMatchObject({ items: [], whole: false });
   });
 });

@@ -3,7 +3,7 @@ import { WorkflowEnd } from "@kerpetensh/harness-kit";
 import type { KerpetenConfig } from "../../../../src/capability/config/types/config.ts";
 import { PlatformChoice } from "../../../../src/capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../../src/capability/platform/PlatformError.ts";
-import { CommentMarker } from "../../../../src/layer/comment/CommentMarker.ts";
+import { findingCommentMarker, summaryCommentMarker } from "../../../../src/layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../../src/layer/comment/types/comment.ts";
 import { ChangeStep } from "../../../../src/workflow/review/step/ChangeStep.ts";
 import { ReviewScopeStep } from "../../../../src/workflow/review/step/ReviewScopeStep.ts";
@@ -46,7 +46,7 @@ function branch(): { repo: string; base: string; first: string; second: string }
 
 /** A summary comment of Kerpeten in the conversation, written by `author`, whose marker names `sha`. */
 function summary(sha: string, author: string | null = ME, ref = SUMMARY_REF): WrittenComment {
-  return { kind: "general", mark: CommentMarker.summary(sha).mark, ref, author };
+  return { kind: "general", mark: summaryCommentMarker(sha).mark, ref, author };
 }
 
 /**
@@ -176,7 +176,7 @@ describe("review scope flow step: the whole change", () => {
     const copies = [
       summary(first, ME, "github:review/6"),
       { ...summary(first, ME, "github:review_comment/7"), kind: "line" as const },
-      { ...summary(first), mark: CommentMarker.finding(first, "src/a.ts", 1, 1).mark },
+      { ...summary(first), mark: findingCommentMarker(first, "src/a.ts", 1, 1).mark },
     ];
 
     const { added, accountReads } = await scope(repo, base, copies);

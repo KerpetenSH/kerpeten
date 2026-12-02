@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CandidateFilter } from "../../../src/harnesses/review/CandidateFilter.ts";
 import { checkCandidate, normalizeFindingPath } from "../../../src/harnesses/review/review-utils.ts";
 import type { ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
-import { LineSplitter } from "../../../src/text/LineSplitter.ts";
+import { splitLines } from "../../../src/text/text-utils.ts";
 
 const finding = (start: number, end: number): ReviewerFinding => ({
   file: "src/a.ts",
@@ -31,12 +31,12 @@ describe("finding paths", () => {
 });
 
 describe("candidate check", () => {
-  const lines = LineSplitter.split("﻿one\r\ntwo\n\n   \nfive\n");
+  const lines = splitLines("﻿one\r\ntwo\n\n   \nfive\n");
 
   test("splits lines without a phantom last line", () => {
     expect(lines).toEqual(["one", "two", "", "   ", "five"]);
-    expect(LineSplitter.split("")).toEqual([]);
-    expect(LineSplitter.split("a")).toEqual(["a"]);
+    expect(splitLines("")).toEqual([]);
+    expect(splitLines("a")).toEqual(["a"]);
   });
 
   test("keeps a range inside the file", () => {

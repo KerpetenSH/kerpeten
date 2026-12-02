@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { GitHubWriteAnswer } from "../../../src/capability/platform/GitHubWriteAnswer.ts";
+import { githubWriteAnswer } from "../../../src/capability/platform/platform-utils.ts";
 import { RemoteProject } from "../../../src/capability/platform/RemoteProject.ts";
 import type { PlatformRead } from "../../../src/capability/platform/types/platform.ts";
 import { GITHUB_ORIGIN } from "./platform-utils.ts";
 
-const project = RemoteProject.parse(GITHUB_ORIGIN);
+const project = new RemoteProject(GITHUB_ORIGIN);
 
 const AGAIN = "run again: what is already written is not written a second time";
 
@@ -36,7 +37,7 @@ function answered(status: number, message: string): PlatformRead {
 }
 
 function answer(read: PlatformRead) {
-  return GitHubWriteAnswer.of(read, 12, project);
+  return githubWriteAnswer(read, 12, project);
 }
 
 describe("GitHub write answer", () => {

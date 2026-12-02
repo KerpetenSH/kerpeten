@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { LineSplitter } from "../../src/text/LineSplitter.ts";
+import { splitLines } from "../../src/text/text-utils.ts";
 import type { SplitLine } from "../../src/text/types/text.ts";
 
 function split(pieces: readonly string[], maxChars?: number): SplitLine[] {
@@ -9,7 +10,7 @@ function split(pieces: readonly string[], maxChars?: number): SplitLine[] {
 }
 
 describe("LineSplitter", () => {
-  test("gives the lines of LineSplitter.split however the text is cut into pieces", () => {
+  test("gives the lines of splitLines however the text is cut into pieces", () => {
     for (const text of [
       "",
       "a",
@@ -21,7 +22,7 @@ describe("LineSplitter", () => {
       "x\r\r\ny\n",
       "\u{1F600}\r\n\u{1F600}",
     ]) {
-      const whole = LineSplitter.split(text);
+      const whole = splitLines(text);
 
       for (let size = 1; size <= Math.max(1, text.length); size++) {
         const pieces: string[] = [];

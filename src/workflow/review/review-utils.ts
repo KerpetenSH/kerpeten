@@ -1,11 +1,12 @@
-import { CommentRef } from "../../capability/platform/CommentRef.ts";
 import { PlatformChoiceError } from "../../capability/platform/PlatformChoiceError.ts";
 import { PlatformError } from "../../capability/platform/PlatformError.ts";
+import { parseCommentRef } from "../../capability/platform/platform-utils.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
 import type { JudgedFinding } from "../../harnesses/review/types/review.ts";
-import { CommentMarker } from "../../layer/comment/CommentMarker.ts";
+import { readCommentMarker } from "../../layer/comment/comment-utils.ts";
 import type { ReviewedCommits, WrittenComment, WrittenSummary } from "../../layer/comment/types/comment.ts";
-import type { ReviewedChange } from "./types/review-workflow.ts";
+import { ReviewReport } from "./ReviewReport.ts";
+import type { ReportBasis, ReportHead, ReviewedChange, ReviewOutcome, ReviewResult } from "./types/review-workflow.ts";
 
 /**
  * Whether the judge could not judge any finding of a review that has findings: every one carries a judge error. Such
@@ -42,7 +43,7 @@ export function mergeRequestReadError(number: number, error: unknown): unknown {
 export function summaryComments(written: readonly WrittenComment[]): WrittenSummary[] {
   return written.filter(
     (comment): comment is WrittenSummary =>
-      comment.mark.kind === "summary" && comment.kind === "general" && CommentRef.parse(comment.ref).inConversation,
+      comment.mark.kind === "summary" && comment.kind === "general" && parseCommentRef(comment.ref).inConversation,
   );
 }
 
@@ -52,10 +53,83 @@ export function summaryComments(written: readonly WrittenComment[]): WrittenSumm
  * of a person.
  */
 export function isOwnComment(text: string): boolean {
-  return CommentMarker.read(text) !== undefined;
+  return readCommentMarker(text) !== undefined;
 }
 
 /** The commits the run reviewed, as the summary comment tells them: from which commit, and whether incrementally. */
 export function reviewedCommits(reviewed: ReviewedChange): ReviewedCommits {
   return { fromSha: reviewed.fromSha, incremental: reviewed.scope.kind === "incremental" };
+}
+
+/**
+ * The basis of the report of a run that reviews the part `reviewed` of `change`: with its scope, and with the
+ * reviewed and the skipped files of that part.
+ */
+export function reportBasis(change: ReportBasis, reviewed: ReviewedChange): ReportBasis {
+  const { baseSha, headSha, promptVersion, mergeRequest } = change;
+
+  return {
+    baseSha,
+    headSha,
+    changedFiles: reviewed.changedFiles,
+    skippedFiles: reviewed.skippedFiles,
+    promptVersion,
+    ...(mergeRequest === undefined ? {} : { mergeRequest }),
+    scope: reviewed.scope,
+  };
+}
+
+export function emptyReport(basis: ReportBasis): ReviewResult {
+  return {
+    ...reportHead(basis),
+    findings: [],
+    partial: false,
+    parts: [],
+    notReviewed: [],
+    usage: [],
+    toolCalls: 0,
+    judgeToolCalls: 0,
+  };
+}
+
+export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): ReviewResult {
+  const { review, candidates, judged, findings, commentWrite } = outcome;
+  const commentPlan = commentWrite?.plan ?? outcome.commentPlan;
+
+  const partialReason = review.partialReason ?? judged?.partialReason;
+
+  return {
+    ...reportHead(basis),
+    findings: commentPlan?.findings ?? findings,
+    ...(commentPlan === undefined ? {} : { commentPlan }),
+    ...(commentWrite === undefined ? {} : { unwritten: commentWrite.failures }),
+    dropped: candidates.dropped,
+    clipped: candidates.clipped,
+    partial: partialReason !== undefined || review.notReviewed.length > 0,
+    ...(partialReason === undefined ? {} : { partialReason }),
+    ...(review.partialReason === undefined ? {} : { reviewerPartialReason: review.partialReason }),
+    ...(judged?.partialReason === undefined ? {} : { judgePartialReason: judged.partialReason }),
+    parts: review.parts,
+    notReviewed: review.notReviewed,
+    ...(review.completed ? {} : { failure: review.error ?? "no structured result" }),
+    usage: judged === undefined ? [review.usage] : [review.usage, judged.usage],
+    toolCalls: review.toolCalls,
+    judgeToolCalls: judged?.toolCalls ?? 0,
+  };
+}
+
+function reportHead(basis: ReportBasis): ReportHead {
+  const { baseSha, headSha, changedFiles, skippedFiles, promptVersion, mergeRequest } = basis;
+
+  return {
+    baseSha,
+    headSha,
+    changedFiles,
+    skippedFiles,
+    dropped: {},
+    clipped: 0,
+    promptVersion,
+    scope: basis.scope ?? ReviewReport.WHOLE_CHANGE,
+    ...(mergeRequest === undefined ? {} : { mergeRequest }),
+  };
 }

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { type HarnessLogger, RunScope } from "@kerpetensh/harness-kit";
-import { DiffCuts } from "../../../src/harnesses/review/DiffCuts.ts";
 import { ReviewerHarness } from "../../../src/harnesses/review/ReviewerHarness.ts";
 import { ReviewerPool } from "../../../src/harnesses/review/ReviewerPool.ts";
+import { unreadDiff } from "../../../src/harnesses/review/review-utils.ts";
 import type {
   ReviewerFinding,
   ReviewerStageBase,
@@ -314,7 +314,7 @@ describe("reviewer flow step: a file whose diff is longer than the input limit",
     const big = bigGroup("src/big.ts", 70_000);
     const llm = byPart({});
     const stage = await review([big], options(llm));
-    const unread = DiffCuts.unread(big.group.patch, 400_000);
+    const unread = unreadDiff(big.group.patch, 400_000);
 
     expect(unread.lines?.to).toBe(70_000);
     expect(llm.contexts[0]).not.toContain("This review is split");

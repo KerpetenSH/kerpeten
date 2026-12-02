@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { CommentMarker } from "../../../src/layer/comment/CommentMarker.ts";
 import { CommentPlanner } from "../../../src/layer/comment/CommentPlanner.ts";
+import { findingCommentMarker, summaryCommentMarker } from "../../../src/layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../src/layer/comment/types/comment.ts";
 import { component } from "../../harnesses/harnesses-utils.ts";
 import {
@@ -135,19 +135,19 @@ describe("comment planner: findings that are already written", () => {
   });
 
   test("a marker in a comment that sits on no line, and a summary marker, make no duplicate", () => {
-    const finding66 = CommentMarker.finding(HEAD, "src/a.ts", 6, 6).mark;
+    const finding66 = findingCommentMarker(HEAD, "src/a.ts", 6, 6).mark;
     const general: WrittenComment = { kind: "general", mark: finding66, ref: "github:issue_comment/1", author: "ada" };
 
     const summaryOnLine: WrittenComment = {
       kind: "line",
-      mark: CommentMarker.summary(HEAD).mark,
+      mark: summaryCommentMarker(HEAD).mark,
       ref: REF,
       author: "ada",
     };
 
     const summary: WrittenComment = {
       kind: "general",
-      mark: CommentMarker.summary(HEAD).mark,
+      mark: summaryCommentMarker(HEAD).mark,
       ref: SUMMARY_REF,
       author: "ada",
     };

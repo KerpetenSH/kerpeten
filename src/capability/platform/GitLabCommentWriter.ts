@@ -2,10 +2,17 @@ import { Capability } from "@kerpetensh/harness-kit";
 import { CommentRef } from "./CommentRef.ts";
 import { GitLabCli } from "./GitLabCli.ts";
 import { GitLabDiffLines } from "./GitLabDiffLines.ts";
-import { GitLabWriteAnswer } from "./GitLabWriteAnswer.ts";
 import { LimitedOutput } from "./LimitedOutput.ts";
 import { PlatformError } from "./PlatformError.ts";
-import { gitlabFailure, gitlabStopped } from "./platform-utils.ts";
+import {
+  gitlabDoneAnswer,
+  gitlabDraftAnswer,
+  gitlabFailedWrite,
+  gitlabFailure,
+  gitlabNoteAnswer,
+  gitlabStopped,
+  parseCommentRef,
+} from "./platform-utils.ts";
 import {
   gitlabDiffFileSchema,
   gitlabDiffTargetSchema,
@@ -118,7 +125,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
 
   /** The ref of the summary note to update; a ref of another platform is refused. */
   private summaryRef(existing: string): CommentRef {
-    const ref = CommentRef.parse(existing);
+    const ref = parseCommentRef(existing);
 
     if (ref.platform !== "gitlab" || !ref.inConversation) {
       throw new RangeError(`the summary comment of a merge request is a note of it, which ${ref.text} is not`);
@@ -168,7 +175,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
     let lines: GitLabDiffLines;
 
     try {
-      lines = GitLabDiffLines.of(file.diff);
+      lines = new GitLabDiffLines(file.diff);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
 
@@ -353,11 +360,11 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
       GitLabCommentWriter.CREATE,
       "draft_notes/bulk_publish",
       undefined,
-      GitLabWriteAnswer.done,
+      gitlabDoneAnswer,
     );
 
     if (publish.kind !== "written") {
-      const failed = GitLabWriteAnswer.failure(publish);
+      const failed = gitlabFailedWrite(publish);
       const left = publish.kind === "unknown" ? [] : await this.remove(target, made);
 
       return {
@@ -383,18 +390,18 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
 
     const answer =
       ref === undefined
-        ? await this.send(target, GitLabCommentWriter.CREATE, "notes", { body }, GitLabWriteAnswer.note)
-        : await this.send(target, GitLabCommentWriter.UPDATE, `notes/${ref.id}`, { body }, GitLabWriteAnswer.note);
+        ? await this.send(target, GitLabCommentWriter.CREATE, "notes", { body }, gitlabNoteAnswer)
+        : await this.send(target, GitLabCommentWriter.UPDATE, `notes/${ref.id}`, { body }, gitlabNoteAnswer);
 
     if (answer.kind === "written") {
       return {
         kind: "written",
-        ref: CommentRef.of("gitlab", "note", answer.answer.id).text,
+        ref: new CommentRef("gitlab", "note", answer.answer.id).text,
         updated: ref !== undefined,
       };
     }
 
-    const failed = GitLabWriteAnswer.failure(answer);
+    const failed = gitlabFailedWrite(answer);
 
     return answer.kind === "denied" && ref !== undefined ? { kind: "refused", reason: failed.message } : failed;
   }
@@ -532,13 +539,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
 
       const request = { note: comment.body, position };
 
-      const answer = await this.send(
-        target,
-        GitLabCommentWriter.CREATE,
-        "draft_notes",
-        request,
-        GitLabWriteAnswer.draft,
-      );
+      const answer = await this.send(target, GitLabCommentWriter.CREATE, "draft_notes", request, gitlabDraftAnswer);
 
       if (answer.kind === "written") {
         placed[index] = { draft: answer.answer.id };
@@ -578,7 +579,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
         GitLabCommentWriter.REMOVE,
         `draft_notes/${draft}`,
         undefined,
-        GitLabWriteAnswer.done,
+        gitlabDoneAnswer,
       );
 
       if (removed.kind !== "written") reasons.push(removed.reason);
@@ -638,7 +639,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
       const id = found[position];
 
       if (id !== undefined) {
-        written.set(entry.index, { kind: "written", ref: CommentRef.of("gitlab", "note", id).text });
+        written.set(entry.index, { kind: "written", ref: new CommentRef("gitlab", "note", id).text });
       } else if (typeof still !== "string" && still.has(entry.draft)) {
         problems.push(...this.leftBehind(target, await this.remove(target, [entry.draft])));
 
@@ -650,7 +651,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
       } else {
         written.set(
           entry.index,
-          GitLabWriteAnswer.failure({
+          gitlabFailedWrite({
             kind: "unknown",
             reason: `GitLab published the drafts, but ${this.unfound(read.problems, still)}`,
           }),

@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { KerpetenApp } from "../app/KerpetenApp.ts";
+import { runKerpeten } from "../app/app-utils.ts";
 
 if (import.meta.main) {
   const io = {
@@ -7,5 +7,5 @@ if (import.meta.main) {
     err: (line: string) => process.stderr.write(`${line}\n`),
   };
 
-  process.exit(await KerpetenApp.run({ io, env: process.env }, process.argv.slice(2)));
+  process.exit(await runKerpeten({ io, env: process.env }, process.argv.slice(2)));
 }

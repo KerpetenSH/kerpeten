@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CommentMarker } from "../../../src/layer/comment/CommentMarker.ts";
+import { findingCommentMarker } from "../../../src/layer/comment/comment-utils.ts";
 import type { SummaryMark, WrittenComment, WrittenSummary } from "../../../src/layer/comment/types/comment.ts";
 import { summaryComments } from "../../../src/workflow/review/review-utils.ts";
 
@@ -7,7 +8,7 @@ const HEAD = "a".repeat(40);
 
 const SUMMARY: SummaryMark = { kind: "summary", version: CommentMarker.VERSION, headSha: HEAD };
 
-const FINDING = CommentMarker.finding(HEAD, "src/a.ts", 2, 2).mark;
+const FINDING = findingCommentMarker(HEAD, "src/a.ts", 2, 2).mark;
 
 /** A comment of Kerpeten of `kind` with the ref `ref` that ends with the summary's marker. */
 function marked(kind: WrittenComment["kind"], ref: string): WrittenSummary {

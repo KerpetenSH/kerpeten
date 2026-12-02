@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:tes
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
+import { runKerpeten } from "../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
 import { ConfigFileWriter } from "../../src/capability/config/ConfigFileWriter.ts";
 import { ConfigLoader } from "../../src/capability/config/ConfigLoader.ts";
@@ -74,7 +75,7 @@ async function init(run: InitRun): Promise<InitResult> {
   const out: string[] = [];
   const err: string[] = [];
 
-  const code = await KerpetenApp.run(
+  const code = await runKerpeten(
     {
       io: { out: (line) => out.push(line), err: (line) => err.push(line) },
       env: { HOME: run.home, PATH: run.path, ...run.env },
@@ -474,7 +475,7 @@ describe("kerpeten init", () => {
         { highWaterMark: 0 },
       );
 
-    const code = await KerpetenApp.run(
+    const code = await runKerpeten(
       {
         io: { out: (line) => out.push(line), err: () => {} },
         env: { HOME: tempHome(dirs), PATH: bin(true) },

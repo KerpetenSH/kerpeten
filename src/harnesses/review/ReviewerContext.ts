@@ -1,11 +1,8 @@
-import { Context, ContextBase, contextSpec } from "@kerpetensh/harness-kit";
-import type { SkippedFile } from "../../layer/change/types/change.ts";
-import { LineSplitter } from "../../text/LineSplitter.ts";
-import { cut, shortLine, terminalLine } from "../../text/text-utils.ts";
+import { Context, ContextBase } from "@kerpetensh/harness-kit";
+import { cut, splitLines } from "../../text/text-utils.ts";
 import { ToolLimits } from "../../tools/ToolLimits.ts";
+import { changedFilesBlock, discussedBlock, skippedFilesBlock } from "./review-utils.ts";
 import type {
-  DiscussedFinding,
-  ListBlock,
   PartCut,
   ReviewedSince,
   ReviewerContextSpec,
@@ -58,11 +55,11 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
     if (title.cut || description.cut) notes.push("merge request text cut");
     if (patch.cut) notes.push(`diff cut at ${this.spec.MAX_PATCH_CHARS} characters`);
 
-    const discussed = ReviewerContext.discussedBlock(request.known);
+    const discussed = discussedBlock(request.known);
 
     if (discussed.omitted > 0) notes.push(`${discussed.omitted} known findings left out`);
 
-    const changed = ReviewerContext.changedFilesBlock(request.changedFiles);
+    const changed = changedFilesBlock(request.changedFiles);
 
     if (changed.omitted > 0) notes.push(`${changed.omitted} changed files left out`);
 
@@ -70,11 +67,9 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
     const since = request.since === undefined ? [] : this.sinceBlock(request.since, notes);
 
     const part =
-      request.part === undefined
-        ? []
-        : ReviewerContext.partBlock(request.part, changed.omitted, request.changedFiles.length);
+      request.part === undefined ? [] : this.partBlock(request.part, changed.omitted, request.changedFiles.length);
 
-    const skipped = ReviewerContext.skippedFilesBlock(request.skippedFiles);
+    const skipped = skippedFilesBlock(request.skippedFiles);
 
     if (skipped.omitted > 0) notes.push(`${skipped.omitted} skipped files left out`);
 
@@ -131,82 +126,13 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
   }
 
   /**
-   * The limit the diff `patch` is cut at in the reviewer's input, or `undefined` when the whole diff fits. The part
-   * after the limit is not in the input, so a review of such a diff did not read all of it.
-   */
-  public static diffCutAt(patch: string): number | undefined {
-    const max = contextSpec(ReviewerContext).MAX_PATCH_CHARS;
-
-    return cut(patch, max).cut ? max : undefined;
-  }
-
-  public static discussedBlock(known: readonly DiscussedFinding[]): ListBlock {
-    const spec = contextSpec(ReviewerContext);
-    const lines: string[] = [];
-    let size = 0;
-
-    for (const item of known) {
-      if (lines.length >= spec.MAX_DISCUSSED_ITEMS) break;
-
-      const reason = item.reason === undefined ? "" : ` (marked as not a defect: ${shortLine(item.reason, 500)})`;
-      const line = `- known: ${shortLine(item.file, 500)}: ${shortLine(item.title, 500)}${reason}`;
-
-      if (size + line.length + 1 > spec.MAX_DISCUSSED_CHARS) break;
-
-      lines.push(line);
-      size += line.length + 1;
-    }
-
-    return { text: lines.length === 0 ? "(none)" : lines.join("\n"), omitted: known.length - lines.length };
-  }
-
-  public static changedFilesBlock(files: readonly string[]): ListBlock {
-    const spec = contextSpec(ReviewerContext);
-    const lines: string[] = [];
-    let size = 0;
-
-    for (const file of files) {
-      if (lines.length >= spec.MAX_CHANGED_FILES) break;
-
-      const added = lines.length === 0 ? file.length : file.length + 1;
-
-      if (size + added > spec.MAX_CHANGED_FILES_CHARS) break;
-
-      lines.push(file);
-      size += added;
-    }
-
-    return { text: lines.length === 0 ? "(none)" : lines.join("\n"), omitted: files.length - lines.length };
-  }
-
-  public static skippedFilesBlock(files: readonly SkippedFile[]): ListBlock {
-    const spec = contextSpec(ReviewerContext);
-    const lines: string[] = [];
-    let size = 0;
-
-    for (const file of files) {
-      if (lines.length >= spec.MAX_SKIPPED_FILES) break;
-
-      const line = `${terminalLine(file.path)} (${file.rule})`;
-      const added = lines.length === 0 ? line.length : line.length + 1;
-
-      if (size + added > spec.MAX_SKIPPED_FILES_CHARS) break;
-
-      lines.push(line);
-      size += added;
-    }
-
-    return { text: lines.length === 0 ? "(none)" : lines.join("\n"), omitted: files.length - lines.length };
-  }
-
-  /**
    * The note of one part of a split review: which part it is, that the diff below holds only the files of this part,
    * whether the changed files list every file of the change or `omitted` of the `total` changed files are left out at
    * the input limit, and what to read of a diff cut at the input limit. The note does not know whose files are left out,
    * so it names no part as their owner: the diff shows the paths of this part's files, and only a left-out file of
    * another part is hidden from the session.
    */
-  private static partBlock(part: ReviewerPart, omitted: number, total: number): readonly string[] {
+  private partBlock(part: ReviewerPart, omitted: number, total: number): readonly string[] {
     const listed =
       omitted > 0
         ? `The changed files are cut at the input limit, so ${omitted} of the ${total} changed files are not listed: the diff below shows the paths of the files of this part, and a file of another part that is not listed is not shown to this session at all`
@@ -219,11 +145,11 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
           ]
         : [];
 
-    return [...split, ...(part.cut === undefined ? [] : [ReviewerContext.cutNote(part.cut)]), ""];
+    return [...split, ...(part.cut === undefined ? [] : [this.cutNote(part.cut)]), ""];
   }
 
   /** What a part whose one file has a diff longer than the input limit is told about the part of the diff it cannot see. */
-  private static cutNote(cut: PartCut): string {
+  private cutNote(cut: PartCut): string {
     const head = `The diff of the file of this part is longer than the input limit, so the diff below is cut at ${cut.limit} characters.`;
 
     if (cut.lines === undefined) {
@@ -268,7 +194,7 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
 
     if (text.cut) notes.push(`${file.name} cut at ${max} characters`);
 
-    const lines = LineSplitter.split(text.text).map((line, index) => `${index + 1}\t${line}`);
+    const lines = splitLines(text.text).map((line, index) => `${index + 1}\t${line}`);
 
     const details = [
       ...(file.sameText.length === 0 ? [] : [`${file.sameText.join(" and ")} has the same text`]),

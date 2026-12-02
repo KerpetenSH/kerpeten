@@ -3,8 +3,12 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
-import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
-import { CommentMarker } from "../../src/layer/comment/CommentMarker.ts";
+import { runKerpeten } from "../../src/app/app-utils.ts";
+import {
+  findingCommentMarker,
+  readCommentMarker,
+  summaryCommentMarker,
+} from "../../src/layer/comment/comment-utils.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
 import {
   discussion,
@@ -180,7 +184,7 @@ async function run(
     fakeCli(bin, cli, { ...(cli === "gh" ? noComments(12) : noDiscussions(12)), ...answers }, options.before);
   }
 
-  const code = await KerpetenApp.run(
+  const code = await runKerpeten(
     {
       io: { out: (line) => out.push(line), err: (line) => err.push(line) },
       env: { ...ENV, ...options.env, PATH: answers === "not installed" ? bin : `${bin}:${process.env.PATH ?? ""}` },
@@ -806,7 +810,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
   test("a line comment with Kerpeten's marker for the same commit and lines, whoever wrote it, makes the finding already written", async () => {
     const { dir, base, head } = repo();
-    const marker = CommentMarker.finding(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
 
     const answers = {
       [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) },
@@ -846,7 +850,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
   test("a marker for another commit or other lines, one that does not end its comment and one in the conversation write nothing off", async () => {
     const { dir, base, head } = repo();
-    const marker = CommentMarker.finding(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
 
     const result = await run(
       dir,
@@ -855,8 +859,8 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
         [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) },
         [COMMENTS.comments]: {
           stdout: slurped([
-            lineComment(101, "octocat", `Earlier.\n${CommentMarker.finding(SHA_C, "src/a.ts", 2, 2).line()}`),
-            lineComment(102, "octocat", `Other lines.\n${CommentMarker.finding(head, "src/a.ts", 1, 2).line()}`),
+            lineComment(101, "octocat", `Earlier.\n${findingCommentMarker(SHA_C, "src/a.ts", 2, 2).line()}`),
+            lineComment(102, "octocat", `Other lines.\n${findingCommentMarker(head, "src/a.ts", 1, 2).line()}`),
             lineComment(103, "octocat", `${marker}\nI quote the marker and go on.`),
           ]),
         },
@@ -869,7 +873,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
             {
               id: 302,
               user: { login: "octocat" },
-              body: `## Kerpeten review\n\n${CommentMarker.summary(head).line()}`,
+              body: `## Kerpeten review\n\n${summaryCommentMarker(head).line()}`,
               created_at: "2026-11-21T10:00:00Z",
             },
           ]),
@@ -975,7 +979,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
   test("text of a model that tries to hide the note or forge a marker is made safe, and its control characters reach no output raw", async () => {
     const { dir, base, head } = repo();
-    const forged = CommentMarker.finding(SHA_C, "src/forged.ts", 9, 9).line();
+    const forged = findingCommentMarker(SHA_C, "src/forged.ts", 9, 9).line();
 
     const hostile = {
       ...finding,
@@ -1005,10 +1009,10 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     expect(control).toEqual([]);
 
     const [comment] = JSON.parse(json.out).comment_plan.line_comments;
-    const marker = CommentMarker.finding(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
 
     expect(comment.body.split("\n").slice(-2)).toEqual([NOTE, marker]);
-    expect(CommentMarker.read(comment.body)?.line()).toBe(marker);
+    expect(readCommentMarker(comment.body)?.line()).toBe(marker);
     expect(comment.body).toContain("\\<details>");
 
     expect(comment.body).toContain(
@@ -1635,7 +1639,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
 
   test("a note in the diff that ends with Kerpeten's marker makes the finding already written, by the marker alone and not by where GitLab says the note sits", async () => {
     const { dir, base, head } = repo(GITLAB_ORIGIN);
-    const marker = CommentMarker.finding(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
     const elsewhere = position({ new_path: "other.ts", old_path: "other.ts", new_line: 7, head_sha: SHA_C });
 
     const answers = {
@@ -1652,7 +1656,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
             }),
             note(103, { type: "DiffNote", body: "Agreed.", position: elsewhere }),
           ),
-          discussion("d3", note(104, { body: `## Kerpeten review\n\n${CommentMarker.summary(head).line()}` })),
+          discussion("d3", note(104, { body: `## Kerpeten review\n\n${summaryCommentMarker(head).line()}` })),
         ),
       },
     };
@@ -1689,7 +1693,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
 
   test("the marker in a note outside the diff, a marker for another commit, and a note on the finding's own line without a marker write nothing off", async () => {
     const { dir, base, head } = repo(GITLAB_ORIGIN);
-    const marker = CommentMarker.finding(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
     const onTheLine = position({ new_line: 2, head_sha: head, base_sha: base });
 
     const result = await run(
@@ -1705,7 +1709,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
               "d3",
               note(103, {
                 type: "DiffNote",
-                body: `Earlier.\n${CommentMarker.finding(SHA_C, "src/a.ts", 2, 2).line()}`,
+                body: `Earlier.\n${findingCommentMarker(SHA_C, "src/a.ts", 2, 2).line()}`,
                 position: onTheLine,
               }),
             ),
