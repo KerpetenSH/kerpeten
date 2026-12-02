@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { Harness, HarnessBase, type PartialReason } from "@kerpetensh/harness-kit";
+import { Harness, HarnessBase, Notebook, type NotebookRun, type PartialReason } from "@kerpetensh/harness-kit";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
 import { GrepTool } from "../../tools/grep/GrepTool.ts";
 import { ListDirTool } from "../../tools/list-dir/ListDirTool.ts";
@@ -8,9 +8,8 @@ import { usageEntry } from "../harnesses-utils.ts";
 import { Prompts } from "../Prompts.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
-import { ReviewerFindingsBook } from "./ReviewerFindingsBook.ts";
-import { reviewerOutput } from "./schemas/reviewer-output-schema.ts";
-import type { ReviewerOutput, ReviewerRequest, ReviewerRun } from "./types/review.ts";
+import { reviewerFinding, reviewerOutput } from "./schemas/reviewer-output-schema.ts";
+import type { ReviewerFinding, ReviewerOutput, ReviewerRequest, ReviewerRun } from "./types/review.ts";
 
 @Harness({
   name: "reviewer",
@@ -38,10 +37,6 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
     return this.prompts.render("reviewer", request.promptVersion, { comment_language: request.commentLanguage });
   }
 
-  protected override answerBook(request: ReviewerRequest): ReviewerFindingsBook | undefined {
-    return this.prompts.answersWithTools("reviewer", request.promptVersion) ? new ReviewerFindingsBook() : undefined;
-  }
-
   protected context(request: ReviewerRequest, options: RoleHarnessOptions): string {
     const context = new ReviewerContext(request, options.nonce ?? crypto.randomUUID());
 
@@ -50,19 +45,50 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
     return context.text;
   }
 
+  /**
+   * Reviews one part of a change. With a prompt version that uses a notebook, the model writes each finding into the
+   * notebook built here and the findings are read from it when the run returns; an earlier version answers in the
+   * final call.
+   */
   public async review(request: ReviewerRequest, options: RoleHarnessOptions): Promise<ReviewerRun> {
-    const result = await this.run(request, options);
+    if (!this.prompts.usesNotebook("reviewer", request.promptVersion)) {
+      const result = await this.run(request, options);
+
+      return this.reviewerRun(request, options, result, result.value?.findings);
+    }
+
+    const notes = new Notebook({
+      entry: reviewerFinding,
+      holds: "one finding you have confirmed, with the fields the instructions describe for a finding",
+      label: (finding) => `${finding.file}:${finding.start_line}-${finding.end_line} ${finding.title}`,
+    });
+
+    const result = await this.runWithNotes(request, options, notes);
+    const findings = notes.values();
+    const unanswered = result.partialReason === "model_error" && findings.length === 0;
+
+    return this.reviewerRun(request, options, result, unanswered ? undefined : findings);
+  }
+
+  /**
+   * The run as the review reads it. `findings` is `undefined` when the run gave no answer: a final call that failed, or
+   * a notebook that a failed model step left empty, which is no answer of the model and so no empty review.
+   */
+  private reviewerRun(
+    request: ReviewerRequest,
+    options: RoleHarnessOptions,
+    result: NotebookRun,
+    findings: readonly ReviewerFinding[] | undefined,
+  ): ReviewerRun {
     const usage = usageEntry("reviewer", options.llm.provider, options.llm.model, result.totals);
 
     if (result.totals.unknownCounts > 0) {
       options.log.warn("model usage without token counts", { calls: result.totals.unknownCounts });
     }
 
-    const answered = result.value !== undefined && !this.unanswered(request, result.partialReason, result.value);
-
     return {
-      completed: answered,
-      findings: answered ? (result.value?.findings ?? []) : [],
+      completed: findings !== undefined,
+      findings: findings ?? [],
       partialReason: result.partialReason,
       diffCutAt: ReviewerContext.diffCutAt(request.patch),
       error: result.error,
@@ -72,17 +98,5 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput
       steps: result.steps,
       promptVersion: request.promptVersion,
     };
-  }
-
-  /**
-   * Whether a run that wrote its findings with answer tools ended on a failed model step before it saved any. Its empty
-   * list is no answer of the model, so the review gives no result rather than an empty one.
-   */
-  private unanswered(request: ReviewerRequest, reason: PartialReason | undefined, value: ReviewerOutput): boolean {
-    return (
-      reason === "model_error" &&
-      value.findings.length === 0 &&
-      this.prompts.answersWithTools("reviewer", request.promptVersion)
-    );
   }
 }

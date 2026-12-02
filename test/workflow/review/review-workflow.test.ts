@@ -514,7 +514,7 @@ describe("local review", () => {
 
       expect({ group, tools: mock.calls[0]?.tools?.map((tool) => tool.name) }).toEqual({
         group,
-        tools: ["list_dir", "read_file", "grep", "glob", "save_finding", "list_findings", "remove_finding"],
+        tools: ["list_dir", "read_file", "grep", "glob", "write_note", "list_notes", "remove_note"],
       });
     }
 
@@ -609,7 +609,7 @@ describe("local review", () => {
       {
         ...third,
         file: "src/a.ts",
-        judge_error: "model_error: the model gave no answer with its answer tools",
+        judge_error: "model_error: the judge ended without a verdict in its notebook",
         action: "stored",
       },
       {

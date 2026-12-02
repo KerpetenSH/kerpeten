@@ -150,21 +150,21 @@ describe("prompt files", () => {
     expect(() => prompts.template("reviewer", "toString")).toThrow();
   });
 
-  test("reviewer v5 and judge v6 answer with answer tools, every earlier version with a final call, and an unknown version is refused", () => {
-    expect(prompts.answersWithTools("reviewer", "v5")).toBe(true);
-    expect(prompts.answersWithTools("judge", "v6")).toBe(true);
+  test("reviewer v5 and judge v6 answer with a notebook, every earlier version with a final call, and an unknown version is refused", () => {
+    expect(prompts.usesNotebook("reviewer", "v5")).toBe(true);
+    expect(prompts.usesNotebook("judge", "v6")).toBe(true);
 
     for (const version of ["v1", "v2", "v3", "v4"]) {
-      expect({ version, tools: prompts.answersWithTools("reviewer", version) }).toEqual({ version, tools: false });
+      expect({ version, tools: prompts.usesNotebook("reviewer", version) }).toEqual({ version, tools: false });
     }
 
     for (const version of ["v1", "v2", "v3", "v4", "v5"]) {
-      expect({ version, tools: prompts.answersWithTools("judge", version) }).toEqual({ version, tools: false });
+      expect({ version, tools: prompts.usesNotebook("judge", version) }).toEqual({ version, tools: false });
     }
 
-    expect(() => prompts.answersWithTools("reviewer", "v999")).toThrow("no reviewer prompt v999");
-    expect(() => prompts.answersWithTools("judge", "v6.1")).toThrow("no judge prompt v6.1");
-    expect(() => prompts.answersWithTools("judge", "toString")).toThrow();
+    expect(() => prompts.usesNotebook("reviewer", "v999")).toThrow("no reviewer prompt v999");
+    expect(() => prompts.usesNotebook("judge", "v6.1")).toThrow("no judge prompt v6.1");
+    expect(() => prompts.usesNotebook("judge", "toString")).toThrow();
   });
 
   test("rendering fills every placeholder and refuses an unknown one", () => {
@@ -939,19 +939,20 @@ describe("reviewer run", () => {
   }, 5_000);
 });
 
-describe("reviewer answer tools", () => {
+describe("reviewer notebook", () => {
   const second: ReviewerFinding = { ...finding, start_line: 1, end_line: 1, title: "Export without a test" };
 
-  test("the current prompt version answers with answer tools", () => {
-    expect(prompts.answersWithTools("reviewer", prompts.current.reviewer)).toBe(true);
+  test("the current prompt version answers with a notebook", () => {
+    expect(prompts.usesNotebook("reviewer", prompts.current.reviewer)).toBe(true);
   });
 
-  test("with the current prompt version the findings come from save_finding calls: no final call and no answer format on any call", async () => {
+  test("with the current prompt version the findings come from the notebook: no final call and no answer format on any call", async () => {
     const captured = capturingLogger();
 
     const mock = mockClient([
-      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }, saveFinding(finding)] },
-      ...savedFindings([second]),
+      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }, saveFinding(finding, "division")] },
+      { toolCalls: [saveFinding(second, "export"), { name: "list_notes", input: {} }] },
+      { text: "Done" },
     ]);
 
     const run = await review({
@@ -977,29 +978,31 @@ describe("reviewer answer tools", () => {
 
     expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual([
       "read_file",
-      "save_finding",
-      "list_findings",
-      "remove_finding",
+      "write_note",
+      "list_notes",
+      "remove_note",
     ]);
 
-    expect(promptText(mock.calls[1])).toContain("saved as finding 1; 1 saved");
+    expect(promptText(mock.calls[1])).toContain('note \\"division\\" written; the notebook holds 1');
 
-    expect(captured.lines.filter((line) => line.message === "answer tool call").map((line) => line.fields)).toEqual([
-      { harness: "reviewer-test", tool: "save_finding", ok: true },
-      { harness: "reviewer-test", tool: "save_finding", ok: true },
+    expect(promptText(mock.calls[2])).toContain(
+      "division: src/a.ts:1-1 Division by zero\\nexport: src/a.ts:1-1 Export without a test",
+    );
+
+    expect(captured.lines.filter((line) => line.message === "notebook call").map((line) => line.fields)).toEqual([
+      { harness: "reviewer-test", tool: "write_note", ok: true },
+      { harness: "reviewer-test", tool: "write_note", ok: true },
+      { harness: "reviewer-test", tool: "list_notes", ok: true },
     ]);
 
-    expect(captured.lines.find((line) => line.message === "final answer")?.fields).toMatchObject({
-      source: "answer_tools",
-      ok: true,
-      attempts: 0,
-    });
+    expect(captured.lines.find((line) => line.message === "notebook read")?.fields).toMatchObject({ notes: 2 });
+    expect(captured.lines.some((line) => line.message === "final answer")).toBe(false);
   });
 
-  test("a finding taken back with remove_finding is not in the answer, and a session that saves none answers with no findings", async () => {
+  test("a finding taken out with remove_note or replaced under its key is not in the answer, and a session that writes none answers with no findings", async () => {
     const mock = mockClient([
-      { toolCalls: [saveFinding(finding), saveFinding(second)] },
-      { toolCalls: [{ name: "remove_finding", input: { number: 1 } }] },
+      { toolCalls: [saveFinding(finding, "division"), saveFinding(finding, "export")] },
+      { toolCalls: [{ name: "remove_note", input: { key: "division" } }, saveFinding(second, "export")] },
       { text: "done" },
     ]);
 
@@ -1121,7 +1124,7 @@ describe("reviewer answer tools", () => {
       log,
     });
 
-    expect(prompts.answersWithTools("reviewer", "v4")).toBe(false);
+    expect(prompts.usesNotebook("reviewer", "v4")).toBe(false);
     expect(run).toMatchObject({ completed: true, findings: [finding], promptVersion: "v4" });
     expect(mock.calls.length).toBe(2);
     expect(mock.calls[1]?.responseFormat?.type).toBe("json");

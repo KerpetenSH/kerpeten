@@ -111,7 +111,7 @@ describe("kerpeten review with provider chatgpt", () => {
     const home = await signedInHome();
 
     fake.responses.push(
-      () => FakeChatGpt.toolCall("save_finding", FINDING),
+      () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
       () => FakeChatGpt.text("done"),
       () => FakeChatGpt.limit(),
     );
@@ -161,7 +161,10 @@ describe("kerpeten review with provider chatgpt", () => {
 
       fake.responses.push(
         ...(stopped === "in the judge"
-          ? [() => FakeChatGpt.toolCall("save_finding", FINDING), () => FakeChatGpt.text("done")]
+          ? [
+              () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
+              () => FakeChatGpt.text("done"),
+            ]
           : []),
         () => FakeChatGpt.limit(),
       );
@@ -206,9 +209,9 @@ describe("kerpeten review with provider chatgpt", () => {
     };
 
     fake.responses.push(
-      () => FakeChatGpt.toolCall("save_finding", FINDING),
+      () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
       () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.toolCall("submit_verdict", verdict),
+      () => FakeChatGpt.toolCall("write_note", { key: "verdict", value: verdict }),
       () => FakeChatGpt.text("checked"),
     );
 

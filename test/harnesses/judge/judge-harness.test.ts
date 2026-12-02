@@ -466,17 +466,17 @@ describe("judge run", () => {
   });
 });
 
-describe("judge answer tools", () => {
+describe("judge notebook", () => {
   const current: JudgeRequest = { ...request, promptVersion: "v6" };
 
-  test("the current prompt version answers with answer tools", async () => {
+  test("the current prompt version answers with a notebook", async () => {
     const prompts = await component(Prompts, []);
 
     expect(prompts.current.judge).toBe(current.promptVersion);
-    expect(prompts.answersWithTools("judge", prompts.current.judge)).toBe(true);
+    expect(prompts.usesNotebook("judge", prompts.current.judge)).toBe(true);
   });
 
-  test("with the current prompt version the labels come from submit_verdict, which ends the run: no closing reply, no final call and no answer format on any call", async () => {
+  test("with the current prompt version the labels come from the notebook, and writing them ends the run: no closing reply, no final call and no answer format on any call", async () => {
     const captured = capturingLogger();
 
     const mock = mockClient([
@@ -499,13 +499,16 @@ describe("judge answer tools", () => {
     expect(run.usage).toMatchObject({ calls: 2 });
     expect(mock.calls.length).toBe(2);
     expect(mock.calls.map((call) => call.responseFormat?.type)).toEqual([undefined, undefined]);
-    expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual(["read_file", "submit_verdict"]);
 
-    expect(captured.lines.find((line) => line.message === "final answer")?.fields).toMatchObject({
-      source: "answer_tools",
-      ok: true,
-      attempts: 0,
-    });
+    expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual([
+      "read_file",
+      "write_note",
+      "list_notes",
+      "remove_note",
+    ]);
+
+    expect(captured.lines.find((line) => line.message === "notebook read")?.fields).toMatchObject({ notes: 1 });
+    expect(captured.lines.some((line) => line.message === "final answer")).toBe(false);
   });
 
   test("accepted labels are final: a submission in a later step is never asked for", async () => {
@@ -541,7 +544,7 @@ describe("judge answer tools", () => {
     expect(promptText(mock.calls[1])).toContain("impact cosmetic takes trigger n/a");
   });
 
-  test("a judge that never calls submit_verdict ends with a judge error and no labels", async () => {
+  test("a judge that ends with an empty notebook gives a judge error and no labels", async () => {
     const captured = capturingLogger();
     const mock = mockClient([{ text: JSON.stringify(labels) }]);
 
@@ -552,7 +555,7 @@ describe("judge answer tools", () => {
     expect(run).toMatchObject({
       completed: false,
       partialReason: "model_error",
-      judgeError: { reason: "model_error", message: "the model gave no answer with its answer tools" },
+      judgeError: { reason: "model_error", message: "the judge ended without a verdict in its notebook" },
     });
 
     expect("labels" in run).toBe(false);
@@ -560,7 +563,7 @@ describe("judge answer tools", () => {
     expect(captured.lines).toContainEqual({
       level: "warn",
       message: "judge gave no result",
-      fields: { file: "src/a.ts", reason: "model_error", error: "the model gave no answer with its answer tools" },
+      fields: { file: "src/a.ts", reason: "model_error", error: "the judge ended without a verdict in its notebook" },
     });
   });
 

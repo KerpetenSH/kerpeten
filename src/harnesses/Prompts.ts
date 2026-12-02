@@ -24,10 +24,10 @@ export class Prompts {
   };
 
   /**
-   * The versions whose model writes its answer with answer tools (`save_finding`, `submit_verdict`) while it works. An
-   * earlier version gets its answer from a separate final call after the closing reply, as its text says.
+   * The versions whose model writes its answer into a notebook (`write_note`) while it works. An earlier version gets
+   * its answer from a separate final call after the closing reply, as its text says.
    */
-  public readonly toolAnswered: Readonly<Record<PromptRole, readonly string[]>> = {
+  public readonly withNotebook: Readonly<Record<PromptRole, readonly string[]>> = {
     reviewer: ["v5"],
     judge: ["v6"],
   };
@@ -45,11 +45,11 @@ export class Prompts {
     return versions[version] as string;
   }
 
-  /** Whether the model of `version` writes its answer with answer tools; `template` checks that the version exists. */
-  public answersWithTools(role: PromptRole, version: string): boolean {
+  /** Whether the model of `version` writes its answer into a notebook; `template` checks that the version exists. */
+  public usesNotebook(role: PromptRole, version: string): boolean {
     this.template(role, version);
 
-    return this.toolAnswered[role].includes(version);
+    return this.withNotebook[role].includes(version);
   }
 
   public fill(template: string, variables: PromptVariables): string {

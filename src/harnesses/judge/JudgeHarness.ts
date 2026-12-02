@@ -1,5 +1,13 @@
 import { Inject } from "@asenajs/ioc";
-import { Harness, HarnessBase, type HarnessRun, type PartialReason, UsageTally } from "@kerpetensh/harness-kit";
+import {
+  Harness,
+  HarnessBase,
+  type HarnessRun,
+  Notebook,
+  type NotebookRun,
+  type PartialReason,
+  UsageTally,
+} from "@kerpetensh/harness-kit";
 import { errorMessage } from "../../text/text-utils.ts";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
 import { GrepTool } from "../../tools/grep/GrepTool.ts";
@@ -11,7 +19,6 @@ import { reviewerFinding } from "../review/schemas/reviewer-output-schema.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { JudgeContext } from "./JudgeContext.ts";
 import { JudgeInputError } from "./JudgeInputError.ts";
-import { JudgeVerdictBook } from "./JudgeVerdictBook.ts";
 import { RecordingLlm } from "./RecordingLlm.ts";
 import type { RecordingSession } from "./RecordingSession.ts";
 import { judgeOutput } from "./schemas/judge-output-schema.ts";
@@ -50,10 +57,6 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
     return this.prompts.render("judge", request.promptVersion, { comment_language: request.commentLanguage });
   }
 
-  protected override answerBook(request: JudgeRequest): JudgeVerdictBook | undefined {
-    return this.prompts.answersWithTools("judge", request.promptVersion) ? new JudgeVerdictBook() : undefined;
-  }
-
   protected context(request: JudgeRequest, options: RoleHarnessOptions): string {
     let context: JudgeContext;
 
@@ -82,6 +85,8 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
       return this.failed(request, options, undefined, { reason: "invalid_input", message: checked.error.message });
     }
 
+    if (this.prompts.usesNotebook("judge", request.promptVersion)) return this.judgeWithNotes(request, options);
+
     const recorder = new RecordingLlm(options.llm);
     let result: HarnessRun<JudgeOutput>;
     let session: RecordingSession | undefined;
@@ -97,18 +102,7 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
       return this.failed(request, options, undefined, { reason: "harness_error", message: error.message });
     }
 
-    if (result.totals.unknownCounts > 0) {
-      options.log.warn("model usage without token counts", { calls: result.totals.unknownCounts });
-    }
-
-    const counts: JudgeRunCounts = {
-      partialReason: result.partialReason,
-      usage: usageEntry("judge", options.llm.provider, options.llm.model, result.totals),
-      unknownUsageCalls: result.totals.unknownCounts,
-      toolCalls: result.toolCalls,
-      steps: result.steps,
-      promptVersion: request.promptVersion,
-    };
+    const counts = this.counts(request, options, result);
 
     if (result.value !== undefined && result.partialReason === "model_error") {
       return this.failed(request, options, counts, {
@@ -125,6 +119,60 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
     }
 
     return { ...counts, completed: true, labels: result.value };
+  }
+
+  /**
+   * Judges one finding with a notebook that takes one note: the model writes its labels into it, which ends the run,
+   * and the labels are read from the notebook here. A notebook that the run left empty gives a judge error; a model
+   * that ended on its own without a verdict counts as a `model_error`.
+   */
+  private async judgeWithNotes(request: JudgeRequest, options: RoleHarnessOptions): Promise<JudgeRun> {
+    const notes = new Notebook({
+      entry: judgeOutput,
+      holds: "your labels for the finding, with the fields the instructions describe",
+      capacity: 1,
+    });
+
+    let result: NotebookRun;
+
+    try {
+      result = await this.runWithNotes(request, options, notes);
+    } catch (error) {
+      if (!(error instanceof JudgeInputError)) throw error;
+
+      return this.failed(request, options, undefined, { reason: "harness_error", message: error.message });
+    }
+
+    const counts = this.counts(request, options, result);
+    const [labels] = notes.values();
+
+    if (labels === undefined) {
+      const reason = result.partialReason ?? "model_error";
+
+      return this.failed(
+        request,
+        options,
+        { ...counts, partialReason: reason },
+        { reason, message: result.error ?? "the judge ended without a verdict in its notebook" },
+      );
+    }
+
+    return { ...counts, completed: true, labels };
+  }
+
+  private counts(request: JudgeRequest, options: RoleHarnessOptions, result: NotebookRun): JudgeRunCounts {
+    if (result.totals.unknownCounts > 0) {
+      options.log.warn("model usage without token counts", { calls: result.totals.unknownCounts });
+    }
+
+    return {
+      partialReason: result.partialReason,
+      usage: usageEntry("judge", options.llm.provider, options.llm.model, result.totals),
+      unknownUsageCalls: result.totals.unknownCounts,
+      toolCalls: result.toolCalls,
+      steps: result.steps,
+      promptVersion: request.promptVersion,
+    };
   }
 
   private failureReason(result: HarnessRun<JudgeOutput>, session: RecordingSession | undefined): JudgeErrorReason {

@@ -11,13 +11,13 @@ import type { FakeJudgeAnswer } from "../types/harnesses.ts";
 import type { FakeJudgeLlm } from "./FakeJudgeLlm.ts";
 
 /**
- * A judge session that plays `answer`. When the harness gives it the answer tool `submit_verdict`, it submits the labels
+ * A judge session that plays `answer`. When the harness gives it the notebook tool `write_note`, it writes the labels
  * with that tool after its other tool calls; otherwise it gives them in the final call.
  */
 export class FakeJudgeSession implements LlmSession {
   public static readonly FINAL_INPUT_TOKENS = 50;
 
-  public static readonly SUBMIT = "submit_verdict";
+  public static readonly SUBMIT = "write_note";
 
   private readonly llm: FakeJudgeLlm;
   private readonly answer: FakeJudgeAnswer;
@@ -48,7 +48,11 @@ export class FakeJudgeSession implements LlmSession {
       }
 
       if (this.submits && this.answer.labels !== undefined) {
-        await hooks.runTool({ id: `${name}-verdict`, name: FakeJudgeSession.SUBMIT, input: this.answer.labels });
+        await hooks.runTool({
+          id: `${name}-verdict`,
+          name: FakeJudgeSession.SUBMIT,
+          input: { key: "verdict", value: this.answer.labels },
+        });
       }
 
       let steps = 0;

@@ -17,6 +17,8 @@ import type { ProbeDiagnostic } from "./types/probe.ts";
 
 const ids = { call: 0 };
 
+const noteKeys = { next: 0 };
+
 /** A container logger that stays silent but turns a warning, which is always a wiring mistake, into an error. */
 export function quietLogger(): IocLogger {
   return {
@@ -57,13 +59,15 @@ export function mockClient(script: readonly (Scripted | [Scripted, Usage])[]) {
   };
 }
 
-/** A call of the reviewer's answer tool `save_finding` that saves `finding`. */
-export function saveFinding(finding: unknown): ScriptedCall {
-  return { name: "save_finding", input: finding };
+/** A `write_note` call of the reviewer that writes `finding` into its notebook, under `key` or a key of its own. */
+export function saveFinding(finding: unknown, key?: string): ScriptedCall {
+  noteKeys.next++;
+
+  return { name: "write_note", input: { key: key ?? `finding-${noteKeys.next}`, value: finding } };
 }
 
 /**
- * A reviewer that answers with its answer tools: one step saves every finding with `save_finding`, then a short reply
+ * A reviewer that answers with its notebook: one step writes every finding with `write_note`, then a short reply
  * without a tool call ends the session. A reviewer with no finding only replies.
  */
 export function savedFindings(findings: readonly unknown[]): Scripted[] {
@@ -74,12 +78,12 @@ export function savedFindings(findings: readonly unknown[]): Scripted[] {
   return [{ toolCalls: findings.map((finding) => saveFinding(finding)) }, closing];
 }
 
-/** A call of the judge's answer tool `submit_verdict` that submits `labels`. */
+/** A `write_note` call of the judge that writes `labels` into its notebook under the key `verdict`. */
 export function submitVerdict(labels: unknown): ScriptedCall {
-  return { name: "submit_verdict", input: labels };
+  return { name: "write_note", input: { key: "verdict", value: labels } };
 }
 
-/** A judge that answers with its answer tool: one step submits `labels` with `submit_verdict`, which ends its run. */
+/** A judge that answers with its notebook: one step writes `labels` with `write_note`, which ends its run. */
 export function submittedVerdict(labels: unknown): Scripted[] {
   return [{ toolCalls: [submitVerdict(labels)] }];
 }

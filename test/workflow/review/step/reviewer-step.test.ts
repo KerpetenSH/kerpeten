@@ -49,9 +49,9 @@ describe("reviewer flow step", () => {
       "read_file",
       "grep",
       "glob",
-      "save_finding",
-      "list_findings",
-      "remove_finding",
+      "write_note",
+      "list_notes",
+      "remove_note",
     ]);
 
     expect(promptText(mock.calls[0])).toContain("It divides.");

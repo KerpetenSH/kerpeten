@@ -356,16 +356,17 @@ describe("kerpeten review --dry-run", () => {
       .split("\n")
       .filter(
         (line) =>
-          /"(model step|answer tool call|final answer|reviewer ended)"/.test(line) && !line.includes("harness=judge"),
+          /"(model step|notebook call|notebook read|final answer|reviewer ended)"/.test(line) &&
+          !line.includes("harness=judge"),
       )
       .map((line) => line.slice(line.indexOf(" INFO ") + 6).replace(/ ms=\d+/, " ms=N"));
 
     expect(progress).toEqual([
       '"model step" command=review part=1/1 harness=reviewer step=1 ms=N input_tokens=100 output_tokens=10',
-      '"answer tool call" command=review part=1/1 harness=reviewer tool=save_finding ok=true',
+      '"notebook call" command=review part=1/1 harness=reviewer tool=write_note ok=true',
       '"model step" command=review part=1/1 harness=reviewer step=2 ms=N input_tokens=100 output_tokens=10',
       '"model step" command=review part=1/1 harness=reviewer step=3 ms=N input_tokens=100 output_tokens=10',
-      '"final answer" command=review part=1/1 harness=reviewer source=answer_tools ok=true ms=N attempts=0 input_tokens=0 output_tokens=0',
+      '"notebook read" command=review part=1/1 harness=reviewer notes=1',
       '"reviewer ended" command=review completed=true parts=1 findings=1 steps=3 tool_calls=5 ms=N',
     ]);
   });
