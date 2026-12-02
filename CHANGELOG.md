@@ -1,5 +1,12 @@
 # kerpeten
 
+## 0.7.1
+
+### Patch Changes
+
+- 523fae9: When a judge's model call fails before it has checked a finding, the finding is now left unjudged with the error `model_error: the judge's model step failed: …` instead of getting a verdict the judge never investigated. Kerpeten also moves to harness-kit 0.4.0, which keeps the prompt cache through to the final answer on the ChatGPT plan and the OpenAI Responses API and often saves the separate final call.
+- 7329681: Move to harness-kit 0.5.0. Reviews with the `openai` provider on OpenAI's own endpoint and with the `openrouter` provider now keep more of the prompt in the provider's cache: GPT-5.6 and later models share the cached system prompt across parallel sessions, earlier OpenAI models carry a per-session cache key, and OpenRouter keeps a session on one upstream provider and no longer sends more cache marks than Anthropic models accept.
+
 ## 0.7.0
 
 ### Minor Changes
