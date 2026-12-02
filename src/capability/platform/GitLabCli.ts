@@ -135,7 +135,7 @@ export abstract class GitLabCli extends ProcessCapability {
 
     if (failure !== undefined && failure.kind !== "failed") throw failure;
 
-    const lines = JsonLines.read(result.stdout.toString("utf8"));
+    const lines = new JsonLines(result.stdout.toString("utf8"));
     const items: T[] = [];
     const problems: string[] = [];
 

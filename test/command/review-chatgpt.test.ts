@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
-import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
+import { runKerpeten } from "../../src/app/app-utils.ts";
 import { plan, signIn, tempHome } from "../capability/chatgpt/chatgpt-utils.ts";
 import { FakeChatGpt } from "../capability/chatgpt/FakeChatGpt.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
@@ -71,7 +71,7 @@ async function review(
   const err: string[] = [];
   const path = process.env.PATH ?? "";
 
-  const code = await KerpetenApp.run(
+  const code = await runKerpeten(
     {
       io: { out: (line) => out.push(line), err: (line) => err.push(line) },
       env: { HOME: home, PATH: place.bin === undefined ? path : `${place.bin}:${path}`, KERPETEN_LOG_LEVEL: "debug" },
@@ -111,8 +111,8 @@ describe("kerpeten review with provider chatgpt", () => {
     const home = await signedInHome();
 
     fake.responses.push(
+      () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
       () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.text(JSON.stringify({ findings: [FINDING] })),
       () => FakeChatGpt.limit(),
     );
 
@@ -161,7 +161,10 @@ describe("kerpeten review with provider chatgpt", () => {
 
       fake.responses.push(
         ...(stopped === "in the judge"
-          ? [() => FakeChatGpt.text("done"), () => FakeChatGpt.text(JSON.stringify({ findings: [FINDING] }))]
+          ? [
+              () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
+              () => FakeChatGpt.text("done"),
+            ]
           : []),
         () => FakeChatGpt.limit(),
       );
@@ -206,10 +209,10 @@ describe("kerpeten review with provider chatgpt", () => {
     };
 
     fake.responses.push(
+      () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
       () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.text(JSON.stringify({ findings: [FINDING] })),
+      () => FakeChatGpt.toolCall("write_note", { key: "verdict", value: verdict }),
       () => FakeChatGpt.text("checked"),
-      () => FakeChatGpt.text(JSON.stringify(verdict)),
     );
 
     const result = await review(home);

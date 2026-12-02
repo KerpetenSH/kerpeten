@@ -13,17 +13,17 @@ export class WrittenFindings {
     this.keys = new Set(
       written.flatMap(({ kind, mark }) =>
         kind === "line" && mark.kind === "finding"
-          ? [WrittenFindings.key(mark.headSha, mark.file, mark.startLine, mark.endLine)]
+          ? [this.key(mark.headSha, mark.file, mark.startLine, mark.endLine)]
           : [],
       ),
     );
   }
 
   public has(headSha: string, finding: FindingPlace): boolean {
-    return this.keys.has(WrittenFindings.key(headSha, finding.file, finding.start_line, finding.end_line));
+    return this.keys.has(this.key(headSha, finding.file, finding.start_line, finding.end_line));
   }
 
-  private static key(headSha: string, file: string, startLine: number, endLine: number): string {
+  private key(headSha: string, file: string, startLine: number, endLine: number): string {
     return JSON.stringify([headSha, file, startLine, endLine]);
   }
 }

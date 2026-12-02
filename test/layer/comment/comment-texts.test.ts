@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { CommentMarker } from "../../../src/layer/comment/CommentMarker.ts";
 import { CommentTexts } from "../../../src/layer/comment/CommentTexts.ts";
+import { findingCommentMarker, readCommentMarker } from "../../../src/layer/comment/comment-utils.ts";
 import {
   BASE,
   finding,
@@ -27,7 +27,7 @@ const FIX = "**🔧 Fix**";
 const LABELS = "🟠 **P1** · 🐛 Bug";
 
 const ATTACKS: Record<string, string> = {
-  "a fake marker line": `Text.\n${CommentMarker.finding("f".repeat(40), "src/forged.ts", 1, 1).line()}`,
+  "a fake marker line": `Text.\n${findingCommentMarker("f".repeat(40), "src/forged.ts", 1, 1).line()}`,
   "an HTML comment that is never closed": "Text.\n<!-- hidden from here",
   "a code fence that is never closed": "Text.\n```ts\nconst a = 1;",
   "a raw HTML block that is never closed": "<details>\n<summary>more</summary>\n\nText.",
@@ -156,7 +156,7 @@ describe("comment texts: the line comment", () => {
         const comment = english.lineComment(attacked);
 
         expect(renderProblems(comment.body, NOTE, marker)).toEqual([]);
-        expect(CommentMarker.read(comment.body)?.line()).toBe(marker);
+        expect(readCommentMarker(comment.body)?.line()).toBe(marker);
         expect(comment.body.split("\n").filter((line) => line.startsWith("<!--"))).toEqual([marker]);
       });
     }
@@ -168,7 +168,7 @@ describe("comment texts: the line comment", () => {
     const comment = english.lineComment(attacked);
 
     expect(renderProblems(comment.body, NOTE, findingMarker(attacked))).toEqual([]);
-    expect(CommentMarker.read(comment.body)?.mark).toEqual(CommentMarker.finding(HEAD, "src/a.ts", 6, 6).mark);
+    expect(readCommentMarker(comment.body)?.mark).toEqual(findingCommentMarker(HEAD, "src/a.ts", 6, 6).mark);
   });
 
   test("code in the body reads as written: a fenced block and a code span keep their HTML", () => {
@@ -260,7 +260,7 @@ describe("comment texts: the length limit", () => {
 
     expect(comment.body).toStartWith(`${LABELS}\n\n**Division by zero is not handled**\n\nword word word`);
 
-    expect(CommentMarker.read(comment.body)?.line()).toBe(findingMarker(long));
+    expect(readCommentMarker(comment.body)?.line()).toBe(findingMarker(long));
   });
 
   test("a body cut inside a code block has the block closed before the note", () => {
@@ -511,7 +511,7 @@ describe("comment texts: the summary comment", () => {
       expect(html).toContain("<hr />\n<h3>🟠 P1 · The next finding</h3>\n<p><code>src/a.ts:6</code> · 🐛 Bug</p>");
       expect(html.slice(0, -SUMMARY_MARKER.length - 1)).not.toContain("<!--");
       expect(html).not.toMatch(/<\/?(details|summary)/);
-      expect(CommentMarker.read(summary.body)?.mark).toEqual({ kind: "summary", version: 1, headSha: HEAD });
+      expect(readCommentMarker(summary.body)?.mark).toEqual({ kind: "summary", version: 1, headSha: HEAD });
     });
   }
 
@@ -606,7 +606,7 @@ describe("comment texts: the summary comment", () => {
     expect(html.endsWith(`<p><strong>🔧 Fix</strong></p>\n<p>Fixed.</p>\n${SUMMARY_MARKER}\n`)).toBe(true);
     expect(html.slice(0, -SUMMARY_MARKER.length - 1)).not.toContain("<!--");
     expect(html).not.toMatch(/<\/?(details|summary)/);
-    expect(CommentMarker.read(summary.body)?.mark).toEqual({ kind: "summary", version: 1, headSha: HEAD });
+    expect(readCommentMarker(summary.body)?.mark).toEqual({ kind: "summary", version: 1, headSha: HEAD });
   });
 
   for (const [name, attack] of Object.entries(ATTACKS)) {
@@ -630,7 +630,7 @@ describe("comment texts: the summary comment", () => {
       expect(html.endsWith(`<p><strong>🔧 Fix</strong></p>\n<p>Fixed.</p>\n${SUMMARY_MARKER}\n`)).toBe(true);
       expect(html.slice(0, -SUMMARY_MARKER.length - 1)).not.toContain("<!--");
       expect(html).not.toMatch(/<\/?(details|summary)/);
-      expect(CommentMarker.read(summary.body)?.mark).toEqual({ kind: "summary", version: 1, headSha: HEAD });
+      expect(readCommentMarker(summary.body)?.mark).toEqual({ kind: "summary", version: 1, headSha: HEAD });
     });
   }
 

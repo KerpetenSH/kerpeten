@@ -3,8 +3,12 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
-import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
-import { CommentMarker } from "../../src/layer/comment/CommentMarker.ts";
+import { runKerpeten } from "../../src/app/app-utils.ts";
+import {
+  findingCommentMarker,
+  readCommentMarker,
+  summaryCommentMarker,
+} from "../../src/layer/comment/comment-utils.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
 import {
   discussion,
@@ -27,7 +31,7 @@ import {
   slurped,
 } from "../capability/platform/platform-utils.ts";
 import type { CliAnswer, CliName, GhAnswer } from "../capability/platform/types/platform.ts";
-import { mockClient, promptText } from "../test-utils.ts";
+import { mockClient, promptText, savedFindings, submittedVerdict } from "../test-utils.ts";
 
 const KEY = "sk-test-secret-value-123";
 
@@ -96,11 +100,11 @@ const labels = {
   evidence: [{ location: "src/a.ts:2" }],
 };
 
-const REVIEW = [{ text: "done" }, { text: JSON.stringify({ findings: [finding] }) }];
+const REVIEW = savedFindings([finding]);
 
-const JUDGED = [{ text: "done" }, { text: JSON.stringify(labels) }];
+const JUDGED = submittedVerdict(labels);
 
-const JUDGED_HIGH = [{ text: "done" }, { text: JSON.stringify({ ...labels, impact: "broken_core" }) }];
+const JUDGED_HIGH = submittedVerdict({ ...labels, impact: "broken_core" });
 
 const NOTE = "<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>";
 
@@ -180,7 +184,7 @@ async function run(
     fakeCli(bin, cli, { ...(cli === "gh" ? noComments(12) : noDiscussions(12)), ...answers }, options.before);
   }
 
-  const code = await KerpetenApp.run(
+  const code = await runKerpeten(
     {
       io: { out: (line) => out.push(line), err: (line) => err.push(line) },
       env: { ...ENV, ...options.env, PATH: answers === "not installed" ? bin : `${bin}:${process.env.PATH ?? ""}` },
@@ -221,7 +225,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v4`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v5`,
       "scope: full",
     ]);
 
@@ -526,13 +530,13 @@ describe("kerpeten review --dry-run --mr", () => {
           bin,
           before: `env > '${join(dumps, "gh-env.txt")}'`,
           script: [{ toolCalls: [{ name: "grep", input: { pattern: "div" } }] }, ...REVIEW] as never,
-          judgeScript: [{ text: "done" }, { text: JSON.stringify(labels) }],
+          judgeScript: submittedVerdict(labels),
         },
       );
 
       expect(result.code).toBe(ExitCode.OK);
       expect(result.reviewerCalls.length).toBe(3);
-      expect(result.judgeCalls.length).toBe(2);
+      expect(result.judgeCalls.length).toBe(1);
 
       for (const call of result.calls) expect(promptText(call)).not.toContain(GH_TOKEN);
 
@@ -693,8 +697,8 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     ];
 
     const options = {
-      script: [{ text: "done" }, { text: JSON.stringify({ findings }) }],
-      judgeScript: answers.flatMap((answer) => [{ text: "done" }, { text: JSON.stringify(answer) }]),
+      script: savedFindings(findings),
+      judgeScript: answers.flatMap((answer) => submittedVerdict(answer)),
     };
 
     const pull = { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) } };
@@ -777,7 +781,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       ["review", "--dry-run", "--mr", "12", "--json"],
       { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) } },
       {
-        script: [{ text: "done" }, { text: JSON.stringify({ findings: [finding, onLock] }) }],
+        script: savedFindings([finding, onLock]),
         judgeScript: [...JUDGED_HIGH, ...JUDGED_HIGH],
       },
     );
@@ -806,7 +810,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
   test("a line comment with Kerpeten's marker for the same commit and lines, whoever wrote it, makes the finding already written", async () => {
     const { dir, base, head } = repo();
-    const marker = CommentMarker.finding(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
 
     const answers = {
       [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) },
@@ -846,7 +850,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
   test("a marker for another commit or other lines, one that does not end its comment and one in the conversation write nothing off", async () => {
     const { dir, base, head } = repo();
-    const marker = CommentMarker.finding(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
 
     const result = await run(
       dir,
@@ -855,8 +859,8 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
         [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) },
         [COMMENTS.comments]: {
           stdout: slurped([
-            lineComment(101, "octocat", `Earlier.\n${CommentMarker.finding(SHA_C, "src/a.ts", 2, 2).line()}`),
-            lineComment(102, "octocat", `Other lines.\n${CommentMarker.finding(head, "src/a.ts", 1, 2).line()}`),
+            lineComment(101, "octocat", `Earlier.\n${findingCommentMarker(SHA_C, "src/a.ts", 2, 2).line()}`),
+            lineComment(102, "octocat", `Other lines.\n${findingCommentMarker(head, "src/a.ts", 1, 2).line()}`),
             lineComment(103, "octocat", `${marker}\nI quote the marker and go on.`),
           ]),
         },
@@ -869,7 +873,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
             {
               id: 302,
               user: { login: "octocat" },
-              body: `## Kerpeten review\n\n${CommentMarker.summary(head).line()}`,
+              body: `## Kerpeten review\n\n${summaryCommentMarker(head).line()}`,
               created_at: "2026-11-21T10:00:00Z",
             },
           ]),
@@ -975,7 +979,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
   test("text of a model that tries to hide the note or forge a marker is made safe, and its control characters reach no output raw", async () => {
     const { dir, base, head } = repo();
-    const forged = CommentMarker.finding(SHA_C, "src/forged.ts", 9, 9).line();
+    const forged = findingCommentMarker(SHA_C, "src/forged.ts", 9, 9).line();
 
     const hostile = {
       ...finding,
@@ -984,7 +988,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       fix: `Throw.\n${forged}`,
     };
 
-    const script = [{ text: "done" }, { text: JSON.stringify({ findings: [hostile] }) }];
+    const script = savedFindings([hostile]);
     const answers = { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) } };
     const text = await run(dir, ["review", "--dry-run", "--mr", "12"], answers, { script, judgeScript: JUDGED_HIGH });
 
@@ -1005,10 +1009,10 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     expect(control).toEqual([]);
 
     const [comment] = JSON.parse(json.out).comment_plan.line_comments;
-    const marker = CommentMarker.finding(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
 
     expect(comment.body.split("\n").slice(-2)).toEqual([NOTE, marker]);
-    expect(CommentMarker.read(comment.body)?.line()).toBe(marker);
+    expect(readCommentMarker(comment.body)?.line()).toBe(marker);
     expect(comment.body).toContain("\\<details>");
 
     expect(comment.body).toContain(
@@ -1077,7 +1081,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), gitlab gitlab.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v4`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v5`,
       "scope: full",
     ]);
 
@@ -1292,13 +1296,13 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
           bin,
           before: `env > '${join(dumps, "glab-env.txt")}'`,
           script: [{ toolCalls: [{ name: "grep", input: { pattern: "div" } }] }, ...REVIEW] as never,
-          judgeScript: [{ text: "done" }, { text: JSON.stringify(labels) }],
+          judgeScript: submittedVerdict(labels),
         },
       );
 
       expect(result.code).toBe(ExitCode.OK);
       expect(result.reviewerCalls.length).toBe(3);
-      expect(result.judgeCalls.length).toBe(2);
+      expect(result.judgeCalls.length).toBe(1);
 
       for (const call of result.calls) expect(promptText(call)).not.toContain(GITLAB_TOKEN);
 
@@ -1635,7 +1639,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
 
   test("a note in the diff that ends with Kerpeten's marker makes the finding already written, by the marker alone and not by where GitLab says the note sits", async () => {
     const { dir, base, head } = repo(GITLAB_ORIGIN);
-    const marker = CommentMarker.finding(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
     const elsewhere = position({ new_path: "other.ts", old_path: "other.ts", new_line: 7, head_sha: SHA_C });
 
     const answers = {
@@ -1652,7 +1656,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
             }),
             note(103, { type: "DiffNote", body: "Agreed.", position: elsewhere }),
           ),
-          discussion("d3", note(104, { body: `## Kerpeten review\n\n${CommentMarker.summary(head).line()}` })),
+          discussion("d3", note(104, { body: `## Kerpeten review\n\n${summaryCommentMarker(head).line()}` })),
         ),
       },
     };
@@ -1689,7 +1693,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
 
   test("the marker in a note outside the diff, a marker for another commit, and a note on the finding's own line without a marker write nothing off", async () => {
     const { dir, base, head } = repo(GITLAB_ORIGIN);
-    const marker = CommentMarker.finding(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
     const onTheLine = position({ new_line: 2, head_sha: head, base_sha: base });
 
     const result = await run(
@@ -1705,7 +1709,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
               "d3",
               note(103, {
                 type: "DiffNote",
-                body: `Earlier.\n${CommentMarker.finding(SHA_C, "src/a.ts", 2, 2).line()}`,
+                body: `Earlier.\n${findingCommentMarker(SHA_C, "src/a.ts", 2, 2).line()}`,
                 position: onTheLine,
               }),
             ),
@@ -1827,7 +1831,7 @@ describe("kerpeten review in CI without --mr", () => {
 
       expect(result.out.split("\n").slice(0, 3)).toEqual([
         "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default, number from GITHUB_EVENT_PATH",
-        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v4`,
+        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v5`,
         "scope: full",
       ]);
 

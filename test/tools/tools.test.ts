@@ -28,7 +28,7 @@ import { RepoLimits } from "../../src/capability/repo/RepoLimits.ts";
 import { RipgrepSearch } from "../../src/capability/repo/RipgrepSearch.ts";
 import { SearchTimer } from "../../src/capability/repo/SearchTimer.ts";
 import { ReviewerHarness } from "../../src/harnesses/review/ReviewerHarness.ts";
-import { LineSplitter } from "../../src/text/LineSplitter.ts";
+import { splitLines } from "../../src/text/text-utils.ts";
 import { GlobTool } from "../../src/tools/glob/GlobTool.ts";
 import { GrepTool } from "../../src/tools/grep/GrepTool.ts";
 import { ToolLimits } from "../../src/tools/ToolLimits.ts";
@@ -307,7 +307,7 @@ describe("read_file", () => {
     try {
       writeFileSync(join(box.repo, "bom.txt"), text);
 
-      const lines = LineSplitter.split(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(text)));
+      const lines = splitLines(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(text)));
       const result = output(await tools.execute("read_file", { path: "bom.txt" }));
 
       expect(result.content).toBe(lines.map((line, i) => `${i + 1}\t${line}`).join("\n"));
@@ -470,7 +470,7 @@ describe("read_file", () => {
     }
   }, 30_000);
 
-  test("numbers lines across read chunks as LineSplitter.split does for the whole text", async () => {
+  test("numbers lines across read chunks as splitLines does for the whole text", async () => {
     try {
       const parts: string[] = ["\uFEFF"];
       let size = 1;
@@ -486,7 +486,7 @@ describe("read_file", () => {
 
       writeFileSync(join(box.repo, "chunks.txt"), text);
 
-      const lines = LineSplitter.split(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(text)));
+      const lines = splitLines(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(text)));
 
       for (const start of [1, 700, lines.length - 5]) {
         const result = output(await tools.execute("read_file", { path: "chunks.txt", start_line: start }));

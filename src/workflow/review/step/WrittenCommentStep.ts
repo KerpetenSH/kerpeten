@@ -1,10 +1,10 @@
 import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../capability/platform/PlatformError.ts";
-import { PlatformWords } from "../../../capability/platform/PlatformWords.ts";
+import { platformWords } from "../../../capability/platform/platform-utils.ts";
 import type { PlatformComment, PlatformComments } from "../../../capability/platform/types/platform.ts";
 import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
-import { CommentMarker } from "../../../layer/comment/CommentMarker.ts";
+import { readCommentMarker } from "../../../layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../layer/comment/types/comment.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
 import { isOwnComment, mergeRequestReadError } from "../review-utils.ts";
@@ -39,7 +39,7 @@ export class WrittenCommentStep extends FlowStepBase {
 
   private written(comments: readonly PlatformComment[]): WrittenComment[] {
     return comments.flatMap((comment) => {
-      const marker = CommentMarker.read(comment.body);
+      const marker = readCommentMarker(comment.body);
 
       return marker === undefined
         ? []
@@ -99,7 +99,7 @@ export class WrittenCommentStep extends FlowStepBase {
 
     throw new PlatformError(
       "failed",
-      `--mr ${number}: the comments of the ${PlatformWords.of(kind).noun} could not all be read, so the review cannot tell which findings are already written: ${problems}`,
+      `--mr ${number}: the comments of the ${platformWords(kind).noun} could not all be read, so the review cannot tell which findings are already written: ${problems}`,
     );
   }
 }

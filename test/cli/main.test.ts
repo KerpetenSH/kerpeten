@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Class } from "@asenajs/ioc";
 import { ExitCode, harnessSpec } from "@kerpetensh/harness-kit";
 import pkg from "../../package.json" with { type: "json" };
+import { runKerpeten, startKerpeten } from "../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
 import { PermissionGroups } from "../../src/capability/PermissionGroups.ts";
 import { JudgeHarness } from "../../src/harnesses/judge/JudgeHarness.ts";
@@ -22,7 +23,7 @@ async function runWith(
   const out: string[] = [];
   const err: string[] = [];
   const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l) };
-  const code = await KerpetenApp.run({ io, env: {} }, argv, components);
+  const code = await runKerpeten({ io, env: {} }, argv, components);
 
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
@@ -114,7 +115,7 @@ describe("cli", () => {
     let thrown: unknown;
 
     try {
-      await KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env: {} }, components);
+      await startKerpeten({ io: { out: () => {}, err: () => {} }, env: {} }, components);
     } catch (error) {
       thrown = error;
     }
@@ -125,7 +126,7 @@ describe("cli", () => {
   });
 
   test("the start gives the review harnesses their tool singletons", async () => {
-    const { app } = await KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env: {} }, KerpetenApp.COMPONENTS);
+    const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env: {} }, KerpetenApp.COMPONENTS);
 
     for (const harness of [ReviewerHarness, JudgeHarness]) {
       const singleton = await app.resolve<ReviewerHarness | JudgeHarness>(harness);
@@ -141,7 +142,7 @@ describe("cli", () => {
     let thrown: unknown;
 
     try {
-      await KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env: {} }, components);
+      await startKerpeten({ io: { out: () => {}, err: () => {} }, env: {} }, components);
     } catch (error) {
       thrown = error;
     }
@@ -156,7 +157,7 @@ describe("cli", () => {
   });
 
   test("the start gives the review workflow its flow step singletons", async () => {
-    const { app } = await KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env: {} }, KerpetenApp.COMPONENTS);
+    const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env: {} }, KerpetenApp.COMPONENTS);
     const workflow = await app.resolve(ReviewWorkflow);
 
     expect(() => workflow.bind([])).toThrow("the workflow review already has its flow steps");
@@ -193,7 +194,7 @@ describe("cli", () => {
   test("a class in the component list that is not marked as a component stops the start", async () => {
     const components = [...KerpetenApp.COMPONENTS, Unregistered];
 
-    await expect(KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env: {} }, components)).rejects.toThrow(
+    await expect(startKerpeten({ io: { out: () => {}, err: () => {} }, env: {} }, components)).rejects.toThrow(
       "'Unregistered' is listed in components but carries no component decorator",
     );
   });

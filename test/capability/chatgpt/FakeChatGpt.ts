@@ -67,6 +67,23 @@ export class FakeChatGpt {
     ]);
   }
 
+  /** A streamed reply that only calls the tool `name` with `input`. */
+  public static toolCall(name: string, input: unknown): Response {
+    const args = JSON.stringify(input);
+    const item = { type: "function_call", id: "fc_1", call_id: `call_${name}`, name };
+
+    return FakeChatGpt.sse([
+      { type: "response.created", response: { id: "resp_1", created_at: 1, model: "plan-model" } },
+      { type: "response.output_item.added", output_index: 0, item: { ...item, arguments: "", status: "in_progress" } },
+      { type: "response.function_call_arguments.delta", item_id: "fc_1", output_index: 0, delta: args },
+      { type: "response.output_item.done", output_index: 0, item: { ...item, arguments: args, status: "completed" } },
+      {
+        type: "response.completed",
+        response: { incomplete_details: null, usage: { input_tokens: 10, output_tokens: 2 } },
+      },
+    ]);
+  }
+
   public static limit(): Response {
     return FakeChatGpt.sse([
       { type: "response.created", response: { id: "resp_2", created_at: 1, model: "plan-model" } },

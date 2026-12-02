@@ -2,7 +2,6 @@ import {
   type CallUsage,
   type ClosingAnswer,
   type FinalizeOutcome,
-  type LlmFailureKind,
   type LlmSession,
   type LlmToolResult,
   type ToolPhaseHooks,
@@ -24,17 +23,11 @@ export class RecordingSession implements LlmSession {
 
   private readonly tally = new UsageTally();
 
-  private failure: LlmFailureKind | undefined;
-
   private requestedToolCalls = 0;
 
   public constructor(inner: LlmSession, onToolResult?: (result: LlmToolResult) => void) {
     this.inner = inner;
     this.onToolResult = onToolResult;
-  }
-
-  public get finalFailure(): LlmFailureKind | undefined {
-    return this.failure;
   }
 
   public get usage(): UsageTally {
@@ -75,11 +68,7 @@ export class RecordingSession implements LlmSession {
   }
 
   public async closingAnswer<T>(output: z.ZodType<T>): Promise<ClosingAnswer<T> | undefined> {
-    const answer = await this.inner.closingAnswer(output);
-
-    if (answer?.ok === true) this.failure = undefined;
-
-    return answer;
+    return this.inner.closingAnswer(output);
   }
 
   public async finalize<T>(request: string, output: z.ZodType<T>, signal: AbortSignal): Promise<FinalizeOutcome<T>> {
@@ -87,23 +76,21 @@ export class RecordingSession implements LlmSession {
 
     this.record(outcome.usage);
 
-    this.failure = outcome.ok ? undefined : outcome.kind;
-
     return outcome;
   }
 
   private record(calls: readonly CallUsage[]): void {
     this.tally.add(
       calls.map((call) => ({
-        inputTokens: RecordingSession.known(call.inputTokens),
-        outputTokens: RecordingSession.known(call.outputTokens),
-        cacheReadTokens: RecordingSession.known(call.cacheReadTokens),
-        cacheWriteTokens: RecordingSession.known(call.cacheWriteTokens),
+        inputTokens: this.known(call.inputTokens),
+        outputTokens: this.known(call.outputTokens),
+        cacheReadTokens: this.known(call.cacheReadTokens),
+        cacheWriteTokens: this.known(call.cacheWriteTokens),
       })),
     );
   }
 
-  private static known(count: number | undefined): number | undefined {
+  private known(count: number | undefined): number | undefined {
     return count !== undefined && Number.isFinite(count) && count >= 0 ? count : undefined;
   }
 }

@@ -9,12 +9,15 @@ import type {
   LanguageModelV4CallOptions,
   LanguageModelV4GenerateResult,
   Scripted,
+  ScriptedCall,
   ScriptedModel,
   Usage,
 } from "./types/mock.ts";
 import type { ProbeDiagnostic } from "./types/probe.ts";
 
 const ids = { call: 0 };
+
+const noteKeys = { next: 0 };
 
 /** A container logger that stays silent but turns a warning, which is always a wiring mistake, into an error. */
 export function quietLogger(): IocLogger {
@@ -56,6 +59,35 @@ export function mockClient(script: readonly (Scripted | [Scripted, Usage])[]) {
   };
 }
 
+/** A `write_note` call of the reviewer that writes `finding` into its notebook, under `key` or a key of its own. */
+export function saveFinding(finding: unknown, key?: string): ScriptedCall {
+  noteKeys.next++;
+
+  return { name: "write_note", input: { key: key ?? `finding-${noteKeys.next}`, value: finding } };
+}
+
+/**
+ * A reviewer that answers with its notebook: one step writes every finding with `write_note`, then a short reply
+ * without a tool call ends the session. A reviewer with no finding only replies.
+ */
+export function savedFindings(findings: readonly unknown[]): Scripted[] {
+  const closing: Scripted = { text: "done" };
+
+  if (findings.length === 0) return [closing];
+
+  return [{ toolCalls: findings.map((finding) => saveFinding(finding)) }, closing];
+}
+
+/** A `write_note` call of the judge that writes `labels` into its notebook under the key `verdict`. */
+export function submitVerdict(labels: unknown): ScriptedCall {
+  return { name: "write_note", input: { key: "verdict", value: labels } };
+}
+
+/** A judge that answers with its notebook: one step writes `labels` with `write_note`, which ends its run. */
+export function submittedVerdict(labels: unknown): Scripted[] {
+  return [{ toolCalls: [submitVerdict(labels)] }];
+}
+
 export function limits(
   overrides: Partial<{
     maxToolCalls: number;
@@ -92,7 +124,8 @@ function result(scripted: Scripted, usage: Usage = { input: 100, output: 10 }): 
   return {
     content,
     finishReason: {
-      unified: "toolCalls" in scripted ? (scripted.finish ?? "tool-calls") : "stop",
+      unified:
+        ("finish" in scripted ? scripted.finish : undefined) ?? ("toolCalls" in scripted ? "tool-calls" : "stop"),
       raw: undefined,
     },
     usage: {

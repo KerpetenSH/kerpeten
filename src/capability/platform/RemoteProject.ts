@@ -40,41 +40,44 @@ export class RemoteProject {
   public readonly host: string;
   public readonly path: string;
 
-  private constructor(host: string, path: string) {
+  /** The project the remote URL `url` names; a URL that names none throws a `PlatformError`. */
+  public constructor(url: string) {
+    const [host, path] = this.read(url);
+
     this.host = host;
     this.path = path;
   }
 
-  /** The project the remote URL `url` names; a URL that names none throws a `PlatformError`. */
-  public static parse(url: string): RemoteProject {
+  /** The host and the path of the project the remote URL `url` names. */
+  private read(url: string): readonly [string, string] {
     const helper = RemoteProject.HELPER.exec(url);
     const address = helper === null ? url : (helper[2] ?? "");
 
     if (helper !== null && !address.includes(RemoteProject.AUTHORITY)) {
-      throw RemoteProject.refused(
+      throw this.refused(
         `the origin remote uses git's remote helper ${helper[1] ?? ""}, whose address is no URL with a host`,
       );
     }
 
-    if (RemoteProject.hasBlank(address)) {
-      throw RemoteProject.refused("the URL of the origin remote has a space or a control character in it");
+    if (this.hasBlank(address)) {
+      throw this.refused("the URL of the origin remote has a space or a control character in it");
     }
 
-    if (address.includes(RemoteProject.AUTHORITY)) return RemoteProject.fromUrl(address);
+    if (address.includes(RemoteProject.AUTHORITY)) return this.fromUrl(address);
 
     const scp = RemoteProject.SCP_LIKE.exec(address);
 
-    if (scp === null) throw RemoteProject.refused("the origin remote is a path on this machine");
+    if (scp === null) throw this.refused("the origin remote is a path on this machine");
 
     const [, host = "", path = ""] = scp;
 
-    if (RemoteProject.AFTER_PATH.test(path)) throw RemoteProject.withQuery();
+    if (RemoteProject.AFTER_PATH.test(path)) throw this.withQuery();
 
-    return RemoteProject.checked(host, path);
+    return this.checked(host, path);
   }
 
   /** Whether the text has a space or an ASCII control character in it. */
-  private static hasBlank(text: string): boolean {
+  private hasBlank(text: string): boolean {
     for (let at = 0; at < text.length; at++) {
       const code = text.charCodeAt(at);
 
@@ -84,24 +87,24 @@ export class RemoteProject {
     return false;
   }
 
-  private static fromUrl(text: string): RemoteProject {
+  private fromUrl(text: string): readonly [string, string] {
     let url: URL;
 
     try {
       url = new URL(text);
     } catch {
-      throw RemoteProject.refused("the URL of the origin remote cannot be read");
+      throw this.refused("the URL of the origin remote cannot be read");
     }
 
-    if (url.hostname === "") throw RemoteProject.refused("the origin remote is a path on this machine");
-    if (url.search !== "" || url.hash !== "") throw RemoteProject.withQuery();
+    if (url.hostname === "") throw this.refused("the origin remote is a path on this machine");
+    if (url.search !== "" || url.hash !== "") throw this.withQuery();
 
     const path = text.indexOf("/", text.indexOf(RemoteProject.AUTHORITY) + RemoteProject.AUTHORITY.length);
 
-    return RemoteProject.checked(url.hostname, path < 0 ? "" : text.slice(path));
+    return this.checked(url.hostname, path < 0 ? "" : text.slice(path));
   }
 
-  private static checked(rawHost: string, rawPath: string): RemoteProject {
+  private checked(rawHost: string, rawPath: string): readonly [string, string] {
     const host = rawHost.toLowerCase();
 
     const path = rawPath
@@ -110,33 +113,33 @@ export class RemoteProject {
       .replace(/\.git$/, "");
 
     if (!RemoteProject.HOST.test(host)) {
-      throw RemoteProject.refused(
-        `the origin remote is on ${RemoteProject.shown(host)}, which is no host name of letters, digits, \`.\` and \`-\``,
+      throw this.refused(
+        `the origin remote is on ${this.shown(host)}, which is no host name of letters, digits, \`.\` and \`-\``,
       );
     }
 
     const names = path.split("/");
 
     if (names.some((name) => !RemoteProject.NAME.test(name) || name === "." || name === "..")) {
-      throw RemoteProject.refused(
-        `the origin remote names ${host}/${RemoteProject.shown(path)}, which cannot be the path of a project: a path is names of letters, digits, \`.\`, \`_\` and \`-\` joined by \`/\``,
+      throw this.refused(
+        `the origin remote names ${host}/${this.shown(path)}, which cannot be the path of a project: a path is names of letters, digits, \`.\`, \`_\` and \`-\` joined by \`/\``,
       );
     }
 
-    return new RemoteProject(host, path);
+    return [host, path];
   }
 
-  private static withQuery(): PlatformError {
-    return RemoteProject.refused(
+  private withQuery(): PlatformError {
+    return this.refused(
       "the URL of the origin remote has a query or a fragment, which the address of a project does not have",
     );
   }
 
-  private static refused(reason: string): PlatformError {
+  private refused(reason: string): PlatformError {
     return new PlatformError("no_repository", `${reason}: ${RemoteProject.NEEDS}`);
   }
 
-  private static shown(text: string): string {
+  private shown(text: string): string {
     return JSON.stringify(terminalLine(text).slice(0, RemoteProject.SHOWN_CHARS));
   }
 

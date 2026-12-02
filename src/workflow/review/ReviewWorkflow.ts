@@ -7,7 +7,7 @@ import {
   WorkflowBase,
 } from "@kerpetensh/harness-kit";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
-import { ReviewReport } from "./ReviewReport.ts";
+import { reportBasis, reviewReport } from "./review-utils.ts";
 import { CandidateStep } from "./step/CandidateStep.ts";
 import { ChangeStep } from "./step/ChangeStep.ts";
 import { CommentPlanStep } from "./step/CommentPlanStep.ts";
@@ -72,6 +72,6 @@ export class ReviewWorkflow extends WorkflowBase<ReviewInput, After<typeof Comme
   }
 
   protected finish(state: After<typeof CommentWriteStep>): ReviewResult {
-    return ReviewReport.of(ReviewReport.basis(state.change, state.reviewed), state);
+    return reviewReport(reportBasis(state.change, state.reviewed), state);
   }
 }

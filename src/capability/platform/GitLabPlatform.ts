@@ -129,7 +129,7 @@ export class GitLabPlatform extends GitLabCli implements Platform {
 
     return {
       id: String(note.id),
-      ref: CommentRef.of("gitlab", "note", note.id).text,
+      ref: new CommentRef("gitlab", "note", note.id).text,
       kind: position === undefined ? "general" : "line",
       author: note.author?.username ?? null,
       body: note.body,

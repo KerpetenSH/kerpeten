@@ -8,12 +8,8 @@ export class JsonLines {
   public readonly items: readonly unknown[];
   public readonly whole: boolean;
 
-  private constructor(items: readonly unknown[], whole: boolean) {
-    this.items = items;
-    this.whole = whole;
-  }
-
-  public static read(text: string): JsonLines {
+  /** The entries of the text glab printed. */
+  public constructor(text: string) {
     const lines = text.split("\n");
     const tail = lines.pop() ?? "";
     const items: unknown[] = [];
@@ -27,6 +23,7 @@ export class JsonLines {
       }
     }
 
-    return new JsonLines(items, whole);
+    this.items = items;
+    this.whole = whole;
   }
 }

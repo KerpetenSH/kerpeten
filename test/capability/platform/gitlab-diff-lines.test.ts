@@ -24,7 +24,7 @@ const TWO_HUNKS = [
 
 describe("GitLab diff lines", () => {
   test("a line the change added is added, and needs no old line", () => {
-    const lines = GitLabDiffLines.of(TWO_HUNKS);
+    const lines = new GitLabDiffLines(TWO_HUNKS);
 
     expect(lines.at(6)).toEqual({ kind: "added" });
     expect(lines.at(23)).toEqual({ kind: "added" });
@@ -32,7 +32,7 @@ describe("GitLab diff lines", () => {
   });
 
   test("a line the change left is unchanged, with the number it had before", () => {
-    const lines = GitLabDiffLines.of(TWO_HUNKS);
+    const lines = new GitLabDiffLines(TWO_HUNKS);
 
     expect(lines.at(3)).toEqual({ kind: "unchanged", oldLine: 3 });
     expect(lines.at(5)).toEqual({ kind: "unchanged", oldLine: 5 });
@@ -41,7 +41,7 @@ describe("GitLab diff lines", () => {
   });
 
   test("the second hunk counts from its own header, on both sides", () => {
-    const lines = GitLabDiffLines.of(TWO_HUNKS);
+    const lines = new GitLabDiffLines(TWO_HUNKS);
 
     expect(lines.at(20)).toEqual({ kind: "unchanged", oldLine: 19 });
     expect(lines.at(22)).toEqual({ kind: "unchanged", oldLine: 21 });
@@ -50,25 +50,25 @@ describe("GitLab diff lines", () => {
   });
 
   test("a line that is in no hunk is not known: before the first, between two and after the last", () => {
-    const lines = GitLabDiffLines.of(TWO_HUNKS);
+    const lines = new GitLabDiffLines(TWO_HUNKS);
 
     for (const line of [1, 2, 10, 19, 27, 9999]) expect(lines.at(line)).toBeUndefined();
   });
 
   test("every line of a new file is added, also one without a line end", () => {
-    const lines = GitLabDiffLines.of("@@ -0,0 +1,2 @@\n+first\n+second\n\\ No newline at end of file\n");
+    const lines = new GitLabDiffLines("@@ -0,0 +1,2 @@\n+first\n+second\n\\ No newline at end of file\n");
 
     expect([lines.at(1), lines.at(2), lines.at(3)]).toEqual([{ kind: "added" }, { kind: "added" }, undefined]);
   });
 
   test("a hunk without counts in its header is one line on that side", () => {
-    const lines = GitLabDiffLines.of("@@ -1 +1,2 @@\n export const a = 1;\n+export const b = 2;\n");
+    const lines = new GitLabDiffLines("@@ -1 +1,2 @@\n export const a = 1;\n+export const b = 2;\n");
 
     expect([lines.at(1), lines.at(2)]).toEqual([{ kind: "unchanged", oldLine: 1 }, { kind: "added" }]);
   });
 
   test("the diff of a renamed file that also changed gives its lines by their new numbers", () => {
-    const lines = GitLabDiffLines.of("@@ -1,3 +1,4 @@\n one\n-two\n+two changed\n+two and a half\n three\n");
+    const lines = new GitLabDiffLines("@@ -1,3 +1,4 @@\n one\n-two\n+two changed\n+two and a half\n three\n");
 
     expect(lines.at(1)).toEqual({ kind: "unchanged", oldLine: 1 });
     expect(lines.at(2)).toEqual({ kind: "added" });
@@ -77,21 +77,21 @@ describe("GitLab diff lines", () => {
   });
 
   test("a file that was only renamed, a deleted file and an empty text have no line", () => {
-    expect(GitLabDiffLines.of("").empty).toBe(true);
-    expect(GitLabDiffLines.of("@@ -1,2 +0,0 @@\n-first\n-second\n").empty).toBe(true);
-    expect(GitLabDiffLines.of("").at(1)).toBeUndefined();
+    expect(new GitLabDiffLines("").empty).toBe(true);
+    expect(new GitLabDiffLines("@@ -1,2 +0,0 @@\n-first\n-second\n").empty).toBe(true);
+    expect(new GitLabDiffLines("").at(1)).toBeUndefined();
   });
 
   test("a line inside a hunk that is no line of a diff, and a hunk longer than its header says, are refused", () => {
-    expect(() => GitLabDiffLines.of("@@ -1,2 +1,2 @@\n one\nBinary files differ\n")).toThrow(
+    expect(() => new GitLabDiffLines("@@ -1,2 +1,2 @@\n one\nBinary files differ\n")).toThrow(
       'unexpected line inside a hunk: "Binary files differ"',
     );
 
-    expect(() => GitLabDiffLines.of("@@ -1,1 +1,2 @@\n one\n two\n")).toThrow("a hunk is longer than its header says");
+    expect(() => new GitLabDiffLines("@@ -1,1 +1,2 @@\n one\n two\n")).toThrow("a hunk is longer than its header says");
   });
 
   test("text before the first hunk and a hunk that is cut short are read as far as they go", () => {
-    const lines = GitLabDiffLines.of("--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,3 +1,4 @@\n one\n+two\n");
+    const lines = new GitLabDiffLines("--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,3 +1,4 @@\n one\n+two\n");
 
     expect([lines.at(1), lines.at(2), lines.at(3)]).toEqual([
       { kind: "unchanged", oldLine: 1 },

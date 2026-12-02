@@ -1,8 +1,6 @@
-import { oneLine } from "../../text/text-utils.ts";
-import type { CodeFence } from "./types/comment.ts";
-
 /**
- * Makes text a model wrote safe to stand inside a comment, so that the text after it stays what it is: the fixed text
+ * The constants of `safeBlock`, `safeLine` and `safeCode` in `comment-utils.ts`. Those functions make text a model
+ * wrote safe to stand inside a comment, so that the text after it stays what it is: the fixed text
  * stays readable and the hidden marker stays hidden. It changes as little as it can:
  *
  * - Outside code, a `<` that could start HTML gets a backslash before it. Markdown shows `\<` as `<`, so the text reads
@@ -54,373 +52,72 @@ import type { CodeFence } from "./types/comment.ts";
  * quote or a list marker on its line is shown as text.
  */
 export class SafeMarkdown {
-  private static readonly OPENING_FENCE = /^([ \t]*)(`{3,}|~{3,})([\s\S]*)$/;
+  public static readonly OPENING_FENCE = /^([ \t]*)(`{3,}|~{3,})([\s\S]*)$/;
 
-  private static readonly AUTOLINK = /^<https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+>/;
+  public static readonly AUTOLINK = /^<https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+>/;
 
-  private static readonly PUNCTUATION = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
+  public static readonly PUNCTUATION = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
 
-  private static readonly BACKTICKS = /`+/g;
+  public static readonly BACKTICKS = /`+/g;
 
-  private static readonly JOINS_BEFORE = "*";
+  public static readonly JOINS_BEFORE = "*";
 
-  private static readonly JOINS_AFTER = "*#";
+  public static readonly JOINS_AFTER = "*#";
 
-  private static readonly BETWEEN_SPANS = "\u200b";
+  public static readonly BETWEEN_SPANS = "\u200b";
 
-  private static readonly CELL_END = "|";
+  public static readonly CELL_END = "|";
 
-  private static readonly UNDER_TABLE_HEAD = /^(?=.*\|)(?=.*-)[\s|:\->*+0-9.)]*$/;
+  public static readonly UNDER_TABLE_HEAD = /^(?=.*\|)(?=.*-)[\s|:\->*+0-9.)]*$/;
 
-  private static readonly NAME_MARKS = "_./-";
+  public static readonly NAME_MARKS = "_./-";
 
-  private static readonly DIGIT_0 = 0x30;
+  public static readonly DIGIT_0 = 0x30;
 
-  private static readonly DIGIT_9 = 0x39;
+  public static readonly DIGIT_9 = 0x39;
 
-  private static readonly UPPER_A = 0x41;
+  public static readonly UPPER_A = 0x41;
 
-  private static readonly UPPER_Z = 0x5a;
+  public static readonly UPPER_Z = 0x5a;
 
-  private static readonly LOWER_A = 0x61;
+  public static readonly LOWER_A = 0x61;
 
-  private static readonly LOWER_Z = 0x7a;
+  public static readonly LOWER_Z = 0x7a;
 
-  private static readonly MENTION = /@[A-Za-z0-9](?:[A-Za-z0-9_./-]*[A-Za-z0-9])?/y;
+  public static readonly MENTION = /@[A-Za-z0-9](?:[A-Za-z0-9_./-]*[A-Za-z0-9])?/y;
 
-  private static readonly ISSUE = /#[0-9](?:[A-Za-z0-9_]*[A-Za-z0-9])?/y;
+  public static readonly ISSUE = /#[0-9](?:[A-Za-z0-9_]*[A-Za-z0-9])?/y;
 
-  private static readonly NAMED_ISSUE =
+  public static readonly NAMED_ISSUE =
     /[A-Za-z0-9][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_.-]+)?#[0-9](?:[A-Za-z0-9_]*[A-Za-z0-9])?/y;
 
-  private static readonly SHORT_ISSUE = /G[HL]-[0-9]+/iy;
+  public static readonly SHORT_ISSUE = /G[HL]-[0-9]+/iy;
 
-  private static readonly NAMED_NUMBER = /[A-Za-z0-9][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_.-]+)*[!&][0-9]+/y;
+  public static readonly NAMED_NUMBER = /[A-Za-z0-9][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_.-]+)*[!&][0-9]+/y;
 
-  private static readonly MERGE_REQUEST = /![0-9]+/y;
+  public static readonly MERGE_REQUEST = /![0-9]+/y;
 
-  private static readonly EPIC = /&[0-9]+/y;
+  public static readonly EPIC = /&[0-9]+/y;
 
-  private static readonly SNIPPET = /\$[0-9]+/y;
+  public static readonly SNIPPET = /\$[0-9]+/y;
 
-  private static readonly LABEL = /~(?:"[^"`|]+"|[A-Za-z0-9_](?:[A-Za-z0-9_.?&-]*[A-Za-z0-9_])?)/y;
+  public static readonly LABEL = /~(?:"[^"`|]+"|[A-Za-z0-9_](?:[A-Za-z0-9_.?&-]*[A-Za-z0-9_])?)/y;
 
-  private static readonly MILESTONE = /%(?:"[^"`|]+"|[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?)/y;
+  public static readonly MILESTONE = /%(?:"[^"`|]+"|[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?)/y;
 
-  private static readonly BRACKETED = /\[(?:issue|work_item|epic):[^\]`|]*\]/iy;
+  public static readonly BRACKETED = /\[(?:issue|work_item|epic):[^\]`|]*\]/iy;
 
-  private static readonly STRUCK = /~~([A-Za-z0-9](?:[^~`*_[\]\\<>|]*[A-Za-z0-9])?)~~(?!~)/y;
+  public static readonly STRUCK = /~~([A-Za-z0-9](?:[^~`*_[\]\\<>|]*[A-Za-z0-9])?)~~(?!~)/y;
 
-  private static readonly ACTING_STARTS = "@#!&$~%[";
+  public static readonly ACTING_STARTS = "@#!&$~%[";
 
-  private static readonly QUICK_ACTION = /\/[A-Za-z_][^\s`|]*/y;
+  public static readonly QUICK_ACTION = /\/[A-Za-z_][^\s`|]*/y;
 
-  private static readonly INDENT = /[ \t]*/y;
+  public static readonly INDENT = /[ \t]*/y;
 
-  private static readonly STRUCK_MARKS = 4;
+  public static readonly STRUCK_MARKS = 4;
 
-  private static readonly ACTING_REFERENCE = /&(?:#0*(?:64|35);|#[xX]0*(?:40|23);|commat;|num;)/y;
+  public static readonly ACTING_REFERENCE = /&(?:#0*(?:64|35);|#[xX]0*(?:40|23);|commat;|num;)/y;
 
-  private static readonly DECIMAL_REFERENCE = /&#[0-9]{1,7};/y;
-
-  /** Text of one or more lines that starts at the start of a line. */
-  public static block(text: string): string {
-    const lines: string[] = [];
-    const written = SafeMarkdown.plain(text).split("\n");
-    const cells = written.some((line) => SafeMarkdown.UNDER_TABLE_HEAD.test(line));
-    let fence: CodeFence | undefined;
-
-    for (const line of written) {
-      if (fence === undefined) {
-        fence = SafeMarkdown.opening(line);
-        lines.push(fence === undefined ? SafeMarkdown.inline(line, cells, true) : line.slice(fence.indent));
-      } else {
-        const shown = SafeMarkdown.unindented(line, fence.indent);
-        const closed = SafeMarkdown.closes(shown, fence);
-
-        lines.push(closed ? shown.trim() : shown);
-
-        if (closed) fence = undefined;
-      }
-    }
-
-    if (fence !== undefined) lines.push(fence.char.repeat(fence.length));
-
-    return lines.join("\n");
-  }
-
-  /**
-   * Text for a place inside a line, such as a title: brought to one line, with no code block, and safe at its two
-   * ends, so marks written right before and after it keep their meaning.
-   */
-  public static line(text: string): string {
-    return SafeMarkdown.bounded(SafeMarkdown.inline(oneLine(SafeMarkdown.plain(text))));
-  }
-
-  /** Text as a code span on one line, whatever backticks it holds. */
-  public static code(text: string): string {
-    const line = oneLine(SafeMarkdown.plain(text));
-
-    if (line === "") return "";
-
-    const longest = (line.match(SafeMarkdown.BACKTICKS) ?? []).reduce((length, run) => Math.max(length, run.length), 0);
-    const ticks = "`".repeat(longest + 1);
-    const pad = line.startsWith("`") || line.endsWith("`") ? " " : "";
-
-    return `${ticks}${pad}${line}${pad}${ticks}`;
-  }
-
-  private static plain(text: string): string {
-    return text.replace(/\r\n?/g, "\n").replaceAll("\0", "�");
-  }
-
-  private static opening(line: string): CodeFence | undefined {
-    const match = SafeMarkdown.OPENING_FENCE.exec(line);
-
-    if (match === null) return undefined;
-
-    const [, indent = "", run = "", info = ""] = match;
-    const char = run.charAt(0);
-
-    if (char === "`" && info.includes("`")) return undefined;
-
-    return { char, length: run.length, indent: indent.length };
-  }
-
-  private static closes(line: string, fence: CodeFence): boolean {
-    const run = line.replace(/^ {0,3}/, "").replace(/[ \t]+$/, "");
-
-    return run.length >= fence.length && run === fence.char.repeat(run.length);
-  }
-
-  private static unindented(line: string, indent: number): string {
-    let spaces = 0;
-
-    while (spaces < indent && (line.charAt(spaces) === " " || line.charAt(spaces) === "\t")) spaces++;
-
-    return line.slice(spaces);
-  }
-
-  /**
-   * One line of text outside a code block, made safe. With `cells` the line may be a row of a table, so a code span
-   * ends before the `|` that ends its cell. With `whole` the text is a line from its start, so a word that would run
-   * as a quick action there is put into a code span.
-   */
-  private static inline(line: string, cells = false, whole = false): string {
-    const parts: string[] = [];
-    const indent = whole ? (SafeMarkdown.matched(SafeMarkdown.INDENT, line, 0) ?? "") : "";
-    const action = whole ? SafeMarkdown.matched(SafeMarkdown.QUICK_ACTION, line, indent.length) : undefined;
-    let at = 0;
-    let last = "";
-    let afterSpan = false;
-
-    const text = (shown: string): void => {
-      parts.push(shown);
-      last = shown.charAt(shown.length - 1);
-      afterSpan = false;
-    };
-
-    const span = (code: string): void => {
-      parts.push(afterSpan ? SafeMarkdown.BETWEEN_SPANS : "", code);
-      last = "`";
-      afterSpan = true;
-    };
-
-    if (action !== undefined) {
-      text(indent);
-      span(`\`${action}\``);
-      at = indent.length + action.length;
-    }
-
-    while (at < line.length) {
-      const char = line.charAt(at);
-      const next = line.charAt(at + 1);
-      const escaped = char === "\\" && next !== "" && SafeMarkdown.ACTING_STARTS.includes(next);
-      const struck = SafeMarkdown.struck(line, at);
-      const acting = struck === undefined ? SafeMarkdown.acting(line, escaped ? at + 1 : at, last) : undefined;
-      const reference = char === "&" ? SafeMarkdown.matched(SafeMarkdown.DECIMAL_REFERENCE, line, at) : undefined;
-
-      if (struck !== undefined) {
-        text(`~~${SafeMarkdown.inline(struck)}~~`);
-        at += struck.length + SafeMarkdown.STRUCK_MARKS;
-      } else if (acting !== undefined) {
-        if (!escaped && SafeMarkdown.backslashesBefore(line, at) % 2 === 1) text("\\");
-
-        span(`\`${acting}\``);
-        at += acting.length + (escaped ? 1 : 0);
-      } else if (char === "&" && SafeMarkdown.matched(SafeMarkdown.ACTING_REFERENCE, line, at) !== undefined) {
-        text("\\&");
-        at += 1;
-      } else if (reference !== undefined) {
-        text(reference);
-        at += reference.length;
-      } else if (char === "\\" && next !== "" && SafeMarkdown.PUNCTUATION.includes(next)) {
-        text(char + next);
-        at += 2;
-      } else if (char === "`") {
-        const length = SafeMarkdown.runLength(line, at);
-        const limit = cells ? SafeMarkdown.cellEnd(line, at + length) : line.length;
-        const close = SafeMarkdown.closingRun(line, at + length, length, limit);
-        const end = close < 0 ? at + length : close + length;
-
-        if (close < 0) text("\\`".repeat(length));
-        else span(line.slice(at, end));
-
-        at = end;
-      } else if (char === "<") {
-        const link = SafeMarkdown.AUTOLINK.exec(line.slice(at))?.[0];
-        const literal = next === "" || next === " " || next === "\t";
-
-        text(link ?? (literal ? "<" : "\\<"));
-        at += link?.length ?? 1;
-      } else {
-        text(char);
-        at += 1;
-      }
-    }
-
-    return parts.join("");
-  }
-
-  /**
-   * The text that starts at `at` and would act on the platform when it is shown: a mention, or a reference to an
-   * issue, a merge request, an epic, a label, a milestone or a snippet. `before` is the character written before it.
-   * An `@` right after a letter or a digit, as in a mail address, is no mention; after anything else it is one, also
-   * after a `_` or a `*`, which may be a mark that is not shown. The same holds for the short forms `GH-12` and
-   * `GL-12`. A reference with a name before its `#`, `!` or `&` is taken whole from the start of the name; where the
-   * name starts after a `_`, `.`, `/` or `-`, the character and its number are taken alone.
-   */
-  private static acting(line: string, at: number, before: string): string | undefined {
-    const char = line.charAt(at);
-
-    if (char === "@") {
-      return SafeMarkdown.isWord(before) ? undefined : SafeMarkdown.matched(SafeMarkdown.MENTION, line, at);
-    }
-
-    if (char === "#") return SafeMarkdown.matched(SafeMarkdown.ISSUE, line, at);
-
-    if (char === "!") return SafeMarkdown.matched(SafeMarkdown.MERGE_REQUEST, line, at);
-
-    if (char === "&") return SafeMarkdown.matched(SafeMarkdown.EPIC, line, at);
-
-    if (char === "$") return SafeMarkdown.matched(SafeMarkdown.SNIPPET, line, at);
-
-    if (char === "%") return SafeMarkdown.matched(SafeMarkdown.MILESTONE, line, at);
-
-    if (char === "[") return SafeMarkdown.matched(SafeMarkdown.BRACKETED, line, at);
-
-    if (char === "~") return SafeMarkdown.matched(SafeMarkdown.LABEL, line, at);
-
-    if (!SafeMarkdown.isWord(char) || SafeMarkdown.isWord(before)) return undefined;
-
-    const short = SafeMarkdown.matched(SafeMarkdown.SHORT_ISSUE, line, at);
-
-    if (short !== undefined) return short;
-
-    if (before !== "" && SafeMarkdown.NAME_MARKS.includes(before)) return undefined;
-
-    return (
-      SafeMarkdown.matched(SafeMarkdown.NAMED_ISSUE, line, at) ??
-      SafeMarkdown.matched(SafeMarkdown.NAMED_NUMBER, line, at)
-    );
-  }
-
-  /**
-   * The text between two `~~` when struck text starts at `at`, or `undefined`. Only text that a renderer strikes for
-   * sure is taken for it: it starts and ends with a letter or a digit and holds no mark that could end it early or
-   * reach across its end, and neither `~~` is part of a longer run. Any other `~~` is text, and a name after it is
-   * taken for a label.
-   */
-  private static struck(line: string, at: number): string | undefined {
-    if (line.charAt(at) !== "~" || line.charAt(at - 1) === "~") return undefined;
-
-    SafeMarkdown.STRUCK.lastIndex = at;
-
-    return SafeMarkdown.STRUCK.exec(line)?.[1];
-  }
-
-  /** Whether `char` is an ASCII letter or digit. */
-  private static isWord(char: string): boolean {
-    const code = char.charCodeAt(0);
-
-    return (
-      (code >= SafeMarkdown.DIGIT_0 && code <= SafeMarkdown.DIGIT_9) ||
-      (code >= SafeMarkdown.UPPER_A && code <= SafeMarkdown.UPPER_Z) ||
-      (code >= SafeMarkdown.LOWER_A && code <= SafeMarkdown.LOWER_Z)
-    );
-  }
-
-  /** What `pattern`, which matches at one place only, finds at the place `at` of the line. */
-  private static matched(pattern: RegExp, line: string, at: number): string | undefined {
-    pattern.lastIndex = at;
-
-    return pattern.exec(line)?.[0];
-  }
-
-  /**
-   * The line with its two ends made safe for marks beside it: a first character that could join a mark before it and
-   * a last one that could join a mark after it get a backslash, and a backslash that would escape what follows gets a
-   * second one.
-   */
-  private static bounded(line: string): string {
-    const start = SafeMarkdown.JOINS_BEFORE.includes(line.charAt(0)) && line !== "" ? `\\${line}` : line;
-
-    if (SafeMarkdown.backslashesBefore(start, start.length) % 2 === 1) return `${start}\\`;
-
-    const last = start.charAt(start.length - 1);
-    const escaped = SafeMarkdown.backslashesBefore(start, start.length - 1) % 2 === 1;
-
-    if (start === "" || escaped || !SafeMarkdown.JOINS_AFTER.includes(last)) return start;
-
-    return `${start.slice(0, -1)}\\${last}`;
-  }
-
-  /** How many backslashes stand in a row right before the place `end` of the line. */
-  private static backslashesBefore(line: string, end: number): number {
-    let at = end;
-
-    while (at > 0 && line.charAt(at - 1) === "\\") at--;
-
-    return end - at;
-  }
-
-  private static runLength(line: string, from: number): number {
-    let end = from;
-
-    while (line.charAt(end) === "`") end++;
-
-    return end - from;
-  }
-
-  /**
-   * Where the cell of a table that holds the place `from` of the line ends: at the next `|` that no backslash
-   * escapes, or at the end of the line. A `|` is escaped when the backslashes right before it are odd in number.
-   */
-  private static cellEnd(line: string, from: number): number {
-    let at = line.indexOf(SafeMarkdown.CELL_END, from);
-
-    while (at >= 0 && SafeMarkdown.backslashesBefore(line, at) % 2 === 1) {
-      at = line.indexOf(SafeMarkdown.CELL_END, at + 1);
-    }
-
-    return at < 0 ? line.length : at;
-  }
-
-  /**
-   * Where the next run of exactly `length` backticks starts at or after `from` and before `limit`, or -1 when the
-   * line has none there.
-   */
-  private static closingRun(line: string, from: number, length: number, limit: number): number {
-    let at = line.indexOf("`", from);
-
-    while (at >= 0 && at < limit) {
-      const run = SafeMarkdown.runLength(line, at);
-
-      if (run === length) return at;
-
-      at = line.indexOf("`", at + run);
-    }
-
-    return -1;
-  }
+  public static readonly DECIMAL_REFERENCE = /&#[0-9]{1,7};/y;
 }

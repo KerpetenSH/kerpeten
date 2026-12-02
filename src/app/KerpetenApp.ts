@@ -1,6 +1,4 @@
 import type { Class } from "@asenajs/ioc";
-import { cliSpec, ExitCode, HarnessApplication } from "@kerpetensh/harness-kit";
-import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 import { ChatGptAuthFile } from "../capability/chatgpt/ChatGptAuthFile.ts";
 import { ChatGptOAuth } from "../capability/chatgpt/ChatGptOAuth.ts";
 import { ChatGptPlan } from "../capability/chatgpt/ChatGptPlan.ts";
@@ -15,7 +13,6 @@ import { Git } from "../capability/git/Git.ts";
 import { GitDiff } from "../capability/git/GitDiff.ts";
 import { GitRoot } from "../capability/git/GitRoot.ts";
 import { HeadCommit } from "../capability/git/HeadCommit.ts";
-import { PermissionGroups } from "../capability/PermissionGroups.ts";
 import { GitHubCommentWriter } from "../capability/platform/GitHubCommentWriter.ts";
 import { GitHubPlatform } from "../capability/platform/GitHubPlatform.ts";
 import { GitLabCommentWriter } from "../capability/platform/GitLabCommentWriter.ts";
@@ -27,7 +24,6 @@ import { RipgrepSearch } from "../capability/repo/RipgrepSearch.ts";
 import { SearchTimer } from "../capability/repo/SearchTimer.ts";
 import { AnswerReader } from "../capability/stdin/AnswerReader.ts";
 import { Cli } from "../cli/Cli.ts";
-import type { CliOptions } from "../cli/types/cli.ts";
 import { Harnesses } from "../harnesses/Harnesses.ts";
 import { JudgePool } from "../harnesses/judge/JudgePool.ts";
 import { Prompts } from "../harnesses/Prompts.ts";
@@ -75,13 +71,11 @@ import { ReviewPrintStep } from "../workflow/review-command/step/ReviewPrintStep
 import { ReviewSetupStep } from "../workflow/review-command/step/ReviewSetupStep.ts";
 import { SelfCheckCommand } from "../workflow/self-check/SelfCheckCommand.ts";
 import { SelfCheckStep } from "../workflow/self-check/step/SelfCheckStep.ts";
-import { Names } from "./Names.ts";
-import type { Instances, StartedApp } from "./types/app.ts";
-import { WiringLogger } from "./WiringLogger.ts";
 
 /**
- * The composition root: builds the container from the listed components and the values of `CliOptions`, starts it,
- * runs the CLI and stops it. A wiring mistake stops every call, help and version included, before any command runs.
+ * The components of the composition root. `runKerpeten` in `app-utils.ts` builds the container from them and the
+ * values of `CliOptions`, starts it, runs the CLI and stops it. A wiring mistake stops every call, help and version
+ * included, before any command runs.
  */
 export class KerpetenApp {
   public static readonly COMPONENTS: readonly Class[] = [
@@ -158,74 +152,4 @@ export class KerpetenApp {
     RuleFiles,
     InitQuestions,
   ];
-
-  public static async run(
-    options: CliOptions,
-    argv: readonly string[],
-    components: readonly Class[] = KerpetenApp.COMPONENTS,
-  ): Promise<number> {
-    let started: StartedApp;
-
-    try {
-      started = await KerpetenApp.start(options, components);
-    } catch (error) {
-      KerpetenApp.report(options, error);
-
-      return ExitCode.FAILED;
-    }
-
-    const { app, cli } = started;
-
-    try {
-      return await cli.run(argv);
-    } finally {
-      const failed = await app.stop();
-
-      if (failed > 0) KerpetenApp.report(options, new Error(`${failed} stop hooks of the container failed`));
-    }
-  }
-
-  /**
-   * Builds the container from the given components, takes the CLI from it and starts it; a start hook that fails
-   * throws its own error, without the container's `StartHookError` around it. After the start only the kit's run build
-   * resolves from the container: run components, once per run, and the singletons they take with `@Use`.
-   */
-  public static async start(options: CliOptions, components: readonly Class[]): Promise<StartedApp> {
-    const app = await HarnessApplication.create({
-      components,
-      io: options.io,
-      permissionGroups: PermissionGroups.SET,
-      instances: { ...KerpetenApp.instances(options) },
-      logger: new WiringLogger(),
-    });
-
-    const cli = await app.resolve(Cli);
-
-    await app.start();
-
-    return { app, cli };
-  }
-
-  private static instances(options: CliOptions): Instances {
-    return {
-      [Names.ENV]: options.env,
-      [Names.CWD]: options.cwd ?? process.cwd(),
-      [Names.NOW]: options.now ?? Date.now,
-      [Names.CHATGPT_ENDPOINTS]: options.chatgpt ?? ChatGptOAuth.PRODUCTION,
-      [Names.MODEL_CLIENTS]:
-        options.createClient ?? ((settings, adapter) => AiSdkAdapter.fromSettings(settings, adapter)),
-      [Names.STDIN]: options.stdin ?? (() => Bun.stdin.stream()),
-    };
-  }
-
-  private static report(options: CliOptions, error: unknown): void {
-    const program = cliSpec(Cli).name;
-
-    for (let link: unknown = error; link !== undefined; link = link instanceof Error ? link.cause : undefined) {
-      const message = link instanceof Error ? link.message : String(link);
-
-      for (const [index, line] of message.split("\n").entries())
-        options.io.err(index === 0 ? `${program}: ${line}` : line);
-    }
-  }
 }

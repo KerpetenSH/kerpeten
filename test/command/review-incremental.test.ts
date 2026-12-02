@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
-import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
+import { runKerpeten } from "../../src/app/app-utils.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
 import { FakeGitHub } from "../capability/platform/FakeGitHub.ts";
 import {
@@ -16,7 +16,7 @@ import {
   pushToGitHub,
 } from "../capability/platform/platform-utils.ts";
 import type { FakeGitHubRules, FakeIssueComment } from "../capability/platform/types/fake-github.ts";
-import { mockClient, promptText } from "../test-utils.ts";
+import { mockClient, promptText, savedFindings, submittedVerdict } from "../test-utils.ts";
 
 const KEY = "sk-test-secret-value-123";
 
@@ -84,13 +84,13 @@ const labels = {
   evidence: [{ location: "src/a.ts:2" }],
 };
 
-const REVIEW = [{ text: "done" }, { text: JSON.stringify({ findings: [finding] }) }];
+const REVIEW = savedFindings([finding]);
 
-const LATER_REVIEW = [{ text: "done" }, { text: JSON.stringify({ findings: [later] }) }];
+const LATER_REVIEW = savedFindings([later]);
 
-const NO_FINDINGS = [{ text: "done" }, { text: JSON.stringify({ findings: [] }) }];
+const NO_FINDINGS = savedFindings([]);
 
-const JUDGED = [{ text: "done" }, { text: JSON.stringify(labels) }];
+const JUDGED = submittedVerdict(labels);
 
 const NO_MODEL: Parameters<typeof mockClient>[0] = [];
 
@@ -185,7 +185,7 @@ async function run(
 
   const before = gitHub(bin).calls.length;
 
-  const code = await KerpetenApp.run(
+  const code = await runKerpeten(
     {
       io: { out: (line) => out.push(line), err: (line) => err.push(line) },
       env: { ...ENV, ...options.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
@@ -242,7 +242,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
 
     expect(second.lines.slice(0, 6)).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v4`,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v5`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
@@ -345,7 +345,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
 
     expect(second.lines).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v4`,
+      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v5`,
       `scope: nothing new since last reviewed commit ${short(head)}; --full reviews the whole pull request again`,
       "findings: 0",
       "tool calls: 0",
@@ -432,7 +432,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v4`,
+      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v5`,
       "scope: full",
     ]);
 
@@ -501,7 +501,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
     expect(result.reviewerCalls.length).toBeGreaterThan(0);
 
     expect(result.lines.slice(1, 4)).toEqual([
-      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v4`,
+      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v5`,
       "scope: full, fallback: the summary comment that is there was written by another account",
       "findings: 1",
     ]);
@@ -546,7 +546,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v4`,
+      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v5`,
       "scope: full, fallback: the account that runs the review could not be read",
     ]);
 
@@ -589,7 +589,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(base)}..${short(rewritten)}, 1 changed files, prompt reviewer v4`,
+      `review: ${short(base)}..${short(rewritten)}, 1 changed files, prompt reviewer v5`,
       `scope: full, fallback: the last reviewed commit is no longer part of the branch (last reviewed commit ${short(head)})`,
     ]);
 
@@ -611,7 +611,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v4`,
+      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v5`,
       `scope: full, fallback: the last review was not whole (last reviewed commit ${short(base)})`,
     ]);
 
@@ -646,7 +646,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
     pushToGitHub(first.bin, third, { review: FakeGitHub.refusal(502, "Server Error") });
 
     const failing = { ...later, file: "src/c.ts", title: "In c", evidence: [{ location: "src/c.ts:1" }] };
-    const script = [{ text: "done" }, { text: JSON.stringify({ findings: [failing] }) }];
+    const script = savedFindings([failing]);
     const failed = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script });
 
     expect(failed.code).toBe(ExitCode.FAILED);
@@ -721,7 +721,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     expect(first.code).toBe(ExitCode.OK);
 
     expect(first.lines.slice(1, 12)).toEqual([
-      `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v4`,
+      `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v5`,
       "scope: full",
       ...unreadLines("src/a.ts"),
       "findings: 1",
@@ -750,7 +750,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 10)).toEqual([
-      `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v4`,
+      `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v5`,
       `scope: full, fallback: the last review was not whole (last reviewed commit ${short(base)})`,
       ...unreadLines("src/a.ts"),
     ]);
@@ -877,7 +877,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 10)).toEqual([
-      `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v4`,
+      `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v5`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       ...unreadLines("src/b.ts"),
     ]);
@@ -897,7 +897,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     const third = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script });
 
     expect(third.lines.slice(1, 10)).toEqual([
-      `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v4`,
+      `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v5`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       ...unreadLines("src/b.ts"),
     ]);
@@ -924,7 +924,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
     evidence: [{ location: "src/a.ts:3" }],
   };
 
-  const THIRD_REVIEW = [{ text: "done" }, { text: JSON.stringify({ findings: [third] }) }];
+  const THIRD_REVIEW = savedFindings([third]);
 
   /** The repository of `repo` with one more commit on its branch, which adds a binary file: the head is that commit. */
   function repoWithLogo(): { dir: string; base: string; head: string } {
@@ -958,7 +958,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
     expect(first.code).toBe(ExitCode.OK);
 
     expect(first.lines.slice(1, 5)).toEqual([
-      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v4`,
+      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v5`,
       "scope: full",
       ...LOGO,
     ]);
@@ -983,7 +983,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
 
     expect(second.lines.slice(0, 8)).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v4`,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v5`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       ...LOCK,
       "findings: 1",
@@ -1031,7 +1031,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
 
     expect(second.lines).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(locked)}, 0 changed files, prompt reviewer v4`,
+      `review: ${short(head)}..${short(locked)}, 0 changed files, prompt reviewer v5`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       ...LOCK,
       "findings: 0",
@@ -1064,7 +1064,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
     const third = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: NO_FINDINGS });
 
     expect(third.lines.slice(1, 5)).toEqual([
-      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v4`,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v5`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       ...LOCK,
     ]);
@@ -1087,7 +1087,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
     const fallback = await run(dir, ["review", "--dry-run", "--mr", "12"], { bin: first.bin, script: NO_FINDINGS });
 
     expect(fallback.lines.slice(1, 6)).toEqual([
-      `review: ${short(base)}..${short(rewritten)}, 1 changed files, prompt reviewer v4`,
+      `review: ${short(base)}..${short(rewritten)}, 1 changed files, prompt reviewer v5`,
       `scope: full, fallback: the last reviewed commit is no longer part of the branch (last reviewed commit ${short(head)})`,
       ...whole,
     ]);
@@ -1130,7 +1130,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
 
     expect(second.lines).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v4`,
+      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v5`,
       `scope: nothing new since last reviewed commit ${short(head)}; --full reviews the whole pull request again`,
       "findings: 0",
       "tool calls: 0",
@@ -1172,7 +1172,7 @@ describe("kerpeten review --mr inside GitHub Actions: the token of the workflow"
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v4`,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v5`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
     ]);
 
@@ -1223,7 +1223,7 @@ describe("kerpeten review --mr inside GitHub Actions: the token of the workflow"
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v4`,
+      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v5`,
       "scope: full, fallback: the summary comment that is there was written by another account",
     ]);
 
@@ -1278,7 +1278,7 @@ describe("kerpeten review: --full without --mr", () => {
 
     expect(full.code).toBe(ExitCode.OK);
     expect(full.lines).toEqual(plain.lines);
-    expect(full.lines[0]).toBe(`review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v4`);
+    expect(full.lines[0]).toBe(`review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v5`);
     expect(full.out).not.toContain("scope:");
     expect(full.ghCalls).toEqual([]);
 

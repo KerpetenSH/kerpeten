@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:tes
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
-import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
+import { runKerpeten } from "../../src/app/app-utils.ts";
 import { tempHome } from "../capability/chatgpt/chatgpt-utils.ts";
 import { FakeChatGpt } from "../capability/chatgpt/FakeChatGpt.ts";
 import type { KerpetenRun } from "./types/auth.ts";
@@ -28,7 +28,7 @@ async function kerpeten(home: string, argv: string[], run: KerpetenRun = {}) {
   const err: string[] = [];
   const browsing: Promise<Response>[] = [];
 
-  const code = await KerpetenApp.run(
+  const code = await runKerpeten(
     {
       io: {
         out: (line) => out.push(line),

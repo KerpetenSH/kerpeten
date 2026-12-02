@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
+import { runKerpeten } from "../../src/app/app-utils.ts";
 
 const root = join(import.meta.dir, "..", "..");
 
@@ -9,12 +9,12 @@ describe("self-check", () => {
     const lines: string[] = [];
     const problems: string[] = [];
 
-    await KerpetenApp.run({ io: { out: (line) => lines.push(line), err: (line) => problems.push(line) }, env: {} }, [
+    await runKerpeten({ io: { out: (line) => lines.push(line), err: (line) => problems.push(line) }, env: {} }, [
       "self-check",
     ]);
 
     expect(problems).toEqual([]);
-    expect(lines.join("\n")).toMatch(/self-check: reviewer prompt v4 embedded, sha256 [0-9a-f]{64}/);
+    expect(lines.join("\n")).toMatch(/self-check: reviewer prompt v5 embedded, sha256 [0-9a-f]{64}/);
 
     expect(lines).toContain("self-check: model SDK round trip passed: tool call, tool result and structured output");
   });

@@ -7,7 +7,7 @@ const NEEDS =
 
 function refusal(url: string): string {
   try {
-    RemoteProject.parse(url);
+    new RemoteProject(url);
   } catch (error) {
     if (error instanceof PlatformError && error.kind === "no_repository") return error.message;
 
@@ -41,7 +41,7 @@ describe("remote project", () => {
 
   for (const [url, host, path] of read) {
     test(`${url} names ${path} on ${host}`, () => {
-      const project = RemoteProject.parse(url);
+      const project = new RemoteProject(url);
 
       expect({ host: project.host, path: project.path, name: project.name }).toEqual({
         host,
@@ -59,7 +59,7 @@ describe("remote project", () => {
     ];
 
     for (const [url, host, path] of helped) {
-      expect(RemoteProject.parse(url)).toMatchObject({ host, path });
+      expect(new RemoteProject(url)).toMatchObject({ host, path });
     }
   });
 
@@ -166,7 +166,7 @@ describe("remote project", () => {
   });
 
   test("the path is one segment for GitLab, its names apart for GitHub, and compared without case", () => {
-    const project = RemoteProject.parse("git@gitlab.com:Acme/Group/Shop.git");
+    const project = new RemoteProject("git@gitlab.com:Acme/Group/Shop.git");
 
     expect(project.segment).toBe("Acme%2FGroup%2FShop");
     expect(project.names).toEqual(["Acme", "Group", "Shop"]);

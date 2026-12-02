@@ -1,20 +1,17 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, normalize, relative } from "node:path";
-import { type ClassDeclaration, type Expression, ModifierFlags, type Node, SyntaxKind } from "typescript/unstable/ast";
+import { dirname, join, normalize } from "node:path";
+import { type ClassDeclaration, ModifierFlags } from "typescript/unstable/ast";
 import {
-  isCallExpression,
   isClassDeclaration,
   isClassStaticBlockDeclaration,
-  isDecorator,
   isGetAccessorDeclaration,
-  isIdentifier,
   isMethodDeclaration,
   isPropertyDeclaration,
   isSetAccessorDeclaration,
 } from "typescript/unstable/ast/is";
-import { API, type Project, SymbolFlags } from "typescript/unstable/async";
-import type { ClassFacts, StaticsReport } from "./types/arch.ts";
+import { API } from "typescript/unstable/async";
+import type { StaticsReport } from "./types/arch.ts";
 
 export const ROOT = join(import.meta.dir, "..", "..");
 
@@ -39,74 +36,14 @@ export function sources(): readonly [string, string][] {
 }
 
 /**
- * The classes that the static rule covers among the files `paths` of the TypeScript project in `root`, and each static
- * member they declare that is not a `static readonly` field: a `#` name counts as any other. The rule covers a class
- * that a component decorator marks and every class it extends, directly or through other classes, as long as that
- * class is declared in `paths`. The compiler resolves each base, so it is found through any import, alias or re-export;
- * a base declared outside `paths`, in a package or the standard library, ends the chain. Every other class, also one in
- * the file of a component, is not checked. `paths` are relative to `root`. A covered class whose base the compiler
- * cannot resolve to a class, such as a missing import or a mixin call, fails loudly.
+ * Every class declared in the files `paths` of the TypeScript project in `root`, and each static member it declares
+ * that is not a `static readonly` field: a `#` name counts as any other. `paths` are relative to `root`. A class
+ * without a name fails loudly.
  */
-export async function componentStatics(root: string, paths: readonly string[]): Promise<StaticsReport> {
-  const classes = new Map((await parsedClasses(realpathSync(root), paths)).map((facts) => [facts.key, facts]));
-  const covered = new Set<string>();
-
-  for (const facts of classes.values()) {
-    let key = facts.component ? facts.key : undefined;
-
-    while (key !== undefined && !covered.has(key)) {
-      const current = classes.get(key);
-
-      if (current === undefined) throw new Error(`the base class ${key} is not declared in the checked files`);
-
-      if (current.problem !== undefined) throw new Error(current.problem);
-
-      covered.add(key);
-      key = current.base;
-    }
-  }
-
-  return {
-    checked: [...covered],
-    statics: [...covered].flatMap((key) => {
-      const [path, name] = key.split(":");
-
-      return (classes.get(key)?.statics ?? []).map((member) => `${path}: class ${name} has ${member}`);
-    }),
-  };
-}
-
-/**
- * `componentStatics` over `files`, pairs of a path and a text that are written into a new temporary project and removed
- * again afterwards. The project sees the packages of the repository, so a base from a package resolves.
- */
-export async function fixtureStatics(files: readonly (readonly [string, string])[]): Promise<StaticsReport> {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "kerpeten-statics-")));
-  const packages = join(root, "node_modules");
-
-  try {
-    symlinkSync(join(ROOT, "node_modules"), packages);
-    writeFileSync(join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { types: [] }, include: ["src"] }));
-
-    for (const [path, text] of files) {
-      mkdirSync(dirname(join(root, path)), { recursive: true });
-      writeFileSync(join(root, path), text);
-    }
-
-    return await componentStatics(
-      root,
-      files.map(([path]) => path),
-    );
-  } finally {
-    rmSync(packages, { force: true });
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
-async function parsedClasses(root: string, paths: readonly string[]): Promise<readonly ClassFacts[]> {
-  const config = join(root, "tsconfig.json");
-  const checked: ReadonlySet<string> = new Set(paths);
-  const api = new API({ cwd: root });
+export async function classStatics(root: string, paths: readonly string[]): Promise<StaticsReport> {
+  const real = realpathSync(root);
+  const config = join(real, "tsconfig.json");
+  const api = new API({ cwd: real });
 
   try {
     const snapshot = await api.updateSnapshot({ openProject: config });
@@ -114,10 +51,11 @@ async function parsedClasses(root: string, paths: readonly string[]): Promise<re
 
     if (project === undefined) throw new Error(`${config} did not open a project`);
 
-    const found: ClassFacts[] = [];
+    const checked: string[] = [];
+    const statics: string[] = [];
 
     for (const path of paths) {
-      const source = await project.program.getSourceFile(join(root, path));
+      const source = await project.program.getSourceFile(join(real, path));
 
       if (source === undefined) throw new Error(`${path} is not in the program of ${config}`);
 
@@ -126,70 +64,39 @@ async function parsedClasses(root: string, paths: readonly string[]): Promise<re
 
         if (name === undefined) throw new Error(`${path}: a class has no name`);
 
-        const base = node.heritageClauses?.find((clause) => clause.token === SyntaxKind.ExtendsKeyword)?.types[0]
-          ?.expression;
-
-        found.push({
-          key: `${path}:${name}`,
-          component: (node.modifiers ?? []).some((modifier) => isComponentDecorator(modifier)),
-          ...(base === undefined
-            ? {}
-            : await baseFacts(
-                project,
-                root,
-                checked,
-                base,
-                `${path}: class ${name} extends ${source.text.slice(base.pos, base.end).trim()}`,
-              )),
-          statics: forbiddenStatics(node, source.text),
-        });
+        checked.push(`${path}:${name}`);
+        statics.push(...forbiddenStatics(node, source.text).map((member) => `${path}: class ${name} has ${member}`));
       }
     }
 
-    return found;
+    return { checked, statics };
   } finally {
     await api.close();
   }
 }
 
-async function baseFacts(
-  project: Project,
-  root: string,
-  checked: ReadonlySet<string>,
-  base: Expression,
-  described: string,
-): Promise<Pick<ClassFacts, "base" | "problem">> {
-  const unresolved = { problem: `${described}, which the check cannot resolve to a class` };
-  const found = await project.checker.getSymbolAtLocation(base);
+/**
+ * `classStatics` over `files`, pairs of a path and a text that are written into a new temporary project and removed
+ * again afterwards.
+ */
+export async function fixtureStatics(files: readonly (readonly [string, string])[]): Promise<StaticsReport> {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "kerpeten-statics-")));
 
-  if (found === undefined) return unresolved;
+  try {
+    writeFileSync(join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { types: [] }, include: ["src"] }));
 
-  const symbol = (found.flags & SymbolFlags.Alias) !== 0 ? await project.checker.getAliasedSymbol(found) : found;
-
-  if (await project.checker.isUnknownSymbol(symbol)) return unresolved;
-
-  const inside = symbol.declarations.filter((declaration) => checked.has(relative(root, declaration.path)));
-
-  if (inside.length === 0) return {};
-
-  for (const declaration of inside) {
-    const node = await declaration.resolve();
-
-    if (node !== undefined && isClassDeclaration(node) && node.name !== undefined) {
-      return { base: `${relative(root, declaration.path)}:${node.name.text}` };
+    for (const [path, text] of files) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
     }
+
+    return await classStatics(
+      root,
+      files.map(([path]) => path),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
-
-  return unresolved;
-}
-
-function isComponentDecorator(modifier: Node): boolean {
-  return (
-    isDecorator(modifier) &&
-    isCallExpression(modifier.expression) &&
-    isIdentifier(modifier.expression.expression) &&
-    COMPONENT_DECORATORS.includes(modifier.expression.expression.text)
-  );
 }
 
 function forbiddenStatics(node: ClassDeclaration, text: string): readonly string[] {

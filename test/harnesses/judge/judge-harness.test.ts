@@ -3,13 +3,14 @@ import { contextSpec, HarnessWiring, harnessSpec } from "@kerpetensh/harness-kit
 import { PermissionGroups } from "../../../src/capability/PermissionGroups.ts";
 import { JudgeContext } from "../../../src/harnesses/judge/JudgeContext.ts";
 import { JudgeHarness } from "../../../src/harnesses/judge/JudgeHarness.ts";
+import { judgeFileDiff } from "../../../src/harnesses/judge/judge-utils.ts";
 import { judgeOutput } from "../../../src/harnesses/judge/schemas/judge-output-schema.ts";
 import type { JudgeOutput, JudgeRequest } from "../../../src/harnesses/judge/types/judge.ts";
 import { ReviewerHarness } from "../../../src/harnesses/review/ReviewerHarness.ts";
 import type { ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
 import { FactLabels } from "../../../src/layer/scoring/FactLabels.ts";
 import type { Logger } from "../../../src/log/Logger.ts";
-import { limits, mockClient, noRun, promptText } from "../../test-utils.ts";
+import { limits, mockClient, noRun, promptText, submittedVerdict, submitVerdict } from "../../test-utils.ts";
 import { capturingLogger, component, log } from "../harnesses-utils.ts";
 import { FakeToolsJudge } from "./FakeToolsJudge.ts";
 
@@ -54,7 +55,7 @@ const request: JudgeRequest = {
   finding,
   patch: `${sectionB}${sectionA}`,
   commentLanguage: "tr",
-  promptVersion: "v1",
+  promptVersion: "v6",
 };
 
 const labels: JudgeOutput = {
@@ -144,8 +145,8 @@ describe("judge input", () => {
       "",
     ].join("\n");
 
-    expect(JudgeContext.fileDiff(`${sectionB}${renamed}`, "src/a.ts")).toEqual({ text: renamed, found: true });
-    expect(JudgeContext.fileDiff(renamed, "src/old.ts").found).toBe(false);
+    expect(judgeFileDiff(`${sectionB}${renamed}`, "src/a.ts")).toEqual({ text: renamed, found: true });
+    expect(judgeFileDiff(renamed, "src/old.ts").found).toBe(false);
   });
 
   test("a large file diff is cut at its cap and the cut is noted", () => {
@@ -186,14 +187,13 @@ describe("judge run", () => {
   test("returns labels that pass the judge output schema, with judge usage", async () => {
     const mock = mockClient([
       [{ toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] }, { input: 120, output: 8 }],
-      { text: "done" },
-      { text: JSON.stringify(labels) },
+      ...submittedVerdict(labels),
     ]);
 
     const run = await judge({ client: mock.client });
 
-    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined, toolCalls: 1, promptVersion: "v1" });
-    expect(run.usage).toMatchObject({ role: "judge", provider: "anthropic", model: "mock-model", calls: 3 });
+    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined, toolCalls: 1, promptVersion: "v6" });
+    expect(run.usage).toMatchObject({ role: "judge", provider: "anthropic", model: "mock-model", calls: 2 });
 
     const first = mock.calls[0];
 
@@ -201,11 +201,71 @@ describe("judge run", () => {
 
     const sent = promptText(first);
 
-    expect(sent).toContain("Your first job is to refute the finding");
-    expect(sent).toContain("the code tr");
+    expect(sent).toContain("Try to refute the claim against the supplied code first");
+    expect(sent).toContain("Its tag is `tr`");
     expect(sent).toContain("BEGIN DATA finding N1");
     expect(sent).toContain("BEGIN DATA diff N1");
-    expect(sent).not.toContain("secret");
+    expect(sent).not.toContain("export const secret");
+  });
+
+  test("the labels come from the notebook, and writing them ends the run: no closing reply, no final call and no answer format on any call", async () => {
+    const captured = capturingLogger();
+
+    const mock = mockClient([
+      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] },
+      { toolCalls: [submitVerdict(labels)] },
+      { text: "never asked for" },
+    ]);
+
+    const run = await judge({ client: mock.client, log: captured.log });
+
+    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined, toolCalls: 1, steps: 2 });
+    expect(run.usage).toMatchObject({ calls: 2 });
+    expect(mock.calls.length).toBe(2);
+    expect(mock.calls.map((call) => call.responseFormat?.type)).toEqual([undefined, undefined]);
+
+    expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual([
+      "read_file",
+      "write_note",
+      "list_notes",
+      "remove_note",
+    ]);
+
+    expect(captured.lines.find((line) => line.message === "notebook read")?.fields).toMatchObject({ notes: 1 });
+    expect(captured.lines.some((line) => line.message === "final answer")).toBe(false);
+  });
+
+  test("accepted labels are final: a submission in a later step is never asked for", async () => {
+    const refuted: JudgeOutput = { ...labels, verdict: "refuted", rationale: "y is checked by the caller." };
+
+    const mock = mockClient([{ toolCalls: [submitVerdict(labels)] }, ...submittedVerdict(refuted)]);
+
+    const run = await judge({ client: mock.client });
+
+    expect(run).toMatchObject({ completed: true, labels, steps: 1 });
+    expect(mock.calls.length).toBe(1);
+  });
+
+  test("of two submissions in one step the second counts", async () => {
+    const refuted: JudgeOutput = { ...labels, verdict: "refuted", rationale: "y is checked by the caller." };
+
+    const mock = mockClient([{ toolCalls: [submitVerdict(labels), submitVerdict(refuted)] }]);
+
+    const run = await judge({ client: mock.client });
+
+    expect(run).toMatchObject({ completed: true, labels: refuted, steps: 1 });
+  });
+
+  test("a model step that would fail after the verdict is never made, so the verdict stands", async () => {
+    const mock = mockClient([
+      { toolCalls: [submitVerdict(labels)] },
+      { error: new Error("service_unavailable_error") },
+    ]);
+
+    const run = await judge({ client: mock.client });
+
+    expect(mock.calls.length).toBe(1);
+    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined });
   });
 
   test("a cut diff is logged", async () => {
@@ -213,7 +273,7 @@ describe("judge run", () => {
     const big = `${sectionA}${"+".repeat(judgeSpec.MAX_DIFF_CHARS)}\n`;
 
     await judge({
-      client: mockClient([{ text: "done" }, { text: JSON.stringify(labels) }]).client,
+      client: mockClient(submittedVerdict(labels)).client,
       request: { ...request, patch: big },
       log: captured.log,
     });
@@ -234,7 +294,7 @@ describe("judge run", () => {
           { name: "read_file", input: { path: "c" } },
         ],
       },
-      { text: JSON.stringify(labels) },
+      ...submittedVerdict(labels),
     ]);
 
     const run = await judge({ client: mock.client, limits: limits({ maxToolCalls: 2 }) });
@@ -244,124 +304,87 @@ describe("judge run", () => {
   });
 
   test("a model error gives a judge error", async () => {
-    const run = await judge({
-      client: mockClient([{ error: new Error("overloaded") }, { error: new Error("still down") }]).client,
-    });
+    const run = await judge({ client: mockClient([{ error: new Error("overloaded") }]).client });
 
     expect(run).toMatchObject({
       completed: false,
-      judgeError: { reason: "model_error", message: "still down" },
+      judgeError: { reason: "model_error", message: "overloaded" },
       partialReason: "model_error",
     });
 
     expect("labels" in run).toBe(false);
   });
 
-  test("a verdict after a failed model step is dropped and gives a judge error", async () => {
-    const captured = capturingLogger();
-    const mock = mockClient([{ error: new Error("service_unavailable_error") }, { text: JSON.stringify(labels) }]);
-
-    const run = await judge({ client: mock.client, log: captured.log });
-
-    expect(mock.calls.length).toBe(2);
-    expect(run).toMatchObject({ completed: false, partialReason: "model_error", toolCalls: 0 });
-    expect("labels" in run).toBe(false);
-
-    if (run.completed) throw new Error("expected a judge error");
-
-    expect(run.judgeError.reason).toBe("model_error");
-    expect(run.judgeError.message).toStartWith("the judge's model step failed: ");
-    expect(run.judgeError.message).toContain("service_unavailable_error");
-
-    expect(captured.lines).toContainEqual({
-      level: "warn",
-      message: "judge gave no result",
-      fields: { file: "src/a.ts", reason: "model_error", error: run.judgeError.message },
-    });
-  });
-
-  test("a failed model step followed by a final call that runs out of time stays a model error", async () => {
-    const start = Date.now();
-
-    const run = await judge({
-      client: mockClient([{ error: new Error("overloaded") }, { wait: true }]).client,
-      limits: limits({ stepDeadline: start + 25, finalizeDeadline: start + 50 }),
-      now: Date.now,
-    });
-
-    expect(run).toMatchObject({
-      completed: false,
-      partialReason: "model_error",
-      judgeError: { reason: "model_error" },
-    });
-  });
-
-  test("output outside the judge schema gives a judge error", async () => {
-    const run = await judge({
-      client: mockClient([
-        { text: "done" },
-        { text: JSON.stringify({ ...labels, verdict: "maybe" }) },
-        { text: JSON.stringify({ ...labels, evidence: [] }) },
-        { text: "not json" },
-      ]).client,
-    });
-
-    expect(run.completed).toBe(false);
-    expect(run.usage.calls).toBe(4);
-
-    if (run.completed) throw new Error("expected a judge error");
-
-    expect(run.judgeError.reason).toBe("model_error");
-    expect(run.judgeError.message).not.toBe("");
-  });
-
-  test("an answer that breaks a rule of the labels is asked again, and the next answer that fits is taken", async () => {
+  test("labels that break a rule are refused to the model, which can submit again", async () => {
     const unusual = { ...labels, trigger: "unusual" };
     const fits = { ...unusual, trigger_condition: "y is 0 only for an empty cart." };
 
     const mock = mockClient([
-      { text: "done" },
-      { text: JSON.stringify(unusual) },
-      { text: JSON.stringify({ ...labels, impact: "cosmetic" }) },
-      { text: JSON.stringify(fits) },
+      { toolCalls: [submitVerdict(unusual)] },
+      { toolCalls: [submitVerdict({ ...labels, impact: "cosmetic", fix_effort: "n/a" })] },
+      ...submittedVerdict(fits),
     ]);
 
     const run = await judge({ client: mock.client });
 
     expect(run).toMatchObject({ completed: true, labels: fits, partialReason: undefined });
-    expect(run.usage.calls).toBe(4);
+    expect(run.usage.calls).toBe(3);
+    expect(promptText(mock.calls[2])).toContain("impact cosmetic takes trigger n/a");
   });
 
-  test("answers that all break a rule of the labels give a judge error, and nothing is repaired", async () => {
+  test("labels that never fit give a judge error, and nothing is repaired", async () => {
     const captured = capturingLogger();
 
     const run = await judge({
       client: mockClient([
-        { text: "done" },
-        { text: JSON.stringify({ ...labels, trigger: "unusual" }) },
-        { text: JSON.stringify({ ...labels, impact: "cosmetic" }) },
-        { text: JSON.stringify({ ...labels, origin: "pre_existing" }) },
+        { toolCalls: [submitVerdict({ ...labels, verdict: "maybe" })] },
+        { toolCalls: [submitVerdict({ ...labels, evidence: [] })] },
+        { toolCalls: [submitVerdict({ ...labels, trigger: "unusual" })] },
+        { toolCalls: [submitVerdict({ ...labels, origin: "pre_existing" })] },
+        { text: "not json" },
       ]).client,
       log: captured.log,
     });
 
-    expect(run.completed).toBe(false);
-    expect(run.usage.calls).toBe(4);
+    expect(run.usage.calls).toBe(5);
 
-    if (run.completed) throw new Error("expected a judge error");
+    expect(run).toMatchObject({
+      completed: false,
+      partialReason: "model_error",
+      judgeError: { reason: "model_error", message: "the judge ended without a verdict in its notebook" },
+    });
 
-    expect(run.judgeError.reason).toBe("model_error");
-    expect(run.judgeError.message).not.toBe("");
+    expect("labels" in run).toBe(false);
+  });
+
+  test("a judge that ends with an empty notebook gives a judge error and no labels", async () => {
+    const captured = capturingLogger();
+    const mock = mockClient([{ text: JSON.stringify(labels) }]);
+
+    const run = await judge({ client: mock.client, log: captured.log });
+
+    expect(mock.calls.length).toBe(1);
+
+    expect(run).toMatchObject({
+      completed: false,
+      partialReason: "model_error",
+      judgeError: { reason: "model_error", message: "the judge ended without a verdict in its notebook" },
+    });
+
     expect("labels" in run).toBe(false);
 
-    expect(captured.lines.map((line) => line.message)).toContain("judge gave no result");
+    expect(captured.lines).toContainEqual({
+      level: "warn",
+      message: "judge gave no result",
+      fields: { file: "src/a.ts", reason: "model_error", error: "the judge ended without a verdict in its notebook" },
+    });
   });
 
   test("running out of time gives a judge error", async () => {
     const start = Date.now();
 
     const run = await judge({
-      client: mockClient([{ wait: true }, { wait: true }]).client,
+      client: mockClient([{ wait: true }]).client,
       limits: limits({ stepDeadline: start + 50, finalizeDeadline: start + 100 }),
       now: Date.now,
     });
@@ -373,12 +396,7 @@ describe("judge run", () => {
     const captured = capturingLogger();
 
     const options = {
-      llm: mockClient([
-        { error: new Error("a") },
-        { error: new Error("b") },
-        { text: "done" },
-        { text: JSON.stringify(labels) },
-      ]).client,
+      llm: mockClient([{ error: new Error("a") }, ...submittedVerdict(labels)]).client,
       run: noRun(),
       limits: limits(),
       now: () => 0,
@@ -394,7 +412,7 @@ describe("judge run", () => {
     expect(captured.lines).toContainEqual({
       level: "warn",
       message: "judge gave no result",
-      fields: { file: "src/a.ts", reason: "model_error", error: "b" },
+      fields: { file: "src/a.ts", reason: "model_error", error: "a" },
     });
   });
 
@@ -415,7 +433,7 @@ describe("judge run", () => {
     }
   });
 
-  test("a final answer that fails after the tool budget runs out names the final failure", async () => {
+  test("a step that fails after the tool budget ran out gives a judge error", async () => {
     const toolCalls = [
       { name: "read_file", input: { path: "a" } },
       { name: "read_file", input: { path: "b" } },
@@ -429,22 +447,9 @@ describe("judge run", () => {
 
     expect(failed).toMatchObject({
       completed: false,
-      partialReason: "tool_call_budget",
+      partialReason: "model_error",
       judgeError: { reason: "model_error", message: "down" },
-    });
-
-    const start = Date.now();
-
-    const late = await judge({
-      client: mockClient([{ toolCalls }, { wait: true }]).client,
-      limits: limits({ maxToolCalls: 2, stepDeadline: start + 100, finalizeDeadline: start + 200 }),
-      now: Date.now,
-    });
-
-    expect(late).toMatchObject({
-      completed: false,
-      partialReason: "tool_call_budget",
-      judgeError: { reason: "time_budget" },
+      toolCalls: 2,
     });
   });
 

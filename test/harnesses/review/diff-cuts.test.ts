@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { DiffCuts } from "../../../src/harnesses/review/DiffCuts.ts";
 import { ReadPages } from "../../../src/harnesses/review/ReadPages.ts";
+import { unreadDiff } from "../../../src/harnesses/review/review-utils.ts";
 
 const PATCH = [
   "diff --git a/src/a.ts b/src/a.ts",
@@ -26,29 +26,29 @@ function at(text: string): number {
 
 describe("diff cuts: what a cut diff leaves out", () => {
   test("the span runs from the first new-side line not shown whole to the last new-side line of the diff", () => {
-    expect(DiffCuts.unread(PATCH, at("+TWO") + 2)).toEqual({ lines: { from: 2, to: 12 }, removedLines: true });
-    expect(DiffCuts.unread(PATCH, at("+TWO") + 4)).toEqual({ lines: { from: 3, to: 12 }, removedLines: true });
-    expect(DiffCuts.unread(PATCH, at("@@ -10"))).toEqual({ lines: { from: 10, to: 12 }, removedLines: true });
+    expect(unreadDiff(PATCH, at("+TWO") + 2)).toEqual({ lines: { from: 2, to: 12 }, removedLines: true });
+    expect(unreadDiff(PATCH, at("+TWO") + 4)).toEqual({ lines: { from: 3, to: 12 }, removedLines: true });
+    expect(unreadDiff(PATCH, at("@@ -10"))).toEqual({ lines: { from: 10, to: 12 }, removedLines: true });
   });
 
   test("a removed line past the cut is reported, and a cut part of removed lines alone has no span", () => {
-    expect(DiffCuts.unread(PATCH, at("-two") + 1)).toEqual({ lines: { from: 2, to: 12 }, removedLines: true });
+    expect(unreadDiff(PATCH, at("-two") + 1)).toEqual({ lines: { from: 2, to: 12 }, removedLines: true });
 
     const deleted = ["diff --git a/x b/x", "--- a/x", "+++ /dev/null", "@@ -1,3 +0,0 @@", "-a", "-b", "-c", ""].join(
       "\n",
     );
 
-    expect(DiffCuts.unread(deleted, deleted.indexOf("-b"))).toEqual({ lines: undefined, removedLines: true });
+    expect(unreadDiff(deleted, deleted.indexOf("-b"))).toEqual({ lines: undefined, removedLines: true });
   });
 
   test("a cut after the last line leaves nothing out", () => {
-    expect(DiffCuts.unread(PATCH, PATCH.length)).toEqual({ lines: undefined, removedLines: false });
+    expect(unreadDiff(PATCH, PATCH.length)).toEqual({ lines: undefined, removedLines: false });
   });
 
   test("the header lines of a later file are no lines of a hunk", () => {
     const two = `${PATCH}diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -5 +5 @@\n-x\n+y\n`;
 
-    expect(DiffCuts.unread(two, at(" twelve") + 7)).toEqual({ lines: { from: 5, to: 5 }, removedLines: true });
+    expect(unreadDiff(two, at(" twelve") + 7)).toEqual({ lines: { from: 5, to: 5 }, removedLines: true });
   });
 });
 

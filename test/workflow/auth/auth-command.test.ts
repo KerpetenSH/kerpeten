@@ -2,7 +2,7 @@ import { afterAll, afterEach, describe, expect, mock, spyOn, test } from "bun:te
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { ExitCode, Run, RunScope } from "@kerpetensh/harness-kit";
-import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
+import { runKerpeten } from "../../../src/app/app-utils.ts";
 import { tempHome } from "../../capability/chatgpt/chatgpt-utils.ts";
 
 const dirs: string[] = [];
@@ -26,7 +26,7 @@ describe("the auth command workflow", () => {
 
     expect(existsSync(join(cwd, ".git"))).toBe(false);
 
-    const code = await KerpetenApp.run(
+    const code = await runKerpeten(
       { io: { out: (line) => out.push(line), err: (line) => err.push(line) }, env: { HOME: home }, cwd },
       ["auth", "status"],
     );

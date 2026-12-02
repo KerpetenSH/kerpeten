@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { startKerpeten } from "../../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { Git } from "../../../src/capability/git/Git.ts";
 import { GitRoot } from "../../../src/capability/git/GitRoot.ts";
@@ -10,10 +11,7 @@ import { commit, sh, tempRepo, write } from "./git-utils.ts";
 const git = (dir: string) => runComponent(Git, { repo: dir });
 
 async function root(cwd: string): Promise<string> {
-  const { app } = await KerpetenApp.start(
-    { io: { out: () => {}, err: () => {} }, env: {}, cwd },
-    KerpetenApp.COMPONENTS,
-  );
+  const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env: {}, cwd }, KerpetenApp.COMPONENTS);
 
   return (await app.resolve(GitRoot)).root();
 }

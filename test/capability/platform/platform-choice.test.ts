@@ -7,7 +7,7 @@ import { PlatformChoice } from "../../../src/capability/platform/PlatformChoice.
 import { PlatformChoiceError } from "../../../src/capability/platform/PlatformChoiceError.ts";
 import { PlatformError } from "../../../src/capability/platform/PlatformError.ts";
 import { PlatformLimits } from "../../../src/capability/platform/PlatformLimits.ts";
-import { PlatformWords } from "../../../src/capability/platform/PlatformWords.ts";
+import { platformWords } from "../../../src/capability/platform/platform-utils.ts";
 import { runComponent } from "../../app/app-utils.ts";
 import { sh, tempRepo } from "../git/git-utils.ts";
 import { fakeGh, fakeGlab, ghCalls, glabCalls } from "./platform-utils.ts";
@@ -236,9 +236,9 @@ describe("platform choice", () => {
 
 describe("platform words", () => {
   test("each platform has its name for a merge request and the command of its CLI that checks one out", () => {
-    expect(PlatformWords.of("github").noun).toBe("pull request");
-    expect(PlatformWords.of("github").checkoutCommand(12)).toBe("gh pr checkout 12");
-    expect(PlatformWords.of("gitlab").noun).toBe("merge request");
-    expect(PlatformWords.of("gitlab").checkoutCommand(12)).toBe("glab mr checkout 12");
+    expect(platformWords("github").noun).toBe("pull request");
+    expect(platformWords("github").checkoutCommand(12)).toBe("gh pr checkout 12");
+    expect(platformWords("gitlab").noun).toBe("merge request");
+    expect(platformWords("gitlab").checkoutCommand(12)).toBe("glab mr checkout 12");
   });
 });

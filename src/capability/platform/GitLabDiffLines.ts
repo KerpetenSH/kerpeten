@@ -9,7 +9,7 @@ import type { GitLabDiffLine } from "./types/gitlab.ts";
  *
  * A line that is in no hunk is not known here: its old number cannot be read from the text. A file without a hunk,
  * as one that was only renamed, has no line at all. A line inside a hunk that is none of an added, a removed or an
- * unchanged line makes the text unreadable: `of` throws a `RangeError`, because line numbers counted past such a line
+ * unchanged line makes the text unreadable: the constructor throws a `RangeError`, because line numbers counted past such a line
  * would be wrong.
  */
 export class GitLabDiffLines {
@@ -19,12 +19,8 @@ export class GitLabDiffLines {
 
   private readonly lines: ReadonlyMap<number, GitLabDiffLine>;
 
-  private constructor(lines: ReadonlyMap<number, GitLabDiffLine>) {
-    this.lines = lines;
-  }
-
   /** The lines of the file whose diff is `diff`. */
-  public static of(diff: string): GitLabDiffLines {
+  public constructor(diff: string) {
     const lines = new Map<number, GitLabDiffLine>();
     let oldLine = 0;
     let newLine = 0;
@@ -71,7 +67,7 @@ export class GitLabDiffLines {
       if (oldLeft < 0 || newLeft < 0) throw new RangeError("a hunk is longer than its header says");
     }
 
-    return new GitLabDiffLines(lines);
+    this.lines = lines;
   }
 
   /** Whether the diff shows no line of the file as the change leaves it. */

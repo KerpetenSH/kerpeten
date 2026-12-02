@@ -24,5 +24,3 @@ export const reviewerFinding = z.strictObject({
   fix: z.string().refine((text) => text.trim() !== "", "the fix is empty"),
   evidence: z.array(evidence).min(1),
 });
-
-export const reviewerOutput = z.strictObject({ findings: z.array(reviewerFinding) });

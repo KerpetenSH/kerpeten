@@ -1,9 +1,9 @@
 import { Capability } from "@kerpetensh/harness-kit";
 import { CommentRef } from "./CommentRef.ts";
 import { GitHubCli } from "./GitHubCli.ts";
-import { GitHubWriteAnswer } from "./GitHubWriteAnswer.ts";
 import { LimitedOutput } from "./LimitedOutput.ts";
 import { PlatformError } from "./PlatformError.ts";
+import { githubWriteAnswer, parseCommentRef } from "./platform-utils.ts";
 import type { RemoteProject } from "./RemoteProject.ts";
 import { githubWrittenCommentSchema } from "./schemas/github-schema.ts";
 import type {
@@ -46,7 +46,7 @@ import type {
  * invalid, it wrote nothing; the list is then cut in two and each half is sent as its own review, until a refused
  * comment stands alone. That comment is `refused`; the others end up written. Any other failure makes the comments of
  * that call `failed`, and nothing is cut or sent again; so does a refusal that names no place of a comment.
- * `GitHubWriteAnswer` says which answer is which. GitHub gives no ids when it takes a review, so the comments of a
+ * `githubWriteAnswer` says which answer is which. GitHub gives no ids when it takes a review, so the comments of a
  * written review are read back and each is known by its text, or by the marker its text ends with; when they cannot
  * be read back, the comments are written all the same and carry the ref of the review.
  *
@@ -98,7 +98,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
 
   /** The ref of the summary comment to update; a ref of another platform or of another kind of comment is refused. */
   private summaryRef(existing: string): CommentRef {
-    const ref = CommentRef.parse(existing);
+    const ref = parseCommentRef(existing);
 
     if (ref.platform !== "github" || !ref.inConversation) {
       throw new RangeError(
@@ -210,7 +210,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
 
     return {
       kind: "written",
-      ref: CommentRef.of("github", "issue_comment", answer.id).text,
+      ref: new CommentRef("github", "issue_comment", answer.id).text,
       updated: ref !== undefined,
     };
   }
@@ -269,7 +269,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
       read = { items: [], problems: [`${path}: ${error.message}`] };
     }
 
-    const reviewRef = CommentRef.of("github", "review", review).text;
+    const reviewRef = new CommentRef("github", "review", review).text;
 
     const found = this.matched(comments, read.items);
     const unknown = found.filter((id) => id === undefined).length;
@@ -277,7 +277,7 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     const outcomes = found.map(
       (id): LineCommentOutcome => ({
         kind: "written",
-        ref: id === undefined ? reviewRef : CommentRef.of("github", "review_comment", id).text,
+        ref: id === undefined ? reviewRef : new CommentRef("github", "review_comment", id).text,
       }),
     );
 
@@ -318,6 +318,6 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
       return this.unsent(error);
     }
 
-    return GitHubWriteAnswer.of(read, number, project);
+    return githubWriteAnswer(read, number, project);
   }
 }

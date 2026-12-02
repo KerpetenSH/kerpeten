@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PermissionGroupSet, Run } from "@kerpetensh/harness-kit";
+import { startKerpeten } from "../../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { GitHubPlatform } from "../../../src/capability/platform/GitHubPlatform.ts";
 import { LimitedOutput } from "../../../src/capability/platform/LimitedOutput.ts";
@@ -298,7 +299,7 @@ describe("GitHub platform: the account", () => {
   async function accountIn(env: Record<string, string>, answer: GhAnswer) {
     const dir = tempDir();
     const captured = capturingLogger();
-    const { app } = await KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env }, COMPONENTS);
+    const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env }, COMPONENTS);
 
     try {
       const run = new Run(
@@ -973,7 +974,7 @@ describe("GitHub platform: the environment of gh", () => {
       UNSET: undefined,
     };
 
-    const { app } = await KerpetenApp.start({ io: { out: () => {}, err: () => {} }, env }, COMPONENTS);
+    const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env }, COMPONENTS);
 
     try {
       const ghCommand = fakeGh(dir, { [paths.pull]: { stdout: pullJson() } }, `env > '${join(dir, "env.txt")}'`);
@@ -1003,25 +1004,25 @@ describe("GitHub platform: the environment of gh", () => {
 
 describe("slurped pages", () => {
   test("pages that are whole give their entries in order", () => {
-    expect(SlurpedPages.read("[[1,2],[3]]")).toMatchObject({ items: [1, 2, 3], whole: true });
-    expect(SlurpedPages.read("[[]]")).toMatchObject({ items: [], whole: true });
-    expect(SlurpedPages.read("[]")).toMatchObject({ items: [], whole: true });
+    expect(new SlurpedPages("[[1,2],[3]]")).toMatchObject({ items: [1, 2, 3], whole: true });
+    expect(new SlurpedPages("[[]]")).toMatchObject({ items: [], whole: true });
+    expect(new SlurpedPages("[]")).toMatchObject({ items: [], whole: true });
   });
 
   test("a cut text keeps the pages before the cut, whatever brackets and quotes their strings hold", () => {
     const tricky = [{ body: 'a "quoted" ]] [[ }{ \\ text' }, { body: "]," }];
     const cut = `[${JSON.stringify(tricky)},[{"body":"cut in a string ]`;
 
-    expect(SlurpedPages.read(cut)).toMatchObject({ items: tricky, whole: false });
-    expect(SlurpedPages.read(`  [${JSON.stringify(tricky)},`)).toMatchObject({ items: tricky, whole: false });
+    expect(new SlurpedPages(cut)).toMatchObject({ items: tricky, whole: false });
+    expect(new SlurpedPages(`  [${JSON.stringify(tricky)},`)).toMatchObject({ items: tricky, whole: false });
   });
 
   test("what is no page is left out and the text is not whole", () => {
-    expect(SlurpedPages.read('[[1],{"message":"Server Error"}]')).toMatchObject({ items: [1], whole: false });
-    expect(SlurpedPages.read('[[1],{"message":"Server Error"}')).toMatchObject({ items: [1], whole: false });
-    expect(SlurpedPages.read('{"errors":[[1,2]]}')).toMatchObject({ items: [], whole: false });
-    expect(SlurpedPages.read("")).toMatchObject({ items: [], whole: false });
-    expect(SlurpedPages.read("null")).toMatchObject({ items: [], whole: false });
-    expect(SlurpedPages.read("\u001b[1;37m[\u001b[m[1]]")).toMatchObject({ items: [], whole: false });
+    expect(new SlurpedPages('[[1],{"message":"Server Error"}]')).toMatchObject({ items: [1], whole: false });
+    expect(new SlurpedPages('[[1],{"message":"Server Error"}')).toMatchObject({ items: [1], whole: false });
+    expect(new SlurpedPages('{"errors":[[1,2]]}')).toMatchObject({ items: [], whole: false });
+    expect(new SlurpedPages("")).toMatchObject({ items: [], whole: false });
+    expect(new SlurpedPages("null")).toMatchObject({ items: [], whole: false });
+    expect(new SlurpedPages("\u001b[1;37m[\u001b[m[1]]")).toMatchObject({ items: [], whole: false });
   });
 });

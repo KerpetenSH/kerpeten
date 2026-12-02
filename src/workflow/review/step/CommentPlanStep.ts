@@ -48,7 +48,7 @@ export class CommentPlanStep extends FlowStepBase {
 
     const commentPlan = this.planner.plan({
       findings: state.findings,
-      lines: CommentableLines.of(change.patch),
+      lines: new CommentableLines(change.patch),
       written,
       headSha: change.headSha,
       reviewed: reviewedCommits(state.reviewed),

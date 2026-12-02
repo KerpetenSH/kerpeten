@@ -1,3 +1,4 @@
+import { LineSplitter } from "./LineSplitter.ts";
 import type { CutText } from "./types/text.ts";
 
 const RAW_CONTROL = /[\u007f-\u009f]/g;
@@ -47,4 +48,11 @@ export function firstLine(text: string): string | undefined {
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** The lines of the whole text `text`, as a `LineSplitter` without a length limit gives them. */
+export function splitLines(text: string): string[] {
+  const splitter = new LineSplitter();
+
+  return [...splitter.push(text), ...splitter.end()].map((line) => line.text);
 }
