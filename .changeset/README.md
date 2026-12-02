@@ -1,6 +1,6 @@
 # Changesets
 
-A file in this folder says that the next version of Kerpeten carries a change. `RELEASING.md` tells how these files become a version on npm.
+A file in this folder says that the next version of Kerpeten carries a change. The `release` workflow turns these files into a version on npm: it opens the pull request `chore: version packages`, and merging that one publishes.
 
 A pull request that changes what a user of `kerpeten` gets adds one file here, with any name that ends in `.md`:
 
