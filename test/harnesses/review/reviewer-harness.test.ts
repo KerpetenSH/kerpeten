@@ -1072,6 +1072,44 @@ describe("reviewer answer tools", () => {
     expect(mock.calls.length).toBe(2);
   });
 
+  test("a reply cut off at the output limit before a finding is saved gives no result, with the reason", async () => {
+    const mock = mockClient([{ text: "first I look at", finish: "length" }]);
+
+    const run = await review({
+      client: mock.client,
+      request: { ...request, promptVersion: prompts.current.reviewer },
+      limits: limits(),
+      now: () => 0,
+      log,
+    });
+
+    expect(run).toMatchObject({
+      completed: false,
+      findings: [],
+      partialReason: "model_error",
+      error: "the model's reply was cut off at its output limit before it ended the run",
+    });
+  });
+
+  test("a reply cut off at the output limit after a finding is saved keeps the finding and says that the run was cut short", async () => {
+    const mock = mockClient([{ toolCalls: [saveFinding(finding)] }, { text: "the next one is", finish: "length" }]);
+
+    const run = await review({
+      client: mock.client,
+      request: { ...request, promptVersion: prompts.current.reviewer },
+      limits: limits(),
+      now: () => 0,
+      log,
+    });
+
+    expect(run).toMatchObject({
+      completed: true,
+      findings: [finding],
+      partialReason: "model_error",
+      error: "the model's reply was cut off at its output limit before it ended the run",
+    });
+  });
+
   test("with reviewer v4 the closing reply and the final call with the answer format still give the findings", async () => {
     const mock = mockClient([{ text: "done" }, { text: JSON.stringify({ findings: [finding] }) }]);
 

@@ -120,7 +120,8 @@ function result(scripted: Scripted, usage: Usage = { input: 100, output: 10 }): 
   return {
     content,
     finishReason: {
-      unified: "toolCalls" in scripted ? (scripted.finish ?? "tool-calls") : "stop",
+      unified:
+        ("finish" in scripted ? scripted.finish : undefined) ?? ("toolCalls" in scripted ? "tool-calls" : "stop"),
       raw: undefined,
     },
     usage: {

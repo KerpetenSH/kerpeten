@@ -546,7 +546,7 @@ describe("judge answer tools", () => {
     });
   });
 
-  test("a verdict submitted before a failed model step is dropped and gives a judge error", async () => {
+  test("a verdict submitted before a failed model step is kept", async () => {
     const mock = mockClient([
       { toolCalls: [submitVerdict(labels)] },
       { error: new Error("service_unavailable_error") },
@@ -555,14 +555,7 @@ describe("judge answer tools", () => {
     const run = await judge({ client: mock.client, request: current });
 
     expect(mock.calls.length).toBe(2);
-    expect(run).toMatchObject({ completed: false, partialReason: "model_error" });
-    expect("labels" in run).toBe(false);
-
-    if (run.completed) throw new Error("expected a judge error");
-
-    expect(run.judgeError.reason).toBe("model_error");
-    expect(run.judgeError.message).toStartWith("the judge's model step failed: ");
-    expect(run.judgeError.message).toContain("service_unavailable_error");
+    expect(run).toMatchObject({ completed: true, labels, partialReason: "model_error" });
   });
 
   test("with judge v5 the closing reply and the final call with the answer format still give the labels", async () => {

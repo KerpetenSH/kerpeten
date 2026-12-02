@@ -628,7 +628,7 @@ describe("local review", () => {
     expect(judge.contexts.length).toBe(4);
   });
 
-  test("a judge whose model step failed leaves its finding unjudged, stored with its judge error", async () => {
+  test("a judge whose model step failed before it submitted leaves its finding unjudged, stored with its judge error", async () => {
     const { repo } = repoWithBranch();
     const mock = mockClient(savedFindings([good]));
 
@@ -636,7 +636,7 @@ describe("local review", () => {
       dryRun: true,
       config: config(),
       reviewerClient: mock.client,
-      judgeClient: judgeLlm(() => ({ stepError: "service_unavailable_error" })),
+      judgeClient: judgeLlm(() => ({ stepError: "service_unavailable_error", labels: undefined })),
       log,
       repo,
       base: "main",
@@ -647,7 +647,7 @@ describe("local review", () => {
       {
         ...good,
         file: "src/a.ts",
-        judge_error: "model_error: the judge's model step failed: service_unavailable_error",
+        judge_error: "model_error: service_unavailable_error",
         action: "stored",
       },
     ]);

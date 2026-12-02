@@ -12,7 +12,7 @@ export interface ScriptedCall {
 
 export type Scripted =
   | { readonly toolCalls: readonly ScriptedCall[]; readonly text?: string; readonly finish?: "length" }
-  | { readonly text: string }
+  | { readonly text: string; readonly finish?: "length" }
   | { readonly error: Error }
   | { readonly wait: true };
 
