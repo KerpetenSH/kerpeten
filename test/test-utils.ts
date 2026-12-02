@@ -79,9 +79,9 @@ export function submitVerdict(labels: unknown): ScriptedCall {
   return { name: "submit_verdict", input: labels };
 }
 
-/** A judge that answers with its answer tool: one step submits `labels` with `submit_verdict`, then a short reply ends it. */
+/** A judge that answers with its answer tool: one step submits `labels` with `submit_verdict`, which ends its run. */
 export function submittedVerdict(labels: unknown): Scripted[] {
-  return [{ toolCalls: [submitVerdict(labels)] }, { text: "done" }];
+  return [{ toolCalls: [submitVerdict(labels)] }];
 }
 
 export function limits(

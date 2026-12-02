@@ -70,9 +70,8 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
 
   /**
    * Judges one finding. A run whose model step failed gives a judge error with the reason `model_error` and no labels,
-   * even when the final call still answered: that answer was not made with the investigation a verdict needs. A
-   * verdict the judge submitted with its answer tool is kept: it was submitted before the step failed, at the end of
-   * the investigation. An answer after the tool call budget or the time budget was used up is kept.
+   * even when the final call still answered: that answer was not made with the investigation a verdict needs. An
+   * answer after the tool call budget or the time budget was used up is kept.
    */
   public async judge(request: JudgeRequest, options: RoleHarnessOptions): Promise<JudgeRun> {
     this.prompts.template("judge", request.promptVersion);
@@ -111,12 +110,7 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHar
       promptVersion: request.promptVersion,
     };
 
-    const answeredAfterFailure =
-      result.value !== undefined &&
-      result.partialReason === "model_error" &&
-      !this.prompts.answersWithTools("judge", request.promptVersion);
-
-    if (answeredAfterFailure) {
+    if (result.value !== undefined && result.partialReason === "model_error") {
       return this.failed(request, options, counts, {
         reason: "model_error",
         message: `the judge's model step failed: ${result.error ?? "no error text"}`,

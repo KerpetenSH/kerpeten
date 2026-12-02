@@ -771,7 +771,7 @@ describe("kerpeten review --dry-run", () => {
 
     expect(text.out).not.toContain("\u001b");
     expect(text.out).toContain("usage: reviewer anthropic/mock-model: 2 calls");
-    expect(text.out).toMatch(/^usage: judge anthropic\/mock-model: 4 calls, 300 input tokens, 30 output tokens$/m);
+    expect(text.out).toMatch(/^usage: judge anthropic\/mock-model: 3 calls, 200 input tokens, 20 output tokens$/m);
     expect(text.out).toMatch(/^judge tool calls: 1$/m);
 
     const json = await run(repo(config), ["review", "--dry-run", "--base", "main", "--json"], env, reviewer, judge);
@@ -825,9 +825,9 @@ describe("kerpeten review --dry-run", () => {
         role: "judge",
         provider: "anthropic",
         model: "mock-model",
-        calls: 4,
-        input_tokens: 300,
-        output_tokens: 30,
+        calls: 3,
+        input_tokens: 200,
+        output_tokens: 20,
       }),
     ]);
   });
@@ -992,7 +992,7 @@ describe("kerpeten review --dry-run", () => {
     ]);
 
     expect(result.reviewerCalls.length).toBe(2);
-    expect(result.judgeCalls.length).toBe(2);
+    expect(result.judgeCalls.length).toBe(1);
     expect(result.err).toContain("judge_provider=openai judge_model=j");
   });
 

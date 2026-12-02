@@ -476,22 +476,30 @@ describe("judge answer tools", () => {
     expect(prompts.answersWithTools("judge", prompts.current.judge)).toBe(true);
   });
 
-  test("with the current prompt version the labels come from submit_verdict: no final call and no answer format on any call", async () => {
+  test("with the current prompt version the labels come from submit_verdict, which ends the run: no closing reply, no final call and no answer format on any call", async () => {
     const captured = capturingLogger();
 
     const mock = mockClient([
-      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }, submitVerdict(labels)] },
-      { text: "done" },
+      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] },
+      { toolCalls: [submitVerdict(labels)] },
+      { text: "never asked for" },
     ]);
 
     const run = await judge({ client: mock.client, request: current, log: captured.log });
 
-    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined, toolCalls: 1, promptVersion: "v6" });
+    expect(run).toMatchObject({
+      completed: true,
+      labels,
+      partialReason: undefined,
+      toolCalls: 1,
+      steps: 2,
+      promptVersion: "v6",
+    });
+
     expect(run.usage).toMatchObject({ calls: 2 });
     expect(mock.calls.length).toBe(2);
     expect(mock.calls.map((call) => call.responseFormat?.type)).toEqual([undefined, undefined]);
     expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual(["read_file", "submit_verdict"]);
-    expect(promptText(mock.calls[1])).toContain("labels submitted");
 
     expect(captured.lines.find((line) => line.message === "final answer")?.fields).toMatchObject({
       source: "answer_tools",
@@ -500,15 +508,25 @@ describe("judge answer tools", () => {
     });
   });
 
-  test("a later submission replaces the one before it", async () => {
+  test("accepted labels are final: a submission in a later step is never asked for", async () => {
     const refuted: JudgeOutput = { ...labels, verdict: "refuted", rationale: "y is checked by the caller." };
 
     const mock = mockClient([{ toolCalls: [submitVerdict(labels)] }, ...submittedVerdict(refuted)]);
 
     const run = await judge({ client: mock.client, request: current });
 
-    expect(run).toMatchObject({ completed: true, labels: refuted });
-    expect(promptText(mock.calls[2])).toContain("labels replaced");
+    expect(run).toMatchObject({ completed: true, labels, steps: 1 });
+    expect(mock.calls.length).toBe(1);
+  });
+
+  test("of two submissions in one step the second counts", async () => {
+    const refuted: JudgeOutput = { ...labels, verdict: "refuted", rationale: "y is checked by the caller." };
+
+    const mock = mockClient([{ toolCalls: [submitVerdict(labels), submitVerdict(refuted)] }]);
+
+    const run = await judge({ client: mock.client, request: current });
+
+    expect(run).toMatchObject({ completed: true, labels: refuted, steps: 1 });
   });
 
   test("labels outside the judge schema are refused to the model, which can submit again", async () => {
@@ -546,7 +564,7 @@ describe("judge answer tools", () => {
     });
   });
 
-  test("a verdict submitted before a failed model step is kept", async () => {
+  test("a model step that would fail after the verdict is never made, so the verdict stands", async () => {
     const mock = mockClient([
       { toolCalls: [submitVerdict(labels)] },
       { error: new Error("service_unavailable_error") },
@@ -554,8 +572,8 @@ describe("judge answer tools", () => {
 
     const run = await judge({ client: mock.client, request: current });
 
-    expect(mock.calls.length).toBe(2);
-    expect(run).toMatchObject({ completed: true, labels, partialReason: "model_error" });
+    expect(mock.calls.length).toBe(1);
+    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined });
   });
 
   test("with judge v5 the closing reply and the final call with the answer format still give the labels", async () => {

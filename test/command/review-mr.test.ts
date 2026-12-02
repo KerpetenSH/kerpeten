@@ -532,7 +532,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
       expect(result.code).toBe(ExitCode.OK);
       expect(result.reviewerCalls.length).toBe(3);
-      expect(result.judgeCalls.length).toBe(2);
+      expect(result.judgeCalls.length).toBe(1);
 
       for (const call of result.calls) expect(promptText(call)).not.toContain(GH_TOKEN);
 
@@ -1298,7 +1298,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
       expect(result.code).toBe(ExitCode.OK);
       expect(result.reviewerCalls.length).toBe(3);
-      expect(result.judgeCalls.length).toBe(2);
+      expect(result.judgeCalls.length).toBe(1);
 
       for (const call of result.calls) expect(promptText(call)).not.toContain(GITLAB_TOKEN);
 

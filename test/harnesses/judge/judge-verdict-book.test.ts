@@ -19,14 +19,16 @@ describe("judge verdict book", () => {
     expect(book.tools.map((tool) => tool.name)).toEqual(["submit_verdict"]);
     expect(book.has("submit_verdict")).toBe(true);
     expect(book.answer()).toBeUndefined();
+    expect(book.complete()).toBe(false);
   });
 
-  test("a submission is the answer, and a later one replaces it", () => {
+  test("a submission is the answer and completes the book, and a later one replaces it", () => {
     const book = new JudgeVerdictBook();
     const refuted: JudgeOutput = { ...labels, verdict: "refuted", rationale: "y is checked by the caller." };
 
     expect(book.call("submit_verdict", labels)).toEqual({ ok: true, output: "labels submitted" });
     expect(book.answer()).toEqual(labels);
+    expect(book.complete()).toBe(true);
     expect(book.call("submit_verdict", refuted)).toEqual({ ok: true, output: "labels replaced" });
     expect(book.answer()).toEqual(refuted);
   });
@@ -45,6 +47,7 @@ describe("judge verdict book", () => {
     }
 
     expect(book.answer()).toBeUndefined();
+    expect(book.complete()).toBe(false);
 
     book.call("submit_verdict", labels);
 
