@@ -6,7 +6,7 @@ import type { Usage } from "../../../src/api/types/api.generated.ts";
 import { usageEntry } from "../../../src/harnesses/harnesses-utils.ts";
 import { Prompts } from "../../../src/harnesses/Prompts.ts";
 import { ReviewerContext } from "../../../src/harnesses/review/ReviewerContext.ts";
-import { reviewerOutput } from "../../../src/harnesses/review/schemas/reviewer-output-schema.ts";
+import { reviewerFinding } from "../../../src/harnesses/review/schemas/reviewer-output-schema.ts";
 import type { ReviewerFinding, ReviewerRequest } from "../../../src/harnesses/review/types/review.ts";
 import { FactLabels } from "../../../src/layer/scoring/FactLabels.ts";
 import type { Logger } from "../../../src/log/Logger.ts";
@@ -704,7 +704,7 @@ describe("reviewer input", () => {
   });
 });
 
-describe("reviewer output", () => {
+describe("reviewer finding schema", () => {
   test("takes the convention category beside the backend categories and refuses an unknown one", () => {
     for (const category of [
       "bug",
@@ -715,19 +715,19 @@ describe("reviewer output", () => {
       "performance",
       "convention",
     ]) {
-      expect(reviewerOutput.safeParse({ findings: [{ ...finding, category }] }).success).toBe(true);
+      expect(reviewerFinding.safeParse({ ...finding, category }).success).toBe(true);
     }
 
-    expect(reviewerOutput.safeParse({ findings: [{ ...finding, category: "style" }] }).success).toBe(false);
+    expect(reviewerFinding.safeParse({ ...finding, category: "style" }).success).toBe(false);
   });
 
   test("needs a fix note that is not empty", () => {
     const { fix: _fix, ...withoutFix } = finding;
 
-    expect(reviewerOutput.safeParse({ findings: [finding] }).success).toBe(true);
-    expect(reviewerOutput.safeParse({ findings: [withoutFix] }).success).toBe(false);
-    expect(reviewerOutput.safeParse({ findings: [{ ...finding, fix: " \n" }] }).success).toBe(false);
-    expect(reviewerOutput.safeParse({ findings: [{ ...finding, fix: 1 }] }).success).toBe(false);
+    expect(reviewerFinding.safeParse(finding).success).toBe(true);
+    expect(reviewerFinding.safeParse(withoutFix).success).toBe(false);
+    expect(reviewerFinding.safeParse({ ...finding, fix: " \n" }).success).toBe(false);
+    expect(reviewerFinding.safeParse({ ...finding, fix: 1 }).success).toBe(false);
   });
 });
 

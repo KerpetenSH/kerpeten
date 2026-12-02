@@ -8,26 +8,21 @@ import { usageEntry } from "../harnesses-utils.ts";
 import { Prompts } from "../Prompts.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
-import { reviewerFinding, reviewerOutput } from "./schemas/reviewer-output-schema.ts";
-import type { ReviewerOutput, ReviewerRequest, ReviewerRun } from "./types/review.ts";
+import { reviewerFinding } from "./schemas/reviewer-output-schema.ts";
+import type { ReviewerRequest, ReviewerRun } from "./types/review.ts";
 
 @Harness({
   name: "reviewer",
   tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool],
   permissions: ["repo:read", "repo:search"],
 })
-export class ReviewerHarness extends HarnessBase<ReviewerRequest, ReviewerOutput, RoleHarnessOptions> {
-  public static readonly FINALIZE_REQUEST =
-    "Stop using tools now. Return every defect you found as the structured result, following the instructions. If you found none, return an empty findings list.";
-
+export class ReviewerHarness extends HarnessBase<ReviewerRequest, never, RoleHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {
     tool_call_budget: "not run: the tool call budget is used up; report your findings now",
     time_budget: "not run: the time budget is used up; report your findings now",
     model_error: "not run: the review is ending; report your findings now",
   };
 
-  protected readonly output = reviewerOutput;
-  protected readonly finalizeRequest = ReviewerHarness.FINALIZE_REQUEST;
   protected override readonly skippedToolCall = ReviewerHarness.SKIPPED_CALL_NOTICES;
 
   @Inject(Prompts)

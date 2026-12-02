@@ -26,18 +26,13 @@ import type { JudgeError, JudgeOutput, JudgeRequest, JudgeRun, JudgeRunCounts } 
   tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool],
   permissions: ["repo:read", "repo:search"],
 })
-export class JudgeHarness extends HarnessBase<JudgeRequest, JudgeOutput, RoleHarnessOptions> {
-  public static readonly FINALIZE_REQUEST =
-    "Stop using tools now. Return your verdict and labels for the finding as the structured result, following the instructions. Decide with what you have found so far.";
-
+export class JudgeHarness extends HarnessBase<JudgeRequest, never, RoleHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {
     tool_call_budget: "not run: the tool call budget is used up; decide with what you have",
     time_budget: "not run: the time budget is used up; decide with what you have",
     model_error: "not run: the judgement is ending; decide with what you have",
   };
 
-  protected readonly output = judgeOutput;
-  protected readonly finalizeRequest = JudgeHarness.FINALIZE_REQUEST;
   protected override readonly skippedToolCall = JudgeHarness.SKIPPED_CALL_NOTICES;
 
   @Inject(Prompts)

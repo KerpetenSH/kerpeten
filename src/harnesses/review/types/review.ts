@@ -12,7 +12,7 @@ import type {
 } from "../../../layer/scoring/types/scoring.ts";
 import type { FlowStepLimitReason, JudgeOutput } from "../../judge/types/judge.ts";
 import type { ProviderLlm, UsageEntry } from "../../types/harnesses.ts";
-import type { reviewerFinding, reviewerOutput } from "../schemas/reviewer-output-schema.ts";
+import type { reviewerFinding } from "../schemas/reviewer-output-schema.ts";
 
 export type ReviewerFinding = z.infer<typeof reviewerFinding>;
 
@@ -21,8 +21,6 @@ export interface PartFinding {
   readonly part: number;
   readonly finding: ReviewerFinding;
 }
-
-export type ReviewerOutput = z.infer<typeof reviewerOutput>;
 
 export interface DiscussedFinding {
   readonly title: string;
