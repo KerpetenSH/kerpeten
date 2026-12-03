@@ -334,7 +334,7 @@ describe("kerpeten review --dry-run", () => {
     ]);
 
     expect(result.code).toBe(0);
-    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v5$/m);
+    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v6$/m);
     expect(result.out).toContain("findings: 1");
     expect(result.out).toContain("usage: reviewer anthropic/mock-model: 3 calls, 300 input tokens, 30 output tokens");
     expect(result.out).toContain("tool calls: 5");

@@ -96,7 +96,7 @@ const request: ReviewerRequest = {
   known: [{ title: "Old finding", file: "src/b.ts", reason: "intended" }],
   rules: [],
   commentLanguage: "tr",
-  promptVersion: "v5",
+  promptVersion: "v6",
 };
 
 const finding: ReviewerFinding = {
@@ -762,7 +762,7 @@ describe("reviewer run", () => {
     });
 
     expect(run.usage.cache_read_tokens).toBe(100);
-    expect(run.promptVersion).toBe("v5");
+    expect(run.promptVersion).toBe("v6");
 
     const first = promptText(mock.calls[0]);
 
@@ -877,7 +877,7 @@ describe("reviewer notebook", () => {
       partialReason: undefined,
       toolCalls: 1,
       steps: 3,
-      promptVersion: "v5",
+      promptVersion: "v6",
     });
 
     expect(run.usage).toMatchObject({ calls: 3, input_tokens: 300, output_tokens: 30 });
