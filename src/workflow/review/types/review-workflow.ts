@@ -168,7 +168,18 @@ export interface ReviewOutcome {
   readonly commentWrite: CommentWrite | undefined;
 }
 
+/**
+ * The two commits a change is measured against. `targetSha` is the commit of the branch the change goes into, as it
+ * was given: the commit of `--base`, or the base commit of the merge request. `baseSha` is where the change left that
+ * branch, the commit the diff starts from.
+ */
+export interface ChangeBase {
+  readonly targetSha: string;
+  readonly baseSha: string;
+}
+
 export interface ReviewChange extends ReportBasis {
+  readonly targetSha: string;
   readonly start: number;
   readonly patch: string;
   readonly files: readonly ChangedFile[];

@@ -1,6 +1,7 @@
 import { Context, ContextBase } from "@kerpetensh/harness-kit";
 import { cut, splitLines } from "../../text/text-utils.ts";
 import { ToolLimits } from "../../tools/ToolLimits.ts";
+import { RuleFiles } from "./RuleFiles.ts";
 import { changedFilesBlock, discussedBlock, skippedFilesBlock } from "./review-utils.ts";
 import type {
   PartCut,
@@ -14,7 +15,10 @@ import type {
 /**
  * The text the reviewer gets with its instructions: the title and the description of the merge request, the changed
  * files, the diff, the known findings, the rule files and the extra context, each piece of outside text in a data
- * block. Whatever is cut to a limit is said in the heading of its block and in the notes.
+ * block. Whatever is cut to a limit is said in the heading of its block and in the notes. A project that has a
+ * `REVIEW.md` gets that file in the place of its rule files, under a heading that calls it the project's review
+ * instructions and says that it is the file of the branch the change goes into. Its heading does not send the reviewer
+ * to `read_file` for a cut part, since the tools read the head commit.
  *
  * The files the change filter skipped stand in a block of their own after the changed files, one line each with the
  * path and the rule, so the reviewer knows that the change holds more than its diff shows. The block is there only
@@ -196,14 +200,21 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
 
     const lines = splitLines(text.text).map((line, index) => `${index + 1}\t${line}`);
 
+    const review = file.name === RuleFiles.REVIEW;
+
     const details = [
+      ...(review ? ["as on the branch the change goes into"] : []),
       ...(file.sameText.length === 0 ? [] : [`${file.sameText.join(" and ")} has the same text`]),
       "each line starts with its number and a tab",
-      ...(text.cut ? [`cut at ${max} characters; read the rest with read_file`] : []),
+      ...(text.cut
+        ? [review ? `cut at ${max} characters` : `cut at ${max} characters; read the rest with read_file`]
+        : []),
     ];
 
+    const kind = review ? "Project review instructions" : "Project rule file";
+
     return [
-      `Project rule file ${file.name} (${details.join("; ")}):`,
+      `${kind} ${file.name} (${details.join("; ")}):`,
       this.dataBlock(`rules-${file.name}`, lines.join("\n")),
       "",
     ];

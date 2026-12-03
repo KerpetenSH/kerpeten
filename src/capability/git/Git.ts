@@ -8,7 +8,7 @@ import {
 import { GitError } from "./GitError.ts";
 import { GitTimeoutError } from "./GitTimeoutError.ts";
 import { assertRevision, isSha } from "./git-utils.ts";
-import type { BlobResult, GitResult } from "./types/git.ts";
+import type { BlobResult, GitResult, TreeEntry } from "./types/git.ts";
 
 @Capability({
   name: "git",
@@ -39,6 +39,10 @@ export class Git extends ProcessCapability {
   private static readonly NEW_IN_INDEX = /^(A[ MD]| A) /;
 
   private static readonly NO_SUCH_REMOTE_EXIT = 2;
+
+  private static readonly FILE_MODES: ReadonlySet<string> = new Set(["100644", "100755"]);
+
+  private static readonly LINK_MODE = "120000";
 
   @RunValue("repo")
   private readonly repo!: string;
@@ -227,6 +231,28 @@ export class Git extends ProcessCapability {
     }
 
     return files.sort();
+  }
+
+  /** The entry `path` has in the tree of `commit`, from the repository root, or `undefined` when it has none. */
+  public async treeEntry(commit: string, path: string): Promise<TreeEntry | undefined> {
+    if (!isSha(commit)) throw new Error("treeEntry takes a commit id");
+    if (path === "" || path.includes("\0") || path.includes("\n")) return undefined;
+
+    const out = await this.outputText(["ls-tree", "-z", "--full-tree", "--end-of-options", commit, path]);
+
+    for (const record of out.split("\0")) {
+      const tab = record.indexOf("\t");
+
+      if (tab < 0 || record.slice(tab + 1) !== path) continue;
+
+      const [mode, , id] = record.slice(0, tab).split(" ");
+
+      if (mode === undefined || id === undefined) continue;
+
+      return { kind: Git.FILE_MODES.has(mode) ? "file" : mode === Git.LINK_MODE ? "link" : "other", id };
+    }
+
+    return undefined;
   }
 
   public async readBlob(commit: string, path: string, maxBytes: number): Promise<BlobResult> {

@@ -30,21 +30,46 @@ describe("change flow step", () => {
     if (added instanceof WorkflowEnd) throw new Error("the change is not empty");
 
     expect(added.change).toEqual({
+      targetSha: base,
       baseSha: base,
       headSha: head,
       changedFiles: ["src/a.ts"],
       skippedFiles: [],
-      promptVersion: "v6",
+      promptVersion: "v7",
       start: 42,
       patch: expect.stringContaining("x / y"),
       files: [{ status: "modified", path: "src/a.ts" }],
       title: "feature",
       description: expect.stringContaining("It divides."),
       known: [],
-      judgePromptVersion: "v6",
+      judgePromptVersion: "v7",
     });
 
     expect(Object.keys(added)).toEqual(["change"]);
+  });
+
+  test("the target is the commit of the base branch as given, also when that branch went on after the change left it", async () => {
+    const { repo, base, head } = repoWithBranch();
+
+    sh(repo, ["checkout", "-q", "main"]);
+    write(repo, { "README.md": "y\n" });
+
+    const target = commit(repo, "the base branch goes on");
+
+    sh(repo, ["checkout", "-q", "feature"]);
+
+    const added = await runStep(await step(), {
+      repo,
+      base: "main",
+      pathEnv: "",
+      mergeRequest: undefined,
+      ...runValues(),
+    });
+
+    if (added instanceof WorkflowEnd) throw new Error("the change is not empty");
+
+    expect(target).not.toBe(base);
+    expect(added.change).toMatchObject({ targetSha: target, baseSha: base, headSha: head });
   });
 
   test("leaves the repository jail to the first tool that takes it, which builds it over the files tracked at HEAD", async () => {
@@ -86,7 +111,7 @@ describe("change flow step", () => {
         skippedFiles: [],
         dropped: {},
         clipped: 0,
-        promptVersion: "v6",
+        promptVersion: "v7",
         scope: { kind: "full" },
         findings: [],
         partial: false,
@@ -172,7 +197,7 @@ describe("change flow step", () => {
         ],
         dropped: {},
         clipped: 0,
-        promptVersion: "v6",
+        promptVersion: "v7",
         scope: { kind: "full" },
         findings: [],
         partial: false,
