@@ -1,6 +1,7 @@
 import { Context, ContextBase } from "@kerpetensh/harness-kit";
 import { cut, splitLines } from "../../text/text-utils.ts";
 import { ToolLimits } from "../../tools/ToolLimits.ts";
+import { RuleFiles } from "./RuleFiles.ts";
 import { changedFilesBlock, discussedBlock, skippedFilesBlock } from "./review-utils.ts";
 import type {
   PartCut,
@@ -14,7 +15,9 @@ import type {
 /**
  * The text the reviewer gets with its instructions: the title and the description of the merge request, the changed
  * files, the diff, the known findings, the rule files and the extra context, each piece of outside text in a data
- * block. Whatever is cut to a limit is said in the heading of its block and in the notes.
+ * block. Whatever is cut to a limit is said in the heading of its block and in the notes. A project that has a
+ * `REVIEW.md` gets that file in the place of its rule files, under a heading that calls it the project's review
+ * instructions.
  *
  * The files the change filter skipped stand in a block of their own after the changed files, one line each with the
  * path and the rule, so the reviewer knows that the change holds more than its diff shows. The block is there only
@@ -202,8 +205,10 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
       ...(text.cut ? [`cut at ${max} characters; read the rest with read_file`] : []),
     ];
 
+    const kind = file.name === RuleFiles.REVIEW ? "Project review instructions" : "Project rule file";
+
     return [
-      `Project rule file ${file.name} (${details.join("; ")}):`,
+      `${kind} ${file.name} (${details.join("; ")}):`,
       this.dataBlock(`rules-${file.name}`, lines.join("\n")),
       "",
     ];

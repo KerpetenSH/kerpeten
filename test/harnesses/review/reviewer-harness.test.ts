@@ -96,7 +96,7 @@ const request: ReviewerRequest = {
   known: [{ title: "Old finding", file: "src/b.ts", reason: "intended" }],
   rules: [],
   commentLanguage: "tr",
-  promptVersion: "v6",
+  promptVersion: "v7",
 };
 
 const finding: ReviewerFinding = {
@@ -159,8 +159,8 @@ describe("prompt files", () => {
 
   test("the judge prompt is a locked role with its own current version", () => {
     expect(prompts.roles).toEqual(["reviewer", "judge"]);
-    expect(prompts.current.judge).toBe("v6");
-    expect(lock.judge?.v6).toBeDefined();
+    expect(prompts.current.judge).toBe("v7");
+    expect(lock.judge?.v7).toBeDefined();
 
     const rendered = prompts.render("judge", prompts.current.judge, { comment_language: "tr" });
 
@@ -169,17 +169,17 @@ describe("prompt files", () => {
     expect(() => prompts.template("judge", "v999")).toThrow("no judge prompt v999");
   });
 
-  test("the current judge prompt is v6, the file the lock pins under that name", () => {
-    const file = readFileSync(join(promptsDir, "judge", "v6.md"));
+  test("the current judge prompt is v7, the file the lock pins under that name", () => {
+    const file = readFileSync(join(promptsDir, "judge", "v7.md"));
 
-    expect(prompts.current.judge).toBe("v6");
+    expect(prompts.current.judge).toBe("v7");
     expect(prompts.template("judge", prompts.current.judge)).toBe(new TextDecoder().decode(file));
-    expect(lock.judge?.v6).toBe(sha256(file));
+    expect(lock.judge?.v7).toBe(sha256(file));
     expect(factPrompts().map(([version]) => version)).toContain(prompts.current.judge);
   });
 
   test("every judge prompt asks for facts: it never names a priority, a score or where a finding goes", () => {
-    expect(factPrompts().map(([version]) => version)).toEqual(["v6"]);
+    expect(factPrompts().map(([version]) => version)).toEqual(["v7"]);
 
     for (const [version, text] of factPrompts()) {
       for (const word of JUDGE_FORBIDDEN_WORDS) {
@@ -521,6 +521,45 @@ describe("reviewer input", () => {
     expect(notes).toEqual([]);
   });
 
+  test("REVIEW.md stands in the place of the rule files under a heading of its own", () => {
+    const rules = [
+      { name: "REVIEW.md", sameText: [], text: "Do not report anything under migrations/.\nNames are snake_case.\n" },
+    ];
+
+    const { text, notes } = new ReviewerContext({ ...request, rules }, "N");
+
+    expect(text).toContain(
+      [
+        "Project review instructions REVIEW.md (each line starts with its number and a tab):",
+        "=== BEGIN DATA rules-REVIEW.md N ===",
+        "1\tDo not report anything under migrations/.",
+        "2\tNames are snake_case.",
+        "=== END DATA rules-REVIEW.md N ===",
+      ].join("\n"),
+    );
+
+    expect(text).not.toContain("Project rule file");
+    expect(notes).toEqual([]);
+  });
+
+  test("a long REVIEW.md is cut at the limit of a rule file and the cut is noted", () => {
+    const max = reviewerSpec.MAX_RULE_FILE_CHARS;
+    const long = `${"r".repeat(max - 1)}\nthe last instruction\n`;
+
+    const { text, notes } = new ReviewerContext(
+      { ...request, rules: [{ name: "REVIEW.md", sameText: [], text: long }] },
+      "N",
+    );
+
+    expect(notes).toEqual([`REVIEW.md cut at ${max} characters`]);
+
+    expect(text).toContain(
+      `Project review instructions REVIEW.md (each line starts with its number and a tab; cut at ${max} characters; read the rest with read_file):`,
+    );
+
+    expect(text).not.toContain("the last instruction");
+  });
+
   test("a long rule file is cut, the heading says where the rest is and the cut is noted", () => {
     const max = reviewerSpec.MAX_RULE_FILE_CHARS;
     const long = `${"r".repeat(max - 1)}\nthe last rule\n`;
@@ -762,7 +801,7 @@ describe("reviewer run", () => {
     });
 
     expect(run.usage.cache_read_tokens).toBe(100);
-    expect(run.promptVersion).toBe("v6");
+    expect(run.promptVersion).toBe("v7");
 
     const first = promptText(mock.calls[0]);
 
@@ -877,7 +916,7 @@ describe("reviewer notebook", () => {
       partialReason: undefined,
       toolCalls: 1,
       steps: 3,
-      promptVersion: "v6",
+      promptVersion: "v7",
     });
 
     expect(run.usage).toMatchObject({ calls: 3, input_tokens: 300, output_tokens: 30 });

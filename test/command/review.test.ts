@@ -334,7 +334,7 @@ describe("kerpeten review --dry-run", () => {
     ]);
 
     expect(result.code).toBe(0);
-    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v6$/m);
+    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v7$/m);
     expect(result.out).toContain("findings: 1");
     expect(result.out).toContain("usage: reviewer anthropic/mock-model: 3 calls, 300 input tokens, 30 output tokens");
     expect(result.out).toContain("tool calls: 5");
@@ -420,6 +420,66 @@ describe("kerpeten review --dry-run", () => {
     expect(judgePrompt).not.toContain("Project rule file");
     expect(result.err).toMatch(/"reviewer input shortened" .*note="AGENTS\.md cut at 40000 characters"/);
     expect(result.err).toMatch(/"rule file not read" .*file=CLAUDE\.md reason="path is outside the repository"/);
+  });
+
+  test("a project's REVIEW.md goes to the reviewer in the place of its rule files, and the log says so", async () => {
+    const dir = repo(CONFIG, {
+      "REVIEW.md": "Do not report anything under migrations/.\n",
+      "AGENTS.md": "Exported names are snake_case.\n",
+    });
+
+    const labels = {
+      impact: "degraded",
+      trigger: "normal",
+      fix_effort: "easy",
+      verdict: "verified",
+      origin: "introduced",
+      rationale: "y is never checked",
+      evidence: [{ location: "src/a.ts:2" }],
+    };
+
+    const result = await run(
+      dir,
+      ["review", "--dry-run", "--base", "main", "--json"],
+      undefined,
+      undefined,
+      submittedVerdict(labels),
+    );
+
+    expect(result.code).toBe(0);
+
+    const reviewerPrompt = promptText(result.reviewerCalls[0]);
+    const judgePrompt = promptText(result.judgeCalls[0]);
+
+    expect(reviewerPrompt).toContain(
+      "Project review instructions REVIEW.md (each line starts with its number and a tab)",
+    );
+
+    expect(reviewerPrompt).toContain("1\\tDo not report anything under migrations/.");
+    expect(reviewerPrompt).not.toContain("Exported names are snake_case");
+    expect(reviewerPrompt).not.toContain("Project rule file");
+    expect(judgePrompt).not.toContain("migrations/");
+    expect(result.err).toMatch(/"review instructions read" .*file=REVIEW\.md chars=42/);
+    expect(result.err).not.toContain("rule file not read");
+  });
+
+  test("a REVIEW.md that cannot be read stops the review before any model call", async () => {
+    const dir = repo(CONFIG, { "AGENTS.md": "Exported names are snake_case.\n" });
+
+    write(dir, { "REVIEW.md": new Uint8Array([0xff, 0xfe, 0x00]) });
+    commit(dir, "add the review file");
+
+    const result = await run(dir, ["review", "--dry-run", "--base", "main", "--json"]);
+
+    expect(result.code).toBe(ExitCode.USAGE);
+    expect(result.out).toBe("");
+
+    expect(result.err).toContain(
+      "REVIEW.md cannot be read: not UTF-8 text; fix the file or remove it from the repository",
+    );
+
+    expect(result.reviewerCalls).toEqual([]);
+    expect(result.judgeCalls).toEqual([]);
   });
 
   test("gives the extra context of a file or of stdin to the reviewer and to the judge", async () => {

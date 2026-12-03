@@ -20,6 +20,7 @@ import type { ReviewScopeStep } from "./ReviewScopeStep.ts";
  * starts from. Each session gets every changed file and only the diff of its group; a diff that fits the group budget
  * is one group, and its one session gets the request of the whole diff. The code groups come first, then the groups of
  * test files, which go to the same reviewer. A rule file that is tracked but cannot be read is logged as a warning.
+ * A project's `REVIEW.md` takes the place of its rule files, and the log says that it was read.
  */
 @FlowStep({
   name: "reviewer",
@@ -49,6 +50,11 @@ export class ReviewerStep extends FlowStepBase {
     const rules = await this.ruleFiles.read();
 
     for (const skipped of rules.skipped) log.warn("rule file not read", { file: skipped.name, reason: skipped.reason });
+
+    for (const file of rules.files) {
+      if (file.name === RuleFiles.REVIEW)
+        log.info("review instructions read", { file: file.name, chars: file.text.length });
+    }
 
     const grouped = this.grouper.group({ files: reviewed.files, patch: reviewed.patch }, config.tests, {
       budgetChars: ChangeGroupLimits.BUDGET_CHARS,
