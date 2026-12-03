@@ -397,7 +397,10 @@ describe("tree", () => {
       const at = commit(other, "base");
       const reader = await git(other);
 
-      expect((await reader.treeEntry(at, ":(top)docs"))?.kind).toBe("other");
+      const literal = sh(other, ["rev-parse", `${at}::(top)docs`]);
+
+      expect(literal).not.toBe(sh(other, ["rev-parse", `${at}:docs`]));
+      expect(await reader.treeEntry(at, ":(top)docs")).toEqual({ kind: "other", id: literal });
       expect((await reader.treeEntry(at, "docs/z.md"))?.kind).toBe("file");
       expect(await reader.treeEntry(at, ":(top)docs/missing")).toBeUndefined();
     } finally {

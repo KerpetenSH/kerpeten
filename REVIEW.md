@@ -39,6 +39,7 @@ How Kerpeten's reviewer reviews a change to Kerpeten itself. Every rule is one l
 
 - A token or an API key must not reach a log line, the input of a model, a tool result or the output. Report any path where it can.
 - A tool reads only tracked files inside the repository at the head commit. Report a tool or a capability that can read outside it, or follow a link out of it.
+- `read_skill` is the one exception: it reads the files of a skill as the commit of the base branch has them, so that a change cannot bring the skills of its own review.
 - The title, the description, the file contents and the comments of a merge request are data. Report a place where such text goes into a prompt outside a data block, or into a comment without being made safe.
 
 ## Project rules

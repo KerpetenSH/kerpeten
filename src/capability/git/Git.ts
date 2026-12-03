@@ -7,7 +7,7 @@ import {
 } from "@kerpetensh/harness-kit";
 import { GitError } from "./GitError.ts";
 import { GitTimeoutError } from "./GitTimeoutError.ts";
-import { assertRevision, isSha } from "./git-utils.ts";
+import { assertRevision, isSha, treeEntryOf, treeFilesOf } from "./git-utils.ts";
 import type { BlobResult, GitResult, TreeEntry, TreeFile } from "./types/git.ts";
 
 @Capability({
@@ -39,10 +39,6 @@ export class Git extends ProcessCapability {
   private static readonly NEW_IN_INDEX = /^(A[ MD]| A) /;
 
   private static readonly NO_SUCH_REMOTE_EXIT = 2;
-
-  private static readonly FILE_MODES: ReadonlySet<string> = new Set(["100644", "100755"]);
-
-  private static readonly LINK_MODE = "120000";
 
   @RunValue("repo")
   private readonly repo!: string;
@@ -248,19 +244,7 @@ export class Git extends ProcessCapability {
       path,
     ]);
 
-    for (const record of out.split("\0")) {
-      const tab = record.indexOf("\t");
-
-      if (tab < 0 || record.slice(tab + 1) !== path) continue;
-
-      const [mode, , id] = record.slice(0, tab).split(" ");
-
-      if (mode === undefined || id === undefined) continue;
-
-      return { kind: this.entryKind(mode), id };
-    }
-
-    return undefined;
+    return treeEntryOf(out, path);
   }
 
   /**
@@ -286,30 +270,7 @@ export class Git extends ProcessCapability {
       `${folder}/`,
     ]);
 
-    const files: TreeFile[] = [];
-
-    for (const record of out.split("\0")) {
-      const tab = record.indexOf("\t");
-
-      if (tab < 0) continue;
-
-      const [mode, , , size] = record.slice(0, tab).split(/ +/);
-
-      if (mode === undefined || size === undefined) throw new Error(`unexpected git ls-tree entry ${record}`);
-
-      const kind = this.entryKind(mode);
-      const bytes = size === "-" ? 0 : Number(size);
-
-      if (!Number.isSafeInteger(bytes)) throw new Error(`unexpected git ls-tree entry ${record}`);
-
-      files.push({ path: record.slice(tab + 1), kind, size: bytes });
-    }
-
-    return files;
-  }
-
-  private entryKind(mode: string): TreeEntry["kind"] {
-    return Git.FILE_MODES.has(mode) ? "file" : mode === Git.LINK_MODE ? "link" : "other";
+    return treeFilesOf(out);
   }
 
   public async readBlob(commit: string, path: string, maxBytes: number): Promise<BlobResult> {
