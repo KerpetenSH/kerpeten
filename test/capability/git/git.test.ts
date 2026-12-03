@@ -7,6 +7,7 @@ import {
   changedPaths,
   isBinary,
   parseNameStatus,
+  treeFilesOf,
   unquotePath,
 } from "../../../src/capability/git/git-utils.ts";
 import { Patch } from "../../../src/capability/git/Patch.ts";
@@ -406,6 +407,30 @@ describe("tree", () => {
     } finally {
       rmSync(other, { recursive: true, force: true });
     }
+  });
+});
+
+describe("treeFilesOf", () => {
+  test("reads each record of git ls-tree -r -l -z, and takes the empty record after the last one", () => {
+    const out = `100644 blob ${"a".repeat(40)}       2\tdocs/a.md\x00160000 commit ${"b".repeat(40)}       -\tvendor/x\x00`;
+
+    expect(treeFilesOf(out)).toEqual([
+      { path: "docs/a.md", kind: "file", size: 2 },
+      { path: "vendor/x", kind: "other", size: 0 },
+    ]);
+
+    expect(treeFilesOf("")).toEqual([]);
+  });
+
+  test("a record that does not have the form of that output throws, and no entry is dropped", () => {
+    const good = `100644 blob ${"a".repeat(40)}       2\tdocs/a.md`;
+
+    expect(() => treeFilesOf(`${good}\x00not a record\x00`)).toThrow("unexpected git ls-tree entry not a record");
+    expect(() => treeFilesOf(`100644 blob ${"a".repeat(40)}\tdocs/a.md\x00`)).toThrow("unexpected git ls-tree entry");
+
+    expect(() => treeFilesOf(`100644 blob ${"a".repeat(40)} many\tdocs/a.md\x00`)).toThrow(
+      "unexpected git ls-tree entry",
+    );
   });
 });
 

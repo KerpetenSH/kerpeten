@@ -163,9 +163,11 @@ export function treeFilesOf(out: string): TreeFile[] {
   const files: TreeFile[] = [];
 
   for (const record of out.split("\0")) {
+    if (record === "") continue;
+
     const tab = record.indexOf("\t");
 
-    if (tab < 0) continue;
+    if (tab < 0) throw new Error(`unexpected git ls-tree entry ${record}`);
 
     const [mode, , , size] = record.slice(0, tab).split(/ +/);
 
