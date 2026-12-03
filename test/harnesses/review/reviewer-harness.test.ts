@@ -530,7 +530,7 @@ describe("reviewer input", () => {
 
     expect(text).toContain(
       [
-        "Project review instructions REVIEW.md (each line starts with its number and a tab):",
+        "Project review instructions REVIEW.md (as on the branch the change goes into; each line starts with its number and a tab):",
         "=== BEGIN DATA rules-REVIEW.md N ===",
         "1\tDo not report anything under migrations/.",
         "2\tNames are snake_case.",
@@ -542,7 +542,7 @@ describe("reviewer input", () => {
     expect(notes).toEqual([]);
   });
 
-  test("a long REVIEW.md is cut at the limit of a rule file and the cut is noted", () => {
+  test("a long REVIEW.md is cut at the limit of a rule file, the cut is noted and the heading does not send to read_file", () => {
     const max = reviewerSpec.MAX_RULE_FILE_CHARS;
     const long = `${"r".repeat(max - 1)}\nthe last instruction\n`;
 
@@ -554,7 +554,7 @@ describe("reviewer input", () => {
     expect(notes).toEqual([`REVIEW.md cut at ${max} characters`]);
 
     expect(text).toContain(
-      `Project review instructions REVIEW.md (each line starts with its number and a tab; cut at ${max} characters; read the rest with read_file):`,
+      `Project review instructions REVIEW.md (as on the branch the change goes into; each line starts with its number and a tab; cut at ${max} characters):`,
     );
 
     expect(text).not.toContain("the last instruction");

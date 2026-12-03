@@ -41,9 +41,14 @@ export interface SkippedRuleFile {
   readonly reason: string;
 }
 
+/**
+ * The project's files for the reviewer. `reviewChanged` says that the head commit holds another `REVIEW.md` than the
+ * commit of the branch the change goes into, or holds one where that commit has none: the head's file is not in force.
+ */
 export interface RuleFileSet {
   readonly files: readonly RuleFile[];
   readonly skipped: readonly SkippedRuleFile[];
+  readonly reviewChanged: boolean;
 }
 
 export type RuleFileText =

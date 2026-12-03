@@ -15,7 +15,7 @@ import type { DiscussedFinding } from "../../../harnesses/review/types/review.ts
 import { ChangeFilter } from "../../../layer/change/ChangeFilter.ts";
 import { errorMessage } from "../../../text/text-utils.ts";
 import { emptyReport } from "../review-utils.ts";
-import type { ReportBasis, ReviewChange, ReviewedMergeRequest } from "../types/review-workflow.ts";
+import type { ChangeBase, ReportBasis, ReviewChange, ReviewedMergeRequest } from "../types/review-workflow.ts";
 import type { MergeRequestStep } from "./MergeRequestStep.ts";
 
 /**
@@ -87,7 +87,7 @@ export class ChangeStep extends FlowStepBase {
       throw new ReviewInputError(this.otherCommitMessage(mergeRequest, head));
     }
 
-    const baseSha =
+    const { targetSha, baseSha } =
       mergeRequest === undefined
         ? await this.branchBase(state.base, head)
         : await this.mergeRequestBase(mergeRequest, head);
@@ -143,6 +143,7 @@ export class ChangeStep extends FlowStepBase {
 
     const change: ReviewChange = {
       ...basis,
+      targetSha,
       start,
       patch: changes.patch,
       files: changes.files,
@@ -156,7 +157,7 @@ export class ChangeStep extends FlowStepBase {
     return { change };
   }
 
-  private async branchBase(base: string | undefined, head: string): Promise<string> {
+  private async branchBase(base: string | undefined, head: string): Promise<ChangeBase> {
     const baseRev = base ?? (await this.git.defaultRemoteBranch());
 
     if (baseRev === undefined) {
@@ -164,13 +165,15 @@ export class ChangeStep extends FlowStepBase {
     }
 
     try {
-      return await this.git.mergeBase(await this.git.resolveCommit(baseRev), head);
+      const targetSha = await this.git.resolveCommit(baseRev);
+
+      return { targetSha, baseSha: await this.git.mergeBase(targetSha, head) };
     } catch (error) {
       throw new ReviewInputError(`cannot use ${baseRev} as the base: ${errorMessage(error)}`);
     }
   }
 
-  private async mergeRequestBase(mergeRequest: ReviewedMergeRequest, head: string): Promise<string> {
+  private async mergeRequestBase(mergeRequest: ReviewedMergeRequest, head: string): Promise<ChangeBase> {
     const { baseSha, number } = mergeRequest;
     const { noun } = platformWords(mergeRequest.kind);
 
@@ -181,7 +184,7 @@ export class ChangeStep extends FlowStepBase {
     }
 
     try {
-      return await this.git.mergeBase(baseSha, head);
+      return { targetSha: baseSha, baseSha: await this.git.mergeBase(baseSha, head) };
     } catch (error) {
       throw new ReviewInputError(`cannot use the base commit of ${noun} ${number}: ${errorMessage(error)}`);
     }
