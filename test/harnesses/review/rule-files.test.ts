@@ -10,6 +10,8 @@ import { log } from "../harnesses-utils.ts";
 
 const dirs: string[] = [];
 
+const REVIEW_LIMIT = 40_000;
+
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -28,7 +30,7 @@ function repo(files: Record<string, string>, links: Record<string, string> = {})
 }
 
 async function read(dir: string, target = sh(dir, ["rev-parse", "HEAD"])) {
-  return (await runComponent(RuleFiles, { repo: dir, pathEnv: "", log })).read(target);
+  return (await runComponent(RuleFiles, { repo: dir, pathEnv: "", log })).read(target, REVIEW_LIMIT);
 }
 
 describe("rule files", () => {
@@ -216,6 +218,22 @@ describe("REVIEW.md", () => {
 
     expect((failure as ReviewInputError).message).toBe(
       `REVIEW.md at the base commit ${target} cannot be read: not UTF-8 text; fix the file on the branch the change goes into, or remove it there`,
+    );
+  });
+
+  test("a REVIEW.md of exactly the limit is read whole, and a longer one stops the review", async () => {
+    const whole = "r".repeat(REVIEW_LIMIT);
+    const fits = branched({ "REVIEW.md": whole }, {});
+
+    expect((await read(fits.dir, fits.target)).files).toEqual([{ name: "REVIEW.md", sameText: [], text: whole }]);
+
+    const long = branched({ "REVIEW.md": `${whole}x`, "AGENTS.md": "Names are snake_case.\n" }, {});
+    const failure = await read(long.dir, long.target).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ReviewInputError);
+
+    expect((failure as ReviewInputError).message).toBe(
+      `REVIEW.md at the base commit ${long.target} is 40001 characters long and a review takes at most 40000; shorten the file on the branch the change goes into`,
     );
   });
 

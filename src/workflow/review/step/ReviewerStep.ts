@@ -21,7 +21,8 @@ import type { ReviewScopeStep } from "./ReviewScopeStep.ts";
  * is one group, and its one session gets the request of the whole diff. The code groups come first, then the groups of
  * test files, which go to the same reviewer. A rule file that is tracked but cannot be read is logged as a warning.
  * A project's `REVIEW.md` takes the place of its rule files. It is the file of the branch the change goes into: the
- * log says that it was read, and warns when the change holds another `REVIEW.md`, which is not in force.
+ * log says that it was read, and warns when the change holds another `REVIEW.md`, which is not in force. A
+ * `REVIEW.md` longer than the reviewer's input takes stops the review; it is never cut.
  */
 @FlowStep({
   name: "reviewer",
@@ -48,7 +49,7 @@ export class ReviewerStep extends FlowStepBase {
 
     log.info("permission group", { group: grant.group, permissions: permissions.join(", ") });
 
-    const rules = await this.ruleFiles.read(change.targetSha);
+    const rules = await this.ruleFiles.read(change.targetSha, contextSpec(ReviewerContext).MAX_RULE_FILE_CHARS);
 
     for (const skipped of rules.skipped) log.warn("rule file not read", { file: skipped.name, reason: skipped.reason });
 

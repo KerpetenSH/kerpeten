@@ -507,6 +507,22 @@ describe("kerpeten review --dry-run", () => {
     );
   });
 
+  test("a REVIEW.md of the base that is longer than the reviewer's input takes stops the review before any model call", async () => {
+    const dir = repo(CONFIG, { "REVIEW.md": `${"r".repeat(40_000)}\n` });
+    const base = sh(dir, ["rev-parse", "main"]);
+    const result = await run(dir, ["review", "--dry-run", "--base", "main", "--json"]);
+
+    expect(result.code).toBe(ExitCode.USAGE);
+    expect(result.out).toBe("");
+
+    expect(result.err).toContain(
+      `REVIEW.md at the base commit ${base} is 40001 characters long and a review takes at most 40000; shorten the file on the branch the change goes into`,
+    );
+
+    expect(result.reviewerCalls).toEqual([]);
+    expect(result.judgeCalls).toEqual([]);
+  });
+
   test("a REVIEW.md of the base that cannot be read stops the review before any model call", async () => {
     const dir = repo(CONFIG, {
       "AGENTS.md": "Exported names are snake_case.\n",
