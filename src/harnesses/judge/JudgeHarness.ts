@@ -12,6 +12,7 @@ import { GlobTool } from "../../tools/glob/GlobTool.ts";
 import { GrepTool } from "../../tools/grep/GrepTool.ts";
 import { ListDirTool } from "../../tools/list-dir/ListDirTool.ts";
 import { ReadFileTool } from "../../tools/read-file/ReadFileTool.ts";
+import { ReadSkillTool } from "../../tools/read-skill/ReadSkillTool.ts";
 import { usageEntry } from "../harnesses-utils.ts";
 import { Prompts } from "../Prompts.ts";
 import { reviewerFinding } from "../review/schemas/reviewer-output-schema.ts";
@@ -23,8 +24,8 @@ import type { JudgeError, JudgeOutput, JudgeRequest, JudgeRun, JudgeRunCounts } 
 
 @Harness({
   name: "judge",
-  tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool],
-  permissions: ["repo:read", "repo:search"],
+  tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool, ReadSkillTool],
+  permissions: ["repo:read", "repo:search", "skills:read"],
 })
 export class JudgeHarness extends HarnessBase<JudgeRequest, never, RoleHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {

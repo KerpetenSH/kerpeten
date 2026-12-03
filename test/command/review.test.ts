@@ -1469,7 +1469,11 @@ describe("kerpeten review --dry-run", () => {
     );
 
     expect(result.code).toBe(0);
-    expect(result.err).toContain('"permission group" command=review group=read permissions="repo:read, repo:search"');
+
+    expect(result.err).toContain(
+      '"permission group" command=review group=read permissions="repo:read, repo:search, skills:read"',
+    );
+
     expect(result.calls.length).toBe(1);
     expect(result.judgeCalls.length).toBe(0);
 
@@ -1487,7 +1491,10 @@ describe("kerpeten review --dry-run", () => {
     const result = await run(repo(), ["review", "--dry-run", "--base", "main", "--json"]);
 
     expect(result.code).toBe(0);
-    expect(result.err).toContain('"permission group" command=review group=all permissions="repo:read, repo:search"');
+
+    expect(result.err).toContain(
+      '"permission group" command=review group=all permissions="repo:read, repo:search, skills:read"',
+    );
   });
 
   test("refuses a permission group that misses a permission a harness needs, before any model call", async () => {

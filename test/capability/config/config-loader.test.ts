@@ -69,6 +69,7 @@ describe("config", () => {
     expect(config.ignore).toEqual([]);
     expect(config.include).toEqual([]);
     expect(config.tests).toEqual([]);
+    expect(config.skills).toEqual({ paths: [".kerpeten/skills"] });
     expect(config.comment_language).toBe("en");
     expect(config.openrouter).toEqual({ zdr: true });
     expect(config.platform).toBeUndefined();
@@ -105,6 +106,19 @@ describe("config", () => {
     expect(config.ignore).toEqual(["vendor/**"]);
     expect(config.include).toEqual(["**/bun.lock", "docs/*.md"]);
     expect(config.tests).toEqual(["e2e/**"]);
+  });
+
+  test("takes the folders of skills.paths as written, an empty list too, and the default when paths is left out", () => {
+    const custom = ok(`${MODELS}skills:\n  paths: [docs/skills, ".agents/skills", "a b/c:d"]\n`);
+
+    expect(custom.skills).toEqual({ paths: ["docs/skills", ".agents/skills", "a b/c:d"] });
+    expect(ok(`${MODELS}skills: { paths: [] }\n`).skills).toEqual({ paths: [] });
+    expect(ok(`${MODELS}skills: {}\n`).skills).toEqual({ paths: [".kerpeten/skills"] });
+
+    const ten = Array.from({ length: 10 }, (_, index) => `"skills-${index}"`).join(", ");
+
+    expect(ok(`${MODELS}skills: { paths: [${ten}] }\n`).skills.paths.length).toBe(10);
+    expect(ok(`${MODELS}skills: { paths: ["${"s".repeat(512)}"] }\n`).skills.paths[0]?.length).toBe(512);
   });
 
   test("takes the judge limits apart from the reviewer limits", () => {
@@ -257,6 +271,46 @@ describe("config", () => {
     ["a tests glob with a control character", `${MODELS}tests: ["e2e/\\t**"]\n`, "/tests/0"],
     ["a tests that is no list", `${MODELS}tests: "e2e/**"\n`, "/tests"],
     ["201 tests globs", `${MODELS}tests: [${Array.from({ length: 201 }, () => '"a"').join(", ")}]\n`, "/tests"],
+    ["an empty skills folder", `${MODELS}skills: { paths: [""] }\n`, "/skills/paths/0"],
+    ["a skills folder that is not a string", `${MODELS}skills: { paths: [1] }\n`, "/skills/paths/0"],
+    ["a skills folder of 513 characters", `${MODELS}skills: { paths: ["${"s".repeat(513)}"] }\n`, "/skills/paths/0"],
+    [
+      "a skills folder with a control character",
+      `${MODELS}skills: { paths: ["docs/\\tskills"] }\n`,
+      "/skills/paths/0: must not contain control characters",
+    ],
+    [
+      "a skills folder with a backslash",
+      `${MODELS}skills: { paths: ['docs\\skills'] }\n`,
+      "/skills/paths/0: must not contain a backslash",
+    ],
+    [
+      "an absolute skills folder",
+      `${MODELS}skills: { paths: ["/etc/skills"] }\n`,
+      "/skills/paths/0: must be a directory",
+    ],
+    [
+      "a skills folder that starts at the working directory",
+      `${MODELS}skills: { paths: ["docs", "./skills"] }\n`,
+      "/skills/paths/1: must be a directory from the repository root",
+    ],
+    ["a skills folder with a . part", `${MODELS}skills: { paths: ["docs/./skills"] }\n`, "/skills/paths/0"],
+    ["a skills folder that is .", `${MODELS}skills: { paths: ["."] }\n`, "/skills/paths/0"],
+    ["a skills folder that leaves the repository", `${MODELS}skills: { paths: ["../skills"] }\n`, "/skills/paths/0"],
+    ["a skills folder with a .. part", `${MODELS}skills: { paths: ["docs/../skills"] }\n`, "/skills/paths/0"],
+    ["a skills folder with an empty part", `${MODELS}skills: { paths: ["docs//skills"] }\n`, "/skills/paths/0"],
+    [
+      "a skills folder that ends with /",
+      `${MODELS}skills: { paths: [".kerpeten/skills/"] }\n`,
+      "/skills/paths/0: must be a directory from the repository root, without a leading or trailing /",
+    ],
+    [
+      "11 skills folders",
+      `${MODELS}skills: { paths: [${Array.from({ length: 11 }, (_, index) => `"s${index}"`).join(", ")}] }\n`,
+      "/skills/paths",
+    ],
+    ["a skills.paths that is no list", `${MODELS}skills: { paths: ".kerpeten/skills" }\n`, "/skills/paths"],
+    ["a skills key the schema does not have", `${MODELS}skills: { remote: [] }\n`, '/skills: unknown key "remote"'],
     ["a backend URL without a scheme", `${MODELS}backend: { url: kerpeten.internal }\n`, "/backend/url"],
     ["zdr as a string", `${MODELS}openrouter: { zdr: "yes" }\n`, "/openrouter/zdr"],
     ["a list at the root", "- a\n- b\n", "must be a mapping"],
@@ -415,6 +469,7 @@ describe("config_hash", () => {
     expect(ok(reordered).hash).toBe(base);
     expect(ok(`${MODELS}thresholds: { inline: 60 }\ncomment_language: en\n`).hash).toBe(base);
     expect(ok(`${MODELS}ignore: []\ninclude: []\ntests: []\n`).hash).toBe(base);
+    expect(ok(`${MODELS}skills: { paths: [".kerpeten/skills"] }\n`).hash).toBe(base);
   });
 
   test("changes when a value changes", () => {
@@ -422,6 +477,7 @@ describe("config_hash", () => {
     expect(ok(`${MODELS}ignore: ["vendor/**"]\n`).hash).not.toBe(ok(MODELS).hash);
     expect(ok(`${MODELS}include: ["vendor/**"]\n`).hash).not.toBe(ok(`${MODELS}ignore: ["vendor/**"]\n`).hash);
     expect(ok(`${MODELS}tests: ["vendor/**"]\n`).hash).not.toBe(ok(`${MODELS}include: ["vendor/**"]\n`).hash);
+    expect(ok(`${MODELS}skills: { paths: [] }\n`).hash).not.toBe(ok(MODELS).hash);
     expect(ok(MODELS.replace("k3.1-pro", "k3.2-pro")).hash).not.toBe(ok(MODELS).hash);
   });
 });

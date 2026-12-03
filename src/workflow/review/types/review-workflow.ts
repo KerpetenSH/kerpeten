@@ -1,3 +1,4 @@
+import type { SkillUse, SkippedSkill, UnlistedSource } from "@kerpetensh/harness-kit";
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
@@ -111,6 +112,9 @@ export interface ReviewedChange {
  * carry the refs of their comments. It is there too, with one line that says why, when the review was to write and
  * wrote no comment at all: because the merge request got a new commit during the review, or because the judge could
  * not judge any finding. In the second case there is no plan.
+ *
+ * `skills` is there when the run listed a skill, left one out or could not list a source, and says what became of each. A review that had no
+ * skill, and one that ended before the skills were listed, has no `skills`.
  */
 export interface ReviewResult extends Omit<LocalReviewResult, "findings"> {
   readonly findings: readonly PlannedFinding[];
@@ -118,6 +122,20 @@ export interface ReviewResult extends Omit<LocalReviewResult, "findings"> {
   readonly mergeRequest?: ReviewedMergeRequest;
   readonly commentPlan?: CommentPlan;
   readonly unwritten?: readonly string[];
+  readonly skills?: SkillReport;
+}
+
+/**
+ * What became of the skills of a review. `uses` has every skill the models could read, in the order of the ids: its
+ * id, its origin, the digest of its `SKILL.md` when it is known, whether a file of it was read, and the reason it was
+ * closed when one of its files failed its check. `skipped` has every skill that was found and left out, with the
+ * reason. `unlisted` has every source that could not list its skills, with the message of its failure: the review
+ * went on without the skills of that source.
+ */
+export interface SkillReport {
+  readonly uses: readonly SkillUse[];
+  readonly skipped: readonly SkippedSkill[];
+  readonly unlisted: readonly UnlistedSource[];
 }
 
 /**
@@ -166,6 +184,7 @@ export interface ReviewOutcome {
   readonly findings: readonly JudgedFinding[];
   readonly commentPlan: CommentPlan | undefined;
   readonly commentWrite: CommentWrite | undefined;
+  readonly skills: SkillReport;
 }
 
 /**

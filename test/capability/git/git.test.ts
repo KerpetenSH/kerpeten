@@ -330,6 +330,82 @@ describe("diff", () => {
   });
 });
 
+describe("tree", () => {
+  test("lists every entry below a folder of a commit with its kind and size, and none of another folder", async () => {
+    const other = tempRepo("kerpeten-git-tree-");
+
+    try {
+      write(other, {
+        "docs/skills/x/SKILL.md": "skill x\n",
+        "docs/skills/x/ref/deep.md": "deeper\n",
+        "docs/skills/top.md": "",
+        "docs/skills-other/y.md": "y\n",
+        ":(top)docs/z.md": "z\n",
+        "a*b/c.md": "c\n",
+        "axb/c.md": "other\n",
+      });
+
+      symlinkSync("SKILL.md", `${other}/docs/skills/x/link.md`);
+      sh(other, ["add", "-A"]);
+      sh(other, ["update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},docs/skills/x/vendor`]);
+
+      sh(other, ["commit", "-q", "-m", "skills"]);
+
+      const first = sh(other, ["rev-parse", "HEAD"]);
+
+      write(other, { "docs/skills/x/SKILL.md": "skill x, edited\n" });
+      sh(other, ["add", "docs/skills/x/SKILL.md"]);
+      sh(other, ["commit", "-q", "-m", "edit"]);
+
+      const second = sh(other, ["rev-parse", "HEAD"]);
+      const reader = await git(other);
+
+      expect(await reader.treeFiles(first, "docs/skills")).toEqual([
+        { path: "docs/skills/top.md", kind: "file", size: 0 },
+        { path: "docs/skills/x/SKILL.md", kind: "file", size: 8 },
+        { path: "docs/skills/x/link.md", kind: "link", size: 8 },
+        { path: "docs/skills/x/ref/deep.md", kind: "file", size: 7 },
+        { path: "docs/skills/x/vendor", kind: "other", size: 0 },
+      ]);
+
+      expect((await reader.treeFiles(second, "docs/skills")).map((file) => [file.path, file.size])).toContainEqual([
+        "docs/skills/x/SKILL.md",
+        16,
+      ]);
+
+      expect(await reader.treeFiles(first, "docs/skills/x/ref")).toEqual([
+        { path: "docs/skills/x/ref/deep.md", kind: "file", size: 7 },
+      ]);
+
+      expect(await reader.treeFiles(first, ":(top)docs")).toEqual([{ path: ":(top)docs/z.md", kind: "file", size: 2 }]);
+      expect(await reader.treeFiles(first, "a*b")).toEqual([{ path: "a*b/c.md", kind: "file", size: 2 }]);
+      expect(await reader.treeFiles(first, "no/such/folder")).toEqual([]);
+      expect(await reader.treeFiles(first, "docs/skills/top.md")).toEqual([]);
+      expect(await reader.treeFiles(first, "")).toEqual([]);
+      await expect(reader.treeFiles("main", "docs/skills")).rejects.toThrow("treeFiles takes a commit id");
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  test("the entry of a path is taken as it is written, never as a pattern", async () => {
+    const other = tempRepo("kerpeten-git-tree-");
+
+    try {
+      write(other, { ":(top)docs/z.md": "z\n", "docs/z.md": "plain\n" });
+
+      const at = commit(other, "base");
+      const reader = await git(other);
+
+      expect((await reader.treeEntry(at, ":(top)docs"))?.kind).toBe("other");
+      expect((await reader.treeEntry(at, "docs/z.md"))?.kind).toBe("file");
+      expect(await reader.treeEntry(at, ":(top)docs/missing")).toBeUndefined();
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("environment", () => {
   test("git runs with the caller's environment, so HOME reaches its child processes", async () => {
     const home = Bun.env.HOME ?? "";

@@ -22,6 +22,8 @@ import { PlatformChoice } from "../capability/platform/PlatformChoice.ts";
 import { RepoJail } from "../capability/repo/RepoJail.ts";
 import { RipgrepSearch } from "../capability/repo/RipgrepSearch.ts";
 import { SearchTimer } from "../capability/repo/SearchTimer.ts";
+import { RepoSkillSource } from "../capability/skills/RepoSkillSource.ts";
+import { Skills } from "../capability/skills/Skills.ts";
 import { AnswerReader } from "../capability/stdin/AnswerReader.ts";
 import { Cli } from "../cli/Cli.ts";
 import { Harnesses } from "../harnesses/Harnesses.ts";
@@ -40,6 +42,7 @@ import { GlobTool } from "../tools/glob/GlobTool.ts";
 import { GrepTool } from "../tools/grep/GrepTool.ts";
 import { ListDirTool } from "../tools/list-dir/ListDirTool.ts";
 import { ReadFileTool } from "../tools/read-file/ReadFileTool.ts";
+import { ReadSkillTool } from "../tools/read-skill/ReadSkillTool.ts";
 import { AuthCommand } from "../workflow/auth/AuthCommand.ts";
 import { AuthStep } from "../workflow/auth/step/AuthStep.ts";
 import { CapabilitiesCommand } from "../workflow/capabilities/CapabilitiesCommand.ts";
@@ -60,6 +63,8 @@ import { MergeRequestStep } from "../workflow/review/step/MergeRequestStep.ts";
 import { ReviewerStep } from "../workflow/review/step/ReviewerStep.ts";
 import { ReviewScopeStep } from "../workflow/review/step/ReviewScopeStep.ts";
 import { ScoreStep } from "../workflow/review/step/ScoreStep.ts";
+import { SkillReportStep } from "../workflow/review/step/SkillReportStep.ts";
+import { SkillStep } from "../workflow/review/step/SkillStep.ts";
 import { WrittenCommentStep } from "../workflow/review/step/WrittenCommentStep.ts";
 import { ModelKeys } from "../workflow/review-command/ModelKeys.ts";
 import { ReviewCommand } from "../workflow/review-command/ReviewCommand.ts";
@@ -101,12 +106,14 @@ export class KerpetenApp {
     ChangeStep,
     WrittenCommentStep,
     ReviewScopeStep,
+    SkillStep,
     ReviewerStep,
     CandidateStep,
     JudgeStep,
     ScoreStep,
     CommentPlanStep,
     CommentWriteStep,
+    SkillReportStep,
     Scorer,
     ChangeFilter,
     ChangeGrouper,
@@ -130,6 +137,7 @@ export class KerpetenApp {
     ListDirTool,
     GrepTool,
     GlobTool,
+    ReadSkillTool,
     Logger,
     GitRoot,
     ContextPackFile,
@@ -148,6 +156,8 @@ export class KerpetenApp {
     RepoJail,
     RipgrepSearch,
     SearchTimer,
+    RepoSkillSource,
+    Skills,
     CandidateFilter,
     RuleFiles,
     InitQuestions,

@@ -93,7 +93,7 @@ export function emptyReport(basis: ReportBasis): ReviewResult {
 }
 
 export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): ReviewResult {
-  const { review, candidates, judged, findings, commentWrite } = outcome;
+  const { review, candidates, judged, findings, commentWrite, skills } = outcome;
   const commentPlan = commentWrite?.plan ?? outcome.commentPlan;
 
   const partialReason = review.partialReason ?? judged?.partialReason;
@@ -115,6 +115,7 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
     usage: judged === undefined ? [review.usage] : [review.usage, judged.usage],
     toolCalls: review.toolCalls,
     judgeToolCalls: judged?.toolCalls ?? 0,
+    ...(skills.uses.length === 0 && skills.skipped.length === 0 && skills.unlisted.length === 0 ? {} : { skills }),
   };
 }
 

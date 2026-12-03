@@ -57,6 +57,37 @@ const globs = z
   .max(200)
   .default(() => []);
 
+/**
+ * A folder of `skills.paths`: a directory from the repository root that holds one folder for each skill, such as
+ * `.kerpeten/skills`. Its parts are joined with `/`. It does not start or end with `/` and has no empty part, no `.`
+ * and no `..` part, so it names one directory inside the repository and nothing above it.
+ */
+const skillFolder = z
+  .string()
+  .min(1)
+  .max(512)
+  .refine((text) => noControlCharacters(text), CONTROL_MESSAGE)
+  .refine((text) => !text.includes("\\"), "must not contain a backslash")
+  .refine(
+    (text) => text.split("/").every((part) => part !== "" && part !== "." && part !== ".."),
+    "must be a directory from the repository root, without a leading or trailing /, an empty part or a . or .. part",
+  );
+
+/**
+ * Where the skills of a review come from, from `.kerpeten.yml`. `paths` are the folders of the repository that hold
+ * skills in the Agent Skills format, one folder for each skill with a `SKILL.md` in it. Left out, it is
+ * `.kerpeten/skills`; an empty list means that the repository gives no skills. A folder that does not exist is no
+ * error.
+ */
+const skillsSchema = z
+  .strictObject({
+    paths: z
+      .array(skillFolder)
+      .max(10)
+      .default(() => [".kerpeten/skills"]),
+  })
+  .prefault({});
+
 const modelId = z
   .string()
   .min(1)
@@ -178,6 +209,7 @@ export const configSchema = z.strictObject({
   ignore: globs,
   include: globs,
   tests: globs,
+  skills: skillsSchema,
   comment_language: z
     .string()
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/)

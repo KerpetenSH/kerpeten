@@ -514,7 +514,7 @@ describe("local review", () => {
 
       expect({ group, tools: mock.calls[0]?.tools?.map((tool) => tool.name) }).toEqual({
         group,
-        tools: ["list_dir", "read_file", "grep", "glob", "write_note", "list_notes", "remove_note"],
+        tools: ["list_dir", "read_file", "grep", "glob", "read_skill", "write_note", "list_notes", "remove_note"],
       });
     }
 
@@ -563,7 +563,9 @@ describe("local review", () => {
       [
         'the permission group "paths" cannot start this run:',
         "- harness judge needs the permission repo:search",
+        "- harness judge needs the permission skills:read",
         "- harness reviewer needs the permission repo:search",
+        "- harness reviewer needs the permission skills:read",
       ].join("\n"),
     );
 
@@ -892,12 +894,14 @@ describe("local review", () => {
       "change",
       "written-comments",
       "review-scope",
+      "skills",
       "reviewer",
       "candidates",
       "judge",
       "score",
       "comment-plan",
       "comment-write",
+      "skill-report",
     ]);
 
     expect(spec.steps.every((step) => flowStepSpec(step).description.endsWith("."))).toBe(true);

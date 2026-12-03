@@ -8,7 +8,7 @@ import {
 import { GitError } from "./GitError.ts";
 import { GitTimeoutError } from "./GitTimeoutError.ts";
 import { assertRevision, isSha } from "./git-utils.ts";
-import type { BlobResult, GitResult, TreeEntry } from "./types/git.ts";
+import type { BlobResult, GitResult, TreeEntry, TreeFile } from "./types/git.ts";
 
 @Capability({
   name: "git",
@@ -238,7 +238,15 @@ export class Git extends ProcessCapability {
     if (!isSha(commit)) throw new Error("treeEntry takes a commit id");
     if (path === "" || path.includes("\0") || path.includes("\n")) return undefined;
 
-    const out = await this.outputText(["ls-tree", "-z", "--full-tree", "--end-of-options", commit, path]);
+    const out = await this.outputText([
+      "--literal-pathspecs",
+      "ls-tree",
+      "-z",
+      "--full-tree",
+      "--end-of-options",
+      commit,
+      path,
+    ]);
 
     for (const record of out.split("\0")) {
       const tab = record.indexOf("\t");
@@ -249,10 +257,59 @@ export class Git extends ProcessCapability {
 
       if (mode === undefined || id === undefined) continue;
 
-      return { kind: Git.FILE_MODES.has(mode) ? "file" : mode === Git.LINK_MODE ? "link" : "other", id };
+      return { kind: this.entryKind(mode), id };
     }
 
     return undefined;
+  }
+
+  /**
+   * Every entry below the folder `folder` in the tree of `commit`, at any depth: the files, the links and the
+   * submodules, each with its path from the repository root, its kind and its size. `folder` is a path from the
+   * repository root without a `/` at its end, taken as it is written and never as a pattern. A folder the commit does
+   * not have, or a path that is no folder there, gives no entry.
+   */
+  public async treeFiles(commit: string, folder: string): Promise<TreeFile[]> {
+    if (!isSha(commit)) throw new Error("treeFiles takes a commit id");
+    if (folder === "" || folder.includes("\0") || folder.includes("\n")) return [];
+
+    const out = await this.outputText([
+      "--literal-pathspecs",
+      "ls-tree",
+      "-r",
+      "-l",
+      "-z",
+      "--full-tree",
+      "--end-of-options",
+      commit,
+      "--",
+      `${folder}/`,
+    ]);
+
+    const files: TreeFile[] = [];
+
+    for (const record of out.split("\0")) {
+      const tab = record.indexOf("\t");
+
+      if (tab < 0) continue;
+
+      const [mode, , , size] = record.slice(0, tab).split(/ +/);
+
+      if (mode === undefined || size === undefined) throw new Error(`unexpected git ls-tree entry ${record}`);
+
+      const kind = this.entryKind(mode);
+      const bytes = size === "-" ? 0 : Number(size);
+
+      if (!Number.isSafeInteger(bytes)) throw new Error(`unexpected git ls-tree entry ${record}`);
+
+      files.push({ path: record.slice(tab + 1), kind, size: bytes });
+    }
+
+    return files;
+  }
+
+  private entryKind(mode: string): TreeEntry["kind"] {
+    return Git.FILE_MODES.has(mode) ? "file" : mode === Git.LINK_MODE ? "link" : "other";
   }
 
   public async readBlob(commit: string, path: string, maxBytes: number): Promise<BlobResult> {

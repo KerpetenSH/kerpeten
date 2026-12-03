@@ -109,16 +109,45 @@ export interface NotReviewedFileJson {
 }
 
 /**
+ * A skill of the review in the JSON output: its id, its origin, the digest of its `SKILL.md` when it is known,
+ * whether a model read a file of it, and as `closed` the reason it was closed when one of its files failed its check.
+ */
+export interface SkillJson {
+  readonly id: string;
+  readonly origin: string;
+  readonly digest?: string;
+  readonly read: boolean;
+  readonly closed?: string;
+}
+
+/** A source of skills that could not list them, in the JSON output: its origin and the message of its failure. */
+export interface UnlistedSkillSourceJson {
+  readonly origin: string;
+  readonly reason: string;
+}
+
+/** A skill the review found and left out, in the JSON output: its origin, its path there and the reason. */
+export interface SkippedSkillJson {
+  readonly origin: string;
+  readonly path: string;
+  readonly reason: string;
+}
+
+/**
  * The JSON output of a review, with its scope. `skipped_files` is always there, and empty when no changed file was
  * skipped. `parts` are the reviewer sessions, one for each group of the diff, and `not_reviewed_files` the changed
  * files the review did not review; both are always there, and a review with a file in `not_reviewed_files` is
- * partial.
+ * partial. `skills`, `skipped_skills` and `unlisted_skill_sources` are there, all three, when the review listed a
+ * skill, left one out or could not list a source, and none is there otherwise.
  */
 export interface ReviewJson extends ReviewScopeJson {
   readonly merge_request?: MergeRequestJson;
   readonly parts: readonly ReviewPartJson[];
   readonly not_reviewed_files: readonly NotReviewedFileJson[];
   readonly skipped_files: readonly SkippedFileJson[];
+  readonly skills?: readonly SkillJson[];
+  readonly skipped_skills?: readonly SkippedSkillJson[];
+  readonly unlisted_skill_sources?: readonly UnlistedSkillSourceJson[];
   readonly findings: readonly PlannedFinding[];
   readonly comment_plan?: CommentPlanJson;
   readonly usage: readonly UsageEntry[];

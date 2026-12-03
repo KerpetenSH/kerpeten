@@ -1,5 +1,5 @@
 import { Inject, Service } from "@asenajs/ioc";
-import { type KitInstances, KitNames } from "@kerpetensh/harness-kit";
+import { type KitInstances, KitNames, type SkillUse, type SkippedSkill } from "@kerpetensh/harness-kit";
 import type { CiMergeRequestNumber } from "../../capability/ci/types/ci.ts";
 import { platformWords } from "../../capability/platform/platform-utils.ts";
 import { CandidateFilter } from "../../harnesses/review/CandidateFilter.ts";
@@ -13,6 +13,7 @@ import type {
   ReviewedMergeRequest,
   ReviewResult,
   ReviewScope,
+  SkillReport,
 } from "../review/types/review-workflow.ts";
 import type {
   CommentPlanJson,
@@ -21,6 +22,7 @@ import type {
   ReviewJson,
   ReviewPartJson,
   ReviewScopeJson,
+  SkillJson,
   SkippedFileJson,
 } from "./types/review-command.ts";
 
@@ -63,6 +65,12 @@ import type {
  * there is one, and in the JSON as `skipped_files`, which is always there. The `review:` line counts the files that
  * were reviewed. Both are of the commits the `review:` line names: an incremental review counts and lists the files
  * the commits after the last reviewed one changed.
+ *
+ * A review that listed a skill or left one out shows its skills: in the text one `skills:` line after the skipped
+ * files, which names each skill by its id and says whether a model read it or why it was closed, and after it a count
+ * of the skills that were left out and one indented line for each with its reason, and the same for each source
+ * that could not list its skills; in the JSON `skills`, `skipped_skills` and `unlisted_skill_sources`. A review
+ * without any has neither the lines nor the keys.
  */
 @Service("kerpeten:review-printer")
 export class ReviewPrinter {
@@ -93,6 +101,7 @@ export class ReviewPrinter {
       parts: result.parts.map((part) => this.partFields(part)),
       not_reviewed_files: result.notReviewed.map((file) => this.notReviewedFields(file)),
       skipped_files: result.skippedFiles.map((file) => this.skippedFileFields(file)),
+      ...(result.skills === undefined ? {} : this.skillFields(result.skills)),
       findings: result.findings.map((finding) => this.outputFields(finding)),
       ...(result.commentPlan === undefined ? {} : { comment_plan: this.commentPlanFields(result.commentPlan) }),
       usage: result.usage,
@@ -190,6 +199,47 @@ export class ReviewPrinter {
     const rule = file.pattern === undefined ? file.rule : `${file.rule}: ${terminalLine(file.pattern)}`;
 
     return `  ${terminalLine(file.path)} (${rule})`;
+  }
+
+  private skillFields(skills: SkillReport): Pick<ReviewJson, "skills" | "skipped_skills" | "unlisted_skill_sources"> {
+    return {
+      skills: skills.uses.map((use) => this.skillUseFields(use)),
+      skipped_skills: skills.skipped.map(({ origin, path, reason }) => ({ origin, path, reason })),
+      unlisted_skill_sources: skills.unlisted.map(({ origin, reason }) => ({ origin, reason })),
+    };
+  }
+
+  private skillUseFields(use: SkillUse): SkillJson {
+    const { id, origin, digest, read, closed } = use;
+
+    return {
+      id,
+      origin,
+      ...(digest === undefined ? {} : { digest }),
+      read,
+      ...(closed === undefined ? {} : { closed }),
+    };
+  }
+
+  /**
+   * The `skills:` line: each skill by its id, with whether a model read a file of it, or the reason it was closed;
+   * `none` when every skill that was found was left out.
+   */
+  private skillSummary(uses: readonly SkillUse[]): string {
+    if (uses.length === 0) return "skills: none";
+
+    const skills = uses.map((use) => {
+      const state = use.closed === undefined ? (use.read ? "read" : "not read") : `closed: ${terminalLine(use.closed)}`;
+
+      return `${terminalLine(use.id)} (${state})`;
+    });
+
+    return `skills: ${skills.join(", ")}`;
+  }
+
+  /** The line of one skill that was left out: its origin and its path there, and the reason. */
+  private skippedSkillLine(skill: SkippedSkill): string {
+    return `  ${terminalLine(skill.origin)}:${terminalLine(skill.path)} (${terminalLine(skill.reason)})`;
   }
 
   private mergeRequestFields(mergeRequest: ReviewedMergeRequest): MergeRequestJson {
@@ -332,6 +382,20 @@ export class ReviewPrinter {
     if (result.skippedFiles.length > 0) io.out(`skipped files: ${result.skippedFiles.length}`);
 
     for (const file of result.skippedFiles) io.out(this.skippedFileLine(file));
+
+    if (result.skills !== undefined) {
+      const { uses, skipped, unlisted } = result.skills;
+
+      io.out(this.skillSummary(uses));
+
+      if (skipped.length > 0) io.out(`skipped skills: ${skipped.length}`);
+
+      for (const skill of skipped) io.out(this.skippedSkillLine(skill));
+
+      if (unlisted.length > 0) io.out(`skill sources not listed: ${unlisted.length}`);
+
+      for (const source of unlisted) io.out(`  ${terminalLine(source.origin)} (${terminalLine(source.reason)})`);
+    }
 
     const { parts } = result;
 

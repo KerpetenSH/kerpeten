@@ -1,0 +1,100 @@
+import { describe, expect, test } from "bun:test";
+import { startKerpeten } from "../../../src/app/app-utils.ts";
+import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
+import { emptyReport } from "../../../src/workflow/review/review-utils.ts";
+import type { ReviewResult, SkillReport } from "../../../src/workflow/review/types/review-workflow.ts";
+import { ReviewPrinter } from "../../../src/workflow/review-command/ReviewPrinter.ts";
+
+const DIGEST = `sha256:${"a".repeat(64)}`;
+
+/** What the printer writes on stdout for an empty review with `skills`, as text or as JSON. */
+async function printed(skills: SkillReport | undefined, json: boolean): Promise<string[]> {
+  const out: string[] = [];
+
+  const { app } = await startKerpeten(
+    { io: { out: (line) => out.push(line), err: () => {} }, env: {} },
+    KerpetenApp.COMPONENTS,
+  );
+
+  const report = emptyReport({
+    baseSha: "1".repeat(40),
+    headSha: "2".repeat(40),
+    changedFiles: [],
+    skippedFiles: [],
+    promptVersion: "v7",
+  });
+
+  const result: ReviewResult = skills === undefined ? report : { ...report, skills };
+
+  try {
+    (await app.resolve(ReviewPrinter)).print(result, json);
+  } finally {
+    await app.stop();
+  }
+
+  return out;
+}
+
+describe("review printer: skills", () => {
+  const skills: SkillReport = {
+    uses: [
+      {
+        id: "repo:closed",
+        origin: "repo",
+        read: true,
+        digest: DIGEST,
+        closed: "SKILL.md is 5 bytes and its listing says 4",
+      },
+      { id: "repo:read", origin: "repo", read: true, digest: DIGEST },
+      { id: "repo:unread", origin: "repo", read: false },
+    ],
+    skipped: [{ origin: "repo", path: "twice", reason: "the source lists this path twice" }],
+    unlisted: [{ origin: "org", reason: "the server did not answer in 10 s" }],
+  };
+
+  test("the text names each skill with what became of it on one line, and each skill left out with its reason", async () => {
+    expect((await printed(skills, false)).slice(1, 6)).toEqual([
+      "skills: repo:closed (closed: SKILL.md is 5 bytes and its listing says 4), repo:read (read), repo:unread (not read)",
+      "skipped skills: 1",
+      "  repo:twice (the source lists this path twice)",
+      "skill sources not listed: 1",
+      "  org (the server did not answer in 10 s)",
+    ]);
+  });
+
+  test("the JSON has the digest when it is known and the reason of a closed skill", async () => {
+    const [line] = await printed(skills, true);
+    const output = JSON.parse(line ?? "");
+
+    expect(output.skills).toEqual([
+      {
+        id: "repo:closed",
+        origin: "repo",
+        digest: DIGEST,
+        read: true,
+        closed: "SKILL.md is 5 bytes and its listing says 4",
+      },
+      { id: "repo:read", origin: "repo", digest: DIGEST, read: true },
+      { id: "repo:unread", origin: "repo", read: false },
+    ]);
+
+    expect(output.skipped_skills).toEqual([
+      { origin: "repo", path: "twice", reason: "the source lists this path twice" },
+    ]);
+
+    expect(output.unlisted_skill_sources).toEqual([{ origin: "org", reason: "the server did not answer in 10 s" }]);
+  });
+
+  test("a result without skills prints what it printed before there were skills", async () => {
+    expect(await printed(undefined, false)).toEqual([
+      "review: 111111111111..222222222222, 0 changed files, prompt reviewer v7",
+      "findings: 0",
+      "tool calls: 0",
+      "judge tool calls: 0",
+    ]);
+
+    expect(await printed(undefined, true)).toEqual([
+      '{"review_scope":"full","parts":[],"not_reviewed_files":[],"skipped_files":[],"findings":[],"usage":[]}',
+    ]);
+  });
+});
