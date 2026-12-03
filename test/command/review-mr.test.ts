@@ -225,7 +225,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v5`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v6`,
       "scope: full",
     ]);
 
@@ -1081,7 +1081,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), gitlab gitlab.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v5`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v6`,
       "scope: full",
     ]);
 
@@ -1831,7 +1831,7 @@ describe("kerpeten review in CI without --mr", () => {
 
       expect(result.out.split("\n").slice(0, 3)).toEqual([
         "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default, number from GITHUB_EVENT_PATH",
-        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v5`,
+        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v6`,
         "scope: full",
       ]);
 

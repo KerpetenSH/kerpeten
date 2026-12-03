@@ -1,6 +1,6 @@
 import { Service } from "@asenajs/ioc";
 import judgeV6 from "../../prompts/judge/v6.md" with { type: "text" };
-import reviewerV5 from "../../prompts/reviewer/v5.md" with { type: "text" };
+import reviewerV6 from "../../prompts/reviewer/v6.md" with { type: "text" };
 import type { PromptRole, PromptVariables } from "./types/harnesses.ts";
 
 /**
@@ -17,13 +17,13 @@ export class Prompts {
 
   /** The text of every prompt file, by role and version, as it is in the file: its variables are not filled in. */
   public readonly embedded: Readonly<Record<PromptRole, Readonly<Record<string, string>>>> = {
-    reviewer: { v5: reviewerV5 },
+    reviewer: { v6: reviewerV6 },
     judge: { v6: judgeV6 },
   };
 
   /** The version each role uses when the configuration names none. */
   public readonly current: Readonly<Record<PromptRole, string>> = {
-    reviewer: "v5",
+    reviewer: "v6",
     judge: "v6",
   };
 
