@@ -2,6 +2,7 @@ import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
 import { readText } from "../../files/files-utils.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { issueMessages } from "../../validation/validation-utils.ts";
+import { configuredPlatform } from "./config-utils.ts";
 import { configSchema } from "./schemas/config-schema.ts";
 import type { ConfigResult, KerpetenConfig } from "./types/config.ts";
 
@@ -71,13 +72,10 @@ export class ConfigLoader extends CapabilityBase {
     return result.ok ? result : { ...result, errors: result.errors.map((error) => `${path}: ${error}`) };
   }
 
-  /** The result of a file with `errors`, with the `platform` key of its `data` when the schema takes that key alone. */
   private refused(errors: readonly string[], data: object): ConfigResult {
-    const platform = configSchema.shape.platform.safeParse("platform" in data ? data.platform : undefined);
+    const platform = configuredPlatform(data);
 
-    return platform.success && platform.data !== undefined
-      ? { ok: false, errors, platform: platform.data }
-      : { ok: false, errors };
+    return platform === undefined ? { ok: false, errors } : { ok: false, errors, platform };
   }
 
   public hash(config: KerpetenConfig): string {

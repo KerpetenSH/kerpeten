@@ -162,7 +162,7 @@ describe("review configuration flow step", () => {
     );
 
     await expect(chosen(CONFIG, CONFIG, { give: (run) => run.give(Git, new BlobMissingGit()) })).rejects.toThrow(
-      /^git lists [0-9a-f]{40}:\.kerpeten\.yml but cannot read it$/,
+      /^git lists [0-9a-f]{40}:\.kerpeten\.yml but cannot read it; check the repository with `git fsck`, or fetch it again, and run again$/,
     );
   });
 });

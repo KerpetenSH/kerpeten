@@ -1,3 +1,15 @@
+import type { ConfiguredPlatform } from "./types/config.ts";
+
+/**
+ * The `platform` key of `data`, the parsed content of a `.kerpeten.yml` that was refused, when that key alone names a
+ * platform; `undefined` when the file has no such key or another value there.
+ */
+export function configuredPlatform(data: object): ConfiguredPlatform | undefined {
+  const platform = "platform" in data ? data.platform : undefined;
+
+  return platform === "github" || platform === "gitlab" ? platform : undefined;
+}
+
 /** Whether `text` holds no control character, no character below a space. */
 export function noControlCharacters(text: string): boolean {
   return ![...text].some((character) => character < " ");

@@ -115,7 +115,11 @@ export class ReviewConfigStep extends FlowStepBase {
 
     const blob = await this.git.readBlob(targetSha, file, ConfigLoader.MAX_CONFIG_BYTES);
 
-    if (blob.kind === "missing") throw new Error(`git lists ${path} but cannot read it`);
+    if (blob.kind === "missing") {
+      throw new Error(
+        `git lists ${path} but cannot read it; check the repository with \`git fsck\`, or fetch it again, and run again`,
+      );
+    }
 
     if (blob.kind === "too_large") {
       return { ok: false, errors: [`${path}: larger than ${ConfigLoader.MAX_CONFIG_BYTES} bytes`] };
