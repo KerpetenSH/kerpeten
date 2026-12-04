@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { ContextPackFile } from "../../../capability/context-pack/ContextPackFile.ts";
@@ -8,31 +8,26 @@ import { Git } from "../../../capability/git/Git.ts";
 import { GitDiff } from "../../../capability/git/GitDiff.ts";
 import { changedPaths } from "../../../capability/git/git-utils.ts";
 import { HeadCommit } from "../../../capability/git/HeadCommit.ts";
-import { platformWords } from "../../../capability/platform/platform-utils.ts";
 import { Prompts } from "../../../harnesses/Prompts.ts";
 import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
 import type { DiscussedFinding } from "../../../harnesses/review/types/review.ts";
 import { ChangeFilter } from "../../../layer/change/ChangeFilter.ts";
-import { errorMessage } from "../../../text/text-utils.ts";
 import { emptyReport } from "../review-utils.ts";
-import type { ChangeBase, ReportBasis, ReviewChange, ReviewedMergeRequest } from "../types/review-workflow.ts";
-import type { MergeRequestStep } from "./MergeRequestStep.ts";
+import type { ReportBasis, ReviewChange, ReviewInput } from "../types/review-workflow.ts";
 
 /**
  * Reads the change between the merge base and the run's HEAD, the known findings of the context file and the extra
  * context. The change filter takes the mechanical files out of the diff: the review is of the files that are left, and
  * the result names the skipped ones. A change with no file left, an empty diff among them, ends the review.
  *
- * A review of a merge request is of the merge request's last commit: HEAD must be that commit, and this is checked
- * first, before the uncommitted changes and before the diff, so a working copy at another commit costs no model call.
- * Its base is the merge base of the merge request's base commit and HEAD, and the reviewer gets its title and its
- * description; the commit messages stand in for an empty description. What it tells the user about the merge request
- * is in the words of its platform: a pull request and `gh` on GitHub, a merge request and `glab` on GitLab.
+ * The two commits of the change come from the target workflow, which also checked that HEAD is the last commit of
+ * the merge request of a review of one. The reviewer gets the title and the description of the merge request; the
+ * commit messages stand in for an empty description.
  */
 @FlowStep({
   name: "change",
   description:
-    "Reads the change between the merge base and HEAD without its mechanical files, the known findings of the context file and the extra context; for a merge request it first requires HEAD to be its last commit; a change with no file left to review ends the review.",
+    "Reads the change between the merge base and HEAD without its mechanical files, the known findings of the context file and the extra context; a change with no file left to review ends the review.",
 })
 export class ChangeStep extends FlowStepBase {
   private static readonly LISTED_FILES = 10;
@@ -70,27 +65,12 @@ export class ChangeStep extends FlowStepBase {
     return `${count} uncommitted changes: ${listed}${more}; the tools read the files on disk but the review is of HEAD, so commit or stash the changes and run again`;
   }
 
-  private otherCommitMessage(mergeRequest: ReviewedMergeRequest, head: string): string {
-    const { number } = mergeRequest;
-    const words = platformWords(mergeRequest.kind);
-
-    return `HEAD is at ${head} but ${words.noun} ${number} is at ${mergeRequest.headSha}; the review is of the ${words.noun}'s last commit, so run \`${words.checkoutCommand(number)}\`, or push your commits, and run again`;
-  }
-
-  public async execute(state: After<typeof MergeRequestStep>) {
-    const { config, log, mergeRequest } = state;
+  public async execute(state: ReviewInput) {
+    const { config, log } = state;
     const { git } = this;
     const start = this.now();
     const head = this.head.sha;
-
-    if (mergeRequest !== undefined && mergeRequest.headSha !== head) {
-      throw new ReviewInputError(this.otherCommitMessage(mergeRequest, head));
-    }
-
-    const { targetSha, baseSha } =
-      mergeRequest === undefined
-        ? await this.branchBase(state.base, head)
-        : await this.mergeRequestBase(mergeRequest, head);
+    const { targetSha, baseSha, mergeRequest } = state.target;
 
     let known: DiscussedFinding[] = [];
 
@@ -154,39 +134,6 @@ export class ChangeStep extends FlowStepBase {
       judgePromptVersion: prompts.judge,
     };
 
-    return { change };
-  }
-
-  private async branchBase(base: string | undefined, head: string): Promise<ChangeBase> {
-    const baseRev = base ?? (await this.git.defaultRemoteBranch());
-
-    if (baseRev === undefined) {
-      throw new ReviewInputError("no --base given and origin/HEAD is not set; pass --base <branch or commit>");
-    }
-
-    try {
-      const targetSha = await this.git.resolveCommit(baseRev);
-
-      return { targetSha, baseSha: await this.git.mergeBase(targetSha, head) };
-    } catch (error) {
-      throw new ReviewInputError(`cannot use ${baseRev} as the base: ${errorMessage(error)}`);
-    }
-  }
-
-  private async mergeRequestBase(mergeRequest: ReviewedMergeRequest, head: string): Promise<ChangeBase> {
-    const { baseSha, number } = mergeRequest;
-    const { noun } = platformWords(mergeRequest.kind);
-
-    if (!(await this.git.hasCommit(baseSha))) {
-      throw new ReviewInputError(
-        `the base commit ${baseSha} of ${noun} ${number} is not in this repository; fetch the branch the ${noun} goes into with \`git fetch origin\`, and run again`,
-      );
-    }
-
-    try {
-      return { targetSha: baseSha, baseSha: await this.git.mergeBase(baseSha, head) };
-    } catch (error) {
-      throw new ReviewInputError(`cannot use the base commit of ${noun} ${number}: ${errorMessage(error)}`);
-    }
+    return { change, mergeRequest };
   }
 }

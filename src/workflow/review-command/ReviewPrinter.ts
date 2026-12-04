@@ -1,6 +1,7 @@
 import { Inject, Service } from "@asenajs/ioc";
 import { type KitInstances, KitNames, type SkillUse, type SkippedSkill } from "@kerpetensh/harness-kit";
 import type { CiMergeRequestNumber } from "../../capability/ci/types/ci.ts";
+import { ConfigLoader } from "../../capability/config/ConfigLoader.ts";
 import { platformWords } from "../../capability/platform/platform-utils.ts";
 import { CandidateFilter } from "../../harnesses/review/CandidateFilter.ts";
 import type { JudgeLabelFields, NotReviewedFile, ReviewPart } from "../../harnesses/review/types/review.ts";
@@ -9,6 +10,7 @@ import type { SkippedFile } from "../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding } from "../../layer/comment/types/comment.ts";
 import { safeJson, terminalLine } from "../../text/text-utils.ts";
 import type {
+  ConfigSource,
   FullFallbackReason,
   ReviewedMergeRequest,
   ReviewResult,
@@ -17,6 +19,7 @@ import type {
 } from "../review/types/review-workflow.ts";
 import type {
   CommentPlanJson,
+  ConfigJson,
   MergeRequestJson,
   NotReviewedFileJson,
   ReviewJson,
@@ -88,7 +91,7 @@ export class ReviewPrinter {
   @Inject(KitNames.IO)
   private readonly io!: KitInstances[KitNames.IO];
 
-  public print(result: ReviewResult, json: boolean, ciMergeRequest?: CiMergeRequestNumber): void {
+  public print(result: ReviewResult, json: boolean, config: ConfigSource, ciMergeRequest?: CiMergeRequestNumber): void {
     if (!json) {
       this.printText(result, ciMergeRequest);
 
@@ -97,6 +100,7 @@ export class ReviewPrinter {
 
     const output: ReviewJson = {
       ...(result.mergeRequest === undefined ? {} : { merge_request: this.mergeRequestFields(result.mergeRequest) }),
+      config: this.configFields(config),
       ...this.scopeFields(result.scope),
       parts: result.parts.map((part) => this.partFields(part)),
       not_reviewed_files: result.notReviewed.map((file) => this.notReviewedFields(file)),
@@ -153,6 +157,16 @@ export class ReviewPrinter {
       ...(open_question === undefined ? [] : [`open_question ${terminalLine(open_question)}`]),
       ...(origin_evidence === undefined ? [] : [`origin_evidence ${terminalLine(origin_evidence)}`]),
     ];
+  }
+
+  private configFields(config: ConfigSource): ConfigJson {
+    return {
+      file: ConfigLoader.CONFIG_FILE,
+      from: config.from,
+      base_commit: config.targetSha,
+      change_differs: config.changed,
+      ...(config.reason === undefined ? {} : { reason: config.reason }),
+    };
   }
 
   private partFields(part: ReviewPart): ReviewPartJson {

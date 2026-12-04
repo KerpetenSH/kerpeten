@@ -55,6 +55,19 @@ export class ConfigLoader extends CapabilityBase {
     return { ok: true, config, hash: this.hash(config) };
   }
 
+  /** Checks `bytes`, the content of a `.kerpeten.yml` read from a commit, as `parse` checks text; bytes that are not UTF-8 are refused. */
+  public parseBytes(bytes: Uint8Array): ConfigResult {
+    let text: string;
+
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      return { ok: false, errors: ["not UTF-8"] };
+    }
+
+    return this.parse(text);
+  }
+
   public load(path: string): ConfigResult {
     const file = readText(path, ConfigLoader.MAX_CONFIG_BYTES);
 

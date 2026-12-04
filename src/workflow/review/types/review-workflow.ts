@@ -2,7 +2,7 @@ import type { SkillUse, SkippedSkill, UnlistedSource } from "@kerpetensh/harness
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
-import type { MergeRequest } from "../../../capability/platform/types/platform.ts";
+import type { MergeRequest, PlatformKind } from "../../../capability/platform/types/platform.ts";
 import type { JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
 import type {
   DiscussedFinding,
@@ -23,22 +23,66 @@ import type { Logger } from "../../../log/Logger.ts";
  * a review of a merge request covers its whole change, also when an earlier run left a last reviewed commit; a review
  * of no merge request always does. `plan` is the ChatGPT plan the models of the run count against, when they do: once
  * it refused a request, the review has no result, so it plans and writes no comment.
+ *
+ * `target` is what the target workflow found before: the merge request the review is of, when it is of one, and the
+ * commit of the branch the change goes into with the commit the change left it at. `config` is
+ * the configuration of that commit, or of the change when that commit has no usable one, and `configSource` says
+ * which.
  */
 export interface ReviewInput {
   readonly repo: string;
   readonly dryRun: boolean;
   readonly full?: boolean;
-  readonly base?: string;
-  readonly mr?: number | undefined;
+  readonly target: ReviewTarget;
   readonly contextFile?: string;
   readonly extraContext?: string;
   readonly group?: string;
   readonly pathEnv: string;
   readonly config: KerpetenConfig;
+  readonly configSource: ConfigSource;
   readonly reviewerClient: ProviderLlm;
   readonly judgeClient: ProviderLlm;
   readonly plan?: ChatGptPlan | undefined;
   readonly log: Logger;
+}
+
+/**
+ * What the target workflow starts from: the repository, the `PATH` of its tools and the log, the merge request number
+ * of `--mr` or of the CI environment, the revision of `--base`, and the platform the `.kerpeten.yml` of the change
+ * names. That key is the one setting the change gives in a review that has a configuration at its base commit: it only
+ * says where the merge request is read, so a change that names another platform makes its review fail, never weaker.
+ */
+export interface ReviewTargetInput {
+  readonly repo: string;
+  readonly pathEnv: string;
+  readonly log: Logger;
+  readonly mr?: number | undefined;
+  readonly base?: string;
+  readonly platform: PlatformKind | undefined;
+}
+
+/** What the target workflow finds: the merge request the review is of, when it is of one, and the two commits of the change. */
+export interface ReviewTarget extends ChangeBase {
+  readonly mergeRequest: ReviewedMergeRequest | undefined;
+}
+
+/** The result of the target workflow, which joins the state of the review command. */
+export interface ReviewTargetResult {
+  readonly target: ReviewTarget;
+}
+
+/**
+ * Where the configuration of a review came from. `from` is `base` when it is the `.kerpeten.yml` of the commit of the
+ * branch the change goes into, `targetSha`, and `change` when that commit has no usable file and the review took the
+ * file of the change; `reason` then says why. `changed` says whether the change holds other settings than that commit:
+ * a file that differs in what it sets, one only the change has, or one that does not parse. Text that sets the same,
+ * such as another comment or another order of keys, is no change.
+ */
+export interface ConfigSource {
+  readonly from: "base" | "change";
+  readonly targetSha: string;
+  readonly changed: boolean;
+  readonly reason?: string;
 }
 
 /** The merge request a review is of, with the tenant it is reviewed for: together they say whose review of what it is. */

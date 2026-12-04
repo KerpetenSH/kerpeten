@@ -61,6 +61,20 @@ export function runValues(): Pick<ReviewInput, "dryRun" | "config" | "reviewerCl
   };
 }
 
+/**
+ * The target of a review of the branch checked out in `repo` against `rev`, as the target workflow finds it: no merge
+ * request, the commit of `rev` and the merge base of that commit and HEAD. Its configuration is the one of that commit,
+ * and the change holds the same.
+ */
+export function branchReview(repo: string, rev = "main"): Pick<ReviewInput, "target" | "configSource"> {
+  const targetSha = sh(repo, ["rev-parse", "--verify", `${rev}^{commit}`]);
+
+  return {
+    target: { mergeRequest: undefined, targetSha, baseSha: sh(repo, ["merge-base", targetSha, "HEAD"]) },
+    configSource: { from: "base", targetSha, changed: false },
+  };
+}
+
 export function cleanDirs(): void {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 }
@@ -84,8 +98,7 @@ export function repoWithBranch(): { repo: string; base: string; head: string } {
 
 /** The state of a review of no merge request after its change was read: no comment of a merge request was looked for. */
 export async function changed(repo: string): Promise<After<typeof WrittenCommentStep>> {
-  const input: ReviewInput = { repo, base: "main", pathEnv: process.env.PATH ?? "", ...runValues() };
-  const state = { ...input, mergeRequest: undefined };
+  const state: ReviewInput = { repo, ...branchReview(repo), pathEnv: process.env.PATH ?? "", ...runValues() };
   const added = await runStep(await reviewComponent(ChangeStep), state);
 
   if (added instanceof WorkflowEnd) throw new Error("the change is empty");

@@ -2,7 +2,7 @@ import { Inject } from "@asenajs/ioc";
 import { type After, FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
 import { CommentableLines } from "../../../layer/comment/CommentableLines.ts";
 import { CommentPlanner } from "../../../layer/comment/CommentPlanner.ts";
-import { judgedNothing, reviewedCommits } from "../review-utils.ts";
+import { configNotice, judgedNothing, reviewedCommits } from "../review-utils.ts";
 import type { ScoreStep } from "./ScoreStep.ts";
 
 /**
@@ -45,6 +45,7 @@ export class CommentPlanStep extends FlowStepBase {
     }
 
     const partialReason = review.partialReason ?? judged?.partialReason;
+    const notice = configNotice(state.configSource);
 
     const commentPlan = this.planner.plan({
       findings: state.findings,
@@ -55,6 +56,7 @@ export class CommentPlanStep extends FlowStepBase {
       maxInlineComments: config.limits.max_inline_comments,
       ...(partialReason === undefined ? {} : { partialReason }),
       ...(review.notReviewed.length === 0 ? {} : { notReviewed: review.notReviewed.length }),
+      ...(notice === undefined ? {} : { config: notice }),
     });
 
     const cut = commentPlan.lineComments.filter((comment) => comment.cut).length;

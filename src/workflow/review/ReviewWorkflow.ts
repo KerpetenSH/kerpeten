@@ -13,7 +13,6 @@ import { ChangeStep } from "./step/ChangeStep.ts";
 import { CommentPlanStep } from "./step/CommentPlanStep.ts";
 import { CommentWriteStep } from "./step/CommentWriteStep.ts";
 import { JudgeStep } from "./step/JudgeStep.ts";
-import { MergeRequestStep } from "./step/MergeRequestStep.ts";
 import { ReviewerStep } from "./step/ReviewerStep.ts";
 import { ReviewScopeStep } from "./step/ReviewScopeStep.ts";
 import { ScoreStep } from "./step/ScoreStep.ts";
@@ -23,7 +22,7 @@ import { WrittenCommentStep } from "./step/WrittenCommentStep.ts";
 import type { ReviewInput, ReviewResult } from "./types/review-workflow.ts";
 
 /**
- * The local review: reads the merge request when the review is of one, reads the change and the comments Kerpeten
+ * The local review: reads the change, between the two commits the target workflow found, and the comments Kerpeten
  * already wrote to the merge request, chooses which part of the change to review, lists the skills of the repository,
  * runs the reviewer on it, filters its findings, judges and scores the kept ones, plans the comments of the merge
  * request, writes them unless the review is a dry run, and reports the result, with what became of each skill. A dry
@@ -45,7 +44,6 @@ import type { ReviewInput, ReviewResult } from "./types/review-workflow.ts";
   description:
     "Reviews the change between the base branch and HEAD, or the change of a merge request whose last commit is HEAD: reads the change, chooses the whole change or, for a merge request that was reviewed before, only the commits after the last reviewed one, lists the skills the repository holds on the branch the change goes into, runs the reviewer, keeps the findings that point at real lines, has the judge check them, scores them, plans the comments of a merge request, writes them unless the review is a dry run and reports the result.",
   steps: [
-    MergeRequestStep,
     ChangeStep,
     WrittenCommentStep,
     ReviewScopeStep,

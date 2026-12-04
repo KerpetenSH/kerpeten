@@ -90,6 +90,12 @@ describe("models.<role>.effort", () => {
     expect(result.err.filter((line) => line.includes("/effort"))).toEqual([
       'kerpeten review: invalid configuration: <repo>/.kerpeten.yml: /models/reviewer/effort: Invalid option: expected one of "low"|"medium"|"high"',
       'kerpeten review: invalid configuration: <repo>/.kerpeten.yml: /models/judge/effort: Invalid option: expected one of "low"|"medium"|"high"',
+      expect.stringMatching(
+        /^kerpeten review: invalid configuration: [0-9a-f]{40}:\.kerpeten\.yml: \/models\/reviewer\/effort: Invalid option/,
+      ),
+      expect.stringMatching(
+        /^kerpeten review: invalid configuration: [0-9a-f]{40}:\.kerpeten\.yml: \/models\/judge\/effort: Invalid option/,
+      ),
     ]);
   });
 });

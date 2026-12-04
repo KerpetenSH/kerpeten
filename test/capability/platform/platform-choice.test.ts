@@ -42,9 +42,9 @@ function repo(origin?: string): string {
   return dir;
 }
 
-/** The platform choice of a new run in `dir` whose configuration names `platform`, or names none. */
+/** The platform choice of a new run in `dir` whose run value `platform`, the key of the change's configuration, names `platform`, or names none. */
 function choice(dir: string, platform?: "github" | "gitlab"): Promise<PlatformChoice> {
-  return runComponent(PlatformChoice, { repo: dir, config: platform === undefined ? {} : { platform } });
+  return runComponent(PlatformChoice, { repo: dir, platform });
 }
 
 async function refusal(dir: string): Promise<string> {
@@ -185,7 +185,7 @@ describe("platform choice", () => {
 
     const values = (dir: string) => ({
       repo: dir,
-      config: {},
+      platform: undefined,
       ghCommand: fakeGh(dir, { user: { stdout: '{"login":"Ada"}' } }),
       ghLimits: limits,
       glabCommand: fakeGlab(dir, { user: { stdout: '{"id":7,"username":"ada-bot"}\n' } }),
@@ -211,7 +211,7 @@ describe("platform choice", () => {
       PlatformChoice,
       {
         repo: dir,
-        config: {},
+        platform: undefined,
         ghCommand: fakeGh(dir, { user: { exitCode: 1, stderr: "gh: Forbidden (HTTP 403)\n" } }),
         ghLimits: { bytes: PlatformLimits.READ_BYTES, ms: PlatformLimits.READ_MS },
       },

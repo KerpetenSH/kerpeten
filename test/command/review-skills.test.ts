@@ -119,6 +119,46 @@ function hasControl(output: string): boolean {
 }
 
 describe("kerpeten review --dry-run: skills", () => {
+  test("a change that ignores every file and empties skills.paths in its own .kerpeten.yml is reviewed as its base says", async () => {
+    const weakened = `${CONFIG}ignore: ["**"]\nskills: { paths: [] }\n`;
+    const { dir, target } = repo({ [`${FOLDER}/x/SKILL.md`]: X }, { ".kerpeten.yml": weakened });
+    const json = await review(dir, ["--json"]);
+
+    expect(json.code).toBe(0);
+    expect(json.reviewerCalls.length).toBeGreaterThan(0);
+
+    const printed = JSON.parse(json.out);
+
+    expect(printed.config).toEqual({
+      file: ".kerpeten.yml",
+      from: "base",
+      base_commit: target,
+      change_differs: true,
+    });
+
+    expect(printed.skipped_files).toEqual([]);
+    expect(printed.parts.flatMap((part: { files: string[] }) => part.files)).toEqual([".kerpeten.yml", "src/a.ts"]);
+    expect(printed.skills.map((skill: { id: string }) => skill.id)).toEqual(["repo:x"]);
+    expect(json.err).toContain("configuration of the change not in force");
+  });
+
+  test("a base whose .kerpeten.yml does not parse gives way to the file of the change, and the output says why", async () => {
+    const { dir, target } = repo({}, { ".kerpeten.yml": CONFIG }, "models: [\n");
+    const json = await review(dir, ["--json"]);
+
+    expect(json.code).toBe(0);
+
+    expect(JSON.parse(json.out).config).toEqual({
+      file: ".kerpeten.yml",
+      from: "change",
+      base_commit: target,
+      change_differs: true,
+      reason: expect.stringMatching(new RegExp(`^${target}:\\.kerpeten\\.yml: not valid YAML`)),
+    });
+
+    expect(json.err).toContain("configuration taken from the change");
+  });
+
   test("a skill of the base is listed as repo:x in the JSON and in the text, and no model read it", async () => {
     const { dir, target } = repo({ [`${FOLDER}/x/SKILL.md`]: X });
     const json = await review(dir, ["--json"]);
@@ -135,6 +175,7 @@ describe("kerpeten review --dry-run: skills", () => {
     expect(printed.unlisted_skill_sources).toEqual([]);
 
     expect(Object.keys(printed)).toEqual([
+      "config",
       "review_scope",
       "parts",
       "not_reviewed_files",
@@ -202,6 +243,7 @@ describe("kerpeten review --dry-run: skills", () => {
     expect(json.code).toBe(0);
 
     expect(Object.keys(JSON.parse(json.out))).toEqual([
+      "config",
       "review_scope",
       "parts",
       "not_reviewed_files",

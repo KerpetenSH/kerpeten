@@ -79,7 +79,8 @@ async function scope(
 
   const input: ReviewInput = {
     repo,
-    mr: 12,
+    target: { mergeRequest, targetSha: baseSha, baseSha: sh(repo, ["merge-base", baseSha, head]) },
+    configSource: { from: "base", targetSha: baseSha, changed: false },
     pathEnv: process.env.PATH ?? "",
     ...runValues(),
     ...(options.full === undefined ? {} : { full: options.full }),
@@ -87,7 +88,7 @@ async function scope(
     log: captured.log,
   };
 
-  const before = { ...input, mergeRequest };
+  const before = input;
   const read = await runStep(await reviewComponent(ChangeStep), before);
 
   if (read instanceof WorkflowEnd) throw new Error("the change is empty");

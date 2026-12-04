@@ -145,35 +145,6 @@ describe("skill flow step", () => {
     expect(none.lines).toEqual([["info", "skills listed", { skills: 0, base: none.target }]]);
   });
 
-  test("a change that holds another configuration file is warned of, since the skill folders come from it", async () => {
-    const base = {
-      ".kerpeten.yml": "skills: { paths: [docs/skills] }\n",
-      "docs/skills/a/SKILL.md": skillText("a", "A skill."),
-    };
-
-    const emptied = await skills(base, { ".kerpeten.yml": "skills: { paths: [] }\n" }, "skills: { paths: [] }\n");
-
-    expect(emptied.lines).toEqual([
-      ["info", "skills listed", { skills: 0, base: emptied.target }],
-      [
-        "warn",
-        "skill folders come from the configuration of the change",
-        { file: ".kerpeten.yml", base: emptied.target },
-      ],
-    ]);
-
-    const added = await skills({}, { ".kerpeten.yml": "skills: { paths: [] }\n" });
-
-    expect(added.lines.map((line) => line[1])).toEqual([
-      "skills listed",
-      "skill folders come from the configuration of the change",
-    ]);
-
-    const same = await skills(base, { "src/a.ts": "export const a = 2;\n" }, "skills: { paths: [docs/skills] }\n");
-
-    expect(same.lines).toEqual([["info", "skills listed", { skills: 1, base: same.target }]]);
-  });
-
   test("a source that cannot list is logged as a warning with its reason, and the review goes on without its skills", async () => {
     const result = await skills({ [`${FOLDER}/x/SKILL.md`]: skillText("x", "A skill.") }, {}, "", {
       give: (run) => run.give(RepoSkillSource, new FailingSkillSource()),

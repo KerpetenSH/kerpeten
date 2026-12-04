@@ -9,7 +9,7 @@ import { readCommentMarker } from "../../../layer/comment/comment-utils.ts";
 import type { CommentPlan, LineComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
-import { isOwnComment, judgedNothing, reviewedCommits, summaryComments } from "../review-utils.ts";
+import { configNotice, isOwnComment, judgedNothing, reviewedCommits, summaryComments } from "../review-utils.ts";
 import type { CommentWrite, ReviewedMergeRequest } from "../types/review-workflow.ts";
 import type { CommentPlanStep } from "./CommentPlanStep.ts";
 
@@ -153,12 +153,14 @@ export class CommentWriteStep extends FlowStepBase {
     const writer = await this.platforms.writer();
     const { number } = mergeRequest;
     const partialReason = review.partialReason ?? judged?.partialReason;
+    const notice = configNotice(state.configSource);
 
     const basis = {
       headSha: change.headSha,
       reviewed: reviewedCommits(state.reviewed),
       ...(partialReason === undefined ? {} : { partialReason }),
       ...(review.notReviewed.length === 0 ? {} : { notReviewed: review.notReviewed.length }),
+      ...(notice === undefined ? {} : { config: notice }),
     };
 
     const moved = await this.moved(mergeRequest, change.headSha);

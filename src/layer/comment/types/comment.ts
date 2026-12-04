@@ -86,6 +86,16 @@ export interface ReviewedCommits {
 }
 
 /**
+ * What the summary comment says about the `.kerpeten.yml` of the change. `not_in_force`: the change holds other
+ * settings than `targetSha`, the commit of the branch it goes into, and the review used the file of that commit.
+ * `from_change`: that commit has no usable file, and the review used the file of the change.
+ */
+export interface ConfigNotice {
+  readonly kind: "not_in_force" | "from_change";
+  readonly targetSha: string;
+}
+
+/**
  * What the comment plan is made from. `partialReason` is given when the review ended early, and `notReviewed` counts
  * the changed files the review did not review. `lines` are the lines of the whole change of the merge
  * request, also when the run reviewed only its last commits: the platform takes a line comment on the whole change.
@@ -99,6 +109,7 @@ export interface CommentPlanInput {
   readonly maxInlineComments: number;
   readonly partialReason?: string;
   readonly notReviewed?: number;
+  readonly config?: ConfigNotice;
 }
 
 /**
@@ -165,6 +176,7 @@ export interface LineWriteInput {
   readonly reviewed: ReviewedCommits;
   readonly partialReason?: string;
   readonly notReviewed?: number;
+  readonly config?: ConfigNotice;
 }
 
 /**
@@ -172,6 +184,7 @@ export interface LineWriteInput {
  * the platform and failed; it is left out before anything is written. `unjudged` counts the findings the judge could
  * not judge, which are stored and never written. `notReviewed` counts the changed files the review did not
  * review: a session of a split review that failed or stopped early, or a diff past the input limit left unread.
+ * `config` says what became of the `.kerpeten.yml` of the change, when the summary has something to say about it.
  */
 export interface SummaryFacts {
   readonly lineComments: number;
@@ -180,6 +193,7 @@ export interface SummaryFacts {
   readonly unjudged?: number;
   readonly partialReason?: string;
   readonly notReviewed?: number;
+  readonly config?: ConfigNotice;
 }
 
 /** The fixed texts of a comment. */
@@ -197,6 +211,8 @@ export interface CommentWordSet {
   unjudged(count: number): string;
   partial(reason: string): string;
   notReviewed(count: number): string;
+  configNotInForce(commit: string): string;
+  configFromChange(commit: string): string;
   omitted(count: number): string;
 }
 

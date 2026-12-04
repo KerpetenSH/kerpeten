@@ -1,12 +1,12 @@
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
-import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
+import type { ConfigResult, KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { MergeRequestState, PlatformKind } from "../../../capability/platform/types/platform.ts";
 import type { NotReviewedReason, ReviewGroupKind, ReviewPartStatus } from "../../../harnesses/review/types/review.ts";
 import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
 import type { SkipRule } from "../../../layer/change/types/change.ts";
 import type { GroupFit } from "../../../layer/change/types/group.ts";
 import type { PlannedFinding } from "../../../layer/comment/types/comment.ts";
-import type { FullFallbackReason, ReviewScope } from "../../review/types/review-workflow.ts";
+import type { ConfigSource, FullFallbackReason, ReviewScope } from "../../review/types/review-workflow.ts";
 
 /**
  * What the `review` command line asks for: the input of the review command workflow. `mrFlag` is the number `--mr`
@@ -134,14 +134,30 @@ export interface SkippedSkillJson {
 }
 
 /**
+ * Where the configuration of a review came from, in the JSON output. `from` is `base` for the `.kerpeten.yml` of
+ * `base_commit`, the commit of the branch the change goes into, and `change` for the file of the change, which a
+ * review takes when that commit has none it can use; `reason` then says why. `change_differs` says whether the change
+ * holds other settings than that commit; with `from: base` they are not in force.
+ */
+export interface ConfigJson {
+  readonly file: string;
+  readonly from: "base" | "change";
+  readonly base_commit: string;
+  readonly change_differs: boolean;
+  readonly reason?: string;
+}
+
+/**
  * The JSON output of a review, with its scope. `skipped_files` is always there, and empty when no changed file was
  * skipped. `parts` are the reviewer sessions, one for each group of the diff, and `not_reviewed_files` the changed
  * files the review did not review; both are always there, and a review with a file in `not_reviewed_files` is
  * partial. `skills`, `skipped_skills` and `unlisted_skill_sources` are there, all three, when the review listed a
- * skill, left one out or could not list a source, and none is there otherwise.
+ * skill, left one out or could not list a source, and none is there otherwise. `config` says where the configuration
+ * of the review came from.
  */
 export interface ReviewJson extends ReviewScopeJson {
   readonly merge_request?: MergeRequestJson;
+  readonly config: ConfigJson;
   readonly parts: readonly ReviewPartJson[];
   readonly not_reviewed_files: readonly NotReviewedFileJson[];
   readonly skipped_files: readonly SkippedFileJson[];
@@ -153,17 +169,31 @@ export interface ReviewJson extends ReviewScopeJson {
   readonly usage: readonly UsageEntry[];
 }
 
-/** A review that is ready to run: its repository, its configuration and both model clients. */
-export interface PreparedReview {
-  readonly repo: string;
-  readonly config: KerpetenConfig;
-  readonly configHash: string;
+/**
+ * Where a review runs: its repository, the `PATH` its tools get, and the `.kerpeten.yml` of the change as the working
+ * copy holds it, read and checked.
+ */
+export type ReviewLocation =
+  | {
+      readonly ok: true;
+      readonly repo: string;
+      readonly pathEnv: string;
+      readonly changeConfig: ConfigResult;
+    }
+  | { readonly ok: false; readonly problems: readonly string[] };
+
+/** The two model clients of a review, and the ChatGPT plan they count against when they do. */
+export interface ReviewModels {
   readonly reviewerClient: ProviderLlm;
   readonly judgeClient: ProviderLlm;
   readonly plan: ChatGptPlan | undefined;
-  readonly pathEnv: string;
 }
 
-export type ReviewPreparation =
-  | { readonly ok: true; readonly review: PreparedReview }
+export type ModelPreparation =
+  | { readonly ok: true; readonly models: ReviewModels }
+  | { readonly ok: false; readonly problems: readonly string[] };
+
+/** The configuration a review uses, with its hash and where it came from, or the problems that stop the review. */
+export type ChosenConfig =
+  | { readonly ok: true; readonly config: KerpetenConfig; readonly hash: string; readonly source: ConfigSource }
   | { readonly ok: false; readonly problems: readonly string[] };

@@ -186,6 +186,24 @@ function reported(err: string): string[] {
 }
 
 describe("kerpeten review --mr: the comments are written to the pull request", () => {
+  test("a pull request that edits .kerpeten.yml is told in the summary comment that its settings are not in force", async () => {
+    const { dir, base } = repo();
+
+    write(dir, { ".kerpeten.yml": `${CONFIG}thresholds: { inline: 100, summary: 100 }\n` });
+
+    const head = commit(dir, "raise the thresholds");
+    const result = await run(dir, ["review", "--mr", "12"], { head, base });
+
+    expect(result.code).toBe(ExitCode.OK);
+    expect(result.err).toContain("configuration of the change not in force");
+
+    const [summary] = gitHub(result.bin).conversation.map((comment) => comment.body);
+
+    expect(summary).toContain(
+      `⚠️ This change edits \`.kerpeten.yml\`. Its settings are not in force: the review used the file of the base commit ${base.slice(0, 12)}.`,
+    );
+  });
+
   test("writes the line comment as a review at the head commit and the summary comment, after the reads and the models, and shows their refs", async () => {
     const { dir, base, head } = repo();
     const result = await run(dir, ["review", "--mr", "12"], { head, base });
@@ -279,6 +297,7 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
 
     expect(Object.keys(printed)).toEqual([
       "merge_request",
+      "config",
       "review_scope",
       "parts",
       "not_reviewed_files",
@@ -674,11 +693,17 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
   });
 
   test("when the judge could not judge one finding and refuted the other, the summary is written and counts the one it could not judge: it does not say that nothing was found, and keeps the base as the last reviewed commit", async () => {
-    const { dir, base } = repo();
+    const { dir } = repo();
 
+    sh(dir, ["checkout", "-q", "main"]);
     write(dir, { ".kerpeten.yml": `${CONFIG}limits: { max_judge_parallel: 1 }\n` });
 
-    const head = commit(dir, "judge one finding at a time");
+    const base = commit(dir, "judge one finding at a time");
+
+    sh(dir, ["checkout", "-q", "feature"]);
+    sh(dir, ["rebase", "-q", "main"]);
+
+    const head = sh(dir, ["rev-parse", "HEAD"]);
     const findings = [finding, { ...finding, title: "Never judged" }];
     const script = savedFindings(findings);
     const judgeScript = submittedVerdict({ ...labels, verdict: "refuted" });

@@ -251,6 +251,7 @@ describe("kerpeten review --dry-run: skipped files", () => {
     expect(json.calls.length).toBe(0);
 
     expect(JSON.parse(json.out)).toEqual({
+      config: { file: ".kerpeten.yml", from: "base", base_commit: expect.any(String), change_differs: false },
       review_scope: "full",
       skipped_files: [
         { file: "bun.lock", rule: "lockfile" },
@@ -1478,6 +1479,7 @@ describe("kerpeten review --dry-run", () => {
     expect(result.judgeCalls.length).toBe(0);
 
     expect(JSON.parse(result.out)).toEqual({
+      config: { file: ".kerpeten.yml", from: "base", base_commit: expect.any(String), change_differs: false },
       review_scope: "full",
       parts: [{ part: 1, kind: "code", files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 0 }],
       not_reviewed_files: [],

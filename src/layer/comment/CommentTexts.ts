@@ -7,6 +7,7 @@ import { CommentWords } from "./CommentWords.ts";
 import { findingCommentMarker, safeBlock, safeCode, safeLine, summaryCommentMarker } from "./comment-utils.ts";
 import type {
   CommentWordSet,
+  ConfigNotice,
   LineComment,
   RankedFinding,
   ReviewedCommits,
@@ -146,6 +147,7 @@ export class CommentTexts {
       words.heading,
       words.reviewed(this.headSha, facts.lineComments, facts.alreadyWritten),
       ...(reviewed.incremental ? [words.since(reviewed.fromSha.slice(0, CommentTexts.SHORT_COMMIT))] : []),
+      ...(facts.config === undefined ? [] : [this.configLine(facts.config)]),
       ...(unwritten > 0 ? [words.unwritten(unwritten)] : []),
       ...(unjudged > 0 ? [words.unjudged(unjudged)] : []),
       ...(facts.partialReason === undefined ? [] : [words.partial(this.reason(facts.partialReason))]),
@@ -166,6 +168,12 @@ export class CommentTexts {
       ]),
       omitted,
     };
+  }
+
+  private configLine(notice: ConfigNotice): string {
+    const commit = notice.targetSha.slice(0, CommentTexts.SHORT_COMMIT);
+
+    return notice.kind === "not_in_force" ? this.words.configNotInForce(commit) : this.words.configFromChange(commit);
   }
 
   private joined(parts: readonly string[]): string {

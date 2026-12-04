@@ -444,6 +444,33 @@ describe("comment planner: the same input gives the same plan", () => {
 });
 
 describe("comment planner: the summary of a review", () => {
+  test("the summary says when the settings of the change are not in force, and when the review used the file of the change", () => {
+    const target = "a".repeat(40);
+    const notInForce = planner.plan(planInput([], { config: { kind: "not_in_force", targetSha: target } }));
+
+    expect(notInForce.summary.body).toContain(
+      "\n\n⚠️ This change edits `.kerpeten.yml`. Its settings are not in force: the review used the file of the base commit aaaaaaaaaaaa.\n\n",
+    );
+
+    const fromChange = planner.plan(planInput([finding()], { config: { kind: "from_change", targetSha: target } }));
+
+    const line =
+      "⚠️ The base commit aaaaaaaaaaaa has no usable `.kerpeten.yml`, so the review used the file of this change.";
+
+    expect(fromChange.summary.body).toContain(line);
+
+    const after = planner.afterLineComments({
+      plan: fromChange,
+      results: [{ kind: "written", ref: REF }],
+      headSha: HEAD,
+      reviewed: WHOLE_CHANGE,
+      config: { kind: "from_change", targetSha: target },
+    });
+
+    expect(after.summary.body).toContain(line);
+    expect(planner.plan(planInput([])).summary.body).not.toContain(".kerpeten.yml");
+  });
+
   test("a partial review says so with its reason, and still lists its findings", () => {
     const plan = planner.plan(planInput([finding({ score: 40, action: "summary" })], { partialReason: "time_budget" }));
 

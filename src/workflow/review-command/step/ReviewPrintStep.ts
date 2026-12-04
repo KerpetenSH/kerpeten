@@ -13,7 +13,7 @@ export class ReviewPrintStep extends FlowStepBase {
   private readonly printer!: ReviewPrinter;
 
   public execute(state: After<typeof ReviewOutcomeStep>) {
-    this.printer.print(state, state.json, state.ciMergeRequest);
+    this.printer.print(state, state.json, state.configSource, state.ciMergeRequest);
 
     return {};
   }

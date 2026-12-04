@@ -4,9 +4,21 @@ import { parseCommentRef } from "../../capability/platform/platform-utils.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
 import type { JudgedFinding } from "../../harnesses/review/types/review.ts";
 import { readCommentMarker } from "../../layer/comment/comment-utils.ts";
-import type { ReviewedCommits, WrittenComment, WrittenSummary } from "../../layer/comment/types/comment.ts";
+import type {
+  ConfigNotice,
+  ReviewedCommits,
+  WrittenComment,
+  WrittenSummary,
+} from "../../layer/comment/types/comment.ts";
 import { ReviewReport } from "./ReviewReport.ts";
-import type { ReportBasis, ReportHead, ReviewedChange, ReviewOutcome, ReviewResult } from "./types/review-workflow.ts";
+import type {
+  ConfigSource,
+  ReportBasis,
+  ReportHead,
+  ReviewedChange,
+  ReviewOutcome,
+  ReviewResult,
+} from "./types/review-workflow.ts";
 
 /**
  * Whether the judge could not judge any finding of a review that has findings: every one carries a judge error. Such
@@ -59,6 +71,16 @@ export function isOwnComment(text: string): boolean {
 /** The commits the run reviewed, as the summary comment tells them: from which commit, and whether incrementally. */
 export function reviewedCommits(reviewed: ReviewedChange): ReviewedCommits {
   return { fromSha: reviewed.fromSha, incremental: reviewed.scope.kind === "incremental" };
+}
+
+/**
+ * What the summary comment says about the `.kerpeten.yml` of the change, by where the configuration of the review came
+ * from: nothing when the review used the file of the base commit and the change holds the same settings.
+ */
+export function configNotice(source: ConfigSource): ConfigNotice | undefined {
+  if (source.from === "change") return { kind: "from_change", targetSha: source.targetSha };
+
+  return source.changed ? { kind: "not_in_force", targetSha: source.targetSha } : undefined;
 }
 
 /**

@@ -2,13 +2,19 @@ import { describe, expect, test } from "bun:test";
 import { startKerpeten } from "../../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { emptyReport } from "../../../src/workflow/review/review-utils.ts";
-import type { ReviewResult, SkillReport } from "../../../src/workflow/review/types/review-workflow.ts";
+import type { ConfigSource, ReviewResult, SkillReport } from "../../../src/workflow/review/types/review-workflow.ts";
 import { ReviewPrinter } from "../../../src/workflow/review-command/ReviewPrinter.ts";
 
 const DIGEST = `sha256:${"a".repeat(64)}`;
 
-/** What the printer writes on stdout for an empty review with `skills`, as text or as JSON. */
-async function printed(skills: SkillReport | undefined, json: boolean): Promise<string[]> {
+const BASE_CONFIG: ConfigSource = { from: "base", targetSha: "1".repeat(40), changed: false };
+
+/** What the printer writes on stdout for an empty review with `skills` and the configuration `config`, as text or as JSON. */
+async function printed(
+  skills: SkillReport | undefined,
+  json: boolean,
+  config: ConfigSource = BASE_CONFIG,
+): Promise<string[]> {
   const out: string[] = [];
 
   const { app } = await startKerpeten(
@@ -27,7 +33,7 @@ async function printed(skills: SkillReport | undefined, json: boolean): Promise<
   const result: ReviewResult = skills === undefined ? report : { ...report, skills };
 
   try {
-    (await app.resolve(ReviewPrinter)).print(result, json);
+    (await app.resolve(ReviewPrinter)).print(result, json, config);
   } finally {
     await app.stop();
   }
@@ -94,7 +100,37 @@ describe("review printer: skills", () => {
     ]);
 
     expect(await printed(undefined, true)).toEqual([
-      '{"review_scope":"full","parts":[],"not_reviewed_files":[],"skipped_files":[],"findings":[],"usage":[]}',
+      `{"config":{"file":".kerpeten.yml","from":"base","base_commit":"${"1".repeat(40)}","change_differs":false},"review_scope":"full","parts":[],"not_reviewed_files":[],"skipped_files":[],"findings":[],"usage":[]}`,
     ]);
+  });
+});
+
+describe("review printer: configuration", () => {
+  test("the JSON says that the settings of the change are not in force when the base commit has other ones", async () => {
+    const [line] = await printed(undefined, true, { ...BASE_CONFIG, changed: true });
+
+    expect(JSON.parse(line ?? "").config).toEqual({
+      file: ".kerpeten.yml",
+      from: "base",
+      base_commit: "1".repeat(40),
+      change_differs: true,
+    });
+  });
+
+  test("the JSON says why the review took the file of the change", async () => {
+    const reason = `the commit ${"1".repeat(40)} has no .kerpeten.yml`;
+    const [line] = await printed(undefined, true, { ...BASE_CONFIG, from: "change", changed: true, reason });
+
+    expect(JSON.parse(line ?? "").config).toEqual({
+      file: ".kerpeten.yml",
+      from: "change",
+      base_commit: "1".repeat(40),
+      change_differs: true,
+      reason,
+    });
+  });
+
+  test("the text output does not name the configuration", async () => {
+    expect(await printed(undefined, false, { ...BASE_CONFIG, changed: true })).toEqual(await printed(undefined, false));
   });
 });
