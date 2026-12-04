@@ -1,12 +1,14 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
-import type { CommentPosition, SourceScan } from "./types/comments.ts";
+import type { CommentPosition, DocCommentLength, SourceScan } from "./types/comments.ts";
 
 const CHECKED_EXTENSIONS: ReadonlySet<string> = new Set([".ts", ".mjs"]);
 
 const SKIPPED_PREFIXES: readonly string[] = ["node_modules/", "dist/"];
 
 const GENERATED = /\.generated\.ts$/;
+
+const MAX_DOC_COMMENT = 256;
 
 const REGEX_AFTER_WORDS: ReadonlySet<string> = new Set([
   "return",
@@ -113,6 +115,7 @@ function scanComments(text: string): number[] {
 
 function scanSource(text: string): SourceScan {
   const found: number[] = [];
+  const docs: [number, number][] = [];
   const strings: [number, number][] = [];
   const n = text.length;
   const braces: ("brace" | "template")[] = [];
@@ -172,9 +175,13 @@ function scanSource(text: string): SourceScan {
       condition = afterConditionWord;
       i = lineEnd(text, i);
     } else if (c === "/" && d === "*") {
-      if (!isDocComment(text, i)) found.push(i);
-
       const end = text.indexOf("*/", i + 2);
+
+      if (isDocComment(text, i)) {
+        docs.push([i, end < 0 ? n : end]);
+      } else {
+        found.push(i);
+      }
 
       condition = afterConditionWord;
       i = end < 0 ? n : end + 2;
@@ -249,21 +256,51 @@ function scanSource(text: string): SourceScan {
     }
   }
 
-  return { comments: found, strings };
+  return { comments: found, docs, strings };
 }
 
-export function findComments(text: string): CommentPosition[] {
+function lineStartsOf(text: string): number[] {
   const lineStarts = [0];
 
   for (let i = 0; i < text.length; i++) if (text[i] === "\n") lineStarts.push(i + 1);
 
-  return scanComments(text).map((offset) => {
-    let line = lineStarts.length - 1;
+  return lineStarts;
+}
 
-    while ((lineStarts[line] ?? 0) > offset) line--;
+function positionOf(lineStarts: readonly number[], offset: number): CommentPosition {
+  let line = lineStarts.length - 1;
 
-    return { line: line + 1, column: offset - (lineStarts[line] ?? 0) + 1 };
-  });
+  while ((lineStarts[line] ?? 0) > offset) line--;
+
+  return { line: line + 1, column: offset - (lineStarts[line] ?? 0) + 1 };
+}
+
+export function findComments(text: string): CommentPosition[] {
+  const lineStarts = lineStartsOf(text);
+
+  return scanComments(text).map((offset) => positionOf(lineStarts, offset));
+}
+
+function docCommentText(body: string): string {
+  return body
+    .split("\n")
+    .map((line, index) => (index === 0 ? line : line.replace(/^\s*\*/, "")))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function findLongDocComments(text: string): DocCommentLength[] {
+  const lineStarts = lineStartsOf(text);
+  const long: DocCommentLength[] = [];
+
+  for (const [start, end] of scanSource(text).docs) {
+    const length = [...docCommentText(text.slice(start + 3, end))].length;
+
+    if (length > MAX_DOC_COMMENT) long.push({ ...positionOf(lineStarts, start), length });
+  }
+
+  return long;
 }
 
 export function isChecked(path: string): boolean {
@@ -307,8 +344,16 @@ export function runNoComments(cwd: string): number {
 
     scanned++;
 
-    for (const comment of findComments(readFileSync(full, "utf8"))) {
+    const text = readFileSync(full, "utf8");
+
+    for (const comment of findComments(text)) {
       problems.push(`${path}:${comment.line}:${comment.column}: comment`);
+    }
+
+    for (const doc of findLongDocComments(text)) {
+      problems.push(
+        `${path}:${doc.line}:${doc.column}: doc comment of ${doc.length} characters, at most ${MAX_DOC_COMMENT}`,
+      );
     }
   }
 

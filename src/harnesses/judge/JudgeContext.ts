@@ -1,5 +1,6 @@
 import { Context, ContextBase } from "@kerpetensh/harness-kit";
 import { cut, shortLine } from "../../text/text-utils.ts";
+import { skillListHeading } from "../harnesses-utils.ts";
 import type { ReviewerFinding } from "../review/types/review.ts";
 import { judgeFileDiff } from "./judge-utils.ts";
 import type { JudgeContextSpec, JudgeRequest } from "./types/judge.ts";
@@ -26,6 +27,12 @@ export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeRequest> {
     else if (patch.cut)
       heading = `Diff of the finding's file (cut at ${this.spec.MAX_DIFF_CHARS} characters; the file at the head commit holds the new code of the cut part but not its removed lines, read only the lines you need):`;
 
+    const skills = request.skills === undefined || request.skills.listed.length === 0 ? undefined : request.skills;
+
+    if (request.skills !== undefined && request.skills.leftOut > 0) {
+      notes.push(`${request.skills.leftOut} skills left out`);
+    }
+
     return [
       "Candidate finding:",
       this.dataBlock("finding", finding),
@@ -33,6 +40,7 @@ export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeRequest> {
       heading,
       this.dataBlock("diff", diff.found ? patch.text : this.spec.NO_DIFF),
       "",
+      ...(skills === undefined ? [] : [skillListHeading(skills), this.dataBlock("skills", skills.text), ""]),
       ...(request.extraContext === undefined
         ? []
         : [

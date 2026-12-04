@@ -10,12 +10,6 @@ import type { z } from "zod";
 import type { FakeJudgeAnswer } from "../types/harnesses.ts";
 import type { FakeJudgeLlm } from "./FakeJudgeLlm.ts";
 
-/**
- * A judge session that plays `answer`: it makes its tool calls, then its model steps, and writes the labels into the
- * notebook in its last step. A `stepError` is a failed model step before any labels are written. Without labels it
- * ends on its own with an empty notebook, or as a failed model step when it has an `error`; a session the harness
- * stopped ends as stopped.
- */
 export class FakeJudgeSession implements LlmSession {
   public static readonly SUBMIT = "write_note";
 

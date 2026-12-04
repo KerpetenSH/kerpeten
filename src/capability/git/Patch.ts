@@ -1,10 +1,6 @@
 import { unquotePath } from "./git-utils.ts";
 import type { PatchSection } from "./types/git.ts";
 
-/**
- * The text of a patch as `git diff` writes it, read without git: its sections, one per file, the patch without some
- * of them, and whether every hunk is whole.
- */
 export class Patch {
   private static readonly HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
 
@@ -16,7 +12,6 @@ export class Patch {
     this.text = text;
   }
 
-  /** Throws when a hunk is malformed, holds a line that is no hunk line, or is shorter or longer than its header says. */
   public assertComplete(): void {
     let oldLeft = 0;
     let newLeft = 0;
@@ -55,7 +50,6 @@ export class Patch {
     if (oldLeft > 0 || newLeft > 0) throw new Error("diff ended inside a hunk");
   }
 
-  /** The patch without the sections of the files `keep` refuses, by the path the patch gives each file. */
   public filter(keep: (path: string) => boolean): string {
     const starts = this.sectionStarts();
 
@@ -70,10 +64,7 @@ export class Patch {
     return result;
   }
 
-  /**
-   * The sections of the patch, one per file and in the patch's order, each with the path the patch gives its file:
-   * the new path of a renamed file, the old path of a deleted one.
-   */
+  /** A renamed file has its new path and a deleted file its old path. */
   public sections(): PatchSection[] {
     const starts = this.sectionStarts();
 

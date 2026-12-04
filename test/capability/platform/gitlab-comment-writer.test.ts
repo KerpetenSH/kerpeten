@@ -84,7 +84,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A new repository whose remote `origin` is at `origin`, the test project on gitlab.com when none is given. */
 function tempDir(origin: string = GITLAB_ORIGIN): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "kerpeten-gitlab-writer-")));
 
@@ -93,10 +92,6 @@ function tempDir(origin: string = GITLAB_ORIGIN): string {
   return originRepo(dir, origin);
 }
 
-/**
- * The writer of a new run in `dir`, with a fake GitLab there that starts as `start` says, with the files `FILES` in
- * its diff when it names none, and with the call budget `limits`.
- */
 function writer(
   dir: string,
   start: FakeGitLabStart = {},
@@ -109,29 +104,24 @@ function writer(
   );
 }
 
-/** A line comment on `line` of `file`, from `startLine` when one is given, whose text ends with a marker of its own. */
 function onLine(line: number, startLine = line, file = "src/a.ts"): PlatformLineComment {
   const marker = `<!-- marker of ${file} ${startLine}-${line} -->`;
 
   return { file, startLine, endLine: line, body: `Finding on line ${line}.\n${marker}`, marker };
 }
 
-/** Whether a text is one of the comments of these tests: it ends with a marker. */
 function own(text: string): boolean {
   return /<!-- marker of [^>]* -->\s*$/.test(text);
 }
 
-/** A draft the account has on the merge request and did not publish, with the text `note`. */
 function pendingDraft(id: number, note: string): FakeDraft {
   return { id, author_id: 1, merge_request_id: 576428090, note, line_code: null, position: null };
 }
 
-/** The arguments of every call the fake glab in `dir` got, in order. */
 function calls(dir: string): (readonly string[])[] {
   return gitLab(dir).calls.map((call) => call.args);
 }
 
-/** The method and the end of the path of every call of the fake glab in `dir` that wrote, in order. */
 function writes(dir: string): string[] {
   return gitLabWrites(dir).map((call) => {
     const path = call.args.find((arg) => arg.startsWith(MR)) ?? "";
@@ -140,7 +130,6 @@ function writes(dir: string): string[] {
   });
 }
 
-/** The place each draft the fake glab in `dir` was sent names, without the three commits and the type. */
 function sentPlaces(dir: string): unknown[] {
   return gitLabWrites(dir)
     .filter((call) => call.args.at(-3)?.endsWith("/draft_notes") === true)

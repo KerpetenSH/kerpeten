@@ -99,10 +99,6 @@ function tempDir(): string {
   return dir;
 }
 
-/**
- * A repository on the branch `feature`, one commit after `base` on `main`, whose remote `origin` is at `origin`, on
- * github.com when none is given.
- */
 function repo(origin: string = GITHUB_ORIGIN): { dir: string; base: string; head: string } {
   const dir = tempRepo("kerpeten-cli-write-repo-");
 
@@ -118,12 +114,6 @@ function repo(origin: string = GITHUB_ORIGIN): { dir: string; base: string; head
   return { dir, base, head: commit(dir, "add div") };
 }
 
-/**
- * Runs the command in `cwd` with the fake GitHub first on the PATH, and a fake glab without answers beside it. With
- * `bin`, the folder of an earlier run, the GitHub of that run is used as that run left it; without it a new one
- * starts with pull request 12 at `head`, with `rules` and with the comments `conversation` in its conversation. `env`
- * is added to the environment of the program.
- */
 async function run(
   cwd: string,
   argv: string[],
@@ -180,7 +170,6 @@ async function run(
   };
 }
 
-/** The lines of stderr that the command reports itself, without the lines of the log. */
 function reported(err: string): string[] {
   return err.split("\n").filter((line) => line.startsWith("kerpeten review: "));
 }
@@ -647,10 +636,6 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
 });
 
 describe("kerpeten review --mr: a review that writes nothing at all", () => {
-  /**
-   * A summary comment of an earlier run that is on the pull request at `head`. The runs below ask for the whole change
-   * with `--full`: without it nothing is new since that summary, and no review is made.
-   */
   function goodSummary(head: string): FakeIssueComment {
     return {
       id: 77,

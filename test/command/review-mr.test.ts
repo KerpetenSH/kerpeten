@@ -122,11 +122,6 @@ function tempDir(): string {
   return dir;
 }
 
-/**
- * A repository on the branch `feature`, one commit after `fork` on `main`; `main` then got one more commit, `base`,
- * as the branch a pull request goes into does. Its remote `origin` is at `origin`, on github.com when none is given
- * and missing for `"no origin"`. `config` is added to its `.kerpeten.yml`.
- */
 function repo(origin: string = GITHUB_ORIGIN, config = ""): { dir: string; fork: string; base: string; head: string } {
   const dir = tempRepo("kerpeten-cli-mr-repo-");
 
@@ -150,13 +145,6 @@ function repo(origin: string = GITHUB_ORIGIN, config = ""): { dir: string; fork:
   return { dir, fork, base, head };
 }
 
-/**
- * Runs the command in `cwd` with a fake `cli`, gh when none is named, first on the PATH of the program's environment,
- * which gives `answers`, or with a PATH that does not hold that tool at all when `answers` is `"not installed"`.
- * Merge request 12 has no comment unless `answers` give some. The tool of the other platform is there too, as a fake
- * without answers, so a call of it shows. `bin` is the folder of the fakes, a new one when none is given, where they
- * keep what they were called with.
- */
 async function run(
   cwd: string,
   argv: string[],
@@ -225,7 +213,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v7`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v8`,
       "scope: full",
     ]);
 
@@ -560,7 +548,6 @@ describe("kerpeten review --dry-run --mr", () => {
   });
 });
 
-/** A comment on lines of `src/a.ts` as GitHub gives it, written by `login` with the text `body`. */
 function lineComment(id: number, login: string, body: string): Record<string, unknown> {
   return {
     id,
@@ -1084,7 +1071,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), gitlab gitlab.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v7`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v8`,
       "scope: full",
     ]);
 
@@ -1819,7 +1806,6 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
   });
 });
 
-/** A file in a new folder that holds `event` as JSON, as GitHub Actions gives a job the event it runs for. */
 function eventFile(event: unknown): string {
   const path = join(tempDir(), "event.json");
 
@@ -1828,7 +1814,6 @@ function eventFile(event: unknown): string {
   return path;
 }
 
-/** The environment of a GitHub Actions job for the event `name` with the event file `path`. */
 function actions(name: string, path: string): Record<string, string> {
   return { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: name, GITHUB_EVENT_PATH: path };
 }
@@ -1850,7 +1835,7 @@ describe("kerpeten review in CI without --mr", () => {
 
       expect(result.out.split("\n").slice(0, 3)).toEqual([
         "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default, number from GITHUB_EVENT_PATH",
-        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v7`,
+        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v8`,
         "scope: full",
       ]);
 

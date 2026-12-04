@@ -10,18 +10,6 @@ import { ReviewSetup } from "../ReviewSetup.ts";
 import type { ChosenConfig } from "../types/review-command.ts";
 import type { ReviewSetupStep } from "./ReviewSetupStep.ts";
 
-/**
- * Chooses the configuration of the review and builds its model clients, before any model is called. The
- * configuration is the `.kerpeten.yml` of the commit the change goes into, never the one of the change, so a change
- * cannot weaken its own review: it cannot ignore its files, drop the skills of that branch, raise the thresholds or
- * send a model key to another endpoint. When that commit has no such file, or one that cannot be used, the review
- * takes the file of the change, as the first change that adds the file needs, and a warning says why. When the change
- * holds other settings than that commit, a warning says that they are not in force; the output and the summary
- * comment say it too. A review with no usable file at all, and one whose model keys or sign-in fail, ends with 2.
- *
- * The log line of the start names the mode of the review: `merge-request` for a review of a merge request, named with
- * `--mr` or by the CI environment, `local-branch` for any other.
- */
 @FlowStep({
   name: "review-config",
   description:
@@ -99,12 +87,7 @@ export class ReviewConfigStep extends FlowStepBase {
     };
   }
 
-  /**
-   * The configuration of the commit `targetSha`; each error is named by the file as git names it there,
-   * `<commit>:<path>`. A file the commit does not have, or has in a form that cannot be used, is an error of the
-   * result. A git that cannot read the commit, or a file its tree lists, throws: that is no missing file, and the
-   * review must not take the file of the change for it.
-   */
+  /** A git that cannot read the commit throws and is never taken for a missing file. */
   private async baseConfig(targetSha: string): Promise<ConfigResult> {
     const file = ConfigLoader.CONFIG_FILE;
     const path = `${targetSha}:${file}`;

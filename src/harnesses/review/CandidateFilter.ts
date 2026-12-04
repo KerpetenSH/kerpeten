@@ -7,10 +7,6 @@ import { splitLines } from "../../text/text-utils.ts";
 import { checkCandidate, normalizeFindingPath } from "./review-utils.ts";
 import type { CandidateFile, DropReason, FilteredCandidates, ReviewerFinding } from "./types/review.ts";
 
-/**
- * Keeps the reviewer's findings that point at real lines of the files at the run's HEAD. It reads each file once per
- * run and logs every finding it drops to the run's log.
- */
 @RunService("kerpeten:candidate-filter")
 export class CandidateFilter {
   public static readonly MAX_FINDING_LINES = 50;

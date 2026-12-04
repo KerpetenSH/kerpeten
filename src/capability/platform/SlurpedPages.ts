@@ -1,13 +1,8 @@
-/**
- * The entries `gh api --paginate --slurp` printed: one JSON array whose elements are the pages, each an array of
- * entries. When gh stopped part-way the text is cut, so it is no JSON; then the pages that stand whole before the cut
- * are kept and `whole` is false. Anything that is no page, such as an error body, is left out and makes `whole` false.
- */
+/** `whole` is false when the text was cut or holds something that is no page. */
 export class SlurpedPages {
   public readonly items: readonly unknown[];
   public readonly whole: boolean;
 
-  /** The entries of the text gh printed. */
   public constructor(text: string) {
     const parsed = this.parse(text);
 
@@ -29,7 +24,6 @@ export class SlurpedPages {
     }
   }
 
-  /** The text of each array or object that stands whole, one level inside the outer array. */
   private elements(text: string): string[] {
     const found: string[] = [];
     const open = text.search(/\S/);

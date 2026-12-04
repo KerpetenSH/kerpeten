@@ -1,7 +1,4 @@
-/**
- * What a program printed, kept up to a byte limit. `take` takes the next chunk and says whether the program may go
- * on: a chunk that goes over the limit is kept up to the limit, and from then on the output is `over`.
- */
+/** `take` says whether the program may go on. */
 export class LimitedOutput {
   private readonly limit: number;
 
@@ -15,12 +12,10 @@ export class LimitedOutput {
     this.limit = limit;
   }
 
-  /** Whether the program printed more than the limit. */
   public get over(): boolean {
     return this.exceeded;
   }
 
-  /** The bytes that were kept, at most the limit. */
   public get bytes(): Buffer {
     return Buffer.concat(this.chunks);
   }

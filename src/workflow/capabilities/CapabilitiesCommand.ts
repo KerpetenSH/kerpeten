@@ -1,7 +1,6 @@
 import { type After, ExitCode, Workflow, WorkflowBase } from "@kerpetensh/harness-kit";
 import { CapabilityListStep } from "./step/CapabilityListStep.ts";
 
-/** The `capabilities` command: lists what this build can reach and which permissions open it. */
 @Workflow({
   name: "capabilities",
   description:

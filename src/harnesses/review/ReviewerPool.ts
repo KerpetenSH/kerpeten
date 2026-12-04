@@ -26,21 +26,7 @@ import type {
   SlotOutcome,
 } from "./types/review.ts";
 
-/**
- * Reviews every group of a diff in a reviewer session of its own, in the kit's `HarnessPool`: at most `parallel`
- * sessions at a time. The sessions share one time window, counted from the start of the review, so the duration limit
- * holds for the whole flow step; the tool call limit holds for each session. Every session gets the same request but
- * the diff, which is that of its group alone, and a part note when the review has more than one part or the diff of
- * its group is cut at the input limit. A review of one group whose diff fits sends the request of the whole diff.
- *
- * A session that fails, throws, stops at the time limit or at a model error, or does not start because the time was up
- * or the model provider stopped lists the files of its group as not reviewed, and the other sessions go on; the
- * findings of every session that gave them are kept. A session whose one file has a diff longer than the input limit
- * is told which lines of the file hold the rest of its changes; when it did not read all of them whole with
- * `read_file`, or the cut part removes lines, which no tool shows, that file is not reviewed. A run component that
- * cannot be built stops the pool, which throws the build's error. The parts keep the order of the groups. The pool and
- * its harness keep no state of a flow step.
- */
+/** A session that fails lists the files of its group as not reviewed. */
 @Service("kerpeten:reviewer-pool")
 export class ReviewerPool {
   private static readonly STOPPED_EARLY: ReadonlySet<PartialReason> = new Set(["time_budget", "model_error"]);
@@ -98,10 +84,6 @@ export class ReviewerPool {
     };
   }
 
-  /**
-   * The session of group `review`, the `index`th from 0: with the cut of its diff when the diff is longer than the
-   * reviewer's input limit, as the context cuts it.
-   */
   private job(review: ReviewerJob["review"], index: number): ReviewerJob {
     const limit = contextSpec(ReviewerContext).MAX_PATCH_CHARS;
     const { patch } = review.group;
@@ -121,7 +103,6 @@ export class ReviewerPool {
     return { number: index + 1, review, cut: partCut };
   }
 
-  /** The request of session `job` of `count`: the diff of its group, and the part note when there is one to give. */
   private request(base: ReviewerStageRequest["base"], job: ReviewerJob, count: number): ReviewerRequest {
     const noted = count > 1 || job.cut !== undefined;
 
@@ -196,7 +177,6 @@ export class ReviewerPool {
     return slot;
   }
 
-  /** The slot of session `job` whose harness gave `run`, in which it read the pages `pages` with `read_file`. */
   private ran(job: ReviewerJob, run: ReviewerRun, pages: ReadPages): ReviewerSlot {
     const counts = { findings: run.findings, toolCalls: run.toolCalls, steps: run.steps };
 
@@ -243,7 +223,6 @@ export class ReviewerPool {
     });
   }
 
-  /** The file of job `job` whose cut diff the session did not read whole, or `undefined` when there is none. */
   private unread(job: ReviewerJob, pages: ReadPages): string | undefined {
     const { cut: partCut } = job;
 

@@ -4,26 +4,13 @@ import { evidence } from "../../schemas/evidence-schema.ts";
 
 const NOT_APPLICABLE = "n/a";
 
-/**
- * One sentence the judge gives beside a fact. It is left out, or `null`, when it does not apply; a text that is there
- * is never empty.
- */
 const sentence = z
   .string()
   .refine((text) => text.trim() !== "", "the sentence is empty")
   .nullable()
   .optional();
 
-/**
- * The answer of the judge on one finding: the facts it marked, never a priority, a score or an action. The rules that
- * tie the facts together are part of the schema, so an answer that breaks one fails like any other answer that does
- * not fit: the structured request is asked again, and the finding ends with a judge error when no answer fits.
- * Nothing in an answer is repaired. The fields stand in the order the judge prompt asks about them.
- *
- * - `cosmetic` has no trigger and no fix effort: it always has `n/a` for both, and no other impact has `n/a`.
- * - `trigger: unusual` names its narrow condition in `trigger_condition`.
- * - `origin: pre_existing` says in `origin_evidence` what shows that the defect was there before the change.
- */
+/** An answer that breaks a rule between the facts fails and is never repaired. */
 export const judgeOutput = z
   .strictObject({
     impact: z.enum(FactLabels.IMPACTS),

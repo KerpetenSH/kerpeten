@@ -18,7 +18,6 @@ export type Discovery = z.infer<typeof discoverySchema>;
 
 export type IdTokenClaims = z.infer<typeof idTokenClaimsSchema>;
 
-/** Where the sign-in talks to; tests point these at a fake server. */
 export interface ChatGptEndpoints {
   readonly authorizeUrl: string;
   readonly tokenUrl: string;

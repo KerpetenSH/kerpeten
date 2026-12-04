@@ -1,9 +1,6 @@
 import type { CommentWordSet } from "./types/comment.ts";
 
-/**
- * The fixed texts of a comment. They are English in every comment language: the comment language decides only the
- * language the models write the findings in.
- */
+/** The fixed texts of a comment, English in every comment language. */
 export class CommentWords {
   public static readonly ENGLISH: CommentWordSet = {
     heading: "## Kerpeten review",

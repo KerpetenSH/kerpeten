@@ -2,15 +2,9 @@ import { Service } from "@asenajs/ioc";
 import type { HarnessLogger } from "@kerpetensh/harness-kit";
 import type { PartFinding, ReviewerFinding } from "./types/review.ts";
 
-/**
- * Removes the findings of a split review that repeat a finding of an earlier part: the same file, lines that overlap
- * and the same category. The first one in part order stays. Two findings of one part are never duplicates of each
- * other, because one session reports two defects on the same lines on purpose. Every removed finding is logged with
- * all of its text, and the part of the finding it repeats.
- */
+/** Two findings of one part are never duplicates. */
 @Service("kerpeten:duplicate-findings")
 export class DuplicateFindings {
-  /** The findings of `parts`, one list per part in part order, without the duplicates, in part order. */
   public remove(parts: readonly (readonly ReviewerFinding[])[], log: HarnessLogger): ReviewerFinding[] {
     const kept: PartFinding[] = [];
 
@@ -44,7 +38,6 @@ export class DuplicateFindings {
     return kept.map((item) => item.finding);
   }
 
-  /** Whether `finding` is about the same lines of the same file as `other`, in the same category. */
   private repeats(finding: ReviewerFinding, other: ReviewerFinding): boolean {
     return (
       finding.file === other.file &&

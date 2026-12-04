@@ -3,8 +3,8 @@ import { RunService, Use } from "@kerpetensh/harness-kit";
 import { Git } from "./Git.ts";
 
 /**
- * The commit HEAD pointed at when the run first needed it, resolved once per run, so every part of the run reads the
- * same commit: the change, the files the tools may read and the lines the findings are checked against.
+ * The commit HEAD pointed at when the run first needed it, resolved once, so that every part of the run reads the same
+ * commit.
  */
 @RunService("kerpeten:head-commit")
 export class HeadCommit {

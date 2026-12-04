@@ -47,7 +47,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A new repository whose remote `origin` is at `origin`, the test project on gitlab.com when none is given. */
 function tempDir(origin: string = GITLAB_ORIGIN): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "kerpeten-platform-")));
 
@@ -56,7 +55,6 @@ function tempDir(origin: string = GITLAB_ORIGIN): string {
   return originRepo(dir, origin === "no origin" ? undefined : origin);
 }
 
-/** The platform of a new run in `dir`, with a fake glab there that gives `answers`, and with the read budget `limits`. */
 function platform(
   dir: string,
   answers: Readonly<Record<string, CliAnswer>>,
@@ -69,7 +67,6 @@ function platform(
   );
 }
 
-/** The comments the platform reads when glab prints `stdout` for the discussions. */
 async function commentsOf(stdout: string) {
   return (await platform(tempDir(), { [paths.discussions]: { stdout } })).comments(12);
 }

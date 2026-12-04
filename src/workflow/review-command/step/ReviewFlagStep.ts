@@ -5,14 +5,6 @@ import type { CiMergeRequestNumber } from "../../../capability/ci/types/ci.ts";
 import { Logger } from "../../../log/Logger.ts";
 import type { ReviewFlags } from "../types/review-command.ts";
 
-/**
- * Opens the command's log and decides which merge request the review is of: the one of `--mr`, or, without `--mr`
- * and `--base`, the one of the CI pipeline the environment names, which the log says. An environment of a pipeline
- * for a merge request whose number cannot be read ends the command with 2 and the variable that failed. A review that
- * is no dry run and has no merge request is refused with 2 and a message that says what to do, because it has nowhere
- * to write its comments. `--full` is taken as it is: it asks a review of a merge request for the whole change, and
- * changes nothing for a review without one, which always covers the whole change.
- */
 @FlowStep({
   name: "review-flags",
   description:

@@ -37,7 +37,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A new repository whose remote `origin` is at `origin`, the test repository on github.com when none is given. */
 function tempDir(origin: string = GITHUB_ORIGIN): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "kerpeten-writer-")));
 
@@ -46,7 +45,6 @@ function tempDir(origin: string = GITHUB_ORIGIN): string {
   return originRepo(dir, origin);
 }
 
-/** The writer of a new run in `dir`, with a fake GitHub there that starts as `start` says, and with the call budget `limits`. */
 function writer(
   dir: string,
   start: FakeGitHubStart = {},
@@ -59,14 +57,12 @@ function writer(
   );
 }
 
-/** A line comment on `line` of `src/a.ts`, from `startLine` when one is given, whose text ends with a marker of its own. */
 function onLine(line: number, startLine = line): PlatformLineComment {
   const marker = `<!-- marker of lines ${startLine}-${line} -->`;
 
   return { file: "src/a.ts", startLine, endLine: line, body: `Finding on line ${line}.\n${marker}`, marker };
 }
 
-/** The lines of the comments of each review that the fake gh was sent, in the order of the calls. */
 function sentLines(dir: string): number[][] {
   return gitHubWrites(dir).map((call) =>
     JSON.parse(call.input ?? "").comments.map((comment: { line: number }) => comment.line),

@@ -1,7 +1,6 @@
 import { type After, ExitCode, Workflow, WorkflowBase } from "@kerpetensh/harness-kit";
 import { SelfCheckStep } from "./step/SelfCheckStep.ts";
 
-/** The `self-check` command: checks this build without the network. */
 @Workflow({
   name: "self-check",
   description:

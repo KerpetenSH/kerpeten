@@ -18,7 +18,6 @@ function container(components: readonly Class[]): Promise<StartedApp> {
   return app;
 }
 
-/** A run with `values` over a started container of the CLI's components, one container per component list. */
 export async function openRun(values: object, options: TestRunOptions = {}): Promise<Run> {
   const { app } = await container(options.components ?? KerpetenApp.COMPONENTS);
 
@@ -33,7 +32,6 @@ export async function openRun(values: object, options: TestRunOptions = {}): Pro
   return run;
 }
 
-/** The ready instance of the run component `target` in a new run with `values`. */
 export async function runComponent<T extends object>(
   target: RunClass<T>,
   values: object,
@@ -42,7 +40,6 @@ export async function runComponent<T extends object>(
   return (await openRun(values, options)).ready(target);
 }
 
-/** Runs `flow step` as its workflow does: in a new run with `state` as its values, after the run made the flow step ready. */
 export async function runStep<S extends object, T>(
   step: { execute(state: S): T },
   state: S,

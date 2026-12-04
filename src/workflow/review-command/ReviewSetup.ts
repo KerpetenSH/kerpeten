@@ -16,14 +16,7 @@ import { planFailureMessage } from "../workflow-utils.ts";
 import { ModelKeys } from "./ModelKeys.ts";
 import type { ModelPreparation, ReviewLocation } from "./types/review-command.ts";
 
-/**
- * Gets a review ready before any model is called, in two parts. `locate` finds the repository around the working
- * directory and reads the `.kerpeten.yml` the working copy holds, which is the file of the change: it names the
- * platform the merge request is read from, and it is the configuration of the review only when the commit of the
- * branch the change goes into has no usable file. `models` checks the keys of both models of the configuration the
- * review uses, loads the ChatGPT sign-in when a model uses it and builds the two model clients. Every problem the user
- * can fix comes back as a problem line, not as an error.
- */
+/** Every problem the user can fix comes back as a problem line, not as an error. */
 @Service("kerpeten:review-setup")
 export class ReviewSetup {
   @Inject(Names.ENV)
@@ -47,7 +40,6 @@ export class ReviewSetup {
   @Inject(ChatGptPlan)
   private readonly chatgpt!: ChatGptPlan;
 
-  /** The repository, the `PATH` of the run and the configuration file of the change, read and checked but not yet in force. */
   public async locate(): Promise<ReviewLocation> {
     let repo: string;
 
@@ -67,7 +59,6 @@ export class ReviewSetup {
     };
   }
 
-  /** The keys, the ChatGPT sign-in and the two model clients of `config`, the configuration the review uses. */
   public async models(config: KerpetenConfig): Promise<ModelPreparation> {
     const { reviewer, judge } = config.models;
     const zdr = config.openrouter.zdr;

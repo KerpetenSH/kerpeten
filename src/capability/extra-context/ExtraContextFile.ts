@@ -6,11 +6,6 @@ import { readText } from "../../files/files-utils.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import type { ExtraContextResult } from "./types/extra-context.ts";
 
-/**
- * Reads the extra context the user gives with `--extra-context`: a plain text file anywhere on disk, or stdin for `-`.
- * Text that cannot be read, is not UTF-8, holds a NUL character, is empty or is longer than the limit is an error that
- * names the source and the reason; nothing is cut.
- */
 @Capability({
   name: "extra-context-file",
   description:

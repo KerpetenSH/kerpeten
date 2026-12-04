@@ -5,24 +5,6 @@ import type { ChangedFile, DiffResult } from "../../capability/git/types/git.ts"
 import { MechanicalFiles } from "./MechanicalFiles.ts";
 import type { ChangeFilterLists, FilteredChange, SkippedFile } from "./types/change.ts";
 
-/**
- * Takes the mechanical files out of a diff before a review reads it: lockfiles, minified, snapshot and generated
- * files, binary files and the files of the project's `ignore` list. Pure: the same diff and the same lists always
- * give the same result, and nothing outside the program is read.
- *
- * Each changed file is decided by the path the diff gives it, the new path of a renamed file and the old path of a
- * deleted one, in this order:
- *
- * 1. A file that matches a glob of `include` is reviewed, whatever else matches it.
- * 2. A file that matches a built-in glob of `MechanicalFiles` is skipped under the rule of the first such glob.
- * 3. A file git calls binary is skipped as `binary`.
- * 4. A file that matches a glob of `ignore` is skipped as `ignore`, with the first such glob.
- * 5. Every other file is reviewed.
- *
- * A skipped file loses every section it has in the patch, and it is named in the result with its rule, so nothing is
- * left out without a trace. A patch section of a file the diff does not list is refused: it could be neither reviewed
- * nor named.
- */
 @Service("kerpeten:change-filter")
 export class ChangeFilter {
   public apply(diff: DiffResult, lists: ChangeFilterLists): FilteredChange {

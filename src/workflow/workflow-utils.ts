@@ -3,7 +3,6 @@ import { ChatGptAuthError } from "../capability/chatgpt/ChatGptAuthError.ts";
 import { ChatGptPlan } from "../capability/chatgpt/ChatGptPlan.ts";
 import { errorMessage } from "../text/text-utils.ts";
 
-/** What to tell the user when ChatGPT plan usage stopped a run, including what to do next. */
 export function planFailureMessage(error: unknown): string {
   if (error instanceof ChatGptAuthError) return error.message;
 

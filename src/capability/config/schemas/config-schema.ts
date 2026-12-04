@@ -30,11 +30,6 @@ const points = z
 
 const multiplier = z.number().min(0).max(1);
 
-/**
- * A glob of `ignore`, `include` or `tests`: matched against the path of a changed file from the repository root, with upper
- * and lower case kept apart. It does not start with `/` or `./`, because it is already relative to the root, and not
- * with `!`, because a glob is never negated: `include` is what brings a file back.
- */
 const glob = z
   .string()
   .min(1)
@@ -42,24 +37,11 @@ const glob = z
   .regex(/^(?!\/)(?!\.\/)(?!!)/u)
   .refine((text) => noControlCharacters(text), CONTROL_MESSAGE);
 
-/**
- * A list of globs from `.kerpeten.yml`, empty when the key is left out. `ignore` adds to the built-in rules for
- * mechanical files; a changed file that matches `include` is reviewed whatever else matches it; `tests` adds to the
- * built-in globs of test files, which are grouped apart from the code.
- */
 const globs = z
   .array(glob)
   .max(200)
   .default(() => []);
 
-/**
- * A folder of `skills.paths`: a directory from the repository root that holds one folder for each skill, such as
- * `.kerpeten/skills`. Its parts are joined with `/`. It does not start or end with `/` and has no empty part, no `.`
- * and no `..` part, so it names one directory inside the repository and nothing above it. It has no backslash, no
- * drive letter and no `~` at its start, no `.git` part, and no part that starts with a space or ends with a space or a
- * dot, which some file systems drop. It holds no control character, no invisible character and no line separator,
- * and its NFKC form must pass the same checks. Git reads it as it is written, never as a pattern.
- */
 const skillFolder = z
   .string()
   .min(1)
@@ -70,12 +52,7 @@ const skillFolder = z
     if (fault !== undefined) context.addIssue({ code: "custom", message: fault });
   });
 
-/**
- * Where the skills of a review come from, from `.kerpeten.yml`. `paths` are the folders of the repository that hold
- * skills in the Agent Skills format, one folder for each skill with a `SKILL.md` in it. Left out, it is
- * `.kerpeten/skills`; an empty list means that the repository gives no skills. A folder that does not exist is no
- * error.
- */
+/** An empty list means that the repository gives no skills, and a folder that does not exist is no error. */
 const skillsSchema = z
   .strictObject({
     paths: z
@@ -106,11 +83,6 @@ const keyModel = z.strictObject({
   effort: z.enum(EFFORTS).optional(),
 });
 
-/**
- * A model used through the ChatGPT plan of the user signed in with `kerpeten auth login`. It takes no key, no
- * endpoint and no output token limit: the token comes from the sign-in, the endpoint is fixed and plan usage does
- * not accept an output token limit. Its `effort` also takes `xhigh` and `max`.
- */
 const chatgptModel = z.strictObject({
   provider: z.literal("chatgpt"),
   model: modelId,
@@ -119,10 +91,6 @@ const chatgptModel = z.strictObject({
 
 const model = z.discriminatedUnion("provider", [keyModel, chatgptModel]);
 
-/**
- * A key `scoring` had while the judge gave a priority and a nature. A file that still sets one stops the load with
- * this message, so no review runs on points its file does not say.
- */
 const retired = z
   .never({
     error:
@@ -130,13 +98,7 @@ const retired = z
   })
   .optional();
 
-/**
- * How the facts the judge marked become a score, from `.kerpeten.yml`. `impact` gives the points a finding starts
- * from, by what goes wrong. `trigger_penalty` is taken off for a trigger that is `unusual` or `unknown`, and
- * `hard_fix_penalty` for a fix that is `hard`, which the impacts `security_vuln`, `data_loss` and `broken_core` never
- * get. `convention` is where a verified finding of the category `convention` starts from when its impact has fewer
- * points. An unverified finding gets its points times `unverified_multiplier`.
- */
+/** The impacts `security_vuln`, `data_loss` and `broken_core` never get the hard fix penalty. */
 export const scoringSchema = z
   .strictObject({
     impact: z
@@ -161,10 +123,6 @@ export const scoringSchema = z
   })
   .prefault({});
 
-/**
- * Score thresholds from `.kerpeten.yml`. A verified finding that scores `inline` or more becomes a comment on its
- * line, one that scores `summary` or more goes into the summary comment, and a lower one is only stored.
- */
 export const thresholdsSchema = z
   .strictObject({ inline: points.default(60), summary: points.default(30) })
   .refine((thresholds) => thresholds.summary <= thresholds.inline, "summary must not be above inline")
@@ -172,18 +130,12 @@ export const thresholdsSchema = z
 
 export const scoringConfigSchema = z.strictObject({ scoring: scoringSchema, thresholds: thresholdsSchema });
 
-/**
- * The limits of the reviewer flow step from `.kerpeten.yml`. `max_tool_calls` holds for each reviewer session,
- * `max_duration_minutes` for the whole flow step, counted from the start of the review, and `max_reviewer_parallel`
- * is the most sessions that run at the same time; the reviewer flow step checks its own limits against the same bounds.
- */
 export const reviewerLimitsSchema = z.strictObject({
   max_tool_calls: z.int().min(1).max(1000).optional(),
   max_duration_minutes: z.int().min(1).max(360).default(60),
   max_reviewer_parallel: z.int().min(1).max(16).default(4),
 });
 
-/** The limits of the judge flow step from `.kerpeten.yml`; the judge flow step checks its own limits against the same bounds. */
 export const judgeLimitsSchema = z.strictObject({
   max_judge_tool_calls: z.int().min(1).max(1000).optional(),
   max_judge_parallel: z.int().min(1).max(16).default(4),

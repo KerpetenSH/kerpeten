@@ -22,10 +22,6 @@ export interface FakeJudgeAnswer {
   readonly onRun?: () => void;
 }
 
-/**
- * What a fake reviewer session does: wait `delayMs`, throw, run `reads` as `read_file` calls, and then give `findings`,
- * or fail with `error` when it has none.
- */
 export interface FakeReviewerAnswer {
   readonly findings?: readonly ReviewerFinding[] | undefined;
   readonly error?: string;

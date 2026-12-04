@@ -10,10 +10,6 @@ import type { z } from "zod";
 import type { FakeReviewerAnswer } from "../types/harnesses.ts";
 import type { FakeReviewerLlm } from "./FakeReviewerLlm.ts";
 
-/**
- * A reviewer session that plays `answer`: one model step makes its reads and writes each finding into the notebook,
- * and a second one is the closing reply. Without findings the second step fails with `error`.
- */
 export class FakeReviewerSession implements LlmSession {
   public static readonly CLOSING_INPUT_TOKENS = 50;
 

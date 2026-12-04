@@ -26,10 +26,6 @@ export class GitDiff extends CapabilityBase {
   @Use(Git)
   private readonly git!: Git;
 
-  /**
-   * The whole diff from `base` to `head`: every changed file and the patch with a section for each, binary files
-   * among them. Nothing is left out here; the change filter decides what a review reads.
-   */
   public async between(base: string, head: string): Promise<DiffResult> {
     assertRevision(base);
     assertRevision(head);

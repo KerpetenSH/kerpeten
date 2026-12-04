@@ -43,11 +43,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, never, RoleHar
     return context.text;
   }
 
-  /**
-   * Reviews one part of a change. The model writes each finding into the notebook built here, and the run's value is
-   * those findings. A notebook that a failed model step left empty is no answer of the model, so the review then
-   * gives no result and not an empty one.
-   */
+  /** A notebook that a failed model step left empty gives no result, not an empty one. */
   public async review(request: ReviewerRequest, options: RoleHarnessOptions): Promise<ReviewerRun> {
     const notes = new Notebook({
       entry: reviewerFinding,

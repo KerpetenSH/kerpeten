@@ -47,10 +47,6 @@ afterEach(() => {
   mock.restore();
 });
 
-/**
- * A repository whose branch `main` holds `base` beside its configuration, and whose branch `feature`, which is checked
- * out, adds a line to `src/a.ts` and holds `change`.
- */
 function repo(
   base: Record<string, string | Uint8Array>,
   change: Record<string, string | Uint8Array> = {},
@@ -105,7 +101,6 @@ async function review(
   return { code, out: out.join("\n"), err: err.join("\n"), reviewerCalls: reviewer.calls, judgeCalls: judge.calls };
 }
 
-/** The results of the tool calls a model call carries, as one text. */
 function toolResults(call: { prompt: readonly { role: string }[] } | undefined): string {
   return JSON.stringify((call?.prompt ?? []).filter((message) => message.role === "tool"));
 }
@@ -159,7 +154,7 @@ describe("kerpeten review --dry-run: skills", () => {
     expect(json.err).toContain("configuration taken from the change");
   });
 
-  test("a skill of the base is listed as repo:x in the JSON and in the text, and no model read it", async () => {
+  test("a skill of the base is listed as repo:x in the JSON, in the text and in the reviewer's input, and no model read it", async () => {
     const { dir, target } = repo({ [`${FOLDER}/x/SKILL.md`]: X });
     const json = await review(dir, ["--json"]);
 
@@ -190,7 +185,13 @@ describe("kerpeten review --dry-run: skills", () => {
     expect(json.err).toContain(`INFO "skills listed" command=review skills=1 base=${target}`);
     expect(json.err).not.toContain("skill not listed");
     expect(json.err).not.toContain("not in force");
-    expect(promptText(json.reviewerCalls[0])).not.toContain("How errors are handled.");
+
+    expect(promptText(json.reviewerCalls[0])).toContain(
+      "Skills of the project (as on the branch the change goes into;",
+    );
+
+    expect(promptText(json.reviewerCalls[0])).toContain("repo:x: How errors are handled.");
+    expect(promptText(json.reviewerCalls[0])).not.toContain("Wrap every error.");
 
     const text = await review(dir);
 
@@ -216,7 +217,7 @@ describe("kerpeten review --dry-run: skills", () => {
     ]);
   });
 
-  test("a skill that only the judge reads is reported as read", async () => {
+  test("the judge gets the list of skills, and a skill that only the judge reads is reported as read", async () => {
     const { dir } = repo({ [`${FOLDER}/x/SKILL.md`]: X });
 
     const result = await review(dir, ["--json"], savedFindings([finding]), [
@@ -225,6 +226,8 @@ describe("kerpeten review --dry-run: skills", () => {
     ]);
 
     expect(result.code).toBe(0);
+    expect(promptText(result.judgeCalls[0])).toContain("repo:x: How errors are handled.");
+    expect(promptText(result.judgeCalls[0])).not.toContain("Wrap every error.");
     expect(toolResults(result.judgeCalls[1])).toContain("Wrap every error.");
 
     const printed = JSON.parse(result.out);
@@ -236,7 +239,7 @@ describe("kerpeten review --dry-run: skills", () => {
     ]);
   });
 
-  test("without a skill the JSON has no skills key and the text has no skills line", async () => {
+  test("without a skill the JSON has no skills key, the text has no skills line and no model gets a list", async () => {
     const { dir, target } = repo({});
     const json = await review(dir, ["--json"]);
 
@@ -254,6 +257,12 @@ describe("kerpeten review --dry-run: skills", () => {
 
     expect(json.out).not.toContain("skill");
     expect(json.err).toContain(`INFO "skills listed" command=review skills=0 base=${target}`);
+    expect(json.reviewerCalls.length).toBeGreaterThan(0);
+    expect(json.judgeCalls.length).toBeGreaterThan(0);
+
+    for (const call of [...json.reviewerCalls, ...json.judgeCalls]) {
+      expect(promptText(call)).not.toContain("Skills of the project");
+    }
 
     const text = await review(dir);
 

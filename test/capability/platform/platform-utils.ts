@@ -28,17 +28,14 @@ export const SHA_A = "a".repeat(40);
 export const SHA_B = "b".repeat(40);
 export const SHA_C = "c".repeat(40);
 
-/** The origin remote of the test repositories on GitHub: the project the fake gh answers for. */
 export const GITHUB_ORIGIN = "https://github.com/Acme/Shop.git";
 
-/** The origin remote of the test repositories on GitLab: the project the fake glab answers for. */
 export const GITLAB_ORIGIN = "git@gitlab.com:acme/shop.git";
 
 function quoted(text: string): string {
   return `'${text.replaceAll("'", "'\\''")}'`;
 }
 
-/** Makes `dir` a git repository whose remote `origin` is at `origin`, or one without a remote when none is given. */
 export function originRepo(dir: string, origin?: string): string {
   sh(dir, ["init", "-q", "-b", "main"]);
 
@@ -47,7 +44,6 @@ export function originRepo(dir: string, origin?: string): string {
   return dir;
 }
 
-/** The paths the platform asks gh for, word for word, for the repository `repository`, `Acme/Shop` when none is given. */
 export function ghPaths(number: number, repository = "Acme/Shop"): GhPaths {
   return {
     pull: `repos/${repository}/pulls/${number}`,
@@ -57,10 +53,6 @@ export function ghPaths(number: number, repository = "Acme/Shop"): GhPaths {
   };
 }
 
-/**
- * The paths the platform asks glab for, word for word, for the project `project`, `acme/shop` when none is given: the
- * full path of the project is one encoded segment.
- */
 export function glabPaths(number: number, project = "acme/shop"): GlabPaths {
   const segment = encodeURIComponent(project);
 
@@ -70,12 +62,6 @@ export function glabPaths(number: number, project = "acme/shop"): GlabPaths {
   };
 }
 
-/**
- * Writes a script named `name` into `dir` and returns its path. It appends the arguments of every call to
- * `<name>-calls.txt` and its working directory to `<name>-cwd.txt`, runs `before`, and answers by its last argument,
- * the path, from `answers`; a path it has no answer for ends with 97. It uses only what the shell has built in, so it
- * needs no PATH; an answer that hangs runs `/bin/sleep`.
- */
 export function fakeCli(dir: string, name: CliName, answers: Readonly<Record<string, CliAnswer>>, before = ""): string {
   const cases = Object.entries(answers).map(([path, answer]) =>
     [
@@ -110,16 +96,10 @@ export function fakeCli(dir: string, name: CliName, answers: Readonly<Record<str
   return path;
 }
 
-/** A fake gh in `dir`, see `fakeCli`. */
 export function fakeGh(dir: string, answers: Readonly<Record<string, CliAnswer>>, before = ""): string {
   return fakeCli(dir, "gh", answers, before);
 }
 
-/**
- * A fake gh in `dir` that is a GitHub of its own, see `FakeGitHub`: it keeps what is written to it in a file there, so
- * a later call reads it. Returns the path of the script. The script names the program that runs the tests by its
- * whole path, so it needs no PATH.
- */
 export function fakeGitHub(dir: string, start: FakeGitHubStart = {}): string {
   const state: FakeGitHubState = {
     user: start.user ?? FakeGitHub.USER,
@@ -146,15 +126,10 @@ export function fakeGitHub(dir: string, start: FakeGitHubStart = {}): string {
   return path;
 }
 
-/** What the fake GitHub in `dir` holds now. */
 export function gitHub(dir: string): FakeGitHubState {
   return FakeGitHub.read(dir);
 }
 
-/**
- * Puts the pull request of the fake GitHub in `dir` at the commit `headSha`, as a push does, and with `rules` gives it
- * other rules from now on. What it holds beside that stays.
- */
 export function pushToGitHub(dir: string, headSha: string, rules?: FakeGitHubState["rules"]): void {
   const state = gitHub(dir);
   const pull = JSON.parse(state.pull);
@@ -168,12 +143,10 @@ export function pushToGitHub(dir: string, headSha: string, rules?: FakeGitHubSta
   writeFileSync(join(dir, FakeGitHub.STATE_FILE), JSON.stringify(pushed));
 }
 
-/** The calls of the fake gh in `dir` that wrote, in order: those that were given a body on standard input. */
 export function gitHubWrites(dir: string): FakeGitHubCall[] {
   return gitHub(dir).calls.filter((call) => call.input !== undefined);
 }
 
-/** A file of the diff of a merge request as GitLab lists it: a changed file it shows whole, with `fields` over it. */
 export function diffFile(fields: FakeDiffFields): FakeDiffFile {
   return {
     old_path: "src/a.ts",
@@ -188,11 +161,6 @@ export function diffFile(fields: FakeDiffFields): FakeDiffFile {
   };
 }
 
-/**
- * A fake glab in `dir` that is a GitLab of its own, see `FakeGitLab`: it keeps what is written to it in a file there,
- * so a later call reads it. Returns the path of the script. The script names the program that runs the tests by its
- * whole path, so it needs no PATH.
- */
 export function fakeGitLab(dir: string, start: FakeGitLabStart = {}): string {
   const state: FakeGitLabState = {
     mergeRequest: start.mergeRequest ?? mergeRequestJson(),
@@ -219,25 +187,18 @@ export function fakeGitLab(dir: string, start: FakeGitLabStart = {}): string {
   return path;
 }
 
-/** What the fake GitLab in `dir` holds now. */
 export function gitLab(dir: string): FakeGitLabState {
   return FakeGitLab.read(dir);
 }
 
-/** The notes the fake GitLab in `dir` holds, discussion by discussion. */
 export function gitLabNotes(dir: string): FakeNote[] {
   return gitLab(dir).discussions.flatMap((discussion) => discussion.notes);
 }
 
-/** The calls of the fake glab in `dir` that wrote, in order: those with another method than GET. */
 export function gitLabWrites(dir: string): FakeGitLabCall[] {
   return gitLab(dir).calls.filter((call) => call.args[call.args.indexOf("--method") + 1] !== "GET");
 }
 
-/**
- * Puts the merge request of the fake GitLab in `dir` at the commit `headSha`, as a push does, with `diffs` as the
- * files of its diff from now on, and with `rules` gives it other rules. What it holds beside that stays.
- */
 export function pushToGitLab(
   dir: string,
   headSha: string,
@@ -261,7 +222,6 @@ export function pushToGitLab(
   writeFileSync(join(dir, FakeGitLab.STATE_FILE), JSON.stringify(pushed));
 }
 
-/** A general note of `username` with the text `body`, alone in its discussion, as the fake GitLab keeps one. */
 export function generalNote(id: number, body: string, username: string = FakeGitLab.USER): FakeDiscussion {
   return {
     id: id.toString(16).padStart(40, "0"),
@@ -281,12 +241,10 @@ export function generalNote(id: number, body: string, username: string = FakeGit
   };
 }
 
-/** A fake glab in `dir`, see `fakeCli`. */
 export function fakeGlab(dir: string, answers: Readonly<Record<string, CliAnswer>>, before = ""): string {
   return fakeCli(dir, "glab", answers, before);
 }
 
-/** The arguments of every call the fake `name` in `dir` got, in order. */
 export function cliCalls(dir: string, name: CliName): string[][] {
   const path = join(dir, `${name}-calls.txt`);
 
@@ -298,24 +256,20 @@ export function cliCalls(dir: string, name: CliName): string[][] {
     .map((line) => line.split("|"));
 }
 
-/** The arguments of every call the fake gh in `dir` got, in order. */
 export function ghCalls(dir: string): string[][] {
   return cliCalls(dir, "gh");
 }
 
-/** The arguments of every call the fake glab in `dir` got, in order. */
 export function glabCalls(dir: string): string[][] {
   return cliCalls(dir, "glab");
 }
 
-/** The working directory of every call the fake `name` in `dir` got, in order. */
 export function cliDirs(dir: string, name: CliName): string[] {
   return readFileSync(join(dir, `${name}-cwd.txt`), "utf8")
     .trim()
     .split("\n");
 }
 
-/** The JSON gh prints for a pull request. */
 export function pullJson(fields: PullFields = {}): string {
   const number = fields.number ?? 12;
 
@@ -337,15 +291,10 @@ export function pullJson(fields: PullFields = {}): string {
   });
 }
 
-/** What `gh api --paginate --slurp` prints: one array whose elements are the pages. */
 export function slurped(...pages: readonly (readonly unknown[])[]): string {
   return JSON.stringify(pages);
 }
 
-/**
- * The answers of gh for a pull request that has no comment of any kind: three lists of one empty page. The pull
- * request is the one of `repository`, `Acme/Shop` when none is given.
- */
 export function noComments(number: number, repository?: string): Record<string, CliAnswer> {
   const paths = ghPaths(number, repository);
 
@@ -356,7 +305,6 @@ export function noComments(number: number, repository?: string): Record<string, 
   };
 }
 
-/** The JSON glab prints for a merge request, on one line as `--output ndjson` gives it. */
 export function mergeRequestJson(fields: MergeRequestFields = {}): string {
   const iid = fields.iid ?? 12;
   const sha = fields.sha === undefined ? SHA_A : fields.sha;
@@ -382,20 +330,14 @@ export function mergeRequestJson(fields: MergeRequestFields = {}): string {
   return `${JSON.stringify(answer)}\n`;
 }
 
-/** What `glab api --paginate --output ndjson` prints: one entry per line, the pages one after another. */
 export function jsonLines(...entries: readonly unknown[]): string {
   return entries.map((entry) => `${JSON.stringify(entry)}\n`).join("");
 }
 
-/**
- * The answer of glab for a merge request that has no discussion: a list that prints nothing. The merge request is the
- * one of `project`, `acme/shop` when none is given.
- */
 export function noDiscussions(number: number, project?: string): Record<string, CliAnswer> {
   return { [glabPaths(number, project).discussions]: { stdout: jsonLines() } };
 }
 
-/** The position of a note in the diff as GitLab gives it: on line 7 of the new side of `src/a.ts` when nothing is set. */
 export function position(fields: PositionFields = {}) {
   return {
     base_sha: SHA_B,
@@ -411,7 +353,6 @@ export function position(fields: PositionFields = {}) {
   };
 }
 
-/** A note as GitLab gives it: a comment of ada without a position when nothing is set. */
 export function note(id: number, fields: NoteFields = {}) {
   return {
     id,
@@ -427,7 +368,6 @@ export function note(id: number, fields: NoteFields = {}) {
   };
 }
 
-/** A discussion as GitLab gives it. */
 export function discussion(id: string, ...notes: readonly unknown[]) {
   return { id, individual_note: notes.length === 1, notes };
 }

@@ -20,10 +20,6 @@ const ME = "the-user";
 
 const SUMMARY_REF = "github:issue_comment/900";
 
-/**
- * A repository whose branch `feature` has two commits after `base` on `main`: `first` adds `src/a.ts`, `second`
- * changes it and adds `src/b.ts`. HEAD is `second`.
- */
 function branch(): { repo: string; base: string; first: string; second: string } {
   const repo = tempRepo("kerpeten-scope-");
 
@@ -44,16 +40,10 @@ function branch(): { repo: string; base: string; first: string; second: string }
   return { repo, base, first, second };
 }
 
-/** A summary comment of Kerpeten in the conversation, written by `author`, whose marker names `sha`. */
 function summary(sha: string, author: string | null = ME, ref = SUMMARY_REF): WrittenComment {
   return { kind: "general", mark: summaryCommentMarker(sha).mark, ref, author };
 }
 
-/**
- * Runs the scope flow step for a review of pull request 12 of `repo`, whose base commit on the platform is
- * `baseSha`, with the comments `written` on it and with `login` as the account of the run. Gives what the flow step
- * added or ended with, the reads of the account and the log lines.
- */
 async function scope(
   repo: string,
   baseSha: string,
@@ -104,14 +94,12 @@ async function scope(
   return { added, change: read.change, head, accountReads: choice.accountReads, lines: captured.lines };
 }
 
-/** What the flow step added, when it did not end the review. */
 function reviewed(added: Awaited<ReturnType<typeof scope>>["added"]) {
   if (added instanceof WorkflowEnd) throw new Error("the review ended at the scope flow step");
 
   return added.reviewed;
 }
 
-/** The result the flow step ended the review with. */
 function ended(added: Awaited<ReturnType<typeof scope>>["added"]) {
   if (!(added instanceof WorkflowEnd)) throw new Error("the review did not end at the scope flow step");
 

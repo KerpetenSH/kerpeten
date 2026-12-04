@@ -1,7 +1,4 @@
-/**
- * A git command that did not finish within the time a read of git gets and was stopped. The message names the git
- * command and the limit, never the other arguments, which may hold outside data.
- */
+/** The message names the git command and the limit, never the other arguments, which may hold outside data. */
 export class GitTimeoutError extends Error {
   public readonly timeoutMs: number;
 

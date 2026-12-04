@@ -3,13 +3,6 @@ import { type After, ExitCode, FlowStep, FlowStepBase } from "@kerpetensh/harnes
 import { ReviewSetup } from "../ReviewSetup.ts";
 import type { ReviewFlagStep } from "./ReviewFlagStep.ts";
 
-/**
- * Finds the repository of the review and reads the `.kerpeten.yml` of the change, before any model is called. A
- * repository that cannot be found ends the command with 2. The file of the change is not yet in force: it gives the
- * platform the target workflow reads the merge request from, and the configuration step reads the file of the commit
- * the change goes into, which is the one in force. A file of the change that does not parse is reported there, when
- * the review needs it.
- */
 @FlowStep({
   name: "review-setup",
   description:

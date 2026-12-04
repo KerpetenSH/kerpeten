@@ -8,16 +8,12 @@ import { commit, write } from "../../../capability/git/git-utils.ts";
 import { capturingLogger, log } from "../../../harnesses/harnesses-utils.ts";
 import { mockClient, promptText, savedFindings } from "../../../test-utils.ts";
 import type { LanguageModelV4CallOptions } from "../../../types/mock.ts";
-import { cleanDirs, config, good, repoWithBranch, reviewComponent, scoped } from "../review-utils.ts";
+import { cleanDirs, config, good, repoWithBranch, reviewComponent, skilled } from "../review-utils.ts";
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 const CALL_ID = /"call-\d+"/g;
 
-/**
- * What a model call sends, with the nonce of its data blocks and the ids of the scripted tool calls replaced, so two
- * runs of one request compare equal.
- */
 function sent(call: LanguageModelV4CallOptions | undefined): string {
   const { prompt, tools, toolChoice, maxOutputTokens, responseFormat } = call ?? ({} as LanguageModelV4CallOptions);
 
@@ -31,7 +27,7 @@ afterEach(cleanDirs);
 describe("reviewer flow step", () => {
   test("adds the reviewer's run on the change, with the tools of the permission group", async () => {
     const { repo } = repoWithBranch();
-    const state = await scoped(repo);
+    const state = await skilled(repo);
     const mock = mockClient(savedFindings([good]));
     const captured = capturingLogger();
 
@@ -64,7 +60,7 @@ describe("reviewer flow step", () => {
 
   test("passes the skipped files of the reviewed part to the reviewer, not those of the whole change, and no block when there is none", async () => {
     const { repo } = repoWithBranch();
-    const state = await scoped(repo);
+    const state = await skilled(repo);
     const script = savedFindings([]);
     const none = mockClient(script);
     const some = mockClient(script);
@@ -94,7 +90,7 @@ describe("reviewer flow step", () => {
 
   test("the tool limit of the config makes the run partial", async () => {
     const { repo } = repoWithBranch();
-    const state = await scoped(repo);
+    const state = await skilled(repo);
 
     const mock = mockClient([
       {
@@ -118,7 +114,7 @@ describe("reviewer flow step", () => {
 
   test("a review of one group sends the model exactly the request the reviewer harness gets for the whole diff, as before the split", async () => {
     const { repo } = repoWithBranch();
-    const state = await scoped(repo);
+    const state = await skilled(repo);
     const script = savedFindings([good]);
     const viaStep = mockClient(script);
     const direct = mockClient(script);
@@ -165,7 +161,7 @@ describe("reviewer flow step", () => {
     write(repo, { "test/a.test.ts": 'test("div", () => {});\n' });
     commit(repo, "test div");
 
-    const state = await scoped(repo);
+    const state = await skilled(repo);
     const tested = { ...good, file: "test/a.test.ts", start_line: 1, end_line: 1 };
 
     const mock = mockClient([...savedFindings([good]), ...savedFindings([tested])]);

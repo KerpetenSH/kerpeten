@@ -11,23 +11,6 @@ import { isOwnComment, mergeRequestReadError } from "../review-utils.ts";
 import type { ReviewedMergeRequest } from "../types/review-workflow.ts";
 import type { ChangeStep } from "./ChangeStep.ts";
 
-/**
- * Reads the comments that are already on the merge request and keeps the ones Kerpeten wrote, so the comment plan
- * knows which findings are written. A comment is Kerpeten's by the hidden marker that ends its text, never by its
- * author: a local run writes from the user's own account. The author is kept beside the marker all the same, because
- * the last reviewed commit is read only from a summary comment the account of the run wrote.
- *
- * It runs after the change is read and before the reviewer, so the cheap checks of the working copy come first and a
- * platform that cannot give the comments stops the review before any model is called. The platform is the one the
- * run's platform choice gives, the same the merge request was read from. When the comments could not all be read, the
- * review cannot tell what is written and would write it twice, so it stops with a platform error, in the words of the
- * platform. A review of no merge request reads nothing and chooses no platform.
- *
- * A review that is to write asks the writer of the platform here whether anything stands in the way of its comments
- * as things are, such as drafts of the account that a publish of the review's comments would publish with them. When
- * something does, the review ends as a wrong input with what the writer says, before any model is called: the user
- * can put it right. A dry run writes nothing and asks nothing.
- */
 @FlowStep({
   name: "written-comments",
   description:
@@ -65,7 +48,6 @@ export class WrittenCommentStep extends FlowStepBase {
     return { written };
   }
 
-  /** Ends the review as a wrong input when the writer of the platform says that nothing can be written as things are. */
   private async assertWritable(mergeRequest: ReviewedMergeRequest): Promise<void> {
     const { number } = mergeRequest;
     let blocked: string | undefined;

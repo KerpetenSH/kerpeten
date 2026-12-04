@@ -21,45 +21,6 @@ import type {
 } from "../types/review-workflow.ts";
 import type { WrittenCommentStep } from "./WrittenCommentStep.ts";
 
-/**
- * Chooses which part of the change the run reviews. The first review of a merge request covers its whole change. A
- * later one covers only the commits after the last reviewed commit, and `--full` asks for the whole change again. A
- * review of no merge request always covers the whole change.
- *
- * The last reviewed commit is the one the hidden marker of the summary comment names. It is kept nowhere else, so a
- * merge request whose summary comment was deleted is reviewed as a whole. Only a summary comment the account of the
- * run wrote counts: anybody can write a comment that ends with a marker, and such a comment must never make a review
- * skip commits. So the account is read from the platform, and the first summary comment in read order whose author it
- * is, compared without regard to case, gives the commit. The account is read only when a summary comment is there,
- * after the checks of the working copy and before any model is called. The platform says what the account is: inside
- * GitHub Actions the token of the workflow cannot read its account, and the GitHub platform names it
- * `github-actions[bot]` there, so such a job gets incremental reviews too.
- *
- * The rules, in this order:
- *
- * 1. No merge request, or `--full`: the whole change.
- * 2. No summary comment of Kerpeten: the whole change, because it is the first review.
- * 3. The account cannot be read: the whole change, with `account_unknown`.
- * 4. No summary comment of that account: the whole change, with `other_account`.
- * 5. The last reviewed commit is the head commit: nothing is new, and the review ends here with an empty result. No
- *    model is called and nothing is written, so the summary comment stays as it is.
- * 6. It is the base of the change: the last run was not whole, so the whole change, with `not_whole`.
- * 7. It is not in the local repository: the whole change, with `commit_missing`. Nothing is fetched.
- * 8. It is no ancestor of the head commit: the whole change, with `not_ancestor`.
- * 9. The merge base of the merge request's base and that commit is not the base of the change: the base branch was
- *    merged into the branch since, so the whole change, with `base_moved`.
- * 10. Otherwise the commits after it: the diff from that commit to the head commit, without its mechanical files, as
- *     the change filter leaves it. A diff with no file left to review ends the review with an empty result, before any
- *     model call.
- *
- * What the flow step adds is of the reviewed range. A review of the whole change keeps the files and the skipped files
- * of the change. An incremental review has the files the commits after the last reviewed one changed, and the skipped
- * files among them: a mechanical file that only an earlier commit changed is not named again. A review with nothing
- * new has neither. The judge and the lines a comment can sit on still take the diff of the whole change.
- *
- * A fallback to the whole change is never silent: its reason is in the scope of the result, which the command prints,
- * and in the log.
- */
 @FlowStep({
   name: "review-scope",
   description:
@@ -169,11 +130,6 @@ export class ReviewScopeStep extends FlowStepBase {
     return { reviewed };
   }
 
-  /**
-   * The scope of a review of a merge request that has the summary comments `summaries`: the commits after the last
-   * reviewed commit, or the whole change with the reason why not. The last reviewed commit is the head commit when
-   * nothing is new.
-   */
   private async sinceLastReview(
     change: ReviewChange,
     mergeRequest: ReviewedMergeRequest,
@@ -207,10 +163,6 @@ export class ReviewScopeStep extends FlowStepBase {
     return { kind: "incremental", fromSha: last };
   }
 
-  /**
-   * The account the review runs as, or `undefined` when the read failed. A failed read is logged with what the
-   * platform said.
-   */
   private async account(log: Logger): Promise<string | undefined> {
     try {
       return await this.platforms.account();
@@ -223,10 +175,7 @@ export class ReviewScopeStep extends FlowStepBase {
     }
   }
 
-  /**
-   * The merge base of the merge request's base commit and the last reviewed commit, or `undefined` when git names
-   * none, which is a base that moved as well. A git that failed or did not finish is thrown as it is.
-   */
+  /** `undefined` when git names no merge base; a git that failed or did not finish is thrown as it is. */
   private async baseOf(mergeRequestBase: string, last: string, log: Logger): Promise<string | undefined> {
     try {
       return await this.git.mergeBase(mergeRequestBase, last);

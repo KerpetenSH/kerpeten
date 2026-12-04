@@ -1,14 +1,9 @@
 import { commit, sh, tempRepo, write } from "../git/git-utils.ts";
 
-/** The text of a `SKILL.md` with the frontmatter `name` and `description` and the body `body`. */
 export function skillText(name: string, description: string, body = "Follow the steps.\n"): string {
   return `---\nname: ${name}\ndescription: ${description}\n---\n${body}`;
 }
 
-/**
- * A repository whose branch `main` holds `base` and whose branch `feature`, which is checked out, holds `change` on
- * top of it. `target` is the commit of `main`, the one the change goes into.
- */
 export function skillRepo(
   base: Record<string, string | Uint8Array>,
   change: Record<string, string | Uint8Array> = {},

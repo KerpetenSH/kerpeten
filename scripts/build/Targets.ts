@@ -1,6 +1,5 @@
 import type { Target } from "./types/build.ts";
 
-/** The platforms a standalone binary is built for. */
 export class Targets {
   public static readonly ALL: readonly Target[] = ["linux-x64", "linux-arm64", "darwin-arm64"];
 

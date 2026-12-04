@@ -1,9 +1,5 @@
 import type { HarnessLogFields, HarnessLogger } from "@kerpetensh/harness-kit";
 
-/**
- * The log of one judge call. It adds the number of the finding to every line, so the lines of calls that run at the
- * same time can be told apart.
- */
 export class FindingLog implements HarnessLogger {
   private readonly log: HarnessLogger;
   private readonly finding: number;

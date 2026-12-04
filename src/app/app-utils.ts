@@ -36,11 +36,7 @@ export async function runKerpeten(
   }
 }
 
-/**
- * Builds the container from the given components, takes the CLI from it and starts it; a start hook that fails
- * throws its own error, without the container's `StartHookError` around it. After the start only the kit's run build
- * resolves from the container: run components, once per run, and the singletons they take with `@Use`.
- */
+/** A start hook that fails throws its own error, not the container's `StartHookError`. */
 export async function startKerpeten(options: CliOptions, components: readonly Class[]): Promise<StartedApp> {
   const app = await HarnessApplication.create({
     components,

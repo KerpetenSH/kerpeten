@@ -1,17 +1,6 @@
 import type { GitLabDiffLine } from "./types/gitlab.ts";
 
-/**
- * The lines of one file that GitLab shows in the diff of a merge request, on the new side: read from the `diff` text
- * GitLab gives for the file, which is its hunks, each from its `@@` line on. For a line of the file as the change
- * leaves it, it says whether the change added the line or left it as it was, and for a line it left, the number the
- * line had before. GitLab places a comment on an added line by its new number alone, and on an unchanged line only
- * with both numbers, so the old number has to come from the same diff GitLab places the comment in.
- *
- * A line that is in no hunk is not known here: its old number cannot be read from the text. A file without a hunk,
- * as one that was only renamed, has no line at all. A line inside a hunk that is none of an added, a removed or an
- * unchanged line makes the text unreadable: the constructor throws a `RangeError`, because line numbers counted past such a line
- * would be wrong.
- */
+/** A hunk line that cannot be read makes the constructor throw a `RangeError`. */
 export class GitLabDiffLines {
   private static readonly HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
@@ -19,7 +8,6 @@ export class GitLabDiffLines {
 
   private readonly lines: ReadonlyMap<number, GitLabDiffLine>;
 
-  /** The lines of the file whose diff is `diff`. */
   public constructor(diff: string) {
     const lines = new Map<number, GitLabDiffLine>();
     let oldLine = 0;
@@ -70,7 +58,6 @@ export class GitLabDiffLines {
     this.lines = lines;
   }
 
-  /** Whether the diff shows no line of the file as the change leaves it. */
   public get empty(): boolean {
     return this.lines.size === 0;
   }

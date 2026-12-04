@@ -15,7 +15,6 @@ import type { RipgrepOutcome, RipgrepQuery } from "./types/repo.ts";
 export class RipgrepSearch extends ProcessCapability {
   public static readonly COMMAND = "rg";
 
-  /** The PATH ripgrep is searched on when the environment has none. */
   public static readonly FALLBACK_PATH = "/usr/bin:/bin";
 
   @Use(RepoJail)
@@ -27,7 +26,6 @@ export class RipgrepSearch extends ProcessCapability {
   @RunValue("pathEnv")
   private readonly pathEnv!: string;
 
-  /** Whether ripgrep is found on `pathEnv`, the PATH a review gives it; nothing is run. */
   private rgArgs(query: RipgrepQuery): string[] {
     return [
       "--no-config",

@@ -6,10 +6,6 @@ import { GitRoot } from "../../../capability/git/GitRoot.ts";
 import { GitTimeoutError } from "../../../capability/git/GitTimeoutError.ts";
 import { errorMessage } from "../../../text/text-utils.ts";
 
-/**
- * Finds the root of the git repository around the working directory; a repository with a `.kerpeten.yml` ends init. A
- * git that does not finish in its time is no mistake of the user: its error is thrown, and the command reports it.
- */
 @FlowStep({
   name: "init-target",
   description:

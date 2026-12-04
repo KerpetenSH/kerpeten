@@ -1,20 +1,7 @@
 import { terminalLine } from "../../text/text-utils.ts";
 import { PlatformError } from "./PlatformError.ts";
 
-/**
- * The project a git remote names: the host of the platform and the path of the project there, read from the URL of
- * the remote. This is the one place that reads such a URL.
- *
- * It reads a URL with a scheme (`https://`, `ssh://`, `git://`), the `git@host:path` form, and git's remote helper
- * form `<helper>::<address>` when the address is itself a URL with a host. The host is in lowercase, without user and
- * without port: the tools of the platforms take a host name only. The path is without the slashes around it and
- * without one `.git` at its end.
- *
- * The URL is outside data and its parts become arguments of a tool. So a host is letters, digits, `.` and `-`, and a
- * path is names of letters, digits, `.`, `_` and `-` joined by `/`, none of them `.` or `..`; anything else, and a
- * URL with a query or a fragment, is a `PlatformError` that shows the host and the path and never a password. The
- * path is checked as it is written in the URL, not as a URL parser would rewrite it.
- */
+/** Anything but a plain host name and path throws a `PlatformError`, which never shows a password. */
 export class RemoteProject {
   private static readonly NEEDS =
     "a review of a pull request or merge request reads it from the project of the origin remote, so the remote must be the address of a project on GitHub or GitLab";
@@ -40,7 +27,6 @@ export class RemoteProject {
   public readonly host: string;
   public readonly path: string;
 
-  /** The project the remote URL `url` names; a URL that names none throws a `PlatformError`. */
   public constructor(url: string) {
     const [host, path] = this.read(url);
 
@@ -48,7 +34,6 @@ export class RemoteProject {
     this.path = path;
   }
 
-  /** The host and the path of the project the remote URL `url` names. */
   private read(url: string): readonly [string, string] {
     const helper = RemoteProject.HELPER.exec(url);
     const address = helper === null ? url : (helper[2] ?? "");
@@ -76,7 +61,6 @@ export class RemoteProject {
     return this.checked(host, path);
   }
 
-  /** Whether the text has a space or an ASCII control character in it. */
   private hasBlank(text: string): boolean {
     for (let at = 0; at < text.length; at++) {
       const code = text.charCodeAt(at);
@@ -143,22 +127,18 @@ export class RemoteProject {
     return JSON.stringify(terminalLine(text).slice(0, RemoteProject.SHOWN_CHARS));
   }
 
-  /** The project as a message shows it: `<host>/<path>`. */
   public get name(): string {
     return `${this.host}/${this.path}`;
   }
 
-  /** The names the path is made of: the owner and the repository on GitHub, the groups and the project on GitLab. */
   public get names(): readonly string[] {
     return this.path.split("/");
   }
 
-  /** The path as one segment of a URL path, as GitLab's API takes a project. */
   public get segment(): string {
     return encodeURIComponent(this.path);
   }
 
-  /** Whether `path` is the path of this project; the platforms do not tell upper from lower case in a path. */
   public is(path: string): boolean {
     return path.toLowerCase() === this.path.toLowerCase();
   }

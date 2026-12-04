@@ -15,15 +15,6 @@ import { ChangeFilter } from "../../../layer/change/ChangeFilter.ts";
 import { emptyReport } from "../review-utils.ts";
 import type { ReportBasis, ReviewChange, ReviewInput } from "../types/review-workflow.ts";
 
-/**
- * Reads the change between the merge base and the run's HEAD, the known findings of the context file and the extra
- * context. The change filter takes the mechanical files out of the diff: the review is of the files that are left, and
- * the result names the skipped ones. A change with no file left, an empty diff among them, ends the review.
- *
- * The two commits of the change come from the target workflow, which also checked that HEAD is the last commit of
- * the merge request of a review of one. The reviewer gets the title and the description of the merge request; the
- * commit messages stand in for an empty description.
- */
 @FlowStep({
   name: "change",
   description:

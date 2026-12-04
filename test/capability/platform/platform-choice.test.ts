@@ -31,7 +31,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A repository whose remote `origin` has the URL `origin`, or no remote at all when none is given. */
 function repo(origin?: string): string {
   const dir = tempRepo("kerpeten-platform-choice-");
 
@@ -42,7 +41,6 @@ function repo(origin?: string): string {
   return dir;
 }
 
-/** The platform choice of a new run in `dir` whose run value `platform`, the key of the change's configuration, names `platform`, or names none. */
 function choice(dir: string, platform?: "github" | "gitlab"): Promise<PlatformChoice> {
   return runComponent(PlatformChoice, { repo: dir, platform });
 }

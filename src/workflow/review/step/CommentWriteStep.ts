@@ -13,69 +13,6 @@ import { configNotice, isOwnComment, judgedNothing, reviewedCommits, summaryComm
 import type { CommentWrite, ReviewedMergeRequest } from "../types/review-workflow.ts";
 import type { CommentPlanStep } from "./CommentPlanStep.ts";
 
-/**
- * Writes the planned comments to the merge request, as the last flow step of a review, through the writer the run's
- * platform choice gives. With `--dry-run`, and for a review that has no plan, it writes nothing and asks for no
- * writer.
- *
- * The order is fixed:
- *
- * 1. The line comments go to the platform in one write. Each comes back written with its ref, refused, or failed.
- *    The writer is told how to know a comment of Kerpeten, because a platform can hold comments of the account that
- *    are not the review's and that the write must leave alone.
- * 2. The plan is made final from that, by the comment planner: a refused finding goes to the summary, a failed one is
- *    stored, and the summary text is written again so that it says what is really on the merge request, the count of
- *    the findings whose write failed among it.
- * 3. The summary comment is written last. There is one per merge request: when the comments read at the start hold a
- *    summary comment of Kerpeten, known by its marker, that one gets the new text, otherwise one is made. A review
- *    without findings writes it too. When it cannot be written, its findings are stored; so is a finding the summary
- *    text leaves out because the comment would be too long. Which comments are summary comments is what
- *    `summaryComments` says, for this flow step and for the one that reads the last reviewed commit.
- *
- * A comment is Kerpeten's by its marker, never by its author, so the summary comment that is there may be one this
- * account cannot change: it was written from another account, and the platform lets only some accounts change the
- * comments of others. No author is read here to find that out. The platform's answer says it: when it refuses the
- * update of a summary comment, or the comment is gone, the next summary comment is tried, and when none is left a new
- * one is made. Each such comment is logged as a warning. So the summary is written, and the merge request then holds
- * a summary comment per account that cannot change the other's.
- *
- * A comment that cannot be written does not stop the others. Each is logged and gives one line of `failures`, which
- * the command reports and ends with 1 for. A second run writes no line comment twice, because the comments of the
- * first are known by their markers.
- *
- * The rule for a failure is about findings, not about calls: a finding whose text the plan was to write, on its lines
- * or in the summary, and whose text is in no written comment at the end, is a failure of the write, whatever took it
- * there. So a refused line comment is no failure while its finding is in the written summary; it is one when the
- * summary fails, which the line of the summary says, and when the summary is too long to hold the finding, which
- * gets a line of its own. A finding the summary showed in the plan and that a finding joining it pushed out is one
- * too. A finding the plan itself already left out of the summary for its length is none: the plan never was to write
- * it, and the summary says how many it leaves out.
- *
- * A review that ended in an error writes nothing: an error thrown before this flow step ends the workflow, and a
- * review whose reviewer gave no result or that the ChatGPT plan stopped has no plan to write. Neither has a review
- * whose judge could not judge any of its findings. Such a review ran to its end and its findings are printed, but no
- * comment stands for them, so it gives one line of `failures` that says so. A review the ChatGPT plan stopped gives
- * none: the command ends it with the plan's error.
- *
- * The merge request can get a new commit while the review runs. So the merge request is read once more right before
- * the first write, and when its last commit is no longer the reviewed one, or it cannot be read, nothing is written,
- * every finding that was to be written is stored, and one line of `failures` says so. A limit: between that read and
- * the writes a commit can still arrive, and the comments are then written for the commit before it. The line
- * comments are sent with the reviewed commit, and the text of the summary names it.
- *
- * The summary comment always shows the latest run that wrote, and only that run's findings: the summary of an
- * incremental run lists what it found in the commits after the last reviewed one, and says so. The line comments of
- * earlier runs stay. The marker of the summary is the one place the last reviewed commit is kept. A run that was whole
- * moves it to the reviewed commit. A run that was not, because a limit ended it early, the judge could not judge a
- * finding or a line comment failed to be written, leaves it at the commit the run started from, the base of the
- * change for a full review, so the next run reviews that part again and does not skip what this run missed. A run
- * that writes nothing leaves the summary, and with it the last reviewed commit, as they are.
- *
- * Runs of one merge request are not kept apart. The comments that are there are read at the start of a run, before
- * the models are called, and nothing is locked: two runs that overlap can both write the line comment of a finding
- * and can both make a summary comment. Nothing is lost by it. A later run takes both line comments as written, updates
- * the first summary comment and logs a warning that names the other.
- */
 @FlowStep({
   name: "comment-write",
   description:
@@ -88,7 +25,6 @@ export class CommentWriteStep extends FlowStepBase {
   @Use(PlatformChoice)
   private readonly platforms!: PlatformChoice;
 
-  /** A planned line comment as the platform takes it, with the marker that ends its text. */
   private lineComment(comment: LineComment): PlatformLineComment {
     const { file, startLine, endLine, body } = comment;
     const marker = readCommentMarker(body);
@@ -107,9 +43,8 @@ export class CommentWriteStep extends FlowStepBase {
   }
 
   /**
-   * One line for each finding that a written summary leaves out for its length although the plan was to write it:
-   * `meant` says for every finding whether the plan was, `listed` is the plan the summary was written from and
-   * `final` the plan after it. A finding that was to have a line comment got there because the platform refused it.
+   * `meant` says for each finding whether the plan was to write it, `listed` is the plan the summary was written from
+   * and `final` the plan after it.
    */
   private leftOut(planned: CommentPlan, meant: readonly boolean[], listed: CommentPlan, final: CommentPlan) {
     return final.findings.flatMap((finding, index) => {
@@ -130,7 +65,6 @@ export class CommentWriteStep extends FlowStepBase {
     });
   }
 
-  /** Why a review whose judge could not judge any of its `count` findings wrote no comment. */
   private unjudged(count: number): string {
     return count === 1
       ? "the judge could not judge the 1 finding; the output shows it with its judge_error"
@@ -245,10 +179,6 @@ export class CommentWriteStep extends FlowStepBase {
     return { commentWrite };
   }
 
-  /**
-   * The result of a run that was to write and wrote no comment at all, for the reason `why`, which is logged. `plan`
-   * is the plan of the run with every finding it was to write stored, when the run had a plan.
-   */
   private nothingWritten(log: Logger, why: string, plan?: CommentPlan) {
     const error = `no comment was written: ${why}`;
     const commentWrite: CommentWrite = { plan, failures: [error] };
@@ -258,10 +188,7 @@ export class CommentWriteStep extends FlowStepBase {
     return { commentWrite };
   }
 
-  /**
-   * Reads the merge request once more and says why nothing may be written to it now: its last commit is no longer
-   * `headSha`, the reviewed one, or it cannot be read. `undefined` when it is still at the reviewed commit.
-   */
+  /** Why nothing may be written to the merge request now, or `undefined` when its last commit is still `headSha`. */
   private async moved(mergeRequest: ReviewedMergeRequest, headSha: string): Promise<string | undefined> {
     const { number } = mergeRequest;
     const { noun } = platformWords(mergeRequest.kind);
@@ -280,11 +207,6 @@ export class CommentWriteStep extends FlowStepBase {
     }
   }
 
-  /**
-   * Writes the summary comment with the text `body`: updates the first of `summaries`, the summary comments that are
-   * on the merge request, that the platform lets this account change, and makes a new one when there is none or none
-   * can be changed. A comment the platform refuses to change is logged and left as it is.
-   */
   private async writeSummary(
     writer: PlatformWriter,
     number: number,

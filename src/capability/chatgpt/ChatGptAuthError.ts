@@ -1,4 +1,4 @@
-/** A ChatGPT sign-in problem whose message says what to do. It never holds a token or an authorization code. */
+/** It never holds a token or an authorization code. */
 export class ChatGptAuthError extends Error {
   public constructor(message: string) {
     super(message);

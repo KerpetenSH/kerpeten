@@ -2,7 +2,6 @@ import { type After, type CommandArgs, UsageError, Workflow, WorkflowBase } from
 import { AuthStep } from "./step/AuthStep.ts";
 import type { AuthAction, AuthInput } from "./types/auth.ts";
 
-/** The `auth` command: the ChatGPT sign-in on this machine, by the action word the command line starts with. */
 @Workflow({
   name: "auth",
   description:

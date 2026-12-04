@@ -15,23 +15,6 @@ import {
 import type { GitHubIssueComment, GitHubPullRequest, GitHubReview, GitHubReviewComment } from "./types/github.ts";
 import type { MergeRequest, Platform, PlatformComment, PlatformComments, PlatformSide } from "./types/platform.ts";
 
-/**
- * GitHub behind the `Platform` interface: reads a pull request and its comments with `gh api` in the run's repository,
- * so the sign-in is the one of the GitHub CLI and Kerpeten holds no GitHub token. It also reads the login of the
- * account of that sign-in, which the `Platform` interface does not ask for. How gh is started, and for which
- * repository, is what `GitHubCli` says: the repository of the `origin` remote, named in every call, so the pull
- * request of another repository with the same number is never read. The answer is checked to be of that repository
- * all the same.
- *
- * `gh api` can do whatever the sign-in can. So every public method is typed and builds its own arguments, each call is
- * a GET, and no method takes arguments from its caller. This class only reads: it has no call that writes, and the
- * capability that writes comments is another one, which a review that only shows its plan never calls. The capability
- * declares no permission, so no tool of a model can take it. What it reads is outside data: nothing of it is run.
- *
- * Every read has a budget, `PlatformLimits`: the bytes gh may print and the time it may take. A read that reaches
- * either is stopped. For the pull request that is an error; for a list of comments the result is incomplete and says
- * which limit stopped it.
- */
 @Capability({
   name: "github-platform",
   description:
@@ -45,10 +28,8 @@ export class GitHubPlatform extends GitHubCli implements Platform {
 
   private static readonly ACCOUNT = "user";
 
-  /** The variable GitHub Actions sets to `true` in every job it runs. */
   public static readonly ACTIONS_VARIABLE = "GITHUB_ACTIONS";
 
-  /** The login GitHub names as the author of what a job writes with the token of its workflow. */
   public static readonly ACTIONS_ACCOUNT = "github-actions[bot]";
 
   private static readonly FORBIDDEN = "HTTP 403";
@@ -81,12 +62,6 @@ export class GitHubPlatform extends GitHubCli implements Platform {
     return url.host.toLowerCase();
   }
 
-  /**
-   * A review comment in the platform's words. Its lines are the ones gh gives for the pull request as it is now, and
-   * the ones the comment was written on when it is outdated; `commit` is the head commit of that state. The lines
-   * count on the side of the comment's last line. A comment whose first line is on the other side gives its last
-   * line alone. A comment on a whole file has no lines and no side, whatever line gh names for it.
-   */
   private lineComment(comment: GitHubReviewComment): PlatformComment {
     const current = comment.line ?? undefined;
     const end = current ?? comment.original_line ?? undefined;
@@ -141,10 +116,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
     };
   }
 
-  /**
-   * The pull request `number` of the repository of the `origin` remote. A read that fails throws a `PlatformError`,
-   * and so does an answer that is not the pull request asked for or not of that repository.
-   */
+  /** A failed read, or an answer for another pull request or repository, throws a `PlatformError`. */
   public async mergeRequest(number: number): Promise<MergeRequest> {
     this.assertNumber(number);
 
@@ -199,17 +171,8 @@ export class GitHubPlatform extends GitHubCli implements Platform {
   }
 
   /**
-   * The login of the account gh is signed in with on the host of the `origin` remote: the account a review writes its
-   * comments from, and the author GitHub names for them. One GET of `user`. A read that fails throws a
-   * `PlatformError`, and so does an answer without a login. The login is outside data.
-   *
-   * A token that stands for no user cannot read its account: GitHub refuses the read with HTTP 403. The token GitHub
-   * gives a job of GitHub Actions is such a token, and what it writes has the author `github-actions[bot]`. So when
-   * the read is refused with HTTP 403 and the run is inside GitHub Actions, which the variable `GITHUB_ACTIONS` says
-   * with `true`, that login is the account, and a warning in the log says that it was taken and not read. The name is
-   * a guess that cannot do harm: a job that runs with the token of another app writes under another name, finds no
-   * comment of `github-actions[bot]`, and is treated as an account that wrote none. Only this one case takes the
-   * name. Any other failure inside GitHub Actions, and HTTP 403 outside it, is the error it was.
+   * The login gh is signed in with. Inside GitHub Actions a read refused with HTTP 403 gives `github-actions[bot]` with
+   * a warning; any other failure throws a `PlatformError`.
    */
   public async account(): Promise<string> {
     const project = await this.repository();
@@ -255,13 +218,8 @@ export class GitHubPlatform extends GitHubCli implements Platform {
   }
 
   /**
-   * The comments of pull request `number`: the comments on lines, then the bodies of the reviews, which are general
-   * comments, then the comments of the conversation. Each of the three lists is read to its last page. A list
-   * that gh did not read to its end, or whose entries cannot all be read, makes the result incomplete: it holds what
-   * was read, and `problems` names the list. So does a list that is larger than the byte limit of a read or takes
-   * longer than its time limit: the entries of the pages that stand whole before the stop are kept. A missing gh, a
-   * missing sign-in, an unknown pull request and an `origin` remote that names no GitHub repository throw a
-   * `PlatformError`, because then nothing can be read.
+   * The line comments, the review bodies and the conversation comments of pull request `number`. A list that cannot be
+   * read whole makes the result incomplete; a failure that reads nothing throws a `PlatformError`.
    */
   public async comments(number: number): Promise<PlatformComments> {
     this.assertNumber(number);

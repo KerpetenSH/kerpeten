@@ -5,11 +5,6 @@ import type { Instances } from "../app/types/app.ts";
 import { safeJson } from "../text/text-utils.ts";
 import type { LogFields, LoggerOptions, LogLevel, LogValue } from "./types/log.ts";
 
-/**
- * Writes log lines of a level and above. The container builds the program's logger, which writes to the error stream
- * of the kit's `Io` at the level `KERPETEN_LOG_LEVEL` names, `info` when it names none. A logger built by hand takes
- * its options; `child` adds fields to every line.
- */
 @Service("kerpeten:logger")
 export class Logger {
   private static readonly RANK: Readonly<Record<LogLevel, number>> = { debug: 10, info: 20, warn: 30, error: 40 };

@@ -1,21 +1,5 @@
 import type { CommentMark } from "./types/comment.ts";
 
-/**
- * The hidden marker that ends every comment Kerpeten writes: an HTML comment, so a reader of the merge request does
- * not see it. It writes a marker; `readCommentMarker` reads it back from the text of a comment.
- *
- * A line comment ends with `<!-- kerpeten:finding v1 head=<commit> file=<path> lines=<start>-<end> -->`, the summary
- * comment with `<!-- kerpeten:summary v1 head=<commit> -->`. The commit is 40 hex characters. In a line comment it is
- * the commit the review was of. In the summary comment it is the last reviewed commit of the merge request, which the
- * next run reads to review only what came after it: the commit a whole run was of, and the commit a run that was not
- * whole started from, so that the next run does not skip what that run missed. It is the one place the last reviewed
- * commit is kept. The path is written as base64url of its UTF-8 bytes, so no character of a path can end the HTML
- * comment or add a field, and the reader gets the exact path back.
- *
- * The reader takes a marker only as the last line of the text that is not empty, and only when the whole line fits
- * the pattern. A marker anywhere else in the text, one of another version and one that is not written the one way the
- * writer writes it are no marker.
- */
 export class CommentMarker {
   public static readonly VERSION = 1;
 
@@ -36,8 +20,8 @@ export class CommentMarker {
   public readonly mark: CommentMark;
 
   /**
-   * The marker that holds `mark`. A commit that is not 40 hex characters, an empty path or one that is not well formed,
-   * and lines that are not a range from 1 to `MAX_LINE` are refused.
+   * Throws when the commit is not 40 hex characters, the path is empty or not well formed, or the lines are not a range
+   * from 1 to `MAX_LINE`.
    */
   public constructor(mark: CommentMark) {
     this.assertSha(mark.headSha);
@@ -55,7 +39,6 @@ export class CommentMarker {
     this.mark = mark;
   }
 
-  /** The marker as the one line that ends a comment. */
   public line(): string {
     const { mark } = this;
 

@@ -12,7 +12,6 @@ import { cleanDirs, repoWithBranch, reviewComponent } from "../review-utils.ts";
 
 afterEach(cleanDirs);
 
-/** What the target flow step adds for a review of `repo` with `base` and `mergeRequest`. */
 async function targetOf(
   repo: string,
   base?: string,

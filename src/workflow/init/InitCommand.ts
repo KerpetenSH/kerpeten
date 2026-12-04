@@ -5,11 +5,7 @@ import { InitQuestionStep } from "./step/InitQuestionStep.ts";
 import { InitTargetStep } from "./step/InitTargetStep.ts";
 import { InitWriteStep } from "./step/InitWriteStep.ts";
 
-/**
- * The `init` command: asks for the models and the comment language, writes `.kerpeten.yml` to the root of the git
- * repository and checks the setup. It ends with 0 once the file is written, also when the check finds something
- * missing; an error that ends it before is reported and ends it with 1.
- */
+/** Ends with 0 once `.kerpeten.yml` is written, also when the setup check finds something missing. */
 @Workflow({
   name: "init",
   description:

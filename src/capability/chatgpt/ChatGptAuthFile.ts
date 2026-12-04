@@ -29,10 +29,7 @@ export class ChatGptAuthFile extends CapabilityBase {
 
   private foundPath: string | undefined;
 
-  /**
-   * The path of `auth.json`, worked out from the environment on first use, so that building the file reads neither the
-   * environment nor the file system. Throws a `ChatGptAuthError` when the path lies inside a git work tree.
-   */
+  /** Throws a `ChatGptAuthError` when the path lies inside a git work tree. */
   public get path(): string {
     this.foundPath ??= authFilePath(this.env);
 
@@ -66,7 +63,6 @@ export class ChatGptAuthFile extends CapabilityBase {
     return parsed.data;
   }
 
-  /** Writes the record atomically: a new owner-only file in the same directory, then a rename over the old one. */
   public write(record: AuthRecord): void {
     const dir = dirname(this.path);
 
@@ -93,7 +89,6 @@ export class ChatGptAuthFile extends CapabilityBase {
     renameSync(temp, this.path);
   }
 
-  /** Removes the tokens and keeps the registration, as the sign-out guide asks. */
   public clearTokens(record: AuthRecord): AuthRecord {
     const { tokens: _tokens, ...rest } = record;
 

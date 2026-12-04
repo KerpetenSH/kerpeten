@@ -62,10 +62,6 @@ const OPEN = [...SANDBOXED.filter((component) => component !== RepoJail), OpenJa
 let box: Sandbox;
 let tools: Session;
 
-/**
- * A run over the sandbox: its tracked paths walked from the disk unless given, ripgrep, the search time limit and the
- * clock as in production unless given. The search timer is the container's one, so the latest run sets it.
- */
 async function runOf(options: SessionOptions = {}, grant: PermissionGrant = ALL, components = SANDBOXED): Promise<Run> {
   const repo = options.repo ?? box.repo;
 

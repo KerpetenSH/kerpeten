@@ -46,7 +46,6 @@ function platformSource(file: string): string {
   return readFileSync(join(root, PLATFORM, file), "utf8");
 }
 
-/** The names of the methods a class of the platform folder declares `public`, sorted. */
 function published(capability: { readonly prototype: object }, file: string): string[] {
   const own = Object.getOwnPropertyNames(capability.prototype).filter((name) => name !== "constructor");
   const source = platformSource(file);
@@ -89,7 +88,6 @@ test("no workflow names a platform capability: the flow steps take the platform 
   }
 });
 
-/** Every class the tools of the harnesses take with `@Use`, and what those take in turn. */
 function reachedByTools(): Set<object> {
   const reached = new Set<object>();
   const open: object[] = Harnesses.ALL.flatMap((harness) => [...harnessSpec(harness).tools]);

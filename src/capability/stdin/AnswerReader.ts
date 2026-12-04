@@ -7,11 +7,6 @@ import { errorMessage } from "../../text/text-utils.ts";
 import type { SplitLine } from "../../text/types/text.ts";
 import { AnswerInputError } from "./AnswerInputError.ts";
 
-/**
- * Reads standard input one line at a time, and only when a line is asked for, so that each question is printed before
- * its answer is read. Standard input is opened on the first read. A run builds one reader, which holds the lines it
- * has read ahead.
- */
 @Capability({
   name: "answer-reader",
   description:
@@ -30,7 +25,7 @@ export class AnswerReader extends CapabilityBase {
   private chunks: AsyncIterator<Uint8Array> | undefined;
   private ended = false;
 
-  /** The next line; throws an `AnswerInputError` when standard input ends first, cannot be read or is not UTF-8. */
+  /** Throws an `AnswerInputError` when standard input ends first, cannot be read or is not UTF-8. */
   public async next(): Promise<SplitLine> {
     for (;;) {
       const line = this.queued.shift();

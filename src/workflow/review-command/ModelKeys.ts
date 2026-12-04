@@ -7,7 +7,6 @@ import { ConfigLoader } from "../../capability/config/ConfigLoader.ts";
 import type { KeyModelConfig, ModelConfig } from "../../capability/config/types/config.ts";
 import type { PromptRole } from "../../harnesses/types/harnesses.ts";
 
-/** Finds the API key of a model in the environment, and refuses to send it to an endpoint the user did not trust. */
 @Service("kerpeten:model-keys")
 export class ModelKeys {
   public static readonly TRUSTED_ENDPOINTS_ENV = "KERPETEN_TRUSTED_ENDPOINTS";
@@ -15,7 +14,6 @@ export class ModelKeys {
   @Inject(Names.ENV)
   private readonly env!: Instances[Names.ENV];
 
-  /** The name of the environment variable that holds the API key of `model`. */
   public keyEnvName(model: KeyModelConfig): string {
     return model.api_key_env ?? AiSdkAdapter.ADAPTERS[model.provider].keyEnv;
   }

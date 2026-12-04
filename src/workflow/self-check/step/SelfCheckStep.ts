@@ -4,7 +4,6 @@ import { sdkRoundTrip } from "@kerpetensh/harness-kit/ai-sdk";
 import { Prompts } from "../../../harnesses/Prompts.ts";
 import { errorMessage } from "../../../text/text-utils.ts";
 
-/** Prints the embedded prompt versions and runs one scripted model round trip; a failed round trip ends with 1. */
 @FlowStep({
   name: "self-check",
   description: "Prints the embedded prompt versions and runs one scripted model round trip without the network.",

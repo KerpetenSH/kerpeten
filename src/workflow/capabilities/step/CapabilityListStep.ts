@@ -10,7 +10,6 @@ import {
   PermissionGroupSet,
 } from "@kerpetensh/harness-kit";
 
-/** Prints the capabilities of this build, the permission groups and the permissions each harness lists. */
 @FlowStep({
   name: "capability-list",
   description: "Prints the capabilities of this build, the permission groups and the permissions each harness lists.",

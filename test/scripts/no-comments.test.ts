@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { findComments, isChecked } from "../../scripts/comments/comments-utils.ts";
+import { findComments, findLongDocComments, isChecked } from "../../scripts/comments/comments-utils.ts";
 
 const SL = "/";
 const LINE = `${SL}${SL}`;
@@ -10,6 +10,8 @@ const BT = String.fromCharCode(96);
 const HOLE = ["$", "{"].join("");
 
 const at = (text: string) => findComments(text).map((c) => `${c.line}:${c.column}`);
+
+const long = (text: string) => findLongDocComments(text).map((c) => `${c.line}:${c.column}:${c.length}`);
 
 describe("no-comments scanner", () => {
   test("finds line and block comments", () => {
@@ -83,6 +85,23 @@ describe("no-comments scanner", () => {
 
   test("reports an unterminated block comment", () => {
     expect(at(`const a = 1;\n${OPEN} open`)).toEqual(["2:1"]);
+  });
+
+  test("allows a doc comment of 256 characters and reports one of 257 with its place and length", () => {
+    expect(long(`${DOC} ${"a".repeat(256)} ${CLOSE}\nconst a = 1;`)).toEqual([]);
+    expect(long(`const a = 1;\n\n  ${DOC} ${"a".repeat(257)} ${CLOSE}\nconst b = 1;`)).toEqual(["3:3:257"]);
+  });
+
+  test("counts a character outside the basic plane as one character", () => {
+    expect(long(`${DOC} ${"a".repeat(255)}\u{1D465} ${CLOSE}\nconst a = 1;`)).toEqual([]);
+    expect(long(`${DOC} ${"a".repeat(256)}\u{1D465} ${CLOSE}\nconst a = 1;`)).toEqual(["1:1:257"]);
+  });
+
+  test("counts a doc comment without its line starts and with each run of whitespace as one space", () => {
+    const words = Array.from({ length: 64 }, () => "abc").join("\n   *    \t ");
+
+    expect(long(`${DOC}\n * ${words}\n *\n ${CLOSE}\nconst a = 1;`)).toEqual([]);
+    expect(long(`${DOC}\n * ${words}\n * ab\n ${CLOSE}\nconst a = 1;`)).toEqual(["1:1:258"]);
   });
 
   test("checks hand-written .ts and .mjs only", () => {
