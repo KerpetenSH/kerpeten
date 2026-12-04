@@ -262,8 +262,12 @@ describe("kerpeten review --dry-run: skills", () => {
 
     expect(json.out).not.toContain("skill");
     expect(json.err).toContain(`INFO "skills listed" command=review skills=0 base=${target}`);
-    expect(promptText(json.reviewerCalls[0])).not.toContain("Skills of the project");
-    expect(promptText(json.judgeCalls[0])).not.toContain("Skills of the project");
+    expect(json.reviewerCalls.length).toBeGreaterThan(0);
+    expect(json.judgeCalls.length).toBeGreaterThan(0);
+
+    for (const call of [...json.reviewerCalls, ...json.judgeCalls]) {
+      expect(promptText(call)).not.toContain("Skills of the project");
+    }
 
     const text = await review(dir);
 

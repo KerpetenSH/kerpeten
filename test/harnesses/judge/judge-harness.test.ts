@@ -132,7 +132,8 @@ describe("judge input", () => {
       "Skills of the project (as on the branch the change goes into; each line is the id of a skill and what it is about; read a skill with read_skill):\n=== BEGIN DATA skills N ===\nrepo:x: How errors are handled.\n=== END DATA skills N ===",
     );
 
-    expect(text.indexOf("BEGIN DATA diff")).toBeLessThan(text.indexOf("BEGIN DATA skills"));
+    expect(text).toContain("=== END DATA diff N ===");
+    expect(text.indexOf("END DATA diff")).toBeLessThan(text.indexOf("BEGIN DATA skills"));
     expect(notes).toEqual([]);
 
     for (const none of [request, { ...request, skills: { text: "", listed: [], leftOut: 0 } }]) {

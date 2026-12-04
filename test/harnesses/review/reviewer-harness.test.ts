@@ -266,13 +266,18 @@ describe("reviewer input", () => {
       leftOut: 0,
     };
 
-    const { text, notes } = new ReviewerContext({ ...request, skills }, "N");
+    const rules = [{ name: "AGENTS.md", sameText: [], text: "Names are snake_case." }];
+    const { text, notes } = new ReviewerContext({ ...request, rules, skills }, "N");
+
+    expect(text).toContain(
+      "=== BEGIN DATA rules-AGENTS.md N ===\n1\tNames are snake_case.\n=== END DATA rules-AGENTS.md N ===",
+    );
 
     expect(text).toContain(
       "Skills of the project (as on the branch the change goes into; each line is the id of a skill and what it is about; read a skill with read_skill):\n=== BEGIN DATA skills N ===\nrepo:x: How errors are handled.\nrepo:y: How money is rounded.\n=== END DATA skills N ===",
     );
 
-    expect(text.indexOf("BEGIN DATA rules")).toBeLessThan(text.indexOf("BEGIN DATA skills"));
+    expect(text.indexOf("END DATA rules-AGENTS.md")).toBeLessThan(text.indexOf("BEGIN DATA skills"));
     expect(notes).toEqual([]);
 
     for (const none of [request, { ...request, skills: { text: "", listed: [], leftOut: 0 } }]) {
