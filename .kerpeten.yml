@@ -1,0 +1,7 @@
+models:
+  reviewer:
+    provider: chatgpt
+    model: gpt-6.2-sol
+  judge:
+    provider: chatgpt
+    model: gpt-6-luna
