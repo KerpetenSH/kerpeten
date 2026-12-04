@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { rmSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { startKerpeten } from "../../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
+import { Git } from "../../../src/capability/git/Git.ts";
+import { GitError } from "../../../src/capability/git/GitError.ts";
 import { ReviewConfigStep } from "../../../src/workflow/review-command/step/ReviewConfigStep.ts";
 import { runStep } from "../../app/app-utils.ts";
+import type { TestRunOptions } from "../../app/types/app.ts";
+import { BlobMissingGit } from "../../capability/git/BlobMissingGit.ts";
 import { commit, tempRepo, write } from "../../capability/git/git-utils.ts";
+import { TreeFailingGit } from "../../capability/git/TreeFailingGit.ts";
 import { capturingLogger } from "../../harnesses/harnesses-utils.ts";
 
 const CONFIG = `models:
@@ -22,12 +28,20 @@ afterEach(() => {
 /**
  * Runs the configuration step of a review whose base commit holds `base` as its `.kerpeten.yml`, or no such file
  * without it, and whose change holds `change`, and gives what it added and its log lines from the level `info` up.
+ * `link` makes the file of the base commit a link to that path, and `options` are those of the run.
  */
-async function chosen(base: string | Uint8Array | undefined, change: string) {
+async function chosen(
+  base: string | Uint8Array | undefined,
+  change: string,
+  options: TestRunOptions = {},
+  link?: string,
+) {
   const dir = tempRepo("kerpeten-config-step-");
 
   dirs.push(dir);
   write(dir, { "src/a.ts": "export const a = 1;\n", ...(base === undefined ? {} : { ".kerpeten.yml": base }) });
+
+  if (link !== undefined) symlinkSync(link, join(dir, ".kerpeten.yml"));
 
   const targetSha = commit(dir, "base");
   const captured = capturingLogger();
@@ -52,7 +66,7 @@ async function chosen(base: string | Uint8Array | undefined, change: string) {
     target: { mergeRequest: undefined, targetSha, baseSha: targetSha },
   };
 
-  const added = await runStep(await app.resolve(ReviewConfigStep), state);
+  const added = await runStep(await app.resolve(ReviewConfigStep), state, options);
 
   const lines = captured.lines
     .filter((line) => line.level !== "debug")
@@ -131,6 +145,24 @@ describe("review configuration flow step", () => {
 
     expect(goesOn(large.added).configSource.reason).toBe(
       `${large.targetSha}:.kerpeten.yml: larger than ${ConfigLoader.MAX_CONFIG_BYTES} bytes`,
+    );
+  });
+
+  test("a base commit whose file is a link gives way to the file of the change", async () => {
+    const linked = await chosen(undefined, CONFIG, {}, "src/a.ts");
+
+    expect(goesOn(linked.added).configSource.reason).toBe(`${linked.targetSha}:.kerpeten.yml: not a regular file`);
+  });
+
+  test("a git that cannot read the base commit stops the review, which does not take the file of the change for it", async () => {
+    const error = new GitError(["ls-tree"], 128, "fatal: not a tree object\n");
+
+    await expect(chosen(CONFIG, CONFIG, { give: (run) => run.give(Git, new TreeFailingGit(error)) })).rejects.toThrow(
+      error.message,
+    );
+
+    await expect(chosen(CONFIG, CONFIG, { give: (run) => run.give(Git, new BlobMissingGit()) })).rejects.toThrow(
+      /^git lists [0-9a-f]{40}:\.kerpeten\.yml but cannot read it$/,
     );
   });
 });

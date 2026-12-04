@@ -45,7 +45,8 @@ export interface GlabPaths {
 
 /**
  * The fields of a merge request answer a test sets; the others take the values of an open merge request on
- * gitlab.com. A `sha` or `baseSha` of null is a merge request without a diff.
+ * gitlab.com. `baseSha` is the commit of the target branch, which GitLab names as `diff_refs.start_sha`; the merge
+ * base, `diff_refs.base_sha`, is always `SHA_C`. A `sha` or `baseSha` of null is a merge request without a diff.
  */
 export interface MergeRequestFields {
   readonly iid?: number;

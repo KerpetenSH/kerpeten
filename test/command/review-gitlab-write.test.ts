@@ -303,8 +303,8 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
       {
         note: lineBody(head),
         position: {
-          base_sha: base,
-          start_sha: "c".repeat(40),
+          base_sha: "c".repeat(40),
+          start_sha: base,
           head_sha: head,
           position_type: "text",
           old_path: "src/a.ts",

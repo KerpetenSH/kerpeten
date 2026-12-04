@@ -4,6 +4,7 @@ import { Git } from "../../../../src/capability/git/Git.ts";
 import { GitError } from "../../../../src/capability/git/GitError.ts";
 import { GitTimeoutError } from "../../../../src/capability/git/GitTimeoutError.ts";
 import { RepoSkillSource } from "../../../../src/capability/skills/RepoSkillSource.ts";
+import { Skills } from "../../../../src/capability/skills/Skills.ts";
 import { SkillStep } from "../../../../src/workflow/review/step/SkillStep.ts";
 import { runStep } from "../../../app/app-utils.ts";
 import type { TestRunOptions } from "../../../app/types/app.ts";
@@ -20,8 +21,8 @@ afterEach(cleanDirs);
 
 /**
  * Runs the skill flow step for a review of the branch of a repository that holds `base` on `main` and `change` on top
- * of it, with `extra` added to the default configuration, and gives what the flow step added and its log lines from
- * the level `info` up.
+ * of it, with `extra` added to the default configuration, and gives what the flow step added, its log lines from the
+ * level `info` up, and as `listed` the ids of the skills the run holds after the flow step.
  */
 async function skills(
   base: Record<string, string | Uint8Array>,
@@ -36,17 +37,31 @@ async function skills(
   const state = await scoped(made.dir);
   const captured = capturingLogger();
 
+  const runs: Run[] = [];
+
   const added = await runStep(
     await reviewComponent(SkillStep),
     { ...state, config: config(extra), log: captured.log },
-    options,
+    {
+      ...options,
+      give: (run) => {
+        runs.push(run);
+        options.give?.(run);
+      },
+    },
   );
+
+  const [run] = runs;
+
+  if (run === undefined) throw new Error("the flow step ran in no run");
+
+  const listed = (await run.ready(Skills)).entries.map((entry) => entry.id);
 
   const lines = captured.lines
     .filter((line) => line.level !== "debug")
     .map((line) => [line.level, line.message, line.fields]);
 
-  return { ...made, added, lines };
+  return { ...made, added, lines, listed };
 }
 
 describe("skill flow step", () => {
@@ -173,6 +188,8 @@ describe("skill flow step", () => {
         ["info", "skills listed", { skills: 1, base: result.target }],
         ["warn", "skill folders not compared", { base: result.target, reason: error.message }],
       ]);
+
+      expect(result.listed).toEqual(["repo:x"]);
     }
   });
 

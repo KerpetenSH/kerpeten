@@ -33,7 +33,7 @@ export class ConfigLoader extends CapabilityBase {
       };
     }
 
-    let data: unknown;
+    let data: object;
 
     try {
       data = JSON.parse(JSON.stringify(parsed));
@@ -44,28 +44,15 @@ export class ConfigLoader extends CapabilityBase {
     const parsedConfig = configSchema.safeParse(data);
 
     if (!parsedConfig.success) {
-      return { ok: false, errors: issueMessages(parsedConfig.error.issues, data) };
+      return this.refused(issueMessages(parsedConfig.error.issues, data), data);
     }
 
     const config = parsedConfig.data;
     const problems = this.semanticProblems(config);
 
-    if (problems.length > 0) return { ok: false, errors: problems };
+    if (problems.length > 0) return this.refused(problems, data);
 
     return { ok: true, config, hash: this.hash(config) };
-  }
-
-  /** Checks `bytes`, the content of a `.kerpeten.yml` read from a commit, as `parse` checks text; bytes that are not UTF-8 are refused. */
-  public parseBytes(bytes: Uint8Array): ConfigResult {
-    let text: string;
-
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
-      return { ok: false, errors: ["not UTF-8"] };
-    }
-
-    return this.parse(text);
   }
 
   public load(path: string): ConfigResult {
@@ -81,7 +68,16 @@ export class ConfigLoader extends CapabilityBase {
 
     const result = this.parse(file.text);
 
-    return result.ok ? result : { ok: false, errors: result.errors.map((error) => `${path}: ${error}`) };
+    return result.ok ? result : { ...result, errors: result.errors.map((error) => `${path}: ${error}`) };
+  }
+
+  /** The result of a file with `errors`, with the `platform` key of its `data` when the schema takes that key alone. */
+  private refused(errors: readonly string[], data: object): ConfigResult {
+    const platform = configSchema.shape.platform.safeParse("platform" in data ? data.platform : undefined);
+
+    return platform.success && platform.data !== undefined
+      ? { ok: false, errors, platform: platform.data }
+      : { ok: false, errors };
   }
 
   public hash(config: KerpetenConfig): string {

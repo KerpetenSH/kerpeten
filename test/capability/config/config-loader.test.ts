@@ -80,8 +80,25 @@ describe("config", () => {
     expect(ok(`${MODELS}platform: gitlab\n`).platform).toBe("gitlab");
 
     for (const platform of ["bitbucket", "GitLab", "gitlab.com", '""', "[gitlab]"]) {
+      expect(new ConfigLoader().parse(`${MODELS}platform: ${platform}\n`)).not.toHaveProperty("platform");
+
       expect(errors(`${MODELS}platform: ${platform}\n`)).toContain("/platform");
     }
+  });
+
+  test("a file that is refused for another key still gives its platform key, and none when that key is the wrong one", () => {
+    const loader = new ConfigLoader();
+
+    expect(loader.parse("platform: gitlab\nmodels: {}\n")).toMatchObject({ ok: false, platform: "gitlab" });
+    expect(loader.parse(`${MODELS}platform: github\nnope: 1\n`)).toMatchObject({ ok: false, platform: "github" });
+
+    expect(
+      loader.parse(`${MODELS}platform: gitlab\nbackend: { url: "http://user:secret@example.com" }\n`),
+    ).toMatchObject({ ok: false, platform: "gitlab" });
+
+    expect(loader.parse("models: {}\n")).not.toHaveProperty("platform");
+    expect(loader.parse("platform: [gitlab]\nmodels: {}\n")).not.toHaveProperty("platform");
+    expect(loader.parse("platform: gitlab\nmodels: [\n")).not.toHaveProperty("platform");
   });
 
   test("keeps partially given sections and fills the rest", () => {

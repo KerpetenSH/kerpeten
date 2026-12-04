@@ -30,6 +30,11 @@ export class ReviewSetupStep extends FlowStepBase {
 
     const { repo, pathEnv, changeConfig } = located;
 
-    return { repo, pathEnv, changeConfig, platform: changeConfig.ok ? changeConfig.config.platform : undefined };
+    return {
+      repo,
+      pathEnv,
+      changeConfig,
+      platform: changeConfig.ok ? changeConfig.config.platform : changeConfig.platform,
+    };
   }
 }

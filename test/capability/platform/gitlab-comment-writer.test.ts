@@ -63,7 +63,7 @@ const AGAIN = "run again: what is already written is not written a second time";
 
 const ACCOUNT = "the account glab is signed in to gitlab.com with";
 
-const REFS = { base_sha: SHA_B, start_sha: SHA_C, head_sha: SHA_A, position_type: "text" };
+const REFS = { base_sha: SHA_C, start_sha: SHA_B, head_sha: SHA_A, position_type: "text" };
 
 const FILES: readonly FakeDiffFields[] = [
   { diff: "@@ -1,4 +1,6 @@\n one\n+two\n+three\n four\n five\n six\n" },

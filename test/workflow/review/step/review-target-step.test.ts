@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { Git } from "../../../../src/capability/git/Git.ts";
 import { ReviewTargetWorkflow } from "../../../../src/workflow/review/ReviewTargetWorkflow.ts";
 import { ReviewTargetStep } from "../../../../src/workflow/review/step/ReviewTargetStep.ts";
 import type { ReviewedMergeRequest } from "../../../../src/workflow/review/types/review-workflow.ts";
 import { runStep } from "../../../app/app-utils.ts";
+import type { TestRunOptions } from "../../../app/types/app.ts";
+import { CommitRefusingGit } from "../../../capability/git/CommitRefusingGit.ts";
 import { commit, sh, write } from "../../../capability/git/git-utils.ts";
 import { log } from "../../../harnesses/harnesses-utils.ts";
 import { cleanDirs, repoWithBranch, reviewComponent } from "../review-utils.ts";
@@ -10,7 +13,12 @@ import { cleanDirs, repoWithBranch, reviewComponent } from "../review-utils.ts";
 afterEach(cleanDirs);
 
 /** What the target flow step adds for a review of `repo` with `base` and `mergeRequest`. */
-async function targetOf(repo: string, base?: string, mergeRequest?: ReviewedMergeRequest) {
+async function targetOf(
+  repo: string,
+  base?: string,
+  mergeRequest?: ReviewedMergeRequest,
+  options: TestRunOptions = {},
+) {
   const state = {
     repo,
     pathEnv: "",
@@ -20,7 +28,7 @@ async function targetOf(repo: string, base?: string, mergeRequest?: ReviewedMerg
     ...(base === undefined ? {} : { base }),
   };
 
-  return runStep(await reviewComponent(ReviewTargetStep), state);
+  return runStep(await reviewComponent(ReviewTargetStep), state, options);
 }
 
 function pullRequest(headSha: string, baseSha: string): ReviewedMergeRequest {
@@ -93,9 +101,14 @@ describe("review target flow step", () => {
   test("a pull request whose last commit is not HEAD is refused before git is asked for its base", async () => {
     const { repo, head } = repoWithBranch();
     const other = "f".repeat(40);
+    const refusing: TestRunOptions = { give: (run) => run.give(Git, new CommitRefusingGit()) };
 
-    await expect(targetOf(repo, undefined, pullRequest(other, "e".repeat(40)))).rejects.toThrow(
+    await expect(targetOf(repo, undefined, pullRequest(other, "e".repeat(40)), refusing)).rejects.toThrow(
       `HEAD is at ${head} but pull request 12 is at ${other}; the review is of the pull request's last commit`,
+    );
+
+    await expect(targetOf(repo, undefined, pullRequest(head, "e".repeat(40)), refusing)).rejects.toThrow(
+      `git was asked for the commit ${"e".repeat(40)}`,
     );
   });
 

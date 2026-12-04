@@ -4,6 +4,7 @@ import { ConfigLoader } from "../../../capability/config/ConfigLoader.ts";
 import type { ConfigResult } from "../../../capability/config/types/config.ts";
 import { Git } from "../../../capability/git/Git.ts";
 import type { Logger } from "../../../log/Logger.ts";
+import { utf8Text } from "../../../text/text-utils.ts";
 import type { ConfigSource, ReviewTargetResult } from "../../review/types/review-workflow.ts";
 import { ReviewSetup } from "../ReviewSetup.ts";
 import type { ChosenConfig } from "../types/review-command.ts";
@@ -98,18 +99,33 @@ export class ReviewConfigStep extends FlowStepBase {
     };
   }
 
-  /** The configuration of the commit `targetSha`; each error is named by the file as git names it there, `<commit>:<path>`. */
+  /**
+   * The configuration of the commit `targetSha`; each error is named by the file as git names it there,
+   * `<commit>:<path>`. A file the commit does not have, or has in a form that cannot be used, is an error of the
+   * result. A git that cannot read the commit, or a file its tree lists, throws: that is no missing file, and the
+   * review must not take the file of the change for it.
+   */
   private async baseConfig(targetSha: string): Promise<ConfigResult> {
-    const path = `${targetSha}:${ConfigLoader.CONFIG_FILE}`;
-    const blob = await this.git.readBlob(targetSha, ConfigLoader.CONFIG_FILE, ConfigLoader.MAX_CONFIG_BYTES);
+    const file = ConfigLoader.CONFIG_FILE;
+    const path = `${targetSha}:${file}`;
+    const entry = await this.git.treeEntry(targetSha, file);
 
-    if (blob.kind === "missing") return { ok: false, errors: [`${path}: not found`] };
+    if (entry === undefined) return { ok: false, errors: [`${path}: not found`] };
+    if (entry.kind !== "file") return { ok: false, errors: [`${path}: not a regular file`] };
+
+    const blob = await this.git.readBlob(targetSha, file, ConfigLoader.MAX_CONFIG_BYTES);
+
+    if (blob.kind === "missing") throw new Error(`git lists ${path} but cannot read it`);
 
     if (blob.kind === "too_large") {
       return { ok: false, errors: [`${path}: larger than ${ConfigLoader.MAX_CONFIG_BYTES} bytes`] };
     }
 
-    const parsed = this.loader.parseBytes(blob.bytes);
+    const text = utf8Text(blob.bytes);
+
+    if (text === undefined) return { ok: false, errors: [`${path}: not UTF-8`] };
+
+    const parsed = this.loader.parse(text);
 
     return parsed.ok ? parsed : { ok: false, errors: parsed.errors.map((error) => `${path}: ${error}`) };
   }

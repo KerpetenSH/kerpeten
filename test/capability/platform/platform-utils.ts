@@ -376,7 +376,7 @@ export function mergeRequestJson(fields: MergeRequestFields = {}): string {
     source_branch: "feature",
     target_branch: "main",
     sha,
-    diff_refs: baseSha === null ? null : { base_sha: baseSha, head_sha: sha, start_sha: SHA_C },
+    diff_refs: baseSha === null ? null : { base_sha: SHA_C, head_sha: sha, start_sha: baseSha },
   };
 
   return `${JSON.stringify(answer)}\n`;
