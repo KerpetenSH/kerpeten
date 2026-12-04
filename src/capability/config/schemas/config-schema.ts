@@ -2,18 +2,13 @@ import type { Effort, KeyProvider } from "@kerpetensh/harness-kit/ai-sdk";
 import { z } from "zod";
 import type { Model } from "../../../api/types/api.generated.ts";
 import { noControlCharacters, skillFolderFault } from "../config-utils.ts";
+import { platformSchema } from "./platform-schema.ts";
 
 const PROVIDERS = ["openrouter", "anthropic", "openai"] as const satisfies readonly (Model["provider"] & KeyProvider)[];
 
 const EFFORTS = ["low", "medium", "high"] as const satisfies readonly (NonNullable<Model["effort"]> & Effort)[];
 
 const CHATGPT_EFFORTS = [...EFFORTS, "xhigh", "max"] as const satisfies readonly Effort[];
-
-/**
- * The platforms a repository can name with `platform`. Without the key, the review tells the platform from the host
- * of the `origin` remote, which it can only for github.com and gitlab.com.
- */
-const PLATFORMS = ["github", "gitlab"] as const;
 
 const RESERVED_KEY_ENV = /^(CI_|GITHUB_|GITLAB_|GLAB_|GH_|KERPETEN_|ACTIONS_|RUNNER_)/;
 
@@ -197,7 +192,7 @@ export const judgeLimitsSchema = z.strictObject({
 
 export const configSchema = z.strictObject({
   models: z.strictObject({ reviewer: model, judge: model }),
-  platform: z.enum(PLATFORMS).optional(),
+  platform: platformSchema.optional(),
   backend: z.strictObject({ url: httpUrl.optional() }).optional(),
   scoring: scoringSchema,
   thresholds: thresholdsSchema,

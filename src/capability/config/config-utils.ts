@@ -1,3 +1,4 @@
+import { platformSchema } from "./schemas/platform-schema.ts";
 import type { ConfiguredPlatform } from "./types/config.ts";
 
 /**
@@ -5,9 +6,9 @@ import type { ConfiguredPlatform } from "./types/config.ts";
  * platform; `undefined` when the file has no such key or another value there.
  */
 export function configuredPlatform(data: object): ConfiguredPlatform | undefined {
-  const platform = "platform" in data ? data.platform : undefined;
+  const platform = platformSchema.safeParse("platform" in data ? data.platform : undefined);
 
-  return platform === "github" || platform === "gitlab" ? platform : undefined;
+  return platform.success ? platform.data : undefined;
 }
 
 /** Whether `text` holds no control character, no character below a space. */
