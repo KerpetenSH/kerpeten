@@ -92,6 +92,11 @@ describe("no-comments scanner", () => {
     expect(long(`const a = 1;\n\n  ${DOC} ${"a".repeat(257)} ${CLOSE}\nconst b = 1;`)).toEqual(["3:3:257"]);
   });
 
+  test("counts a character outside the basic plane as one character", () => {
+    expect(long(`${DOC} ${"a".repeat(255)}\u{1D465} ${CLOSE}\nconst a = 1;`)).toEqual([]);
+    expect(long(`${DOC} ${"a".repeat(256)}\u{1D465} ${CLOSE}\nconst a = 1;`)).toEqual(["1:1:257"]);
+  });
+
   test("counts a doc comment without its line starts and with each run of whitespace as one space", () => {
     const words = Array.from({ length: 64 }, () => "abc").join("\n   *    \t ");
 

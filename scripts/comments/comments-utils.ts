@@ -295,7 +295,7 @@ export function findLongDocComments(text: string): DocCommentLength[] {
   const long: DocCommentLength[] = [];
 
   for (const [start, end] of scanSource(text).docs) {
-    const length = docCommentText(text.slice(start + 3, end)).length;
+    const length = [...docCommentText(text.slice(start + 3, end))].length;
 
     if (length > MAX_DOC_COMMENT) long.push({ ...positionOf(lineStarts, start), length });
   }
