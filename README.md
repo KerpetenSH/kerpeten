@@ -91,6 +91,30 @@ Linux (x64, arm64) and macOS (Apple Silicon). Windows, Intel Macs and Alpine are
 
 > **Status:** Early stage. Kerpeten runs on your machine or in your CI pipeline.
 
+## Judge on and off
+
+A measurement of what the judge changes. Kerpeten reviewed one large pull request 20 times, 10 runs with the judge and 10 runs without it, and every finding was then checked against the code.
+
+| What | Value |
+| --- | --- |
+| Pull request | [#22](https://github.com/KerpetenSH/kerpeten/pull/22): 59 files, 5,448 lines added |
+| Reviewer | `gpt-6.2-sol` on a ChatGPT plan, `effort` not set |
+| Judge | `gpt-6-luna` on a ChatGPT plan, `effort` not set |
+| Runs | 10 with the judge, 10 without it |
+
+| For one run | Without the judge | With the judge |
+| --- | --- | --- |
+| Findings written | 7.1 (5 to 10) | 6.4 (4 to 8) |
+| Real | 6.1 (4 to 8) | 4.8 (3 to 6) |
+| Wrong | 0.5 (0 to 2) | 0.9 (0 to 3) |
+| Unclear | 0.5 (0 to 2) | 0.7 (0 to 2) |
+| Time, median | 69 s | 89 s |
+| Input tokens | 588,000 | 818,000 |
+
+The reviewer is the same in both columns, and its findings change from run to run. What the judge did shows in the runs with the judge: the reviewer gave 55 real findings and 10 wrong ones there. The judge kept 1 of the wrong ones and 7 of the real ones out of the review.
+
+In this test the judge did not lower the share of wrong findings. It is one pull request and one pair of models. [Judge on and off](https://kerpeten.sh/docs/judge-measurement/) has every run, every finding and how each one was checked.
+
 ## Learn more
 
 Full docs: **[kerpeten.sh/docs](https://kerpeten.sh/docs/)**
@@ -99,6 +123,7 @@ Full docs: **[kerpeten.sh/docs](https://kerpeten.sh/docs/)**
 - [Reviewing](https://kerpeten.sh/docs/reviewing/): how a review works, PR comments, later runs
 - [CI](https://kerpeten.sh/docs/ci/): run Kerpeten in GitHub Actions or GitLab CI
 - [ChatGPT plan](https://kerpeten.sh/docs/chatgpt-plan/): sign in and plan usage
+- [Judge on and off](https://kerpeten.sh/docs/judge-measurement/): what the judge changed in a test of 20 runs
 - [Development](https://kerpeten.sh/docs/development/): build and run from source
 
 ## License
