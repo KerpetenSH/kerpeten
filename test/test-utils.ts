@@ -181,10 +181,6 @@ function flatten(diagnostic: Diagnostic): string[] {
   return [diagnostic.text, ...(diagnostic.messageChain ?? []).flatMap((link) => flatten(link))];
 }
 
-/**
- * Compiles `sources` as files of `test/probes/`, so a source imports the project as a file one folder below `test/`
- * does.
- */
 export async function typeErrors(sources: Readonly<Record<string, string>>): Promise<readonly ProbeDiagnostic[]> {
   const root = join(import.meta.dir, "..");
   const folder = join(root, "test", "probes");
