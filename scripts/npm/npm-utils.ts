@@ -113,9 +113,6 @@ function startPackage(root: string, dir: string, manifest: Manifest, readme: str
   copyFileSync(join(root, "LICENSE"), join(dir, "LICENSE"));
 }
 
-/**
- * Writes the packages to publish under `dist/npm`. The main package names every target, also the ones not built now.
- */
 export function writePackages(root: string, targets: readonly Target[], build: BinaryBuilder = buildBinary): string[] {
   const meta = readMeta(root);
   const main = packageDir(root);
@@ -225,10 +222,7 @@ function checkExecutable(tarball: string, path: string): void {
   if (!line.startsWith("-rwx")) throw new Error(`${path} in ${tarball} is not executable: ${line}`);
 }
 
-/**
- * Installs the packages of one target into an empty directory and runs the installed command. Without `tarballs` the
- * packages are packed from `dist/npm` first.
- */
+/** Without `tarballs` the packages are packed from `dist/npm` first. */
 export function smokeTest(root: string, target: Target, tarballs: string | undefined): void {
   const { version } = readMeta(root);
   const work = mkdtempSync(join(tmpdir(), "kerpeten-npm-smoke-"));

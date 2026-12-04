@@ -10,10 +10,7 @@ const sentence = z
   .nullable()
   .optional();
 
-/**
- * The answer of the judge on one finding: facts only, never a priority, a score or an action. An answer that breaks a
- * rule between the facts fails and is never repaired.
- */
+/** An answer that breaks a rule between the facts fails and is never repaired. */
 export const judgeOutput = z
   .strictObject({
     impact: z.enum(FactLabels.IMPACTS),

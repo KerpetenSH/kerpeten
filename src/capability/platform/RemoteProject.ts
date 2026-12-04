@@ -1,10 +1,7 @@
 import { terminalLine } from "../../text/text-utils.ts";
 import { PlatformError } from "./PlatformError.ts";
 
-/**
- * The host and the project path a git remote URL names. The URL is outside data, so anything but a plain host name and
- * path throws a `PlatformError`, which never shows a password.
- */
+/** Anything but a plain host name and path throws a `PlatformError`, which never shows a password. */
 export class RemoteProject {
   private static readonly NEEDS =
     "a review of a pull request or merge request reads it from the project of the origin remote, so the remote must be the address of a project on GitHub or GitLab";
@@ -130,7 +127,6 @@ export class RemoteProject {
     return JSON.stringify(terminalLine(text).slice(0, RemoteProject.SHOWN_CHARS));
   }
 
-  /** The project as a message shows it: `<host>/<path>`. */
   public get name(): string {
     return `${this.host}/${this.path}`;
   }
@@ -139,12 +135,10 @@ export class RemoteProject {
     return this.path.split("/");
   }
 
-  /** The path as one segment of a URL path, as GitLab's API takes a project. */
   public get segment(): string {
     return encodeURIComponent(this.path);
   }
 
-  /** Whether `path` is the path of this project, ignoring case as the platforms do. */
   public is(path: string): boolean {
     return path.toLowerCase() === this.path.toLowerCase();
   }

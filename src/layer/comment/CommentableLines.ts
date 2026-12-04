@@ -1,10 +1,6 @@
 import { Patch } from "../../capability/git/Patch.ts";
 import type { LineRange } from "./types/comment.ts";
 
-/**
- * The lines of a patch a line comment can sit on: the new-side line ranges of the hunks of each file, which a renamed
- * file has under its new path.
- */
 export class CommentableLines {
   private static readonly HUNK = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
@@ -22,7 +18,6 @@ export class CommentableLines {
     this.hunks = hunks;
   }
 
-  /** Whether the whole range from `start` to `end` lies inside one hunk of `file`. */
   public holds(file: string, start: number, end: number): boolean {
     if (start > end) return false;
 

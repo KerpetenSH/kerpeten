@@ -15,10 +15,6 @@ import {
 import type { GitHubIssueComment, GitHubPullRequest, GitHubReview, GitHubReviewComment } from "./types/github.ts";
 import type { MergeRequest, Platform, PlatformComment, PlatformComments, PlatformSide } from "./types/platform.ts";
 
-/**
- * Reads a GitHub pull request, its comments and the signed-in account with `gh api`. It only reads, and it declares no
- * permission, so no model tool can take it.
- */
 @Capability({
   name: "github-platform",
   description:
@@ -120,10 +116,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
     };
   }
 
-  /**
-   * The pull request `number` of the `origin` repository; a failed read, or an answer for another pull request or
-   * repository, throws a `PlatformError`.
-   */
+  /** A failed read, or an answer for another pull request or repository, throws a `PlatformError`. */
   public async mergeRequest(number: number): Promise<MergeRequest> {
     this.assertNumber(number);
 

@@ -11,7 +11,6 @@ import type { Instances } from "../../app/types/app.ts";
 import { Git } from "./Git.ts";
 import { GitTimeoutError } from "./GitTimeoutError.ts";
 
-/** Finds the repository around the working directory before any run exists. */
 @Capability({
   name: "git-root",
   description: "Runs git in the working directory to find the top of the repository around it.",

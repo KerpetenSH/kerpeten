@@ -10,10 +10,6 @@ import { ReviewSetup } from "../ReviewSetup.ts";
 import type { ChosenConfig } from "../types/review-command.ts";
 import type { ReviewSetupStep } from "./ReviewSetupStep.ts";
 
-/**
- * The configuration is read from the commit the change goes into, never from the change, so a change cannot weaken its
- * own review; the file of the change is used only when that commit has no usable one.
- */
 @FlowStep({
   name: "review-config",
   description:
@@ -91,10 +87,7 @@ export class ReviewConfigStep extends FlowStepBase {
     };
   }
 
-  /**
-   * A git that cannot read the commit throws and is never taken for a missing file, so the review does not fall back to
-   * the file of the change for it.
-   */
+  /** A git that cannot read the commit throws and is never taken for a missing file. */
   private async baseConfig(targetSha: string): Promise<ConfigResult> {
     const file = ConfigLoader.CONFIG_FILE;
     const path = `${targetSha}:${file}`;

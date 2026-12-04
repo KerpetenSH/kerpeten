@@ -1,7 +1,4 @@
-/**
- * The entries `gh api --paginate --slurp` printed; `whole` is false when the text was cut or holds something that is no
- * page.
- */
+/** `whole` is false when the text was cut or holds something that is no page. */
 export class SlurpedPages {
   public readonly items: readonly unknown[];
   public readonly whole: boolean;

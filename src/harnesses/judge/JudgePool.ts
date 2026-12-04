@@ -19,10 +19,7 @@ import type {
   JudgeStepState,
 } from "./types/judge.ts";
 
-/**
- * Judges every finding in its own judge call, at most `parallel` at a time; a call that fails gives its finding a judge
- * error and leaves the others alone.
- */
+/** A call that fails gives its finding a judge error and leaves the others alone. */
 @Service("kerpeten:judge-pool")
 export class JudgePool {
   private static readonly FLOW_STEP_LIMITS: ReadonlySet<string> = new Set(["time_budget"]);

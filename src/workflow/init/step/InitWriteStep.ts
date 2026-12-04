@@ -6,10 +6,6 @@ import type { KerpetenConfig, ModelConfig } from "../../../capability/config/typ
 import type { InitAnswers, InitModel } from "../types/init.ts";
 import type { InitQuestionStep } from "./InitQuestionStep.ts";
 
-/**
- * Loads the text through the loader and schema of the review before it creates the file; text that does not load is an
- * error, not a file.
- */
 @FlowStep({
   name: "init-write",
   description:

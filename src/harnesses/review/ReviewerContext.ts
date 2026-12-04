@@ -13,10 +13,6 @@ import type {
   RuleFile,
 } from "./types/review.ts";
 
-/**
- * The text the reviewer gets with its instructions: the merge request, the changed and skipped files, the diff, the
- * known findings, the rule files, the skills and the extra context.
- */
 @Context({
   MAX_PATCH_CHARS: 400_000,
   MAX_DISCUSSED_ITEMS: 200,

@@ -26,7 +26,6 @@ export class GitDiff extends CapabilityBase {
   @Use(Git)
   private readonly git!: Git;
 
-  /** The whole diff from `base` to `head`, binary files included; nothing is left out here. */
   public async between(base: string, head: string): Promise<DiffResult> {
     assertRevision(base);
     assertRevision(head);

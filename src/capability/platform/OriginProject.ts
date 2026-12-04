@@ -3,10 +3,6 @@ import { Git } from "../git/Git.ts";
 import { PlatformError } from "./PlatformError.ts";
 import { RemoteProject } from "./RemoteProject.ts";
 
-/**
- * The project the `origin` remote names, read once per run. A repository without an `origin` remote, or one that names
- * no project, is a `PlatformError`.
- */
 @RunService("kerpeten:origin-project")
 export class OriginProject {
   @Use(Git)

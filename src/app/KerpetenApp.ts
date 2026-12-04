@@ -80,10 +80,6 @@ import { ReviewSetupStep } from "../workflow/review-command/step/ReviewSetupStep
 import { SelfCheckCommand } from "../workflow/self-check/SelfCheckCommand.ts";
 import { SelfCheckStep } from "../workflow/self-check/step/SelfCheckStep.ts";
 
-/**
- * The components the container is built from. A wiring mistake stops every call, help and version included, before any
- * command runs.
- */
 export class KerpetenApp {
   public static readonly COMPONENTS: readonly Class[] = [
     Cli,

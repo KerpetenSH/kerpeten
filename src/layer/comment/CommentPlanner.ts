@@ -13,10 +13,6 @@ import type {
 } from "./types/comment.ts";
 import { WrittenFindings } from "./WrittenFindings.ts";
 
-/**
- * Decides what a review writes to its merge request: one action for each judged finding and the texts of the line
- * comments and the summary comment. It writes nothing itself.
- */
 @Service("kerpeten:comment-planner")
 export class CommentPlanner {
   public plan(input: CommentPlanInput): CommentPlan {
@@ -130,10 +126,7 @@ export class CommentPlanner {
     };
   }
 
-  /**
-   * The plan after its summary comment was given to the platform; without a `ref` the summary was not written and all
-   * its findings are stored.
-   */
+  /** Without a `ref` the summary was not written and all its findings are stored. */
   public afterSummary(plan: CommentPlan, ref: string | undefined): CommentPlan {
     const listed = plan.findings.filter((finding) => finding.action === "summary").length;
     const shown = ref === undefined ? new Set<number>() : this.shown(plan);
@@ -152,7 +145,6 @@ export class CommentPlanner {
     };
   }
 
-  /** For each finding of `plan`, in the plan's order, whether the plan writes its text. */
   public writes(plan: CommentPlan): boolean[] {
     const shown = this.shown(plan);
 

@@ -1,7 +1,6 @@
 import { platformSchema } from "./schemas/platform-schema.ts";
 import type { ConfiguredPlatform } from "./types/config.ts";
 
-/** The `platform` key of a refused `.kerpeten.yml` when that key alone names a platform, or `undefined`. */
 export function configuredPlatform(data: object): ConfiguredPlatform | undefined {
   const platform = platformSchema.safeParse("platform" in data ? data.platform : undefined);
 
@@ -12,10 +11,6 @@ export function noControlCharacters(text: string): boolean {
   return ![...text].some((character) => character < " ");
 }
 
-/**
- * Why `text` is refused as a folder of `skills.paths`, or `undefined` when it is valid. The text is checked as it is
- * written and in its NFKC form.
- */
 export function skillFolderFault(text: string): string | undefined {
   return writtenFolderFault(text) ?? writtenFolderFault(text.normalize("NFKC"));
 }

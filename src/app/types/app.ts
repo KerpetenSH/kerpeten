@@ -11,7 +11,6 @@ export type ModelClients = (settings: AiSdkSettings, adapter?: ProviderAdapter) 
 
 export type Stdin = () => ReadableStream<Uint8Array>;
 
-/** The type of every value the project registers by name in the container, by its entry in `Names`. */
 export interface Instances {
   readonly [Names.ENV]: Env;
   readonly [Names.CWD]: string;

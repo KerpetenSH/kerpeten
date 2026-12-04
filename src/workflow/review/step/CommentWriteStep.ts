@@ -13,10 +13,6 @@ import { configNotice, isOwnComment, judgedNothing, reviewedCommits, summaryComm
 import type { CommentWrite, ReviewedMergeRequest } from "../types/review-workflow.ts";
 import type { CommentPlanStep } from "./CommentPlanStep.ts";
 
-/**
- * The marker of the summary comment is the one place the last reviewed commit is kept; a run that was not whole leaves
- * it at the commit the run started from.
- */
 @FlowStep({
   name: "comment-write",
   description:

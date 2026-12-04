@@ -194,7 +194,6 @@ export class ChatGptOAuth extends CapabilityBase {
     return { ok: false, unusable: error !== undefined && ChatGptOAuth.UNUSABLE_REFRESH.has(error), reason };
   }
 
-  /** True when the server confirmed the revocation with HTTP 200. */
   public async revoke(clientId: string, refreshToken: string): Promise<boolean> {
     try {
       const endpoint = (await this.discovery()).revocation_endpoint;

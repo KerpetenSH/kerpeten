@@ -11,10 +11,6 @@ import { isOwnComment, mergeRequestReadError } from "../review-utils.ts";
 import type { ReviewedMergeRequest } from "../types/review-workflow.ts";
 import type { ChangeStep } from "./ChangeStep.ts";
 
-/**
- * A comment is Kerpeten's by its hidden marker, never by its author; the review stops when the comments could not all
- * be read, because it would write them twice.
- */
 @FlowStep({
   name: "written-comments",
   description:

@@ -4,7 +4,6 @@ import { Names } from "../../app/Names.ts";
 import type { Instances } from "../../app/types/app.ts";
 import { ChatGptTokens } from "./ChatGptTokens.ts";
 
-/** The one ChatGPT plan adapter that every role shares, so the first plan refusal stops all of them. */
 @Service("kerpeten:chatgpt-plan")
 export class ChatGptPlan {
   public static readonly USAGE_SETTINGS_URL = "https://chatgpt.com/settings/usage";

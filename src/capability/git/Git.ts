@@ -29,7 +29,6 @@ export class Git extends ProcessCapability {
     "diff.suppressBlankEmpty=false",
   ];
 
-  /** The longest one git command may take, in milliseconds. */
   public static readonly READ_MS = 120_000;
 
   private static readonly NEW_IN_INDEX = /^(A[ MD]| A) /;
@@ -84,7 +83,6 @@ export class Git extends ProcessCapability {
     return out;
   }
 
-  /** Whether the commit `sha` is in the repository; nothing is fetched. */
   public async hasCommit(sha: string): Promise<boolean> {
     if (!isSha(sha)) throw new Error("hasCommit takes a commit id");
 
@@ -145,10 +143,7 @@ export class Git extends ProcessCapability {
     return name;
   }
 
-  /**
-   * The URL of `origin` with the `insteadOf` rewrites applied, or `undefined` when there is no such remote. The URL may
-   * hold a password.
-   */
+  /** `undefined` when there is no `origin` remote. The URL may hold a password. */
   public async originUrl(): Promise<string | undefined> {
     const args = ["remote", "get-url", "origin"];
     const result = await this.run(args);
@@ -218,7 +213,6 @@ export class Git extends ProcessCapability {
     return files.sort();
   }
 
-  /** The entry `path` has in the tree of `commit`, from the repository root, or `undefined` when it has none. */
   public async treeEntry(commit: string, path: string): Promise<TreeEntry | undefined> {
     if (!isSha(commit)) throw new Error("treeEntry takes a commit id");
     if (path === "" || path.includes("\0") || path.includes("\n")) return undefined;
@@ -236,10 +230,7 @@ export class Git extends ProcessCapability {
     return treeEntryOf(out, path);
   }
 
-  /**
-   * Every entry below `folder` in the tree of `commit`, at any depth. `folder` is taken as it is written, never as a
-   * pattern, and a folder the commit does not have gives no entry.
-   */
+  /** `folder` is taken as it is written, never as a pattern, and a folder the commit does not have gives no entry. */
   public async treeFiles(commit: string, folder: string): Promise<TreeFile[]> {
     if (!isSha(commit)) throw new Error("treeFiles takes a commit id");
     if (folder === "" || folder.includes("\0") || folder.includes("\n")) return [];

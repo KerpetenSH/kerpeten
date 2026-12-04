@@ -12,10 +12,6 @@ export const storedTokensSchema = z.strictObject({
   saved_at: z.string().max(64),
 });
 
-/**
- * The sign-in record in `auth.json`. `host_id` and `client_id` stay after logout, so a later sign-in reuses the
- * registration.
- */
 export const authRecordSchema = z.strictObject({
   version: z.literal(1),
   host_id: z

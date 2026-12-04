@@ -46,10 +46,6 @@ import type {
   SummaryWrite,
 } from "./types/platform.ts";
 
-/**
- * Writes the comments of a review to a GitLab merge request with `glab api`, as draft notes published together. Comment
- * text goes only as JSON on standard input, and the capability declares no permission, so no model tool can take it.
- */
 @Capability({
   name: "gitlab-comment-writer",
   description:

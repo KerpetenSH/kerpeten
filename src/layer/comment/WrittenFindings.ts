@@ -1,9 +1,5 @@
 import type { FindingPlace, WrittenComment } from "./types/comment.ts";
 
-/**
- * Whether a finding is already written: a line comment of Kerpeten has a marker with the same commit, the same file and
- * the same first and last line.
- */
 export class WrittenFindings {
   private readonly keys: ReadonlySet<string>;
 

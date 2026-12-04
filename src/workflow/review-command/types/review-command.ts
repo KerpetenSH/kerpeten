@@ -8,10 +8,6 @@ import type { GroupFit } from "../../../layer/change/types/group.ts";
 import type { PlannedFinding } from "../../../layer/comment/types/comment.ts";
 import type { ConfigSource, FullFallbackReason, ReviewScope } from "../../review/types/review-workflow.ts";
 
-/**
- * `mrFlag` is the number `--mr` gives; the review's own `mr` is added after it, from the flag or from the CI
- * environment.
- */
 export interface ReviewFlags {
   readonly dryRun: boolean;
   readonly full: boolean;
@@ -52,10 +48,7 @@ export interface CommentPlanJson {
   readonly summary: SummaryCommentJson;
 }
 
-/**
- * Uses the names of the backend's run record; a `reviewed_from_sha` equal to the head commit means nothing was new and
- * nothing was reviewed.
- */
+/** Uses the names of the backend's run record. */
 export interface ReviewScopeJson {
   readonly review_scope: ReviewScope["kind"];
   readonly reviewed_from_sha?: string;
@@ -68,10 +61,6 @@ export interface SkippedFileJson {
   readonly pattern?: string;
 }
 
-/**
- * `diff_cut_at` is there when the diff of the part's one file was cut at the reviewer's input limit, and is that limit
- * in characters.
- */
 export interface ReviewPartJson {
   readonly part: number;
   readonly kind: ReviewGroupKind;
@@ -108,10 +97,6 @@ export interface SkippedSkillJson {
   readonly reason: string;
 }
 
-/**
- * `from` is `base` for the `.kerpeten.yml` of `base_commit` and `change` for the file of the change; with `from: base`
- * the settings of the change are not in force.
- */
 export interface ConfigJson {
   readonly file: string;
   readonly from: "base" | "change";
@@ -120,10 +105,7 @@ export interface ConfigJson {
   readonly reason?: string;
 }
 
-/**
- * A review with a file in `not_reviewed_files` is partial; `skills`, `skipped_skills` and `unlisted_skill_sources` are
- * there all three or not at all.
- */
+/** `skills`, `skipped_skills` and `unlisted_skill_sources` are there all three or not at all. */
 export interface ReviewJson extends ReviewScopeJson {
   readonly merge_request?: MergeRequestJson;
   readonly config: ConfigJson;

@@ -13,10 +13,7 @@ import {
 import { Permission } from "../Permission.ts";
 import { RepoSkillSource } from "./RepoSkillSource.ts";
 
-/**
- * The skills of one run, which a model may read. A skill is data and nothing in it is run; the lists and `uses` throw
- * when read before `open`.
- */
+/** The lists and `uses` throw when read before `open`. */
 @Capability({
   name: "skills",
   description:
@@ -30,7 +27,6 @@ export class Skills extends CapabilityBase {
 
   private library: SkillLibrary | undefined;
 
-  /** No file of a skill is read for a model here. */
   public async open(target: string, paths: readonly string[]): Promise<void> {
     if (this.library !== undefined) throw new Error("the skills of the run are already open");
 
@@ -52,10 +48,6 @@ export class Skills extends CapabilityBase {
     return this.opened().unlisted;
   }
 
-  /**
-   * The list of the skills for a model's context, as many as fit the kit's limits. The text is empty when the run has
-   * no skill.
-   */
   public catalog(): SkillCatalog {
     return this.opened().catalog();
   }
@@ -67,7 +59,6 @@ export class Skills extends CapabilityBase {
     return this.library.readText(id, file);
   }
 
-  /** What became of every skill in the run so far: whether it was read, and why it was closed. */
   public uses(): SkillUse[] {
     return this.opened().uses();
   }

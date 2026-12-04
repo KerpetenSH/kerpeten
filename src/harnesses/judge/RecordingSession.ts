@@ -10,10 +10,6 @@ import {
 } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 
-/**
- * Wraps a model session and records its usage and the tool calls the model asked for; a token count that is not a
- * finite number of at least 0 is recorded as unknown.
- */
 export class RecordingSession implements LlmSession {
   private readonly inner: LlmSession;
 
@@ -32,7 +28,6 @@ export class RecordingSession implements LlmSession {
     return this.tally;
   }
 
-  /** The tool calls the model asked for, run or refused, with no tool limit applied. */
   public get toolCalls(): number {
     return this.requestedToolCalls;
   }

@@ -3,10 +3,7 @@ import type { ReviewerFinding } from "../../harnesses/review/types/review.ts";
 import { countedVerdict } from "./scoring-utils.ts";
 import type { Impact, JudgeFacts, PointTable, Priority, Scored, ScoredAction, ScoringConfig } from "./types/scoring.ts";
 
-/**
- * Turns the facts the judge marked and the reviewer's category into the score, the priority and the action; the judge
- * never gives any of these.
- */
+/** The judge never gives the score, the priority or the action. */
 @Service("kerpeten:scorer")
 export class Scorer {
   public static readonly MAX_SCORE = 100;

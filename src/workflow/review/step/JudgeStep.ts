@@ -5,10 +5,7 @@ import type { Instances } from "../../../app/types/app.ts";
 import { JudgePool } from "../../../harnesses/judge/JudgePool.ts";
 import type { CandidateStep } from "./CandidateStep.ts";
 
-/**
- * With no kept finding no judge runs and `judged` is undefined; once the ChatGPT plan stopped, no further judge call
- * starts.
- */
+/** With no kept finding `judged` is undefined. */
 @FlowStep({
   name: "judge",
   description:

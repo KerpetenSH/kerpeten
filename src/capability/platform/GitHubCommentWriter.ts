@@ -23,10 +23,6 @@ import type {
   SummaryWrite,
 } from "./types/platform.ts";
 
-/**
- * Writes the comments of a review to a GitHub pull request with `gh api`. Comment text goes only as JSON on standard
- * input, never as an argument, and the capability declares no permission, so no model tool can take it.
- */
 @Capability({
   name: "github-comment-writer",
   description:
@@ -108,7 +104,6 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     return { kind: "failed", message: `not written: ${error.message}` };
   }
 
-  /** Always `undefined`: GitHub is asked nothing before a write. */
   public async blocked(): Promise<string | undefined> {
     return undefined;
   }

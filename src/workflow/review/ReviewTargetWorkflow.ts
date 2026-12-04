@@ -3,10 +3,7 @@ import { MergeRequestStep } from "./step/MergeRequestStep.ts";
 import { ReviewTargetStep } from "./step/ReviewTargetStep.ts";
 import type { ReviewTargetInput, ReviewTargetResult } from "./types/review-workflow.ts";
 
-/**
- * Finds the merge request and the commit the change goes into, before the configuration of the review is chosen; a
- * wrong input throws `ReviewInputError`.
- */
+/** A wrong input throws `ReviewInputError`. */
 @Workflow({
   name: "review-target",
   description:

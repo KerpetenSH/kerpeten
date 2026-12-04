@@ -7,12 +7,10 @@ export function findingCommentMarker(headSha: string, file: string, startLine: n
   return new CommentMarker({ kind: "finding", version: CommentMarker.VERSION, headSha, file, startLine, endLine });
 }
 
-/** The marker of the summary comment; `headSha` is the last reviewed commit of the merge request. */
 export function summaryCommentMarker(headSha: string): CommentMarker {
   return new CommentMarker({ kind: "summary", version: CommentMarker.VERSION, headSha });
 }
 
-/** The marker that ends `text`, or `undefined` when its last line that is not empty is no marker. */
 export function readCommentMarker(text: string): CommentMarker | undefined {
   const line = text.split(CommentMarker.LINE_END).findLast((candidate) => candidate.trim() !== "");
 
@@ -47,7 +45,6 @@ function decodedMarkerPath(encoded: string): string | undefined {
   }
 }
 
-/** Makes text of one or more lines that starts at the start of a line safe to stand inside a comment. */
 export function safeBlock(text: string): string {
   const lines: string[] = [];
   const written = plainText(text).split("\n");
@@ -73,15 +70,10 @@ export function safeBlock(text: string): string {
   return lines.join("\n");
 }
 
-/**
- * Makes text for a place inside a line, such as a title, one line that is safe at its two ends, so marks written right
- * before and after it keep their meaning.
- */
 export function safeLine(text: string): string {
   return bounded(safeInline(oneLine(plainText(text))));
 }
 
-/** Text as a code span on one line, whatever backticks it holds. */
 export function safeCode(text: string): string {
   const line = oneLine(plainText(text));
 

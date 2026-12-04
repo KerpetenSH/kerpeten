@@ -167,7 +167,6 @@ function pendingDraft(id: number, note: string): FakeDraft {
   return { id, author_id: 1, merge_request_id: 576428090, note, line_code: null, position: null };
 }
 
-/** With `bin`, the folder of an earlier run, the fake GitLab of that run is used as that run left it. */
 async function run(
   cwd: string,
   argv: string[],

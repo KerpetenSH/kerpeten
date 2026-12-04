@@ -13,10 +13,6 @@ import type { RemoteProject } from "./RemoteProject.ts";
 import { SlurpedPages } from "./SlurpedPages.ts";
 import type { PlatformList, PlatformRead, PlatformReadLimits } from "./types/platform.ts";
 
-/**
- * Shared base of the GitHub capabilities: it runs `gh api` for the repository of the `origin` remote, which every call
- * names, and makes only GET requests.
- */
 export abstract class GitHubCli extends ProcessCapability {
   public static readonly COMMAND = "gh";
 
@@ -73,7 +69,7 @@ export abstract class GitHubCli extends ProcessCapability {
     return { bytes: PlatformLimits.READ_BYTES, ms: PlatformLimits.READ_MS };
   }
 
-  /** Runs one GET of gh on the host of `project`; a gh that cannot be started throws a `PlatformError`. */
+  /** A gh that cannot be started throws a `PlatformError`. */
   protected async get(project: RemoteProject, args: readonly string[]): Promise<PlatformRead> {
     const limits = this.readLimits();
     const output = new LimitedOutput(limits.bytes);
@@ -82,10 +78,7 @@ export abstract class GitHubCli extends ProcessCapability {
     return this.ended(await this.stream(read, (chunk) => output.take(chunk), limits.ms), output, limits);
   }
 
-  /**
-   * The entries of the list at `path`, read to its last page, with what could not be read in `problems`. A missing
-   * sign-in or pull request throws a `PlatformError`.
-   */
+  /** A missing sign-in or pull request throws a `PlatformError`. */
   protected async list<T>(
     project: RemoteProject,
     path: string,

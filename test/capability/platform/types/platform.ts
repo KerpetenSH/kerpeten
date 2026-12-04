@@ -34,10 +34,6 @@ export interface GlabPaths {
   readonly discussions: string;
 }
 
-/**
- * `baseSha` is the commit of the target branch, GitLab's `diff_refs.start_sha`; the merge base is always `SHA_C`. A
- * `sha` or `baseSha` of null is a merge request without a diff.
- */
 export interface MergeRequestFields {
   readonly iid?: number;
   readonly sha?: string | null;

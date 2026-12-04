@@ -1,6 +1,5 @@
 import type { GitHubBlock } from "./types/github.ts";
 
-/** Constants for `githubWriteAnswer` in `platform-utils.ts`, which says what an answer of `gh api` to a write means. */
 export class GitHubWriteAnswer {
   public static readonly MAX_TEXT = 500;
 

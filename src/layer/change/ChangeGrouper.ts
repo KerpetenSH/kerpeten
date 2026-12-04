@@ -4,10 +4,7 @@ import type { ChangedFile, DiffResult, PatchSection } from "../../capability/git
 import { TestFiles } from "./TestFiles.ts";
 import type { DiffGroup, DiffGroups, GroupLimits, GroupUnit } from "./types/group.ts";
 
-/**
- * Splits a filtered diff into code groups and test groups, each reviewed in a session of its own; the diff of one file
- * is never split between groups.
- */
+/** The diff of one file is never split between groups. */
 @Service("kerpeten:change-grouper")
 export class ChangeGrouper {
   public group(change: DiffResult, tests: readonly string[], limits: GroupLimits): DiffGroups {

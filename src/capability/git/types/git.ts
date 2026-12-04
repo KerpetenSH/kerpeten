@@ -20,7 +20,6 @@ export interface PatchSection {
 
 export type GitResult = ProcessResult;
 
-/** Two commits hold the same entry when its kind and its id are the same. */
 export interface TreeEntry {
   readonly kind: "file" | "link" | "other";
   readonly id: string;

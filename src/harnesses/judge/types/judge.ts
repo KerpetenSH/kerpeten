@@ -69,7 +69,6 @@ export interface JudgeStepOptions {
   readonly now: () => number;
   readonly log: HarnessLogger;
   readonly nonce?: string;
-  /** The error that stopped the model provider for every later call; asked before each judge call. */
   readonly stop?: () => Error | undefined;
 }
 

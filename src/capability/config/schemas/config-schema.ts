@@ -30,10 +30,6 @@ const points = z
 
 const multiplier = z.number().min(0).max(1);
 
-/**
- * A glob matched against the path of a changed file from the repository root, with case kept apart. A glob is never
- * negated; `include` brings a file back.
- */
 const glob = z
   .string()
   .min(1)
@@ -46,9 +42,6 @@ const globs = z
   .max(200)
   .default(() => []);
 
-/**
- * A folder of `skills.paths`: one directory inside the repository, given from its root with its parts joined by `/`.
- */
 const skillFolder = z
   .string()
   .min(1)
@@ -59,10 +52,7 @@ const skillFolder = z
     if (fault !== undefined) context.addIssue({ code: "custom", message: fault });
   });
 
-/**
- * Left out, `paths` is `.kerpeten/skills`. An empty list means that the repository gives no skills, and a folder that
- * does not exist is no error.
- */
+/** An empty list means that the repository gives no skills, and a folder that does not exist is no error. */
 const skillsSchema = z
   .strictObject({
     paths: z
@@ -93,9 +83,6 @@ const keyModel = z.strictObject({
   effort: z.enum(EFFORTS).optional(),
 });
 
-/**
- * A model used through the ChatGPT plan of the signed-in user. It takes no key, no endpoint and no output token limit.
- */
 const chatgptModel = z.strictObject({
   provider: z.literal("chatgpt"),
   model: modelId,
@@ -104,7 +91,6 @@ const chatgptModel = z.strictObject({
 
 const model = z.discriminatedUnion("provider", [keyModel, chatgptModel]);
 
-/** A retired key of `scoring`. A file that sets one stops the load with this message. */
 const retired = z
   .never({
     error:
@@ -112,10 +98,7 @@ const retired = z
   })
   .optional();
 
-/**
- * How the facts the judge marked become a score. The impacts `security_vuln`, `data_loss` and `broken_core` never get
- * the hard fix penalty.
- */
+/** The impacts `security_vuln`, `data_loss` and `broken_core` never get the hard fix penalty. */
 export const scoringSchema = z
   .strictObject({
     impact: z
@@ -140,10 +123,6 @@ export const scoringSchema = z
   })
   .prefault({});
 
-/**
- * A verified finding that scores `inline` or more becomes a comment on its line; one that scores `summary` or more goes
- * into the summary comment.
- */
 export const thresholdsSchema = z
   .strictObject({ inline: points.default(60), summary: points.default(30) })
   .refine((thresholds) => thresholds.summary <= thresholds.inline, "summary must not be above inline")
@@ -151,10 +130,6 @@ export const thresholdsSchema = z
 
 export const scoringConfigSchema = z.strictObject({ scoring: scoringSchema, thresholds: thresholdsSchema });
 
-/**
- * `max_tool_calls` holds for each reviewer session, and `max_duration_minutes` for the whole flow step, counted from
- * the start of the review.
- */
 export const reviewerLimitsSchema = z.strictObject({
   max_tool_calls: z.int().min(1).max(1000).optional(),
   max_duration_minutes: z.int().min(1).max(360).default(60),

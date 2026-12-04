@@ -29,12 +29,10 @@ const REV = /^[A-Za-z0-9][A-Za-z0-9._/@{}^~+-]*$/;
 
 const SHA = /^[0-9a-f]{40}$/;
 
-/** Whether `value` is a full commit id: 40 lowercase hex digits. */
 export function isSha(value: string): boolean {
   return SHA.test(value);
 }
 
-/** Throws when `value` is not a revision git may be given: no option, no range, no odd characters. */
 export function assertRevision(value: string): void {
   if (!REV.test(value) || value.includes("..") || value.length > 255) {
     throw new Error(`not an acceptable revision: ${JSON.stringify(value)}`);
@@ -76,7 +74,6 @@ export function parseNameStatus(output: string): ChangedFile[] {
   return files;
 }
 
-/** Reads back a path that git wrote in C quotes because it holds unusual characters. */
 export function unquotePath(raw: string): string {
   if (!raw.startsWith('"')) return raw;
   if (!raw.endsWith('"') || raw.length < 2) throw new Error(`malformed quoted path ${raw}`);
@@ -115,7 +112,6 @@ export function changedPaths(files: readonly ChangedFile[]): string[] {
   return [...new Set(files.map((file) => file.path))].sort();
 }
 
-/** Whether a patch section is of a file git calls binary. The same words inside a hunk are a line of a text file. */
 export function isBinary(section: PatchSection): boolean {
   for (const line of section.text.split("\n").slice(1)) {
     if (line.startsWith("@@ ")) return false;
@@ -130,10 +126,6 @@ function treeEntryKind(mode: string): TreeEntry["kind"] {
   return FILE_MODES.has(mode) ? "file" : mode === LINK_MODE ? "link" : "other";
 }
 
-/**
- * The entry of `path` in the output of `git ls-tree -z`, or `undefined` when the output has no record of exactly that
- * path.
- */
 export function treeEntryOf(out: string, path: string): TreeEntry | undefined {
   for (const record of out.split("\0")) {
     const tab = record.indexOf("\t");
@@ -150,10 +142,6 @@ export function treeEntryOf(out: string, path: string): TreeEntry | undefined {
   return undefined;
 }
 
-/**
- * Reads the output of `git ls-tree -r -l -z`. An entry without a size, a submodule, counts as 0 bytes, and a record of
- * another form throws.
- */
 export function treeFilesOf(out: string): TreeFile[] {
   const files: TreeFile[] = [];
 

@@ -1,9 +1,5 @@
 import type { CommentRefKind, PlatformKind } from "./types/platform.ts";
 
-/**
- * The reference of a comment on its platform, written `<platform>:<kind>/<id>`; text that is no reference throws a
- * `RangeError`.
- */
 export class CommentRef {
   public static readonly MAX_LENGTH = 256;
 
@@ -50,7 +46,6 @@ export class CommentRef {
     return `${this.platform}:${this.kind}/${this.id}`;
   }
 
-  /** Whether the comment can be one of the conversation of a merge request, where the summary comment is written. */
   public get inConversation(): boolean {
     return this.kind === "issue_comment" || this.kind === "note";
   }

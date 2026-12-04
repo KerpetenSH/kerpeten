@@ -130,7 +130,6 @@ export class ReviewCommand extends WorkflowBase<ReviewFlags, After<typeof Review
     return this.command.fail(error instanceof ReviewInputError ? ExitCode.USAGE : ExitCode.FAILED, errorMessage(error));
   }
 
-  /** 0, or 1 when the review wrote its comments and at least one of them could not be written. */
   protected finish(state: After<typeof ReviewPrintStep>): number {
     return (state.unwritten?.length ?? 0) > 0 ? ExitCode.FAILED : ExitCode.OK;
   }

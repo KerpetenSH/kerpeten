@@ -1,9 +1,5 @@
 import type { CommentMark } from "./types/comment.ts";
 
-/**
- * The hidden HTML comment that ends every comment Kerpeten writes; the marker of the summary holds the last reviewed
- * commit, which the next run reads.
- */
 export class CommentMarker {
   public static readonly VERSION = 1;
 

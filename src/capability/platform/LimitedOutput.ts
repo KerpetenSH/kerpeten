@@ -1,4 +1,4 @@
-/** What a program printed, kept up to a byte limit; `take` says whether the program may go on. */
+/** `take` says whether the program may go on. */
 export class LimitedOutput {
   private readonly limit: number;
 

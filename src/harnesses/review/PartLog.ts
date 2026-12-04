@@ -1,6 +1,5 @@
 import type { HarnessLogFields, HarnessLogger } from "@kerpetensh/harness-kit";
 
-/** The log of one reviewer session; it adds the part label, such as `2/3`, to every line. */
 export class PartLog implements HarnessLogger {
   private readonly log: HarnessLogger;
   private readonly part: string;

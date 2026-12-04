@@ -129,7 +129,6 @@ function pushModulo(dir: string, bin: string, rules?: FakeGitHubRules): string {
   return head;
 }
 
-/** With `bin`, the folder of an earlier run, the fake GitHub of that run is used as that run left it. */
 async function run(
   cwd: string,
   argv: string[],

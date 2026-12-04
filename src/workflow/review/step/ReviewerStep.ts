@@ -11,10 +11,7 @@ import { ChangeGrouper } from "../../../layer/change/ChangeGrouper.ts";
 import { ChangeGroupLimits } from "../../../layer/change/ChangeGroupLimits.ts";
 import type { SkillStep } from "./SkillStep.ts";
 
-/**
- * `REVIEW.md` is the file of the branch the change goes into, and one longer than the reviewer's input stops the
- * review; it is never cut.
- */
+/** A `REVIEW.md` longer than the reviewer's input stops the review; it is never cut. */
 @FlowStep({
   name: "reviewer",
   description:

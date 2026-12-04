@@ -1,10 +1,6 @@
 import type { LlmToolResult } from "@kerpetensh/harness-kit";
 import type { LineSpan } from "./types/review.ts";
 
-/**
- * The lines one reviewer session read with `read_file`, by path, as the results of the tool gave them; a line the tool
- * cut was not read whole.
- */
 export class ReadPages {
   private readonly read = new Map<string, LineSpan[]>();
   private readonly cut = new Map<string, Set<number>>();
@@ -38,7 +34,6 @@ export class ReadPages {
     this.cut.set(path, cut);
   }
 
-  /** Whether the session read every line of `span` of the file at `path` whole. */
   public covers(path: string, span: LineSpan): boolean {
     for (const line of this.cut.get(path) ?? []) if (line >= span.from && line <= span.to) return false;
 

@@ -26,10 +26,7 @@ import type {
   SlotOutcome,
 } from "./types/review.ts";
 
-/**
- * Reviews every group of a diff in its own reviewer session, at most `parallel` at a time, in one shared time window; a
- * session that fails lists the files of its group as not reviewed.
- */
+/** A session that fails lists the files of its group as not reviewed. */
 @Service("kerpeten:reviewer-pool")
 export class ReviewerPool {
   private static readonly STOPPED_EARLY: ReadonlySet<PartialReason> = new Set(["time_budget", "model_error"]);

@@ -1,7 +1,3 @@
-/**
- * The constants of `safeBlock`, `safeLine` and `safeCode`, which make text a model wrote safe inside a comment, so the
- * fixed text stays readable and the hidden marker stays hidden.
- */
 export class SafeMarkdown {
   public static readonly OPENING_FENCE = /^([ \t]*)(`{3,}|~{3,})([\s\S]*)$/;
 

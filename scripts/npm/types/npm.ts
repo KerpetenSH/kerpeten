@@ -6,7 +6,6 @@ export interface Platform {
   readonly libc?: string;
 }
 
-/** The fields every published package takes from the `package.json` of the repository. */
 export interface PackageMeta {
   readonly version: string;
   readonly description: string;

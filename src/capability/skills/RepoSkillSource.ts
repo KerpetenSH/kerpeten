@@ -15,10 +15,7 @@ import { Git } from "../git/Git.ts";
 import type { TreeFile } from "../git/types/git.ts";
 import type { RepoListedSkill, RepoSkillPlace, RepoSkillRead } from "./types/skills.ts";
 
-/**
- * The skills of the repository for the kit's `SkillLibrary`. Read from the commit of the branch the change goes into,
- * never from HEAD or the working copy, so a change cannot bring the skills of its own review.
- */
+/** Read from the commit of the branch the change goes into, never from HEAD or the working copy. */
 @RunService("kerpeten:repo-skill-source")
 export class RepoSkillSource implements SkillSource {
   public static readonly ORIGIN = "repo";
@@ -34,7 +31,6 @@ export class RepoSkillSource implements SkillSource {
 
   private place: RepoSkillPlace | undefined;
 
-  /** Sets the commit the skills are read from and their folders, each a path from the repository root. */
   public at(commit: string, folders: readonly string[]): void {
     this.place = { commit, folders: [...folders] };
   }

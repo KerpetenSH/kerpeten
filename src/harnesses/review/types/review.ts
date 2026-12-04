@@ -52,10 +52,7 @@ export type RuleFileText =
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly reason: string };
 
-/**
- * The last reviewed commit, which is the old side of the diff, and the messages of the commits after it, which are
- * outside data.
- */
+/** `sha` is the old side of the diff; `commitMessages` are outside data. */
 export interface ReviewedSince {
   readonly sha: string;
   readonly commitMessages: string;
@@ -67,10 +64,6 @@ export interface LineSpan {
   readonly to: number;
 }
 
-/**
- * `lines` is the span at the head commit that holds the new side of the cut part, or `undefined` when it has none;
- * `removedLines` is true when the cut part removes lines.
- */
 export interface UnreadDiff {
   readonly lines: LineSpan | undefined;
   readonly removedLines: boolean;
@@ -81,7 +74,6 @@ export interface PartCut extends UnreadDiff {
   readonly limit: number;
 }
 
-/** Part `number` of `count` of a split review, with `cut` when the diff of its one file is cut at the input limit. */
 export interface ReviewerPart {
   readonly number: number;
   readonly count: number;
@@ -90,7 +82,7 @@ export interface ReviewerPart {
 
 /**
  * With `part` the review is split and `patch` is the diff of that part alone, while `changedFiles` still lists every
- * reviewed file. Skipped files are given by path, never by diff.
+ * reviewed file.
  */
 export interface ReviewerRequest {
   readonly title: string;
@@ -140,7 +132,7 @@ export interface ReviewerStageOptions {
   readonly stop?: () => Error | undefined;
 }
 
-/** One session to run: the group, its number from 1, and the cut of its diff, if any. */
+/** `number` counts from 1. */
 export interface ReviewerJob {
   readonly number: number;
   readonly review: ReviewGroup;
@@ -161,7 +153,6 @@ export interface NotReviewedFile {
   readonly reason: NotReviewedReason;
 }
 
-/** `diffCutAt` is there when the diff of the part was cut at the reviewer's input limit of that many characters. */
 export interface ReviewPart {
   readonly number: number;
   readonly kind: ReviewGroupKind;
@@ -254,7 +245,6 @@ export type DropReason =
   | "blank_range"
   | "duplicate";
 
-/** The result of a review of a change; a review with a file in `notReviewed` is partial. */
 export interface LocalReviewResult {
   readonly baseSha: string;
   readonly headSha: string;

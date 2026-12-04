@@ -8,8 +8,7 @@ import { ReviewInputError } from "./ReviewInputError.ts";
 import type { RuleFile, RuleFileSet, RuleFileText, SkippedRuleFile } from "./types/review.ts";
 
 /**
- * Reads `AGENTS.md` and `CLAUDE.md` at HEAD. `REVIEW.md` is read from the commit the change goes into, never from HEAD,
- * so a change cannot set the instructions of its own review.
+ * Reads `AGENTS.md` and `CLAUDE.md` at HEAD. `REVIEW.md` is read from the commit the change goes into, never from HEAD.
  */
 @RunService("kerpeten:rule-files")
 export class RuleFiles {
@@ -28,10 +27,7 @@ export class RuleFiles {
 
   private readonly decoder = new TextDecoder("utf-8", { fatal: true });
 
-  /**
-   * `target` is the commit the change goes into; `reviewLimit` is the most characters of a `REVIEW.md` the reviewer's
-   * input takes.
-   */
+  /** `reviewLimit` is the most characters of a `REVIEW.md` the reviewer's input takes. */
   public async read(target: string, reviewLimit: number): Promise<RuleFileSet> {
     const entry = await this.git.treeEntry(target, RuleFiles.REVIEW);
     const atHead = await this.git.treeEntry(this.head.sha, RuleFiles.REVIEW);

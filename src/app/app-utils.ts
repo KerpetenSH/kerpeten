@@ -36,9 +36,7 @@ export async function runKerpeten(
   }
 }
 
-/**
- * Builds and starts the container. A start hook that fails throws its own error, not the container's `StartHookError`.
- */
+/** A start hook that fails throws its own error, not the container's `StartHookError`. */
 export async function startKerpeten(options: CliOptions, components: readonly Class[]): Promise<StartedApp> {
   const app = await HarnessApplication.create({
     components,

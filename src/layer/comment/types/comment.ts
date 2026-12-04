@@ -9,10 +9,6 @@ import type { CommentableLines } from "../CommentableLines.ts";
 
 export type PlannedAction = Extract<Finding["action"], "inline" | "summary" | "stored" | "suppressed_duplicate">;
 
-/**
- * A judged finding with its planned action; once the comments are written, `comment_ref` is the ref of its line comment
- * or of the summary comment.
- */
 export type PlannedFinding =
   | (ReviewerFinding &
       Omit<JudgeLabelFields, "action"> & { readonly action: PlannedAction; readonly comment_ref?: string })
@@ -22,7 +18,6 @@ export type RankedFinding = JudgedFinding | PlannedFinding;
 
 export type FindingPlace = Pick<Finding, "file" | "start_line" | "end_line">;
 
-/** Lines of a file from `start` to `end`, both counted. */
 export interface LineRange {
   readonly start: number;
   readonly end: number;
@@ -48,10 +43,7 @@ export interface SummaryMark {
 
 export type CommentMark = FindingMark | SummaryMark;
 
-/**
- * A comment of Kerpeten already on the merge request; `author` is `null` when the platform names none. Only the author,
- * never the marker, says whose run wrote it.
- */
+/** Only the author, never the marker, says whose run wrote it. */
 export interface WrittenComment {
   readonly kind: "line" | "general";
   readonly mark: CommentMark;
@@ -78,10 +70,7 @@ export interface ConfigNotice {
   readonly targetSha: string;
 }
 
-/**
- * `lines` are the lines of the whole change, also when the run reviewed only its last commits; `partialReason` is given
- * when the review ended early.
- */
+/** `lines` are the lines of the whole change, also when the run reviewed only its last commits. */
 export interface CommentPlanInput {
   readonly findings: readonly JudgedFinding[];
   readonly lines: CommentableLines;
@@ -94,7 +83,6 @@ export interface CommentPlanInput {
   readonly config?: ConfigNotice;
 }
 
-/** `cut` says that a part of the finding's text did not fit; `ref` names the comment once it is written. */
 export interface LineComment {
   readonly file: string;
   readonly startLine: number;
@@ -104,10 +92,6 @@ export interface LineComment {
   readonly ref?: string;
 }
 
-/**
- * `omitted` counts the findings the text does not show because it would be too long; `ref` names the comment once it is
- * written.
- */
 export interface SummaryComment {
   readonly body: string;
   readonly omitted: number;
@@ -121,10 +105,6 @@ export interface CommentPlanCounts {
   readonly stored: number;
 }
 
-/**
- * What a review would write to a merge request, with the findings in the order they were given; after the write it says
- * what was written and carries the refs.
- */
 export interface CommentPlan {
   readonly findings: readonly PlannedFinding[];
   readonly lineComments: readonly LineComment[];
@@ -147,10 +127,6 @@ export interface LineWriteInput {
   readonly config?: ConfigNotice;
 }
 
-/**
- * `unwritten` counts the findings whose line comment failed to be written, `unjudged` those the judge could not judge,
- * and `notReviewed` the changed files the review did not review.
- */
 export interface SummaryFacts {
   readonly lineComments: number;
   readonly alreadyWritten: number;

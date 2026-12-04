@@ -16,10 +16,7 @@ import { planFailureMessage } from "../workflow-utils.ts";
 import { ModelKeys } from "./ModelKeys.ts";
 import type { ModelPreparation, ReviewLocation } from "./types/review-command.ts";
 
-/**
- * Gets a review ready before any model is called; every problem the user can fix comes back as a problem line, not as
- * an error.
- */
+/** Every problem the user can fix comes back as a problem line, not as an error. */
 @Service("kerpeten:review-setup")
 export class ReviewSetup {
   @Inject(Names.ENV)
@@ -43,7 +40,6 @@ export class ReviewSetup {
   @Inject(ChatGptPlan)
   private readonly chatgpt!: ChatGptPlan;
 
-  /** The repository, the `PATH` of the run and the configuration file of the change, read and checked but not yet in force. */
   public async locate(): Promise<ReviewLocation> {
     let repo: string;
 

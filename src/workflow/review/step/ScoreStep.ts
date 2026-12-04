@@ -7,10 +7,6 @@ import { countedVerdict } from "../../../layer/scoring/scoring-utils.ts";
 import type { CountedVerdict, FactSentences, JudgeFacts, ScoringConfig } from "../../../layer/scoring/types/scoring.ts";
 import type { JudgeStep } from "./JudgeStep.ts";
 
-/**
- * A `verified` verdict with the trigger `unknown` counts as `unverified`; when that differs from the judge's verdict,
- * the judge's own is kept as `judge_verdict`.
- */
 @FlowStep({
   name: "score",
   description:

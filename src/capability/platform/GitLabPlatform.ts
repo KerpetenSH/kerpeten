@@ -16,10 +16,6 @@ import type {
   PlatformSide,
 } from "./types/platform.ts";
 
-/**
- * Reads a GitLab merge request, its comments and the signed-in account with `glab api`. It only reads, and it declares
- * no permission, so no model tool can take it.
- */
 @Capability({
   name: "gitlab-platform",
   description:
@@ -124,8 +120,8 @@ export class GitLabPlatform extends GitLabCli implements Platform {
   }
 
   /**
-   * The merge request whose `iid` is `number` in the `origin` project. A failed read, an answer for another merge
-   * request or project, a merge in progress or a missing diff throws a `PlatformError`.
+   * The merge request whose `iid` is `number`. A failed read, an answer for another merge request or project, a merge
+   * in progress or a missing diff throws a `PlatformError`.
    */
   public async mergeRequest(number: number): Promise<MergeRequest> {
     this.assertNumber(number);
@@ -196,10 +192,6 @@ export class GitLabPlatform extends GitLabCli implements Platform {
     };
   }
 
-  /**
-   * The name glab is signed in with on the host of the `origin` remote; a failed read or an answer without a name
-   * throws a `PlatformError`.
-   */
   public async account(): Promise<string> {
     return this.signedIn(await this.project());
   }

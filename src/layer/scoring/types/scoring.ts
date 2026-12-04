@@ -14,9 +14,6 @@ export type Origin = (typeof FactLabels.ORIGINS)[number];
 
 export type Priority = (typeof FactLabels.PRIORITIES)[number];
 
-/**
- * `open_question` is the one question whose answer would settle the finding; it is left out when the judge named none.
- */
 export interface JudgeFacts {
   readonly verdict: Verdict;
   readonly impact: Impact;
@@ -39,9 +36,6 @@ export interface FactSentences {
 
 export type ScoredAction = Extract<Finding["action"], "inline" | "summary" | "stored">;
 
-/**
- * What the scorer derives from the facts of a finding and the reviewer's category; nothing of it comes from a model.
- */
 export interface Scored {
   readonly score: number;
   readonly priority: Priority;

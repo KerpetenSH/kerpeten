@@ -114,7 +114,6 @@ function repo(origin: string = GITHUB_ORIGIN): { dir: string; base: string; head
   return { dir, base, head: commit(dir, "add div") };
 }
 
-/** With `bin`, the folder of an earlier run, the fake GitHub of that run is used as that run left it. */
 async function run(
   cwd: string,
   argv: string[],

@@ -58,10 +58,7 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, never, RoleHarnessOp
     return context.text;
   }
 
-  /**
-   * Judges one finding; a run that ends without a verdict gives a judge error, and labels written before a budget ran
-   * out are kept.
-   */
+  /** A run that ends without a verdict gives a judge error; labels written before a budget ran out are kept. */
   public async judge(request: JudgeRequest, options: RoleHarnessOptions): Promise<JudgeRun> {
     this.prompts.template("judge", request.promptVersion);
 

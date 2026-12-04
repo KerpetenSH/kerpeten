@@ -26,10 +26,6 @@ export const gitlabMergeRequestSchema = z.object({
 
 export const gitlabAccountSchema = z.object({ username: z.string().min(1) });
 
-/**
- * `new_line` is the line after the change and `old_line` the line before it: an added line has only the first, a
- * removed line only the second, an unchanged line both.
- */
 export const gitlabPositionSchema = z
   .object({
     position_type: z.enum(["text", "file", "image"]),

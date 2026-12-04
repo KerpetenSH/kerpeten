@@ -1,9 +1,6 @@
 import type { GitLabDiffLine } from "./types/gitlab.ts";
 
-/**
- * The lines of one file on the new side of a GitLab merge request diff, with the old number of each unchanged line. A
- * hunk line that cannot be read makes the constructor throw a `RangeError`.
- */
+/** A hunk line that cannot be read makes the constructor throw a `RangeError`. */
 export class GitLabDiffLines {
   private static readonly HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 

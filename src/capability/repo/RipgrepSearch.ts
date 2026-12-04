@@ -15,7 +15,6 @@ import type { RipgrepOutcome, RipgrepQuery } from "./types/repo.ts";
 export class RipgrepSearch extends ProcessCapability {
   public static readonly COMMAND = "rg";
 
-  /** The PATH ripgrep is searched on when the environment has none. */
   public static readonly FALLBACK_PATH = "/usr/bin:/bin";
 
   @Use(RepoJail)

@@ -12,10 +12,7 @@ import type {
   UnreadDiff,
 } from "./types/review.ts";
 
-/**
- * The path in the form the files of the repository are named by, or `undefined` for a path that is empty, absolute,
- * names a folder or leaves the repository.
- */
+/** `undefined` for a path that is empty, absolute, names a folder or leaves the repository. */
 export function normalizeFindingPath(raw: string): string | undefined {
   let path = raw.replaceAll("\\", "/");
 
@@ -49,7 +46,6 @@ export function checkCandidate<F extends CandidateLines>(
   return { kind: "keep", finding: last === end ? finding : { ...finding, end_line: last }, clipped: last !== end };
 }
 
-/** The limit the diff is cut at in the reviewer's input, or `undefined` when the whole diff fits. */
 export function reviewerDiffCutAt(patch: string): number | undefined {
   const max = contextSpec(ReviewerContext).MAX_PATCH_CHARS;
 

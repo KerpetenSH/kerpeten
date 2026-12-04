@@ -26,8 +26,8 @@ export interface PlatformLines {
 }
 
 /**
- * `commit` is the head of the diff the comment was written on, and `lines` count in the file of `side`. A field that
- * does not apply to a comment is `null`; the author and the body are outside data.
+ * `commit` is the head of the diff the comment was written on, and `lines` count in the file of `side`. The author and
+ * the body are outside data.
  */
 export interface PlatformComment {
   readonly id: string;
@@ -43,7 +43,6 @@ export interface PlatformComment {
   readonly createdAt: string | null;
 }
 
-/** `complete` is false when a part could not be read to its end; `problems` then says what was not. */
 export interface PlatformComments {
   readonly comments: readonly PlatformComment[];
   readonly complete: boolean;
@@ -118,10 +117,7 @@ export type OwnText = (text: string) => boolean;
 
 /** Neither write method throws for a write the platform failed at; the outcome says what happened. */
 export interface PlatformWriter {
-  /**
-   * Why nothing can be written to merge request `number`, in words for the user, or `undefined` when nothing stands in
-   * the way. It is asked before any model is called.
-   */
+  /** `undefined` when nothing stands in the way. It is asked before any model is called. */
   blocked(number: number, own: OwnText): Promise<string | undefined>;
 
   writeLineComments(

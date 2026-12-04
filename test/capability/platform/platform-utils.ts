@@ -62,10 +62,6 @@ export function glabPaths(number: number, project = "acme/shop"): GlabPaths {
   };
 }
 
-/**
- * Writes a script `name` into `dir` that records its calls and answers by its last argument, the path, from `answers`;
- * a path without an answer exits with 97.
- */
 export function fakeCli(dir: string, name: CliName, answers: Readonly<Record<string, CliAnswer>>, before = ""): string {
   const cases = Object.entries(answers).map(([path, answer]) =>
     [

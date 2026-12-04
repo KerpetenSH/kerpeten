@@ -8,10 +8,6 @@ import { Permission } from "../Permission.ts";
 import { absolutePath, touchesGit } from "./repo-utils.ts";
 import type { Jail, JailIndex, JailResult, TrackedSets } from "./types/repo.ts";
 
-/**
- * The repository as the tools may see it: the work tree under its real root, limited to the files tracked at the run's
- * HEAD.
- */
 @Capability({
   name: "repo-jail",
   description:

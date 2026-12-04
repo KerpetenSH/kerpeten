@@ -1,7 +1,3 @@
-/**
- * Which changed files are tests: the built-in globs and the globs of the project's `tests` list, which add to the
- * built-in ones.
- */
 export class TestFiles {
   public static readonly PATTERNS: readonly string[] = [
     "**/test/**",
@@ -25,7 +21,6 @@ export class TestFiles {
     this.globs = [...TestFiles.PATTERNS, ...tests].map((glob) => new Bun.Glob(glob));
   }
 
-  /** Whether `path`, relative to the repository root, is a test file. */
   public has(path: string): boolean {
     return this.globs.some((glob) => glob.match(path));
   }

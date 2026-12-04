@@ -7,7 +7,6 @@ import type {
 } from "../../../src/capability/platform/types/platform.ts";
 import type { WriterCall } from "./types/writer.ts";
 
-/** A platform writer that writes nowhere: it keeps every call in `calls` and answers as it was told. */
 export class RecordingWriter implements PlatformWriter {
   public readonly calls: WriterCall[] = [];
 

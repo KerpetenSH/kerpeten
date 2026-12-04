@@ -8,10 +8,6 @@ import { OriginProject } from "./OriginProject.ts";
 import { PlatformChoiceError } from "./PlatformChoiceError.ts";
 import type { Platform, PlatformKind, PlatformWriter } from "./types/platform.ts";
 
-/**
- * Chooses the run's platform once: the `platform` key of `.kerpeten.yml`, else the `origin` host, `github.com` or
- * `gitlab.com`. Any other host is a `PlatformChoiceError`.
- */
 @RunService("kerpeten:platform-choice")
 export class PlatformChoice {
   private static readonly HOSTS: ReadonlyMap<string, PlatformKind> = new Map<string, PlatformKind>([
@@ -62,7 +58,6 @@ export class PlatformChoice {
     return writers[await this.kind()];
   }
 
-  /** The account the review runs as: the login on GitHub, the username on GitLab. */
   public async account(): Promise<string> {
     return (await this.kind()) === "github" ? this.github.account() : this.gitlab.account();
   }

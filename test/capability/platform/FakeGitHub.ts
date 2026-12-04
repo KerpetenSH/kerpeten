@@ -9,10 +9,6 @@ import type {
 } from "./types/fake-github.ts";
 import type { CliAnswer } from "./types/platform.ts";
 
-/**
- * A GitHub behind a fake `gh api` that keeps its state in one file, so a later run of a command finds what an earlier
- * one wrote.
- */
 export class FakeGitHub {
   public static readonly STATE_FILE = "github.json";
 

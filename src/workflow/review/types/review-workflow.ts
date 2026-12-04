@@ -16,7 +16,7 @@ import type { SkippedFile } from "../../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 
-/** What one review run is about; run components read its `repo`, `pathEnv` and `log` with `@RunValue`. */
+/** Run components read its `repo`, `pathEnv` and `log` with `@RunValue`. */
 export interface ReviewInput {
   readonly repo: string;
   readonly dryRun: boolean;
@@ -83,10 +83,6 @@ export type ReviewScope =
   | { readonly kind: "full"; readonly fallback?: FullFallbackReason; readonly lastReviewedSha?: string }
   | { readonly kind: "incremental"; readonly fromSha: string };
 
-/**
- * `fromSha` is the base of the change for a full review and the last reviewed commit for an incremental one; everything
- * here is of the range from it to the head commit.
- */
 export interface ReviewedChange {
   readonly scope: ReviewScope;
   readonly fromSha: string;

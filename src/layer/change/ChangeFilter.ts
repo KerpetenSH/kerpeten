@@ -5,10 +5,6 @@ import type { ChangedFile, DiffResult } from "../../capability/git/types/git.ts"
 import { MechanicalFiles } from "./MechanicalFiles.ts";
 import type { ChangeFilterLists, FilteredChange, SkippedFile } from "./types/change.ts";
 
-/**
- * Takes the mechanical files, the binary files and the files of the project's `ignore` list out of a diff; a file that
- * matches `include` is always reviewed.
- */
 @Service("kerpeten:change-filter")
 export class ChangeFilter {
   public apply(diff: DiffResult, lists: ChangeFilterLists): FilteredChange {

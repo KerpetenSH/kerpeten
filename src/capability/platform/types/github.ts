@@ -35,9 +35,6 @@ export type GitHubWriteResult =
   | { readonly kind: "denied"; readonly message: string }
   | FailedWrite;
 
-/**
- * A known reason, other than the place of a comment, for which GitHub refuses a request as invalid, with what to do.
- */
 export interface GitHubBlock {
   readonly answer: RegExp;
   readonly advice: string;

@@ -1,7 +1,4 @@
-/**
- * The entries `glab api --paginate --output ndjson` printed; `whole` is false when the text was cut or a line is no
- * JSON.
- */
+/** `whole` is false when the text was cut or a line is no JSON. */
 export class JsonLines {
   public readonly items: readonly unknown[];
   public readonly whole: boolean;

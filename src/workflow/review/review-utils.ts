@@ -20,15 +20,10 @@ import type {
   ReviewResult,
 } from "./types/review-workflow.ts";
 
-/** Whether a review that has findings got none of them judged: every one carries a judge error. */
 export function judgedNothing(findings: readonly JudgedFinding[]): boolean {
   return findings.length > 0 && findings.every((finding) => "judge_error" in finding);
 }
 
-/**
- * A failed read of merge request `number` becomes a wrong input when the user can put it right and stays a platform
- * error otherwise; any other error is given back as it is.
- */
 export function mergeRequestReadError(number: number, error: unknown): unknown {
   if (!(error instanceof PlatformError) && !(error instanceof PlatformChoiceError)) return error;
 
@@ -39,10 +34,6 @@ export function mergeRequestReadError(number: number, error: unknown): unknown {
   return new ReviewInputError(message);
 }
 
-/**
- * The summary comments of Kerpeten: general comments of the conversation that end with the summary's marker, in read
- * order; any other comment with that marker is somebody's copy.
- */
 export function summaryComments(written: readonly WrittenComment[]): WrittenSummary[] {
   return written.filter(
     (comment): comment is WrittenSummary =>
@@ -50,7 +41,6 @@ export function summaryComments(written: readonly WrittenComment[]): WrittenSumm
   );
 }
 
-/** Whether `text` ends with a hidden marker of Kerpeten; the author plays no part. */
 export function isOwnComment(text: string): boolean {
   return readCommentMarker(text) !== undefined;
 }
@@ -59,7 +49,6 @@ export function reviewedCommits(reviewed: ReviewedChange): ReviewedCommits {
   return { fromSha: reviewed.fromSha, incremental: reviewed.scope.kind === "incremental" };
 }
 
-/** `undefined` when the review used the file of the base commit and the change holds the same settings. */
 export function configNotice(source: ConfigSource): ConfigNotice | undefined {
   if (source.from === "change") return { kind: "from_change", targetSha: source.targetSha };
 

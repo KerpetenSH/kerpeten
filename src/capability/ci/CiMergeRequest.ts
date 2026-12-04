@@ -8,10 +8,6 @@ import { GitHubPlatform } from "../platform/GitHubPlatform.ts";
 import { githubPullRequestEventSchema } from "./schemas/ci-schema.ts";
 import type { CiMergeRequestResult } from "./types/ci.ts";
 
-/**
- * Finds the number of the pull request or merge request a GitHub Actions or GitLab CI pipeline runs for. A bad event
- * file or variable is an error; nothing falls back to no number.
- */
 @Capability({
   name: "ci-merge-request",
   description:

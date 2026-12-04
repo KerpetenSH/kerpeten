@@ -6,10 +6,6 @@ import type { ErrnoLike } from "../../files/types/files.ts";
 import { Permission } from "../Permission.ts";
 import { ConfigLoader } from "./ConfigLoader.ts";
 
-/**
- * Creates `.kerpeten.yml` for `kerpeten init` and never overwrites: an existing file or link at that path, even one
- * that points nowhere, is an error.
- */
 @Capability({
   name: "config-file-writer",
   description:
@@ -31,7 +27,6 @@ export class ConfigFileWriter extends CapabilityBase {
     return exists(this.path(root));
   }
 
-  /** Returns the path of the new file; a file that cannot be written whole is removed. */
   public create(root: string, text: string): string {
     const path = this.path(root);
     let fd: number;

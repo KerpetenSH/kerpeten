@@ -19,7 +19,6 @@ const ids = { call: 0 };
 
 const noteKeys = { next: 0 };
 
-/** A silent container logger that turns a warning, which is always a wiring mistake, into an error. */
 export function quietLogger(): IocLogger {
   return {
     info: () => {},

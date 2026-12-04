@@ -5,10 +5,6 @@ import { GitTimeoutError } from "../../../capability/git/GitTimeoutError.ts";
 import { Skills } from "../../../capability/skills/Skills.ts";
 import type { ReviewScopeStep } from "./ReviewScopeStep.ts";
 
-/**
- * Lists the skills as the commit of the branch the change goes into has them, never as HEAD has them, so a skill the
- * change adds or edits is not in force until it is merged.
- */
 @FlowStep({
   name: "skills",
   description:

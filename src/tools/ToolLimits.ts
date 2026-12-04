@@ -11,7 +11,6 @@ export class ToolLimits {
 
   public static readonly READ_FILE_TAIL_LINES = 100;
 
-  /** The first bytes of a file a read looks at for a NUL byte, which makes the file binary. */
   public static readonly BINARY_PROBE_BYTES = 8192;
 
   public static readonly LINE_CUT_SUFFIX = `... (line truncated to ${ToolLimits.READ_FILE_MAX_LINE_CHARS} chars)`;

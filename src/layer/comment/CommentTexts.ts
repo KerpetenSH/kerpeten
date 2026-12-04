@@ -15,10 +15,7 @@ import type {
   SummaryFacts,
 } from "./types/comment.ts";
 
-/**
- * Writes the texts of the line comments and the summary comment of one review; no text is longer than `MAX_COMMENT`,
- * and the hidden marker is never cut.
- */
+/** No text is longer than `MAX_COMMENT`, and the hidden marker is never cut. */
 export class CommentTexts {
   public static readonly MAX_COMMENT = 60_000;
 
@@ -92,10 +89,6 @@ export class CommentTexts {
     };
   }
 
-  /**
-   * The summary comment. Its marker names the reviewed commit only when the run was whole, and otherwise the commit the
-   * run started from.
-   */
   public summary(listed: readonly RankedFinding[], facts: SummaryFacts): SummaryComment {
     const { words, reviewed } = this;
     const unwritten = facts.unwritten ?? 0;

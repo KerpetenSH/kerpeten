@@ -3,10 +3,7 @@ import type { SplitLine } from "../../text/types/text.ts";
 import { ToolLimits } from "../ToolLimits.ts";
 import type { PageAnswer, PageTail } from "./types/read-file.ts";
 
-/**
- * One call's page of a text file that is read line by line, from `start` to `end`. A range whose end is before its
- * start is a `ToolError`.
- */
+/** A range whose end is before its start is a `ToolError`. */
 export class ReadFilePage {
   private readonly lines: string[] = [];
   private readonly cutLines: number[] = [];
@@ -75,7 +72,6 @@ export class ReadFilePage {
     return { first: this.lineCount - lines.length + 1, lines, cutLines };
   }
 
-  /** A start past the end of the file gives the last lines of the file and a notice that says so. */
   public answer(): PageAnswer {
     const start = this.first;
     const total = this.lineCount;

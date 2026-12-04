@@ -2,10 +2,7 @@ import { Service } from "@asenajs/ioc";
 import type { HarnessLogger } from "@kerpetensh/harness-kit";
 import type { PartFinding, ReviewerFinding } from "./types/review.ts";
 
-/**
- * Removes the findings of a split review that repeat one of an earlier part: the same file, overlapping lines and the
- * same category. Two findings of one part are never duplicates.
- */
+/** Two findings of one part are never duplicates. */
 @Service("kerpeten:duplicate-findings")
 export class DuplicateFindings {
   public remove(parts: readonly (readonly ReviewerFinding[])[], log: HarnessLogger): ReviewerFinding[] {

@@ -7,10 +7,7 @@ import { ChatGptOAuth } from "./ChatGptOAuth.ts";
 import { storedTokens } from "./chatgpt-utils.ts";
 import type { AuthRecord, StoredTokens, UsableSignIn } from "./types/chatgpt.ts";
 
-/**
- * Hands out the access token of the saved sign-in and refreshes it shortly before it expires. The rotated refresh token
- * is saved before the new access token is used.
- */
+/** The rotated refresh token is saved before the new access token is used. */
 @Service("kerpeten:chatgpt-tokens")
 export class ChatGptTokens {
   public static readonly REFRESH_MARGIN_MS = 2 * 60 * 1000;

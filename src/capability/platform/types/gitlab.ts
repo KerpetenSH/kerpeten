@@ -82,10 +82,7 @@ export interface GitLabDiff extends GitLabWriteTarget {
 
 export type GitLabDrafted = { readonly refused: string } | { readonly draft: number };
 
-/**
- * What became of each comment in order, with no entry for a comment that was not tried; `stopped` says why the drafts
- * ended early.
- */
+/** An `undefined` entry in `placed` is a comment that was not tried; `stopped` says why the drafts ended early. */
 export interface GitLabDrafting {
   readonly placed: readonly (GitLabDrafted | undefined)[];
   readonly stopped?: GitLabUnwritten;

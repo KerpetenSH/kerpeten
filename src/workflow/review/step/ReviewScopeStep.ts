@@ -21,10 +21,6 @@ import type {
 } from "../types/review-workflow.ts";
 import type { WrittenCommentStep } from "./WrittenCommentStep.ts";
 
-/**
- * Only a summary comment the account of the run wrote gives the last reviewed commit, so a comment by anybody else can
- * never make a review skip commits.
- */
 @FlowStep({
   name: "review-scope",
   description:
@@ -167,7 +163,6 @@ export class ReviewScopeStep extends FlowStepBase {
     return { kind: "incremental", fromSha: last };
   }
 
-  /** The account the review runs as, or `undefined` when the read failed. */
   private async account(log: Logger): Promise<string | undefined> {
     try {
       return await this.platforms.account();

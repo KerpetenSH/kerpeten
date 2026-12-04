@@ -1,6 +1,5 @@
 import type { Finding } from "../../api/types/api.generated.ts";
 
-/** The values of the labels of a judged finding; `PRIORITIES` are derived by the scorer, never given by the judge. */
 export class FactLabels {
   public static readonly IMPACTS = [
     "security_vuln",

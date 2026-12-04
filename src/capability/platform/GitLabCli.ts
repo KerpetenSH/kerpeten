@@ -14,10 +14,6 @@ import type { RemoteProject } from "./RemoteProject.ts";
 import { gitlabAccountSchema } from "./schemas/gitlab-schema.ts";
 import type { PlatformList, PlatformRead, PlatformReadLimits } from "./types/platform.ts";
 
-/**
- * Shared base of the GitLab capabilities: it runs `glab api` for the project of the `origin` remote, which every call
- * names, and makes only GET requests.
- */
 export abstract class GitLabCli extends ProcessCapability {
   public static readonly COMMAND = "glab";
 
@@ -86,7 +82,7 @@ export abstract class GitLabCli extends ProcessCapability {
     return project;
   }
 
-  /** Runs one GET of glab on the host of `project`; a glab that cannot be started throws a `PlatformError`. */
+  /** A glab that cannot be started throws a `PlatformError`. */
   protected async get(project: RemoteProject, args: readonly string[]): Promise<PlatformRead> {
     const limits = this.readLimits();
     const output = new LimitedOutput(limits.bytes);
@@ -95,10 +91,7 @@ export abstract class GitLabCli extends ProcessCapability {
     return this.ended(await this.stream(read, (chunk) => output.take(chunk), limits.ms), output, limits);
   }
 
-  /**
-   * The entries of the list at `path`, read to its last page, with what could not be read in `problems`. A sign-in
-   * GitLab does not accept or a missing merge request throws a `PlatformError`.
-   */
+  /** A sign-in GitLab does not accept or a missing merge request throws a `PlatformError`. */
   protected async list<T>(
     project: RemoteProject,
     path: string,
@@ -133,10 +126,7 @@ export abstract class GitLabCli extends ProcessCapability {
     return { items, problems };
   }
 
-  /**
-   * The name of the account glab is signed in with on the host of `project`; a failed read or an answer without a name
-   * throws a `PlatformError`.
-   */
+  /** A failed read or an answer without a name throws a `PlatformError`. */
   protected async signedIn(project: RemoteProject): Promise<string> {
     const result = await this.get(project, [GitLabCli.ACCOUNT]);
 

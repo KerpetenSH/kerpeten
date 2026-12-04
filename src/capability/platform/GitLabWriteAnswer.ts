@@ -1,4 +1,3 @@
-/** Constants for the functions in `platform-utils.ts` that say what an answer of `glab api` to a write means. */
 export class GitLabWriteAnswer {
   public static readonly MAX_TEXT = 500;
 

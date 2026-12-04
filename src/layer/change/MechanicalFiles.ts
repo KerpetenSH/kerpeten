@@ -1,9 +1,6 @@
 import type { MechanicalRule } from "./types/change.ts";
 
-/**
- * The built-in rules for files a tool writes, whose diff a review leaves out; the first glob that matches a path names
- * its rule.
- */
+/** The first glob that matches a path names its rule. */
 export class MechanicalFiles {
   public static readonly RULES: readonly MechanicalRule[] = [
     {

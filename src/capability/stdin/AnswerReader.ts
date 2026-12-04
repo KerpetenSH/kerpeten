@@ -7,10 +7,6 @@ import { errorMessage } from "../../text/text-utils.ts";
 import type { SplitLine } from "../../text/types/text.ts";
 import { AnswerInputError } from "./AnswerInputError.ts";
 
-/**
- * Reads standard input one line at a time and only when a line is asked for, so that each question is printed before
- * its answer is read.
- */
 @Capability({
   name: "answer-reader",
   description:

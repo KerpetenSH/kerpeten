@@ -15,7 +15,6 @@ export type KeyModelConfig = Exclude<ModelConfig, { readonly provider: "chatgpt"
 
 export type ChatGptModelConfig = Extract<ModelConfig, { readonly provider: "chatgpt" }>;
 
-/** The `platform` of a file that cannot be used is its `platform` key when that key alone is valid. */
 export type ConfigResult =
   | { readonly ok: true; readonly config: KerpetenConfig; readonly hash: string }
   | { readonly ok: false; readonly errors: readonly string[]; readonly platform?: ConfiguredPlatform };

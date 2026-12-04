@@ -5,10 +5,6 @@ import type { ReviewerFinding } from "../review/types/review.ts";
 import { judgeFileDiff } from "./judge-utils.ts";
 import type { JudgeContextSpec, JudgeRequest } from "./types/judge.ts";
 
-/**
- * The text the judge gets with its instructions: the finding, the diff of its file, the extra context and the skills of
- * the project, each in a data block.
- */
 @Context({
   MAX_DIFF_CHARS: 100_000,
   MAX_TEXT_CHARS: 20_000,

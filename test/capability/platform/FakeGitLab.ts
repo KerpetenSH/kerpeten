@@ -10,10 +10,6 @@ import type {
 } from "./types/fake-gitlab.ts";
 import type { CliAnswer } from "./types/platform.ts";
 
-/**
- * A GitLab behind a fake `glab api` that keeps its state in one file, so a later run of a command finds what an earlier
- * one wrote.
- */
 export class FakeGitLab {
   public static readonly STATE_FILE = "gitlab.json";
 

@@ -3,7 +3,6 @@ import { Skills } from "../../../capability/skills/Skills.ts";
 import type { SkillReport } from "../types/review-workflow.ts";
 import type { CommentWriteStep } from "./CommentWriteStep.ts";
 
-/** It is the last flow step, so the reviewer and the judge have ended and every read of a skill is counted. */
 @FlowStep({
   name: "skill-report",
   description:
