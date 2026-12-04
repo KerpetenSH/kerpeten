@@ -3,11 +3,7 @@ import { Skills } from "../../../capability/skills/Skills.ts";
 import type { SkillReport } from "../types/review-workflow.ts";
 import type { CommentWriteStep } from "./CommentWriteStep.ts";
 
-/**
- * Reads what became of the skills of the run for its result: each skill the models could read, whether a file of it
- * was read and why it was closed, and each skill that was left out. It is the last flow step, so the reviewer and the
- * judge have ended and every read is counted.
- */
+/** It is the last flow step, so the reviewer and the judge have ended and every read of a skill is counted. */
 @FlowStep({
   name: "skill-report",
   description:

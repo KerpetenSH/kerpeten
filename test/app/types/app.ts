@@ -1,10 +1,7 @@
 import type { Class } from "@asenajs/ioc";
 import type { PermissionGrant, Run } from "@kerpetensh/harness-kit";
 
-/**
- * How `openRun` opens a test run: its grant, every permission when left out; the components of its container, the
- * CLI's when left out; and the ready instances it is given, as test doubles.
- */
+/** How `openRun` opens a test run; left out, the grant is every permission and the components are the CLI's. */
 export interface TestRunOptions {
   readonly grant?: PermissionGrant;
   readonly components?: readonly Class[];

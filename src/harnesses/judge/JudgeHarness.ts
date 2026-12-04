@@ -59,11 +59,8 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, never, RoleHarnessOp
   }
 
   /**
-   * Judges one finding. A prompt version that does not exist is refused first: the bare `prompts.template` call
-   * throws for it. The model writes its labels into a notebook that takes one note, which ends the run, and the run's
-   * value is that note. A notebook that the run left empty gives a judge error; a model that ended on its own without
-   * a verdict counts as a `model_error`. Labels written before the tool call budget or the time budget ran out are
-   * kept.
+   * Judges one finding; a run that ends without a verdict gives a judge error, and labels written before a budget ran
+   * out are kept.
    */
   public async judge(request: JudgeRequest, options: RoleHarnessOptions): Promise<JudgeRun> {
     this.prompts.template("judge", request.promptVersion);

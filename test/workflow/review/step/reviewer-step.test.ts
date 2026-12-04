@@ -14,10 +14,6 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 const CALL_ID = /"call-\d+"/g;
 
-/**
- * What a model call sends, with the nonce of its data blocks and the ids of the scripted tool calls replaced, so two
- * runs of one request compare equal.
- */
 function sent(call: LanguageModelV4CallOptions | undefined): string {
   const { prompt, tools, toolChoice, maxOutputTokens, responseFormat } = call ?? ({} as LanguageModelV4CallOptions);
 

@@ -11,10 +11,8 @@ import {
 import type { z } from "zod";
 
 /**
- * Wraps a model session and records what it did: the usage of every model call and the tool calls the model asked
- * for. A token count that is not a finite number of at least 0 is recorded as unknown. `onToolResult`, when given,
- * sees the result of every tool call that ran, as the model gets it. The closing answer is forwarded to the wrapped
- * session; its usage is not recorded again, since the tool phase already reported that step.
+ * Wraps a model session and records its usage and the tool calls the model asked for; a token count that is not a
+ * finite number of at least 0 is recorded as unknown.
  */
 export class RecordingSession implements LlmSession {
   private readonly inner: LlmSession;

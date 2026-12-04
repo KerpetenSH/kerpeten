@@ -25,10 +25,6 @@ export function usageEntry(role: Usage["role"], provider: RunProvider, model: st
   };
 }
 
-/**
- * The heading of the list of skills in a model's context. It says which commit's skills these are, what a line holds,
- * which tool reads a skill and, when the list is cut at its limits, how many skills it shows of how many.
- */
 export function skillListHeading(catalog: SkillCatalog): string {
   const total = catalog.listed.length + catalog.leftOut;
   const shown = catalog.leftOut > 0 ? `first ${catalog.listed.length} of ${total}; ` : "";

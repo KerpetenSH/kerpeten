@@ -138,7 +138,6 @@ function short(commitId: string): string {
   return commitId.slice(0, 12);
 }
 
-/** A repository on the branch `feature`, one commit after `base` on `main`, whose remote `origin` is on gitlab.com. */
 function repo(): { dir: string; base: string; head: string } {
   const dir = tempRepo("kerpeten-cli-gitlab-write-repo-");
 
@@ -154,10 +153,6 @@ function repo(): { dir: string; base: string; head: string } {
   return { dir, base, head: commit(dir, "add div") };
 }
 
-/**
- * Commits `src/b.ts` with a modulo helper on the branch of `dir` and pushes it to the fake GitLab in `bin`: the merge
- * request is at the new commit from now on, and its diff holds the new file too. Gives that commit.
- */
 function pushModulo(dir: string, bin: string): string {
   write(dir, { "src/b.ts": `${MOD}\n` });
 
@@ -168,18 +163,11 @@ function pushModulo(dir: string, bin: string): string {
   return head;
 }
 
-/** A draft the account has on the merge request and did not publish, with the text `note`. */
 function pendingDraft(id: number, note: string): FakeDraft {
   return { id, author_id: 1, merge_request_id: 576428090, note, line_code: null, position: null };
 }
 
-/**
- * Runs the command in `cwd` with the fake GitLab first on the PATH, and a fake gh without answers beside it. With
- * `bin`, the folder of an earlier run, the GitLab of that run is used as that run left it; without it a new one
- * starts with merge request 12 at `head`, whose diff is the one file of the repository unless `diffs` are given, with
- * `rules`, with the `discussions` and with the `drafts` of the account. A run whose scripts are left out reviews and
- * judges the one finding of `src/a.ts`.
- */
+/** With `bin`, the folder of an earlier run, the fake GitLab of that run is used as that run left it. */
 async function run(
   cwd: string,
   argv: string[],
@@ -247,12 +235,10 @@ async function run(
   };
 }
 
-/** The lines of stderr that the command reports itself, without the lines of the log. */
 function reported(err: string): string[] {
   return err.split("\n").filter((line) => line.startsWith("kerpeten review: "));
 }
 
-/** The method and the end of the path of every call of the fake glab in `bin` that wrote, in order. */
 function writes(bin: string): string[] {
   return gitLabWrites(bin).map((call) => {
     const path = call.args.find((arg) => arg.startsWith(MR)) ?? "";
@@ -261,12 +247,10 @@ function writes(bin: string): string[] {
   });
 }
 
-/** The text of the line comment of the finding of `src/a.ts`, reviewed at `head`. */
 function lineBody(head: string): string {
   return `🔴 **P0** · 🐛 Bug\n\n**Division by zero**\n\ny can be 0\n\n---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n${NOTE}\n<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`;
 }
 
-/** The text of a summary comment that ends with the marker of the last reviewed commit `head`. */
 function summaryOf(head: string, text = "A summary of an earlier run."): string {
   return `## Kerpeten review\n\n${text}\n\n<!-- kerpeten:summary v1 head=${head} -->`;
 }

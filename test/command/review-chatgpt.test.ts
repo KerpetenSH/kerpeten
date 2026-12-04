@@ -61,7 +61,6 @@ function repo(): string {
   return dir;
 }
 
-/** Runs the command in `cwd`, a new repository when none is given, with the folder `bin` first on the PATH when one is given. */
 async function review(
   home: string,
   argv: string[] = ["review", "--dry-run", "--base", "main", "--json"],

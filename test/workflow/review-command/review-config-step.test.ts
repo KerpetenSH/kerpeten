@@ -25,11 +25,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/**
- * Runs the configuration step of a review whose base commit holds `base` as its `.kerpeten.yml`, or no such file
- * without it, and whose change holds `change`, and gives what it added and its log lines from the level `info` up.
- * `link` makes the file of the base commit a link to that path, and `options` are those of the run.
- */
 async function chosen(
   base: string | Uint8Array | undefined,
   change: string,
@@ -75,7 +70,6 @@ async function chosen(
   return { added, lines, targetSha, dir };
 }
 
-/** What `chosen` added, as a review that goes on. */
 function goesOn(added: Awaited<ReturnType<typeof chosen>>["added"]) {
   if (!("config" in added)) throw new Error("the configuration step ended the review");
 

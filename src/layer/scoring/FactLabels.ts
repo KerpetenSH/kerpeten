@@ -1,12 +1,6 @@
 import type { Finding } from "../../api/types/api.generated.ts";
 
-/**
- * The values of the labels of a judged finding. The judge marks facts: what goes wrong (`IMPACTS`, from the heaviest
- * to the lightest), under which conditions (`TRIGGERS`), how big the fix is (`FIX_EFFORTS`), what the code shows
- * (`VERDICTS`) and whether the change brought the defect (`ORIGINS`). `PRIORITIES` are derived from those facts by
- * the scorer, never given by the judge. The lists are the harness's own; only the verdicts are also those of the
- * backend contract.
- */
+/** The values of the labels of a judged finding; `PRIORITIES` are derived by the scorer, never given by the judge. */
 export class FactLabels {
   public static readonly IMPACTS = [
     "security_vuln",

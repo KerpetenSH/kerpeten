@@ -14,34 +14,8 @@ import type {
 } from "./types/review.ts";
 
 /**
- * The text the reviewer gets with its instructions: the title and the description of the merge request, the changed
- * files, the diff, the known findings, the rule files and the extra context, each piece of outside text in a data
- * block. Whatever is cut to a limit is said in the heading of its block and in the notes. A project that has a
- * `REVIEW.md` gets that file in the place of its rule files, under a heading that calls it the project's review
- * instructions and says that it is the file of the branch the change goes into. Its heading does not send the reviewer
- * to `read_file` for a cut part, since the tools read the head commit.
- *
- * A project with skills gets their list in a block of its own after the rule files: one line a skill, its id and its
- * description, under a heading that says they are the skills of the branch the change goes into and that `read_skill`
- * reads one. A request without a skill gets no such block. Skills the list has no room for are counted in the heading
- * and in the notes.
- *
- * The files the change filter skipped stand in a block of their own after the changed files, one line each with the
- * path and the rule, so the reviewer knows that the change holds more than its diff shows. The block is there only
- * when a file was skipped. A path is written on one line with no control character in it, so each line is one file.
- *
- * For an incremental review the diff holds only the commits after the last reviewed one. The reviewer is told so here,
- * not in its instructions: one sentence before the changed files, the messages of those commits in a data block, and
- * a heading of the diff that says its old side is the last reviewed commit. Its tools still read the whole files at
- * the head commit.
- *
- * A request with a part note is one session of a split review. The note stands before the changed files: which part
- * of how many it is, that the diff holds the files of this part alone while the changed files are all of them or,
- * when their list is cut at its limit, that the paths of some files of the other parts are not shown, and, when the
- * diff of the part's one file is cut at the input limit, which lines of that file at the head commit hold the rest of
- * its changes and that they are to be read with `read_file` page by page; a cut part that removes lines leaves the
- * file not reviewed whole, since no tool reads them, and the note says so. A request without a part note gets no
- * such text, so the review of one part whose diff fits is the review of the whole diff.
+ * The text the reviewer gets with its instructions: the merge request, the changed and skipped files, the diff, the
+ * known findings, the rule files, the skills and the extra context.
  */
 @Context({
   MAX_PATCH_CHARS: 400_000,
@@ -142,13 +116,6 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
     ];
   }
 
-  /**
-   * The note of one part of a split review: which part it is, that the diff below holds only the files of this part,
-   * whether the changed files list every file of the change or `omitted` of the `total` changed files are left out at
-   * the input limit, and what to read of a diff cut at the input limit. The note does not know whose files are left out,
-   * so it names no part as their owner: the diff shows the paths of this part's files, and only a left-out file of
-   * another part is hidden from the session.
-   */
   private partBlock(part: ReviewerPart, omitted: number, total: number): readonly string[] {
     const listed =
       omitted > 0
@@ -165,7 +132,6 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
     return [...split, ...(part.cut === undefined ? [] : [this.cutNote(part.cut)]), ""];
   }
 
-  /** What a part whose one file has a diff longer than the input limit is told about the part of the diff it cannot see. */
   private cutNote(cut: PartCut): string {
     const head = `The diff of the file of this part is longer than the input limit, so the diff below is cut at ${cut.limit} characters.`;
 
@@ -182,11 +148,6 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
     return `${head} The rest of its changes are on lines ${from} to ${to} of the file at the head commit. Read those lines with read_file page by page before you finish, from start_line ${from} on; each call returns at most ${ToolLimits.READ_FILE_MAX_LINES} lines, and its notice gives the start_line to continue with.${removed}`;
   }
 
-  /**
-   * What an incremental review says before its changed files: that the diff holds only the commits after the last
-   * reviewed one, and the messages of those commits as data. The commit is named outside a data block, so anything
-   * but a commit id is refused.
-   */
   private sinceBlock(since: ReviewedSince, notes: string[]): readonly string[] {
     if (!ReviewerContext.COMMIT.test(since.sha)) {
       throw new Error(`the last reviewed commit is no commit id: ${JSON.stringify(since.sha.slice(0, 80))}`);

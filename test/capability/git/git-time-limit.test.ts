@@ -20,7 +20,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A new folder with a program that never ends in it, under the name `program`. */
 function stuck(program: string): string {
   const dir = mkdtempSync(join(tmpdir(), "kerpeten-stuck-git-"));
 

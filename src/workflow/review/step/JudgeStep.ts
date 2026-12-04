@@ -6,9 +6,8 @@ import { JudgePool } from "../../../harnesses/judge/JudgePool.ts";
 import type { CandidateStep } from "./CandidateStep.ts";
 
 /**
- * Judges every kept finding in the judge pool; with no kept finding no judge runs and `judged` is undefined. Each
- * judge gets the list of the run's skills, so it can read the skill line a finding cites. Once the ChatGPT plan
- * stopped, no further judge call starts.
+ * With no kept finding no judge runs and `judged` is undefined; once the ChatGPT plan stopped, no further judge call
+ * starts.
  */
 @FlowStep({
   name: "judge",

@@ -114,8 +114,7 @@ function startPackage(root: string, dir: string, manifest: Manifest, readme: str
 }
 
 /**
- * Writes the packages to publish under `dist/npm`: the main package with the launcher, and one package with the
- * binary for each given target. The main package always names every target, also the ones not built now.
+ * Writes the packages to publish under `dist/npm`. The main package names every target, also the ones not built now.
  */
 export function writePackages(root: string, targets: readonly Target[], build: BinaryBuilder = buildBinary): string[] {
   const meta = readMeta(root);
@@ -158,7 +157,6 @@ function must(argv: readonly string[], cwd: string, code = 0): CommandResult {
   return result;
 }
 
-/** Packs one package directory with `npm pack` into a directory and gives the path of the tarball. */
 export function packPackage(dir: string, name: string, version: string, destination: string): string {
   mkdirSync(destination, { recursive: true });
   must(["npm", "pack", "--pack-destination", destination], dir);
@@ -228,9 +226,8 @@ function checkExecutable(tarball: string, path: string): void {
 }
 
 /**
- * Installs the main package and the package of one target from their tarballs into an empty directory with npm, and
- * runs the installed command: `self-check` must pass and an unknown command must end with 2. The tarballs come from a
- * directory, or are packed from `dist/npm` first.
+ * Installs the packages of one target into an empty directory and runs the installed command. Without `tarballs` the
+ * packages are packed from `dist/npm` first.
  */
 export function smokeTest(root: string, target: Target, tarballs: string | undefined): void {
   const { version } = readMeta(root);

@@ -19,11 +19,6 @@ const FOLDER = ".kerpeten/skills";
 
 afterEach(cleanDirs);
 
-/**
- * Runs the skill flow step for a review of the branch of a repository that holds `base` on `main` and `change` on top
- * of it, with `extra` added to the default configuration, and gives what the flow step added, its log lines from the
- * level `info` up, and as `listed` the ids of the skills the run holds after the flow step.
- */
 async function skills(
   base: Record<string, string | Uint8Array>,
   change: Record<string, string | Uint8Array> = {},

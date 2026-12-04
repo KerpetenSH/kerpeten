@@ -104,10 +104,6 @@ function short(commitId: string): string {
   return commitId.slice(0, 12);
 }
 
-/**
- * A repository on the branch `feature`, one commit after `base` on `main`, whose remote `origin` is on github.com.
- * `extra` adds to the configuration of `base`.
- */
 function repo(extra = ""): { dir: string; base: string; head: string } {
   const dir = tempRepo("kerpeten-cli-incremental-repo-");
 
@@ -123,10 +119,6 @@ function repo(extra = ""): { dir: string; base: string; head: string } {
   return { dir, base, head: commit(dir, "add div") };
 }
 
-/**
- * Commits `src/b.ts` with a modulo helper on the branch of `dir` and pushes it to the fake GitHub in `bin`: the pull
- * request is at the new commit from now on. Gives that commit.
- */
 function pushModulo(dir: string, bin: string, rules?: FakeGitHubRules): string {
   write(dir, { "src/b.ts": "export const mod = (x: number, y: number) => x % y;\n" });
 
@@ -137,13 +129,7 @@ function pushModulo(dir: string, bin: string, rules?: FakeGitHubRules): string {
   return head;
 }
 
-/**
- * Runs the command in `cwd` with the fake GitHub first on the PATH. With `bin`, the folder of an earlier run, the
- * GitHub of that run is used as that run left it; without it a new one starts with pull request 12 at `head`, with
- * `rules`, with the comments `conversation` in its conversation and with `user` as the account gh is signed in with.
- * `env` adds to the environment of the program. A run whose scripts are left out reviews and judges the one finding
- * of `src/a.ts`.
- */
+/** With `bin`, the folder of an earlier run, the fake GitHub of that run is used as that run left it. */
 async function run(
   cwd: string,
   argv: string[],
@@ -210,12 +196,10 @@ async function run(
   };
 }
 
-/** The lines of stderr that the command reports itself, without the lines of the log. */
 function reported(err: string): string[] {
   return err.split("\n").filter((line) => line.startsWith("kerpeten review: "));
 }
 
-/** The text of the one summary comment that is on the pull request of the fake GitHub in `bin`. */
 function summaryBody(bin: string): string {
   const comments = gitHub(bin).conversation;
 
@@ -678,7 +662,6 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
 
   const NOT_REVIEWED_REPORT = "kerpeten review: 1 changed file was not reviewed; the output lists them";
 
-  /** The text lines of a run of two parts whose second, `src/big.ts`, was cut and not read past the cut. */
   function unreadLines(first: string): string[] {
     return [
       "parts: 2",
@@ -691,15 +674,10 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     ];
   }
 
-  /** A file of more than 400,000 characters, whose diff alone is longer than the reviewer's input limit. */
   function bigFile(): string {
     return Array.from({ length: BIG_LINES }, (_, index) => `export const value${index} = ${index};\n`).join("");
   }
 
-  /**
-   * The repository of `repo`, with one session at a time so the sessions take the script in order, whose head commit
-   * also adds the big file `src/big.ts`.
-   */
   function repoWithBigDiff(): { dir: string; base: string; head: string } {
     const { dir, base } = repo(PARALLEL_ONE);
 
@@ -708,7 +686,6 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     return { dir, base, head: commit(dir, "add div and a big file") };
   }
 
-  /** The script of a session that reads all of `src/big.ts` with read_file, page by page, and finds nothing. */
   function readsBigFile(): Parameters<typeof mockClient>[0] {
     const pages = Array.from({ length: BIG_LINES / 2000 }, (_, index) => ({
       name: "read_file",
@@ -930,7 +907,6 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
 
   const THIRD_REVIEW = savedFindings([third]);
 
-  /** The repository of `repo` with one more commit on its branch, which adds a binary file: the head is that commit. */
   function repoWithLogo(): { dir: string; base: string; head: string } {
     const { dir, base } = repo();
 
@@ -939,7 +915,6 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
     return { dir, base, head: commit(dir, "add a logo") };
   }
 
-  /** Commits `files` on the branch of `dir` and pushes the commit to the fake GitHub in `bin`. Gives that commit. */
   function push(dir: string, bin: string, files: Record<string, string>, message: string): string {
     write(dir, files);
 

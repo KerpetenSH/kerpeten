@@ -5,23 +5,6 @@ import { CommentPlanner } from "../../../layer/comment/CommentPlanner.ts";
 import { configNotice, judgedNothing, reviewedCommits } from "../review-utils.ts";
 import type { ScoreStep } from "./ScoreStep.ts";
 
-/**
- * Plans the comments of a review of a merge request: gives every finding the action a posted review would take and
- * writes the texts of the line comments and of the summary comment. It writes nothing to the merge request: the
- * comment write flow step does that, after it. A review of no merge request has no plan, and neither has one whose
- * reviewer gave no result, because there is nothing true to say about it. The same holds for a review the ChatGPT
- * plan stopped, in the reviewer or in the judge: the command ends such a review with an error and prints no finding,
- * so no comment is planned from what it has, and none is written. And it holds for a review that is to write and
- * whose judge could not judge any of its findings: such a review checked none of what it found, so it writes no
- * comment and the summary that is on the merge request stays. A dry run of such a review has a plan, in which every
- * finding is stored, and so has a review in which the judge judged some findings; the summary counts the findings
- * that were not judged.
- *
- * The findings are those of the reviewed part of the change, which for an incremental review is the commits after the
- * last reviewed one; the summary then says so. The lines a comment can sit on are always those of the whole change of
- * the merge request, because the platform takes a line comment on that diff. The plan is told which commit the run
- * started from, so the marker of the summary can name the last reviewed commit.
- */
 @FlowStep({
   name: "comment-plan",
   description:

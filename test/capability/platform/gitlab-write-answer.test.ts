@@ -23,19 +23,16 @@ const LINE_CODE = `${"a".repeat(40)}_11_10`;
 
 const UNNAMED = "glab ended without an error, but its answer does not name what GitLab made";
 
-/** A call of glab that ended with `exitCode`, having printed `stdout` and written `stderr`. */
 function exited(exitCode: number, stdout: unknown, stderr = ""): PlatformRead {
   const text = typeof stdout === "string" ? stdout : JSON.stringify(stdout);
 
   return { kind: "exited", exitCode, stdout: Buffer.from(text), stderr };
 }
 
-/** What glab gives for a request GitLab answered with `status` and the text `message`, as it was measured. */
 function answered(status: number, message: string): PlatformRead {
   return exited(1, { message: `${status} ${message}` }, `glab: ${status} ${message} (HTTP ${status})\n`);
 }
 
-/** The kind of a write that was not made and the message of the failed write it is; a write that was made as it is. */
 function shown(result: GitLabWriteResult<unknown> | GitLabDraftResult) {
   if (result.kind === "written" || result.kind === "unplaced") return result;
 

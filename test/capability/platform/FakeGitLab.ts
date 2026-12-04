@@ -11,16 +11,8 @@ import type {
 import type { CliAnswer } from "./types/platform.ts";
 
 /**
- * A GitLab that lives in one file, behind a fake `glab api`: it holds one merge request with the files of its diff,
- * the drafts of the account and its discussions, gives them to a read and keeps what a write sends, with ids of its
- * own. So a second run of a command finds what the first one wrote. It answers as GitLab was seen to answer: a draft
- * whose place it cannot find is made all the same, with `line_code` null; a publish takes every draft with a place
- * and leaves the others; a draft sent for another commit than the merge request is at gets the bare 500. It also says
- * which account glab is signed in with: the one that writes every note it takes. `main` is one call of glab: it
- * reads the state, answers as glab does, on stdout and stderr and with glab's exit code, and writes the state back
- * with the call added.
- *
- * It answers the requests Kerpeten makes and no other: a request it does not know ends with 97.
+ * A GitLab behind a fake `glab api` that keeps its state in one file, so a later run of a command finds what an earlier
+ * one wrote.
  */
 export class FakeGitLab {
   public static readonly STATE_FILE = "gitlab.json";
@@ -45,12 +37,10 @@ export class FakeGitLab {
     this.state = state;
   }
 
-  /** The state the fake GitLab in `dir` holds. */
   public static read(dir: string): FakeGitLabState {
     return JSON.parse(readFileSync(join(dir, FakeGitLab.STATE_FILE), "utf8"));
   }
 
-  /** One call of the fake glab in `dir` with the arguments `argv`; gives the exit code. */
   public static async main(dir: string, argv: readonly string[]): Promise<number> {
     const gitlab = new FakeGitLab(FakeGitLab.read(dir));
     const input = argv.includes("--input") ? await Bun.stdin.text() : undefined;
@@ -68,7 +58,6 @@ export class FakeGitLab {
     return answer.exitCode ?? 0;
   }
 
-  /** What glab answers for a request GitLab refused with `status`: the body on stdout and one line on stderr. */
   public static refusal(status: number, message: string): CliAnswer {
     return {
       stdout: JSON.stringify({ message: `${status} ${message}` }),
@@ -132,7 +121,6 @@ export class FakeGitLab {
     }
   }
 
-  /** The merge request as it is read now: at the commit of the rule `movesTo` from the second read on. */
   private mergeRequest(): string {
     const { state } = this;
     const moved = state.mergeRequestReads++ > 0 ? state.rules.movesTo : undefined;
@@ -183,7 +171,6 @@ export class FakeGitLab {
     return {};
   }
 
-  /** Publishes the drafts that have a place, each as a discussion of one note in the diff, and leaves the others. */
   private publish(): CliAnswer {
     const { state } = this;
     const { rules } = state;

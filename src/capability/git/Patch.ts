@@ -1,10 +1,7 @@
 import { unquotePath } from "./git-utils.ts";
 import type { PatchSection } from "./types/git.ts";
 
-/**
- * The text of a patch as `git diff` writes it, read without git: its sections, one per file, the patch without some
- * of them, and whether every hunk is whole.
- */
+/** The text of a patch as `git diff` writes it, read without git. */
 export class Patch {
   private static readonly HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
 
@@ -71,8 +68,7 @@ export class Patch {
   }
 
   /**
-   * The sections of the patch, one per file and in the patch's order, each with the path the patch gives its file:
-   * the new path of a renamed file, the old path of a deleted one.
+   * One section per file in the order of the patch; a renamed file has its new path and a deleted file its old path.
    */
   public sections(): PatchSection[] {
     const starts = this.sectionStarts();

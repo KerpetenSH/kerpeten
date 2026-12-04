@@ -41,7 +41,6 @@ export function assertRevision(value: string): void {
   }
 }
 
-/** The changed files of `git diff --name-status -z` output. */
 export function parseNameStatus(output: string): ChangedFile[] {
   const fields = output.split("\0");
 
@@ -77,7 +76,7 @@ export function parseNameStatus(output: string): ChangedFile[] {
   return files;
 }
 
-/** A path as git writes it, in C quotes when it holds unusual characters, read back to the path itself. */
+/** Reads back a path that git wrote in C quotes because it holds unusual characters. */
 export function unquotePath(raw: string): string {
   if (!raw.startsWith('"')) return raw;
   if (!raw.endsWith('"') || raw.length < 2) throw new Error(`malformed quoted path ${raw}`);
@@ -112,15 +111,11 @@ export function unquotePath(raw: string): string {
   return Buffer.from(bytes).toString("utf8");
 }
 
-/** The paths of `files`, each once, sorted. */
 export function changedPaths(files: readonly ChangedFile[]): string[] {
   return [...new Set(files.map((file) => file.path))].sort();
 }
 
-/**
- * Whether a patch section is of a file git calls binary: git writes a `Binary files ... differ` line in place of
- * the hunks, so the line stands before any hunk. The same words inside a hunk are a line of a text file.
- */
+/** Whether a patch section is of a file git calls binary. The same words inside a hunk are a line of a text file. */
 export function isBinary(section: PatchSection): boolean {
   for (const line of section.text.split("\n").slice(1)) {
     if (line.startsWith("@@ ")) return false;
@@ -136,8 +131,8 @@ function treeEntryKind(mode: string): TreeEntry["kind"] {
 }
 
 /**
- * The entry of `path` in the output of `git ls-tree -z` for that path: its kind and its object id, or `undefined`
- * when the output has no record of exactly that path.
+ * The entry of `path` in the output of `git ls-tree -z`, or `undefined` when the output has no record of exactly that
+ * path.
  */
 export function treeEntryOf(out: string, path: string): TreeEntry | undefined {
   for (const record of out.split("\0")) {
@@ -156,8 +151,8 @@ export function treeEntryOf(out: string, path: string): TreeEntry | undefined {
 }
 
 /**
- * The entries in the output of `git ls-tree -r -l -z`: each with its path, its kind and its size in bytes. An entry
- * that has no size, a submodule, counts as 0 bytes. A record that does not have the form of that output throws.
+ * Reads the output of `git ls-tree -r -l -z`. An entry without a size, a submodule, counts as 0 bytes, and a record of
+ * another form throws.
  */
 export function treeFilesOf(out: string): TreeFile[] {
   const files: TreeFile[] = [];

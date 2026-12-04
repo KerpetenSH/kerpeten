@@ -76,10 +76,6 @@ export class ChatGptSignIn extends CapabilityBase {
     return { ok: true, result: { code, clientId } };
   }
 
-  /**
-   * Runs one sign-in: it opens a listener on a free port of 127.0.0.1, shows the authorization URL, waits for the
-   * browser to come back, exchanges the code, checks the ID token and the plan scope, and saves the record.
-   */
   public async run(options: SignInOptions): Promise<SignInResult> {
     const saved = this.file.read();
     const hostId = saved?.host_id ?? `urn:uuid:${crypto.randomUUID()}`;

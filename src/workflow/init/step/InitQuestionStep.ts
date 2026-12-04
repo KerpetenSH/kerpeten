@@ -3,7 +3,6 @@ import { AnswerInputError } from "../../../capability/stdin/AnswerInputError.ts"
 import { InitQuestions } from "../InitQuestions.ts";
 import type { InitTargetStep } from "./InitTargetStep.ts";
 
-/** Asks the questions of init on standard output and reads one answer per line of standard input. */
 @FlowStep({
   name: "init-questions",
   description:

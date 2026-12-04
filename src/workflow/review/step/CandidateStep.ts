@@ -5,11 +5,6 @@ import { DuplicateFindings } from "../../../harnesses/review/DuplicateFindings.t
 import type { DropReason, FilteredCandidates, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
 import type { ReviewerStep } from "./ReviewerStep.ts";
 
-/**
- * Keeps the reviewer's findings that point at real lines of the files at HEAD and counts the dropped ones. The
- * findings of each part of a split review are checked on their own; then a finding that repeats one of an earlier part
- * is dropped as `duplicate`, before any finding goes to the judge.
- */
 @FlowStep({
   name: "candidates",
   description:

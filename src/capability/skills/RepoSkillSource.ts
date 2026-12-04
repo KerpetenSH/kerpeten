@@ -16,22 +16,8 @@ import type { TreeFile } from "../git/types/git.ts";
 import type { RepoListedSkill, RepoSkillPlace, RepoSkillRead } from "./types/skills.ts";
 
 /**
- * The skills of the repository, as a source of the kit's `SkillLibrary` with the origin `repo`. A skill is a folder
- * directly below one of the configured folders that holds a `SKILL.md`: `<folder>/<name>/SKILL.md`. A folder deeper
- * down is part of its skill and never a skill of its own.
- *
- * Everything is read from one commit, which `at` sets before the library opens: the commit of the branch the change
- * goes into, never HEAD and never the working copy, so a change cannot bring the skills of its own review. A
- * configured folder the commit does not have gives no skill and is no error.
- *
- * A skill is listed when its `SKILL.md` is a regular file of UTF-8 text whose frontmatter has a `name` and a
- * `description`, and the `name` is the name of its folder. One that is not is left out with the reason, which names
- * the file. A listed skill has the path of its folder name, so its id is `repo:<name>`, and the regular files below
- * its folder with their sizes; links and submodules are not listed. The digest of its `SKILL.md` is in the listing,
- * because that file is read to list the skill.
- *
- * Two configured folders may hold a skill of one name. Both are listed in the order of the folders, the library
- * takes the first it can use, and `read` reads the folder of the one the library took.
+ * The skills of the repository for the kit's `SkillLibrary`. Read from the commit of the branch the change goes into,
+ * never from HEAD or the working copy, so a change cannot bring the skills of its own review.
  */
 @RunService("kerpeten:repo-skill-source")
 export class RepoSkillSource implements SkillSource {
@@ -48,7 +34,7 @@ export class RepoSkillSource implements SkillSource {
 
   private place: RepoSkillPlace | undefined;
 
-  /** Sets the commit the skills are read from and the folders that hold them, each a path from the repository root. */
+  /** Sets the commit the skills are read from and their folders, each a path from the repository root. */
   public at(commit: string, folders: readonly string[]): void {
     this.place = { commit, folders: [...folders] };
   }
@@ -101,7 +87,6 @@ export class RepoSkillSource implements SkillSource {
     return this.place;
   }
 
-  /** The entries below `folder` by the name of the folder directly below it that holds them, in the order of git. */
   private skillFolders(folder: string, entries: readonly TreeFile[]): Map<string, TreeFile[]> {
     const prefix = `${folder}/`;
     const folders = new Map<string, TreeFile[]>();
@@ -123,10 +108,6 @@ export class RepoSkillSource implements SkillSource {
     return folders;
   }
 
-  /**
-   * The skill of the folder `root`, whose name is `name`, whose `SKILL.md` is the entry `manifest` and whose entries
-   * are `entries`, or the reason it cannot be listed.
-   */
   private async skill(
     commit: string,
     root: string,
@@ -176,7 +157,6 @@ export class RepoSkillSource implements SkillSource {
     return { ok: true, skill: { path: name, name: frontmatter.name, description: frontmatter.description, files } };
   }
 
-  /** Whether the library's skill `taken` is the listed skill `listed`: the same path and the same files. */
   private same(listed: ListedSkill, taken: SkillEntry): boolean {
     if (listed.path !== taken.path || listed.files.length !== taken.files.length) return false;
 

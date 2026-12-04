@@ -10,7 +10,6 @@ const SUMMARY: SummaryMark = { kind: "summary", version: CommentMarker.VERSION, 
 
 const FINDING = findingCommentMarker(HEAD, "src/a.ts", 2, 2).mark;
 
-/** A comment of Kerpeten of `kind` with the ref `ref` that ends with the summary's marker. */
 function marked(kind: WrittenComment["kind"], ref: string): WrittenSummary {
   return { kind, mark: SUMMARY, ref, author: "ada" };
 }

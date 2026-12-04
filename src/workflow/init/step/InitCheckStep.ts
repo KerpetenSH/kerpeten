@@ -13,10 +13,7 @@ import { ModelKeys } from "../../review-command/ModelKeys.ts";
 import { planFailureMessage } from "../../workflow-utils.ts";
 import type { InitWriteStep } from "./InitWriteStep.ts";
 
-/**
- * Checks what a review needs beside the file, one line per item with how to fix what is missing, and shows the next
- * command. It prints the name of a key variable, never its value, and calls no server.
- */
+/** Prints the name of a key variable, never its value, and calls no server. */
 @FlowStep({
   name: "init-check",
   description:

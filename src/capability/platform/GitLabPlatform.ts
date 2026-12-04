@@ -17,20 +17,8 @@ import type {
 } from "./types/platform.ts";
 
 /**
- * GitLab behind the `Platform` interface: reads a merge request and its comments with `glab api` in the run's
- * repository, so the sign-in is the one of the GitLab CLI and Kerpeten holds no GitLab token. It also reads the name
- * of the account of that sign-in, which the `Platform` interface does not ask for. How glab is started, and for which
- * project, is what `GitLabCli` says: the project of the `origin` remote, named in every call, so the merge request of
- * another project with the same number is never read. The answer is checked to be of that project all the same.
- *
- * `glab api` can do whatever the sign-in can. So every public method is typed and builds its own arguments, each call
- * is a GET, and no method takes arguments from its caller. This class only reads: it has no call that writes, and the
- * capability that writes comments is another one, which a review that only shows its plan never calls. The capability
- * declares no permission, so no tool of a model can take it. What it reads is outside data: nothing of it is run.
- *
- * Every read has a budget, `PlatformLimits`: the bytes glab may print and the time it may take. A read that reaches
- * either is stopped. For the merge request that is an error; for the discussions the result is incomplete and says
- * which limit stopped it.
+ * Reads a GitLab merge request, its comments and the signed-in account with `glab api`. It only reads, and it declares
+ * no permission, so no model tool can take it.
  */
 @Capability({
   name: "gitlab-platform",
@@ -51,7 +39,6 @@ export class GitLabPlatform extends GitLabCli implements Platform {
     return new PlatformError("failed", `the answer of glab for merge request ${number} cannot be read: ${reason}`);
   }
 
-  /** The address of the merge request on the web, which names its host and the path of its project. */
   private web(mergeRequest: GitLabMergeRequest): URL {
     let url: URL;
 
@@ -77,18 +64,12 @@ export class GitLabPlatform extends GitLabCli implements Platform {
     return GitLabPlatform.STATES[mergeRequest.state];
   }
 
-  /** The side a position is on: the file before the change only for a line the change removed. */
   private side(position: GitLabPosition): PlatformSide {
     const removed = position.position_type === "text" && (position.new_line ?? undefined) === undefined;
 
     return removed && (position.old_line ?? undefined) !== undefined ? "old" : "new";
   }
 
-  /**
-   * The lines of a position on its side: the range when it has one, else its one line, and none for a position on a
-   * whole file. An end of the range that has no line on that side takes the position's own line, which is the last
-   * line of the range; so a range whose first line is on the other side gives its last line alone.
-   */
   private lines(position: GitLabPosition, side: PlatformSide): PlatformLines | null {
     const own = (side === "old" ? position.old_line : position.new_line) ?? undefined;
 
@@ -104,12 +85,6 @@ export class GitLabPlatform extends GitLabCli implements Platform {
     return { start: Math.min(first, last), end: Math.max(first, last) };
   }
 
-  /**
-   * Where a note with a position sits, in the fields of a platform comment: the file by its path after the change,
-   * the old path only when GitLab gives no new one; the head commit of the diff the note was written on; and the
-   * lines with their side, the old side for a note on a line the change removed. A note on a whole file has no lines
-   * and no side.
-   */
   private place(position: GitLabPosition): GitLabPlace {
     const side = this.side(position);
     const lines = this.lines(position, side);
@@ -139,7 +114,6 @@ export class GitLabPlatform extends GitLabCli implements Platform {
     };
   }
 
-  /** The comments of one discussion: its notes without GitLab's own event lines; every note after the first answers the first. */
   private thread(discussion: GitLabDiscussion): PlatformComment[] {
     const notes = discussion.notes.filter((note) => !note.system);
     const first = notes[0];
@@ -150,10 +124,8 @@ export class GitLabPlatform extends GitLabCli implements Platform {
   }
 
   /**
-   * The merge request `number` of the project, where `number` is the one inside the project, its `iid`. A read that
-   * fails throws a `PlatformError`, and so do an answer that is not the merge request asked for, a merge request
-   * GitLab is merging right now and one that has no diff yet. The project is the one of the `origin` remote, and an
-   * answer of another project is an error too.
+   * The merge request whose `iid` is `number` in the `origin` project. A failed read, an answer for another merge
+   * request or project, a merge in progress or a missing diff throws a `PlatformError`.
    */
   public async mergeRequest(number: number): Promise<MergeRequest> {
     this.assertNumber(number);
@@ -225,23 +197,16 @@ export class GitLabPlatform extends GitLabCli implements Platform {
   }
 
   /**
-   * The name of the account glab is signed in with on the host of the `origin` remote: the account a review writes its
-   * comments from, and the author GitLab names for them. A read that fails throws a `PlatformError`, and so does an
-   * answer without a name. The name is outside data.
+   * The name glab is signed in with on the host of the `origin` remote; a failed read or an answer without a name
+   * throws a `PlatformError`.
    */
   public async account(): Promise<string> {
     return this.signedIn(await this.project());
   }
 
   /**
-   * The comments of merge request `number`, discussion by discussion in GitLab's order. The discussions are read to
-   * their last page. The lines GitLab writes itself about events are no comments and are left out. A note in the diff
-   * is a line comment, every other note a general one; in a discussion, every note after the first answers the first.
-   * A list that glab did not read to its end, or whose entries cannot all be read, makes the result incomplete: it
-   * holds what was read, and `problems` names the list. So does a list that is larger than the byte limit of a read
-   * or takes longer than its time limit: the entries that stand whole before the stop are kept. A missing glab, a
-   * sign-in GitLab does not accept, an unknown merge request and an `origin` remote that names no GitLab project
-   * throw a `PlatformError`, because then nothing can be read.
+   * The comments of merge request `number`, discussion by discussion, without GitLab's event lines. A list that cannot
+   * be read whole makes the result incomplete; a failure that reads nothing throws a `PlatformError`.
    */
   public async comments(number: number): Promise<PlatformComments> {
     this.assertNumber(number);

@@ -12,18 +12,8 @@ import { ChangeGroupLimits } from "../../../layer/change/ChangeGroupLimits.ts";
 import type { SkillStep } from "./SkillStep.ts";
 
 /**
- * Reads the project's rule files, splits the reviewed part of the change into groups of files and runs the reviewer
- * on each group in a session of its own, in the run of the permission group, at most `max_reviewer_parallel` at a time
- * and all within the time counted from the start of the review. The reviewed part is the whole change, or for an
- * incremental review the commits after the last reviewed one: the reviewer then gets the diff from that commit, its
- * changed files, the names of its skipped files and the messages of those commits, and is told which commit the diff
- * starts from. Each session gets every changed file and only the diff of its group; a diff that fits the group budget
- * is one group, and its one session gets the request of the whole diff. The code groups come first, then the groups of
- * test files, which go to the same reviewer. A rule file that is tracked but cannot be read is logged as a warning.
- * A project's `REVIEW.md` takes the place of its rule files. It is the file of the branch the change goes into: the
- * log says that it was read, and warns when the change holds another `REVIEW.md`, which is not in force. A
- * `REVIEW.md` longer than the reviewer's input takes stops the review; it is never cut. Every session also gets the
- * list of the run's skills that the skills step made.
+ * `REVIEW.md` is the file of the branch the change goes into, and one longer than the reviewer's input stops the
+ * review; it is never cut.
  */
 @FlowStep({
   name: "reviewer",

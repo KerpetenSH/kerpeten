@@ -65,7 +65,6 @@ const PIECES = [
   "&#35;12",
 ];
 
-/** A comment whose body and fix are `text`, made safe, laid out as a line comment: labels, title, body, a rule, the fix, a rule, the note and the marker. */
 function comment(text: string): string {
   return `🟠 **P1** · 🐛 Bug\n\n**Title**\n\n${safeBlock(text)}\n\n---\n\n**🔧 Fix**\n\n${safeBlock(text)}\n\n---\n\n${NOTE}\n${MARKER}`;
 }
@@ -217,7 +216,6 @@ describe("safe markdown: what it changes", () => {
 });
 
 describe("safe markdown: text that acts", () => {
-  /** What a reader sees of `text` outside code: the rendered HTML without its code spans and code blocks. */
   function outsideCode(text: string): string {
     return rendered(text).replace(/<pre>[\s\S]*?<\/pre>|<code>[\s\S]*?<\/code>/g, "");
   }
@@ -462,12 +460,10 @@ describe("safe markdown: text that acts", () => {
 });
 
 describe("safe markdown: what GitLab would act on", () => {
-  /** What a reader sees of `text` outside code: the rendered HTML without its code spans and code blocks. */
   function outsideCode(text: string): string {
     return rendered(text).replace(/<pre>[\s\S]*?<\/pre>|<code>[\s\S]*?<\/code>/g, "");
   }
 
-  /** The lines of `text` outside its fenced code blocks that GitLab would run as a quick action. */
   function quickActions(text: string): string[] {
     const running: string[] = [];
     let fenced = false;

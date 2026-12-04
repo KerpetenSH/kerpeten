@@ -52,10 +52,6 @@ const lock = JSON.parse(readFileSync(join(promptsDir, "LOCK.json"), "utf8")) as 
 
 const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 
-/**
- * Words the judge prompt must not hold as a word of their own, in any case: the judge marks facts and is never told
- * what a label is worth or what becomes of a finding.
- */
 const JUDGE_FORBIDDEN_WORDS = [
   "P0",
   "P1",
@@ -82,7 +78,6 @@ const JUDGE_FORBIDDEN_WORDS = [
 
 const JUDGE_FORBIDDEN_PHRASES = ["block the merge", "(critical)"];
 
-/** The judge prompts, each with its version. */
 function factPrompts(): [string, string][] {
   return Object.entries(prompts.embedded.judge);
 }

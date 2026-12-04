@@ -7,8 +7,8 @@ import type { InitAnswers, InitModel } from "../types/init.ts";
 import type { InitQuestionStep } from "./InitQuestionStep.ts";
 
 /**
- * Builds `.kerpeten.yml` from the answers and loads the text through the loader and schema of the review before it
- * creates the file. Text that does not load, or does not hold the answers, is a bug of init and an error, not a file.
+ * Loads the text through the loader and schema of the review before it creates the file; text that does not load is an
+ * error, not a file.
  */
 @FlowStep({
   name: "init-write",

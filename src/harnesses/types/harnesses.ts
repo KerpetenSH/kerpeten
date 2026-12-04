@@ -7,7 +7,7 @@ export interface PromptVariables {
   readonly comment_language: string;
 }
 
-/** The provider of a run: one of the API's providers, or `chatgpt`, which the API does not know yet. */
+/** One of the providers of the API, or `chatgpt`, which the API does not know. */
 export type RunProvider = Model["provider"] | "chatgpt";
 
 export type UsageEntry = Readonly<Omit<Usage, "provider"> & { readonly provider: RunProvider }>;

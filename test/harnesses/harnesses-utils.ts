@@ -13,10 +13,6 @@ export function capturingLogger(): { readonly log: Logger; readonly lines: Captu
   return { log: new CapturingLogger(lines), lines };
 }
 
-/**
- * A started container of the project's prompts and the given components, and the component asked for. Without the
- * harness registry the harnesses are not bound, so each builds its own tools.
- */
 export async function component<T>(target: Class<T>, components: readonly Class[]): Promise<T> {
   const app = await IocApplication.create({
     components: [Prompts, ...components],

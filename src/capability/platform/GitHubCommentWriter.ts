@@ -24,34 +24,8 @@ import type {
 } from "./types/platform.ts";
 
 /**
- * Writes the comments of a review to a pull request on GitHub with `gh api`, behind the `PlatformWriter` interface. It
- * is a capability of its own beside `GitHubPlatform`, which only reads: a review that only shows its plan reads
- * through that one and never calls this one. How gh is started, and for which repository, is what `GitHubCli` says.
- *
- * `gh api` can do whatever the sign-in can, and a comment is sent from the user's own account. So the same rules hold
- * as for the reads:
- *
- * - Every public method is typed and builds its own endpoint and arguments. No argument comes from a caller as text.
- * - The repository is the one of the `origin` remote, named in the path, and the host is given with `--hostname`.
- * - A number in a path is checked to be one: the pull request, and the id of a review or a comment, which is digits.
- * - It makes three requests and no other: `POST repos/<owner>/<name>/pulls/<n>/reviews`,
- *   `POST repos/<owner>/<name>/issues/<n>/comments` and `PATCH repos/<owner>/<name>/issues/comments/<id>`; and one
- *   read, the comments of a review it wrote.
- * - The text of a comment is never an argument: the request body is JSON on gh's standard input (`--input -`).
- * - The capability declares no permission, so no tool of a model can take it.
- * - What gh answers is outside data: nothing of it is run, and what is shown of it is made safe for a terminal.
- * - Every call has the budget of a read, `PlatformLimits`.
- *
- * The line comments go to GitHub as one review at the commit the review was of. When GitHub refuses the review as
- * invalid, it wrote nothing; the list is then cut in two and each half is sent as its own review, until a refused
- * comment stands alone. That comment is `refused`; the others end up written. Any other failure makes the comments of
- * that call `failed`, and nothing is cut or sent again; so does a refusal that names no place of a comment.
- * `githubWriteAnswer` says which answer is which. GitHub gives no ids when it takes a review, so the comments of a
- * written review are read back and each is known by its text, or by the marker its text ends with; when they cannot
- * be read back, the comments are written all the same and carry the ref of the review.
- *
- * A summary comment that is there is updated. When GitHub does not let the account change that comment, or the
- * comment is gone, the write is `refused` and nothing is written: the caller may then try another or make a new one.
+ * Writes the comments of a review to a GitHub pull request with `gh api`. Comment text goes only as JSON on standard
+ * input, never as an argument, and the capability declares no permission, so no model tool can take it.
  */
 @Capability({
   name: "github-comment-writer",
@@ -81,7 +55,6 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     }
   }
 
-  /** The body of the one review that holds `comments`: each on the new side, on its last line, from its first line when it has more than one. */
   private reviewRequest(headSha: string, comments: readonly PlatformLineComment[]): GitHubReviewRequest {
     return {
       commit_id: headSha,
@@ -96,7 +69,6 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     };
   }
 
-  /** The ref of the summary comment to update; a ref of another platform or of another kind of comment is refused. */
   private summaryRef(existing: string): CommentRef {
     const ref = parseCommentRef(existing);
 
@@ -109,12 +81,6 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     return ref;
   }
 
-  /**
-   * The id of the comment among `read` that each of `comments` is, in the order of `comments`, or `undefined` for one
-   * that is not there. A read comment stands for one sent comment only. A comment is found by its whole text first,
-   * and by the marker its text ends with when the platform changed the text. So two comments on the same lines, which
-   * share a marker, each get their own id as long as their texts differ.
-   */
   private matched(
     comments: readonly PlatformLineComment[],
     read: readonly GitHubWrittenComment[],
@@ -136,17 +102,13 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     return found;
   }
 
-  /** The outcome of a write that could not be sent at all; an error that is no platform error is thrown again. */
   private unsent(error: unknown): FailedWrite {
     if (!(error instanceof PlatformError)) throw error;
 
     return { kind: "failed", message: `not written: ${error.message}` };
   }
 
-  /**
-   * Nothing: GitHub is asked nothing before a write. What can stand in the way there, a review of the account that
-   * is not submitted yet, shows when the line comments are written, and their outcome says what to do.
-   */
+  /** Always `undefined`: GitHub is asked nothing before a write. */
   public async blocked(): Promise<string | undefined> {
     return undefined;
   }
@@ -215,10 +177,6 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     };
   }
 
-  /**
-   * Sends `comments` as one review. A review GitHub refuses as invalid is cut in two halves that are sent one after
-   * the other, each as its own review, down to the one comment that is refused alone.
-   */
   private async review(
     target: GitHubReviewTarget,
     comments: readonly PlatformLineComment[],
@@ -247,11 +205,6 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     };
   }
 
-  /**
-   * The outcomes of the comments of the written review `review`: each with the ref of its comment, found among the
-   * comments of the review by its text or by the marker its text ends with. A comment that is not found there is
-   * written all the same and gets the ref of the review; one line of `problems` says so.
-   */
   private async readBack(
     target: GitHubReviewTarget,
     review: number,
@@ -293,11 +246,6 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     };
   }
 
-  /**
-   * Sends one write of gh for pull request `number` to `endpoint` of the repository, with `body` as JSON on gh's
-   * standard input, inside the budget of a call, and says what GitHub answered. A gh that cannot be started is a
-   * failed write.
-   */
   private async send(
     project: RemoteProject,
     number: number,

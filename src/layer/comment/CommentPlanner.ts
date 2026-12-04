@@ -14,44 +14,8 @@ import type {
 import { WrittenFindings } from "./WrittenFindings.ts";
 
 /**
- * Decides what a review would write to its merge request: one action for every judged finding, and the texts of the
- * line comments and of the summary comment. Pure: no network, no clock, no model and no randomness, so the same input
- * always gives the same plan. It writes nothing.
- *
- * The rules, in this order:
- *
- * 1. A finding the scorer stored stays stored: a refuted one, one the judge did not label, a verified one under the
- *    summary threshold and an unverified one that has no open question or whose impact is lighter than `broken`. It
- *    is never written. The summary counts the findings the judge did not label, so it never says that
- *    the review found nothing while such a finding exists.
- * 2. A finding that a line comment of Kerpeten on the merge request already stands for, at the same commit, file and
- *    lines, is a duplicate and is not written again.
- * 3. A finding the scorer gave a line comment gets one when its whole range lies inside one hunk of its file on the
- *    new side of the diff; otherwise it goes to the summary.
- * 4. At most `maxInlineComments` line comments are written in one run. When more findings qualify, the ones with the
- *    highest score keep their line and the others go to the summary.
- * 5. A finding the scorer gave the summary goes to the summary.
- *
- * Where scores are equal, the file, then the first line, then the title decide, and after them the last line, the
- * body, the fix and the category, so the order never depends on the order the findings came in. The line comments and
- * the findings of the summary are in that order, highest score first.
- *
- * The plan is also what says what was written, in two more steps that are as pure as the first. The planner still
- * writes nothing: it is told what became of each comment.
- *
- * 6. `afterLineComments`, once the line comments were given to the platform: a finding whose line comment is written
- *    keeps `inline` and carries the ref of that comment. One whose lines the platform refused goes to the summary.
- *    One whose write failed is stored. The summary text is written again, so its count of line comments and its
- *    findings say what is really there, and it counts the findings whose write failed: a summary never says that
- *    the review found nothing while such a finding exists.
- * 7. `afterSummary`, once the summary comment was given to the platform: every finding the summary text shows
- *    carries the ref of the summary comment. A finding the text leaves out because the comment would be too long is
- *    stored: a finding has a ref only when its text is in the comment. When the summary could not be written, all
- *    its findings are stored.
- *
- * The findings are those of the run. A run that reviewed only the commits after the last reviewed one plans the
- * comments of those commits, and its summary says so; what an earlier run wrote on lines stays where it is. The
- * marker of the summary names the last reviewed commit, which `CommentTexts` decides from what the summary counts.
+ * Decides what a review writes to its merge request: one action for each judged finding and the texts of the line
+ * comments and the summary comment. It writes nothing itself.
  */
 @Service("kerpeten:comment-planner")
 export class CommentPlanner {
@@ -105,7 +69,7 @@ export class CommentPlanner {
 
   /**
    * The plan after its line comments were given to the platform, with one result for each line comment in the plan's
-   * order. The line comments of the new plan are the written ones, each with its ref.
+   * order.
    */
   public afterLineComments(input: LineWriteInput): CommentPlan {
     const { plan, results } = input;
@@ -167,9 +131,8 @@ export class CommentPlanner {
   }
 
   /**
-   * The plan after its summary comment was given to the platform. With `ref`, the ref of the written summary comment,
-   * every finding the summary text shows carries it; the findings the text leaves out, the last ones in the order of
-   * the summary, are stored. Without a ref the summary was not written, and all its findings are stored.
+   * The plan after its summary comment was given to the platform; without a `ref` the summary was not written and all
+   * its findings are stored.
    */
   public afterSummary(plan: CommentPlan, ref: string | undefined): CommentPlan {
     const listed = plan.findings.filter((finding) => finding.action === "summary").length;
@@ -189,21 +152,13 @@ export class CommentPlanner {
     };
   }
 
-  /**
-   * For every finding of `plan`, in the plan's order, whether the plan writes its text: a finding with a line comment,
-   * and a finding of the summary that the summary text shows. A finding the summary leaves out because the comment
-   * would be too long is not written by the plan, and neither is a stored finding or a duplicate.
-   */
+  /** For each finding of `plan`, in the plan's order, whether the plan writes its text. */
   public writes(plan: CommentPlan): boolean[] {
     const shown = this.shown(plan);
 
     return plan.findings.map((finding, index) => finding.action === "inline" || shown.has(index));
   }
 
-  /**
-   * The places in `plan.findings` of the findings the summary text of the plan shows: the findings of the summary in
-   * the summary's order, without the last ones that the text leaves out.
-   */
   private shown(plan: CommentPlan): Set<number> {
     const listed = plan.findings
       .map((finding, index) => ({ finding, index }))
@@ -213,7 +168,6 @@ export class CommentPlanner {
     return new Set(listed.slice(0, listed.length - plan.summary.omitted).map((entry) => entry.index));
   }
 
-  /** A finding after its line comment was given to the platform; a finding that had no line comment stays as it is. */
   private written(finding: PlannedFinding, result: LineCommentResult | undefined): PlannedFinding {
     if (result === undefined || "judge_error" in finding) return finding;
 
@@ -222,12 +176,10 @@ export class CommentPlanner {
     return { ...finding, action: result.kind === "refused" ? "summary" : "stored" };
   }
 
-  /** How many of the findings the judge could not judge. */
   private unjudged(findings: readonly PlannedFinding[]): number {
     return findings.filter((finding) => "judge_error" in finding).length;
   }
 
-  /** The action of a finding before the limit of line comments is applied. */
   private first(finding: JudgedFinding, written: boolean, lines: CommentableLines): PlannedAction {
     if (finding.action === "stored") return "stored";
 
@@ -263,7 +215,6 @@ export class CommentPlanner {
     return "judge_error" in finding ? 0 : finding.score;
   }
 
-  /** The order of two texts by their characters, the same on every machine and in every language setting. */
   private order(first: string, second: string): number {
     if (first === second) return 0;
 

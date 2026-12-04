@@ -23,14 +23,8 @@ import { ReviewSetupStep } from "./step/ReviewSetupStep.ts";
 import type { ReviewFlags } from "./types/review-command.ts";
 
 /**
- * The `review` command: checks the flags, finds the repository, runs the target workflow, which finds the merge
- * request and the commit the change goes into, reads the configuration of that commit and builds the model clients,
- * runs the local review workflow, which it lists in its chain and which joins its run of the flag's permission group,
- * and prints the result. An error of the local review
- * ends the command with 2 when the input was wrong, which a pull request or merge request of `--mr` is that the user
- * can make readable, and with 1 otherwise, a failure of the platform among them, or with the ChatGPT plan's stop when
- * the plan stopped it. A review that wrote its comments ends with 1 when one of them could not be written, after the
- * findings are printed.
+ * Ends with 2 for a wrong input and with 1 for any other failure; a review that wrote its comments ends with 1 after
+ * printing when one of them could not be written.
  */
 @Workflow({
   name: "review-command",
@@ -120,16 +114,10 @@ export class ReviewCommand extends WorkflowBase<ReviewFlags, After<typeof Review
     };
   }
 
-  /** The flag's permission group; the local review's harnesses are checked against it when it joins the run. */
   protected override group(input: ReviewFlags): string {
     return input.group;
   }
 
-  /**
-   * Turns an error of the target workflow, of the configuration step or of the local review into the exit code, as the
-   * command reports it. An error before the repository is found or after the result is no review error and is thrown. A git that did not finish in its time is reported
-   * with exit code 1 wherever it happened, also while the repository is looked for.
-   */
   protected override rescue(error: unknown, state: ReviewFlags & Partial<After<typeof ReviewPrintStep>>): number {
     if (error instanceof GitTimeoutError) return this.command.fail(ExitCode.FAILED, errorMessage(error));
 

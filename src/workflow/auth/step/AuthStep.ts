@@ -11,7 +11,6 @@ import { terminalLine } from "../../../text/text-utils.ts";
 import { planFailureMessage } from "../../workflow-utils.ts";
 import type { AuthInput } from "../types/auth.ts";
 
-/** Signs in to ChatGPT, signs out or shows the sign-in, as the action says, and adds the exit code. */
 @FlowStep({
   name: "auth",
   description: "Signs in to ChatGPT, signs out on this machine or shows the sign-in, as the action of the input says.",

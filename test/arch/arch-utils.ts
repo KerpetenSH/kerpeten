@@ -15,7 +15,6 @@ import type { StaticsReport } from "./types/arch.ts";
 
 export const ROOT = join(import.meta.dir, "..", "..");
 
-/** The decorators that mark a class as a component the container or a run builds. */
 export const COMPONENT_DECORATORS: readonly string[] = [
   "CLI",
   "Service",
@@ -28,18 +27,12 @@ export const COMPONENT_DECORATORS: readonly string[] = [
   "RunService",
 ];
 
-/** Every source file under `src/`, sorted, with its path from the repository root and its text. */
 export function sources(): readonly [string, string][] {
   return [...new Bun.Glob("src/**/*.ts").scanSync({ cwd: ROOT })]
     .sort()
     .map((path) => [path, readFileSync(join(ROOT, path), "utf8")]);
 }
 
-/**
- * Every class declared in the files `paths` of the TypeScript project in `root`, and each static member it declares
- * that is not a `static readonly` field: a `#` name counts as any other. `paths` are relative to `root`. A class
- * without a name fails loudly.
- */
 export async function classStatics(root: string, paths: readonly string[]): Promise<StaticsReport> {
   const real = realpathSync(root);
   const config = join(real, "tsconfig.json");
@@ -75,10 +68,6 @@ export async function classStatics(root: string, paths: readonly string[]): Prom
   }
 }
 
-/**
- * `classStatics` over `files`, pairs of a path and a text that are written into a new temporary project and removed
- * again afterwards.
- */
 export async function fixtureStatics(files: readonly (readonly [string, string])[]): Promise<StaticsReport> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "kerpeten-statics-")));
 
@@ -142,10 +131,6 @@ const KIT_ENTRIES: readonly string[] = [KIT, `${KIT}/ai-sdk`];
 
 const KIT_FOLDERS: readonly string[] = ["src/harness-kit", "test/harness-kit", `node_modules/${KIT}`];
 
-/**
- * Why the file `file` may not import `specifier`, or `undefined` when it may: the kit is taken as the package, through
- * its two entry points, never as a folder of this repository and never by a path into the package.
- */
 export function kitImportProblem(file: string, specifier: string): string | undefined {
   if (specifier === KIT || specifier.startsWith(`${KIT}/`)) {
     return KIT_ENTRIES.includes(specifier) ? undefined : `${file} imports a path inside the kit package: ${specifier}`;

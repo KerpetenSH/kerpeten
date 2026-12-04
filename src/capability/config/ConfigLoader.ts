@@ -15,7 +15,7 @@ export class ConfigLoader extends CapabilityBase {
 
   public static readonly MAX_CONFIG_BYTES = 1_048_576;
 
-  /** The hosts a model's `base_url` may reach over plain `http`: a model server on this machine. */
+  /** The hosts a model's `base_url` may reach over plain `http`. */
   public static readonly LOOPBACK_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
 
   public parse(text: string): ConfigResult {

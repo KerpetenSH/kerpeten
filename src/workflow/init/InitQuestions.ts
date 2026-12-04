@@ -9,13 +9,6 @@ import { terminalLine } from "../../text/text-utils.ts";
 import { planFailureMessage } from "../workflow-utils.ts";
 import type { InitAnswers, InitModel, InitProvider, Parsed, PlanModelList, ProviderChoice } from "./types/init.ts";
 
-/**
- * The questions of `kerpeten init`, one answer per line: the provider and model of the reviewer, whether the judge
- * uses the same, the provider and model of the judge when it does not, and the language of the review comments. An
- * answer that is not valid is asked again with a short reason; a model id and a language tag are checked with the
- * rules of the configuration schema. A run builds it once: the models of the ChatGPT plan are fetched at most once and
- * serve the reviewer and the judge.
- */
 @RunService("kerpeten:init-questions")
 export class InitQuestions {
   public static readonly PROVIDERS: readonly ProviderChoice[] = [

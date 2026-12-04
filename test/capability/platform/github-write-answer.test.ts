@@ -9,19 +9,16 @@ const project = new RemoteProject(GITHUB_ORIGIN);
 
 const AGAIN = "run again: what is already written is not written a second time";
 
-/** A call of gh that ended with `exitCode`, having printed `stdout` and written `stderr`. */
 function exited(exitCode: number, stdout: unknown, stderr = ""): PlatformRead {
   const text = typeof stdout === "string" ? stdout : JSON.stringify(stdout);
 
   return { kind: "exited", exitCode, stdout: Buffer.from(text), stderr };
 }
 
-/** What gh gives for a request GitHub refused with HTTP 422 and the error body `body`. */
 function invalid(body: unknown, stderr = "gh: Unprocessable Entity (HTTP 422)\n"): PlatformRead {
   return exited(1, body, stderr);
 }
 
-/** What gh gives for a review GitHub refused with HTTP 422 and the `errors` given, in the form GitHub answers today. */
 function refused(...errors: unknown[]): PlatformRead {
   return invalid({
     message: "Unprocessable Entity",
@@ -31,7 +28,6 @@ function refused(...errors: unknown[]): PlatformRead {
   });
 }
 
-/** What gh gives for a request GitHub answered with `status` and `message`. */
 function answered(status: number, message: string): PlatformRead {
   return exited(1, { message, status: String(status) }, `gh: ${message} (HTTP ${status})\n`);
 }

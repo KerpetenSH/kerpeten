@@ -26,7 +26,6 @@ const scored: JudgedFinding = {
   action: "inline",
 };
 
-/** The state after the score flow step of a review whose one finding the scorer gave a line comment. */
 async function scoredState(repo: string, written: readonly WrittenComment[] | undefined) {
   return { ...(await candidates(repo, [good])), written, judged: undefined, findings: [scored] };
 }

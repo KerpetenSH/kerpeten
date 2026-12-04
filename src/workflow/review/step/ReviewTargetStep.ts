@@ -7,13 +7,6 @@ import { errorMessage } from "../../../text/text-utils.ts";
 import type { ChangeBase, ReviewedMergeRequest } from "../types/review-workflow.ts";
 import type { MergeRequestStep } from "./MergeRequestStep.ts";
 
-/**
- * Finds the two commits of the change: the commit of the branch it goes into and the commit it left that branch at,
- * their merge base with HEAD. For a merge request the first is its base commit, and HEAD must be its last commit,
- * which is checked first, so a working copy at another commit costs no model call. Without a merge request it is the
- * commit of `--base`, or of `origin/HEAD` without the flag. What it tells the user about the merge request is in the
- * words of its platform: a pull request and `gh` on GitHub, a merge request and `glab` on GitLab.
- */
 @FlowStep({
   name: "review-target",
   description:

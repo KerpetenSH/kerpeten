@@ -9,7 +9,6 @@ const DIGEST = `sha256:${"a".repeat(64)}`;
 
 const BASE_CONFIG: ConfigSource = { from: "base", targetSha: "1".repeat(40), changed: false };
 
-/** What the printer writes on stdout for an empty review with `skills` and the configuration `config`, as text or as JSON. */
 async function printed(
   skills: SkillReport | undefined,
   json: boolean,

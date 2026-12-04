@@ -25,11 +25,6 @@ const GH_NOT_SIGNED_IN_EXIT = 4;
 
 const GLAB_ERROR_TITLE = /^ERROR /;
 
-/**
- * Why a call of gh failed. gh ends with 4 when it is signed in to no host; a host it is not signed in to, beside
- * others it is, gets the request without a sign-in, which GitHub answers with 401 or, for a repository that is not
- * public, with 404.
- */
 export function githubFailure(result: PlatformExit, number: number, project: RemoteProject): PlatformError {
   const stderr = terminalLine(result.stderr);
 
@@ -53,18 +48,12 @@ export function githubFailure(result: PlatformExit, number: number, project: Rem
   );
 }
 
-/** What a call that was stopped at a limit says, after the name of what was asked for. */
 export function githubStopped(read: PlatformStop): string {
   if (read.kind === "too_large") return `gh printed more than ${read.bytes} bytes, and the read stopped there`;
 
   return `gh did not finish within ${read.ms / MS_PER_SECOND} seconds, and the read stopped there`;
 }
 
-/**
- * Why a call of glab failed. glab sends the request without a sign-in to a host it is not signed in to, and keeps
- * a token of the environment from a host it does not know; GitLab answers that with 401, or with 404 for a project
- * that is not public.
- */
 export function gitlabFailure(result: PlatformExit, number: number, project: RemoteProject): PlatformError {
   const stderr = gitlabSaid(result);
   const signIn = `\`glab auth login --hostname ${project.host}\``;
@@ -89,19 +78,16 @@ export function gitlabFailure(result: PlatformExit, number: number, project: Rem
   );
 }
 
-/** What glab wrote to stderr for a call that ended, on one line that is safe for a terminal, without its error title. */
 export function gitlabSaid(result: PlatformExit): string {
   return terminalLine(result.stderr).replace(GLAB_ERROR_TITLE, "");
 }
 
-/** What a call that was stopped at a limit says, after the name of what was asked for. */
 export function gitlabStopped(read: PlatformStop): string {
   if (read.kind === "too_large") return `glab printed more than ${read.bytes} bytes, and the read stopped there`;
 
   return `glab did not finish within ${read.ms / MS_PER_SECOND} seconds, and the read stopped there`;
 }
 
-/** The words of the platform `kind`. */
 export function platformWords(kind: PlatformKind): PlatformWords {
   return PlatformWords.ALL[kind];
 }
@@ -120,12 +106,10 @@ export function parseCommentRef(text: string): CommentRef {
   return new CommentRef(known, found, id);
 }
 
-/** What the answer `read` of glab means for a write that makes or changes a note of the merge request `target`. */
 export function gitlabNoteAnswer(read: PlatformRead, target: GitLabWriteTarget): GitLabWriteResult<GitLabWrittenNote> {
   return gitlabWriteAnswer(read, target, gitlabWrittenNoteSchema);
 }
 
-/** What the answer `read` of glab means for a write that makes a draft note with a place in the diff. */
 export function gitlabDraftAnswer(read: PlatformRead, target: GitLabWriteTarget): GitLabDraftResult {
   const result = gitlabWriteAnswer(read, target, gitlabDraftSchema);
 
@@ -134,15 +118,10 @@ export function gitlabDraftAnswer(read: PlatformRead, target: GitLabWriteTarget)
   return { kind: "unplaced", draft: result.answer.id };
 }
 
-/** What the answer `read` of glab means for a write GitLab answers with nothing: a draft deleted, drafts published. */
 export function gitlabDoneAnswer(read: PlatformRead, target: GitLabWriteTarget): GitLabWriteResult<undefined> {
   return gitlabUnwritten(read, target) ?? { kind: "written", answer: undefined };
 }
 
-/**
- * The failed write that `unwritten` is: its message starts with `not written:` when GitLab wrote nothing for sure,
- * and says that it is not known, and to run again, when it is not.
- */
 export function gitlabFailedWrite(unwritten: GitLabUnwritten): FailedWrite {
   if (unwritten.kind !== "unknown") return { kind: "failed", message: `not written: ${unwritten.reason}` };
 
@@ -152,7 +131,6 @@ export function gitlabFailedWrite(unwritten: GitLabUnwritten): FailedWrite {
   };
 }
 
-/** What the answer `read` means for a write GitLab answers with what it made, which `schema` reads. */
 function gitlabWriteAnswer<T>(
   read: PlatformRead,
   target: GitLabWriteTarget,
@@ -172,7 +150,6 @@ function gitlabWriteAnswer<T>(
   };
 }
 
-/** What a call that did not end with 0 means, or `undefined` for one that did. */
 function gitlabUnwritten(read: PlatformRead, target: GitLabWriteTarget): GitLabUnwritten | undefined {
   if (read.kind === "timed_out") {
     return {
@@ -186,7 +163,6 @@ function gitlabUnwritten(read: PlatformRead, target: GitLabWriteTarget): GitLabU
   return read.exitCode === 0 ? undefined : gitlabRefusal(read, target);
 }
 
-/** What a write glab ended with an error for means. */
 function gitlabRefusal(read: PlatformExit, target: GitLabWriteTarget): GitLabUnwritten {
   const { project, number } = target;
   const parsed = gitlabWriteErrorSchema.safeParse(answerJson(read));
@@ -227,7 +203,6 @@ function gitlabRefusal(read: PlatformExit, target: GitLabWriteTarget): GitLabUnw
   };
 }
 
-/** The `message` of an error body as text: the text itself, or the object as JSON. */
 function gitlabErrorMessage(body: GitLabWriteError | undefined): string | undefined {
   const message = body?.message;
 
@@ -238,10 +213,6 @@ function gitlabErrorMessage(body: GitLabWriteError | undefined): string | undefi
   return text.trim() === "" ? undefined : text;
 }
 
-/**
- * The HTTP status of an answer glab gave an error for, or `undefined` when it names none: the one in `(HTTP ...)`
- * on the line of stderr, else the one that starts the message of the body, the body or the line.
- */
 function gitlabWriteStatus(stderr: string, message: string | undefined, stdout: string): number | undefined {
   const named =
     GitLabWriteAnswer.NAMED_STATUS.exec(stderr)?.[1] ??
@@ -260,7 +231,6 @@ function answerJson(read: PlatformRead): unknown {
   }
 }
 
-/** What the answer `read` of gh to a write for pull request `number` of `project` means. */
 export function githubWriteAnswer(read: PlatformRead, number: number, project: RemoteProject): GitHubWriteResult {
   if (read.kind === "timed_out") {
     return githubUnknownWrite(`gh did not finish within ${read.ms / GitHubWriteAnswer.MS_PER_SECOND} seconds`);
@@ -310,11 +280,6 @@ export function githubWriteAnswer(read: PlatformRead, number: number, project: R
   return githubUnknownWrite(failure.message);
 }
 
-/**
- * What a request GitHub refused with HTTP 422 means: `invalid` when every entry of its errors names a place that
- * cannot be found, a failed write with what to do when it is a known block, and a failed write with GitHub's text
- * for any other.
- */
 function githubInvalidWrite(errors: readonly string[], said: string): GitHubWriteResult {
   const places = errors.every((entry) => GitHubWriteAnswer.PLACES.some((place) => place.test(entry.trim())));
 
@@ -331,11 +296,6 @@ function githubInvalidWrite(errors: readonly string[], said: string): GitHubWrit
   };
 }
 
-/**
- * The HTTP status of an answer gh gave an error for, or `undefined` when it names none. gh prints the body of the
- * error on stdout and one line with the status on stderr; the status is taken from the line, and from the body when
- * the line has none.
- */
 function githubWriteStatus(body: GitHubWriteError | undefined, stderr: string): number | undefined {
   const named = GitHubWriteAnswer.STATUS.exec(stderr)?.[1] ?? body?.status;
   const status = Number(named);
@@ -350,7 +310,6 @@ function githubUnknownWrite(reason: string): GitHubWriteResult {
   };
 }
 
-/** The texts of the `errors` of an error body: a list of texts or of objects with a `message`, or one text. */
 function githubErrorTexts(errors: unknown): string[] {
   const list = Array.isArray(errors) ? errors : [errors];
 

@@ -8,13 +8,8 @@ import type { CountedVerdict, FactSentences, JudgeFacts, ScoringConfig } from ".
 import type { JudgeStep } from "./JudgeStep.ts";
 
 /**
- * Gives every kept finding the facts the judge marked and what the scorer derives from them by the scoring config of
- * the run: its score, its priority and its action. A sentence the judge left out or gave as `null` is left out of the
- * finding. A finding the judge did not label keeps its judge error and is stored.
- *
- * The `verdict` of a finding is the one that counted, which the score and the action came from: a `verified` with
- * the trigger `unknown` counts as `unverified`. When it differs from the judge's, the judge's own is kept beside it as
- * `judge_verdict`.
+ * A `verified` verdict with the trigger `unknown` counts as `unverified`; when that differs from the judge's verdict,
+ * the judge's own is kept as `judge_verdict`.
  */
 @FlowStep({
   name: "score",
@@ -74,14 +69,12 @@ export class ScoreStep extends FlowStepBase {
     };
   }
 
-  /** The verdict that counted for `facts`, and the judge's own beside it when the two differ. */
   private counted(facts: JudgeFacts): CountedVerdict {
     const verdict = countedVerdict(facts);
 
     return verdict === facts.verdict ? { verdict } : { verdict, judge_verdict: facts.verdict };
   }
 
-  /** A sentence of the judge's answer as the finding carries it: left out when the answer has none. */
   private given(sentence: string | null | undefined): string | undefined {
     return sentence ?? undefined;
   }

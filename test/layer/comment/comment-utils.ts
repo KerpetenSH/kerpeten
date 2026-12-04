@@ -15,18 +15,11 @@ export const OTHER_HEAD = "b".repeat(40);
 
 export const BASE = "c".repeat(40);
 
-/** A run that reviewed the whole change, from `BASE` on. */
 export const WHOLE_CHANGE: ReviewedCommits = { fromSha: BASE, incremental: false };
 
 export const NOTE =
   "<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>";
 
-/**
- * A patch as git writes it with three lines of context. `src/a.ts` has two hunks, whose new lines are 3 to 9 and 20
- * to 26. `src/new name.ts` was renamed and changed, with the new lines 1 to 4. `src/added.ts` is new, with the lines 1
- * and 2 and no line end after the last. `src/gone.ts` was deleted. `src/naïve "q".ts`, whose path git quotes, has the
- * new lines 1 and 2. `moved.ts` was only renamed.
- */
 export const PATCH = [
   "diff --git a/src/a.ts b/src/a.ts",
   "index 1111111..2222222 100644",
@@ -103,7 +96,6 @@ const reviewed: ReviewerFinding = {
   evidence: [{ location: "src/a.ts:6" }],
 };
 
-/** A finding the judge labelled, which the scorer gave a line comment and the score 70, with the given fields over it. */
 export function finding(fields: Partial<Exclude<JudgedFinding, JudgeErrorFields>> = {}): JudgedFinding {
   return {
     ...reviewed,
@@ -120,15 +112,10 @@ export function finding(fields: Partial<Exclude<JudgedFinding, JudgeErrorFields>
   };
 }
 
-/** A finding the judge did not label, which is stored with its judge error. */
 export function unjudged(fields: Partial<ReviewerFinding> = {}): JudgedFinding {
   return { ...reviewed, ...fields, judge_error: "model_error: overloaded", action: "stored" };
 }
 
-/**
- * The input of a comment plan for `findings` over `PATCH` at `HEAD`, of a run that reviewed the whole change, with no
- * comment written yet, the limit 10 and English.
- */
 export function planInput(
   findings: readonly JudgedFinding[],
   fields: Partial<CommentPlanInput> = {},
@@ -144,7 +131,6 @@ export function planInput(
   };
 }
 
-/** A line comment of Kerpeten that is already on the merge request, as its marker says it. */
 export function writtenLine(file: string, startLine: number, endLine: number, headSha = HEAD): WrittenComment {
   return {
     kind: "line",
@@ -154,26 +140,18 @@ export function writtenLine(file: string, startLine: number, endLine: number, he
   };
 }
 
-/** The titles of findings with their actions, in the order given. */
 export function actions(findings: readonly PlannedFinding[]): string[] {
   return findings.map((planned) => `${planned.title}: ${planned.action}`);
 }
 
-/** The marker line of the line comment of `planned` at `HEAD`. */
 export function findingMarker(planned: RankedFinding, headSha = HEAD): string {
   return findingCommentMarker(headSha, planned.file, planned.start_line, planned.end_line).line();
 }
 
-/** The HTML a Markdown renderer makes of `text`. */
 export function rendered(text: string): string {
   return Bun.markdown.html(text);
 }
 
-/**
- * What is wrong with the rendered `comment`, whose text must end with the paragraph `note` and the hidden `marker`:
- * an empty list when the note is a paragraph of its own, the marker is an HTML comment after it and no other raw HTML
- * is in the text.
- */
 export function renderProblems(comment: string, note: string, marker: string): string[] {
   const html = rendered(comment);
   const tail = `<p>${note}</p>\n${marker}\n`;

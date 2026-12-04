@@ -13,8 +13,8 @@ export const storedTokensSchema = z.strictObject({
 });
 
 /**
- * The sign-in record in `auth.json`. `host_id` and `client_id` stay after `kerpeten auth logout`, so a later
- * sign-in on this machine reuses the registration; `tokens` goes.
+ * The sign-in record in `auth.json`. `host_id` and `client_id` stay after logout, so a later sign-in reuses the
+ * registration.
  */
 export const authRecordSchema = z.strictObject({
   version: z.literal(1),

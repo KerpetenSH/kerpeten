@@ -4,7 +4,6 @@ import { Permission } from "../../src/capability/Permission.ts";
 import { RepoJail } from "../../src/capability/repo/RepoJail.ts";
 import type { JailResult } from "../../src/capability/repo/types/repo.ts";
 
-/** A jail that lets every path through, so a test can see what ripgrep keeps out on its own. */
 @Capability({
   name: "repo-jail",
   description: "A repository jail that lets every path through.",

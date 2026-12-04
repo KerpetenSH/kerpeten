@@ -7,13 +7,7 @@ import type {
 } from "../../../src/capability/platform/types/platform.ts";
 import type { WriterCall } from "./types/writer.ts";
 
-/**
- * A platform writer that writes nowhere: it keeps every call in `calls` and answers as it was told. A line comment
- * gets the outcome `lines` gives for its last line, and is written as `github:review_comment/<last line>` when it gives
- * none; the summary gets `summary`, and is written as `github:issue_comment/900`, or as the comment it was told to
- * update, when none is given. An update of one of the comments `foreign` names is refused, as the platform refuses
- * to let an account change the comment of another. Nothing ever stands in the way of its writes.
- */
+/** A platform writer that writes nowhere: it keeps every call in `calls` and answers as it was told. */
 export class RecordingWriter implements PlatformWriter {
   public readonly calls: WriterCall[] = [];
 

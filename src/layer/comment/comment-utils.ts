@@ -3,12 +3,11 @@ import { CommentMarker } from "./CommentMarker.ts";
 import { SafeMarkdown } from "./SafeMarkdown.ts";
 import type { CodeFence } from "./types/comment.ts";
 
-/** The marker of a line comment for the finding at lines `startLine` to `endLine` of `file`, reviewed at `headSha`. */
 export function findingCommentMarker(headSha: string, file: string, startLine: number, endLine: number): CommentMarker {
   return new CommentMarker({ kind: "finding", version: CommentMarker.VERSION, headSha, file, startLine, endLine });
 }
 
-/** The marker of the summary comment of a merge request whose last reviewed commit is `headSha`. */
+/** The marker of the summary comment; `headSha` is the last reviewed commit of the merge request. */
 export function summaryCommentMarker(headSha: string): CommentMarker {
   return new CommentMarker({ kind: "summary", version: CommentMarker.VERSION, headSha });
 }
@@ -36,7 +35,6 @@ export function readCommentMarker(text: string): CommentMarker | undefined {
   return findingCommentMarker(finding[1] ?? "", file, startLine, endLine);
 }
 
-/** The path a marker holds, or `undefined` when it is not the base64url the writer writes for a path. */
 function decodedMarkerPath(encoded: string): string | undefined {
   const bytes = Buffer.from(encoded, "base64url");
 
@@ -49,7 +47,7 @@ function decodedMarkerPath(encoded: string): string | undefined {
   }
 }
 
-/** `text`, of one or more lines that starts at the start of a line, made safe as `SafeMarkdown` describes. */
+/** Makes text of one or more lines that starts at the start of a line safe to stand inside a comment. */
 export function safeBlock(text: string): string {
   const lines: string[] = [];
   const written = plainText(text).split("\n");
@@ -76,8 +74,8 @@ export function safeBlock(text: string): string {
 }
 
 /**
- * Text for a place inside a line, such as a title: brought to one line, with no code block, and safe at its two
- * ends, so marks written right before and after it keep their meaning.
+ * Makes text for a place inside a line, such as a title, one line that is safe at its two ends, so marks written right
+ * before and after it keep their meaning.
  */
 export function safeLine(text: string): string {
   return bounded(safeInline(oneLine(plainText(text))));
@@ -127,11 +125,6 @@ function unindented(line: string, indent: number): string {
   return line.slice(spaces);
 }
 
-/**
- * One line of text outside a code block, made safe. With `cells` the line may be a row of a table, so a code span
- * ends before the `|` that ends its cell. With `whole` the text is a line from its start, so a word that would run
- * as a quick action there is put into a code span.
- */
 function safeInline(line: string, cells = false, whole = false): string {
   const parts: string[] = [];
   const indent = whole ? (matchedAt(SafeMarkdown.INDENT, line, 0) ?? "") : "";
@@ -208,14 +201,6 @@ function safeInline(line: string, cells = false, whole = false): string {
   return parts.join("");
 }
 
-/**
- * The text that starts at `at` and would act on the platform when it is shown: a mention, or a reference to an
- * issue, a merge request, an epic, a label, a milestone or a snippet. `before` is the character written before it.
- * An `@` right after a letter or a digit, as in a mail address, is no mention; after anything else it is one, also
- * after a `_` or a `*`, which may be a mark that is not shown. The same holds for the short forms `GH-12` and
- * `GL-12`. A reference with a name before its `#`, `!` or `&` is taken whole from the start of the name; where the
- * name starts after a `_`, `.`, `/` or `-`, the character and its number are taken alone.
- */
 function actingText(line: string, at: number, before: string): string | undefined {
   const char = line.charAt(at);
 
@@ -248,12 +233,6 @@ function actingText(line: string, at: number, before: string): string | undefine
   return matchedAt(SafeMarkdown.NAMED_ISSUE, line, at) ?? matchedAt(SafeMarkdown.NAMED_NUMBER, line, at);
 }
 
-/**
- * The text between two `~~` when struck text starts at `at`, or `undefined`. Only text that a renderer strikes for
- * sure is taken for it: it starts and ends with a letter or a digit and holds no mark that could end it early or
- * reach across its end, and neither `~~` is part of a longer run. Any other `~~` is text, and a name after it is
- * taken for a label.
- */
 function struckText(line: string, at: number): string | undefined {
   if (line.charAt(at) !== "~" || line.charAt(at - 1) === "~") return undefined;
 
@@ -262,7 +241,6 @@ function struckText(line: string, at: number): string | undefined {
   return SafeMarkdown.STRUCK.exec(line)?.[1];
 }
 
-/** Whether `char` is an ASCII letter or digit. */
 function isAsciiWord(char: string): boolean {
   const code = char.charCodeAt(0);
 
@@ -273,18 +251,12 @@ function isAsciiWord(char: string): boolean {
   );
 }
 
-/** What `pattern`, which matches at one place only, finds at the place `at` of the line. */
 function matchedAt(pattern: RegExp, line: string, at: number): string | undefined {
   pattern.lastIndex = at;
 
   return pattern.exec(line)?.[0];
 }
 
-/**
- * The line with its two ends made safe for marks beside it: a first character that could join a mark before it and
- * a last one that could join a mark after it get a backslash, and a backslash that would escape what follows gets a
- * second one.
- */
 function bounded(line: string): string {
   const start = SafeMarkdown.JOINS_BEFORE.includes(line.charAt(0)) && line !== "" ? `\\${line}` : line;
 
@@ -298,7 +270,6 @@ function bounded(line: string): string {
   return `${start.slice(0, -1)}\\${last}`;
 }
 
-/** How many backslashes stand in a row right before the place `end` of the line. */
 function backslashesBefore(line: string, end: number): number {
   let at = end;
 
@@ -315,10 +286,6 @@ function backtickRunLength(line: string, from: number): number {
   return end - from;
 }
 
-/**
- * Where the cell of a table that holds the place `from` of the line ends: at the next `|` that no backslash
- * escapes, or at the end of the line. A `|` is escaped when the backslashes right before it are odd in number.
- */
 function cellEnd(line: string, from: number): number {
   let at = line.indexOf(SafeMarkdown.CELL_END, from);
 
@@ -329,10 +296,6 @@ function cellEnd(line: string, from: number): number {
   return at < 0 ? line.length : at;
 }
 
-/**
- * Where the next run of exactly `length` backticks starts at or after `from` and before `limit`, or -1 when the
- * line has none there.
- */
 function closingBacktickRun(line: string, from: number, length: number, limit: number): number {
   let at = line.indexOf("`", from);
 

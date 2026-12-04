@@ -6,10 +6,8 @@ import { judgeFileDiff } from "./judge-utils.ts";
 import type { JudgeContextSpec, JudgeRequest } from "./types/judge.ts";
 
 /**
- * The text the judge gets with its instructions: the finding, the diff of the finding's file and the extra context,
- * each in a data block. A project with skills gets their list in a block of its own, one line a skill with its id and
- * its description, so the judge can read the skill line a finding cites with `read_skill`; a request without a skill
- * gets no such block. Whatever is cut to a limit is said in the heading of its block and in the notes.
+ * The text the judge gets with its instructions: the finding, the diff of its file, the extra context and the skills of
+ * the project, each in a data block.
  */
 @Context({
   MAX_DIFF_CHARS: 100_000,

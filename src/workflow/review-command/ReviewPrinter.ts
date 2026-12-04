@@ -29,52 +29,6 @@ import type {
   SkippedFileJson,
 } from "./types/review-command.ts";
 
-/**
- * Prints the result of a review on stdout, as text or as JSON. A review of a merge request also shows its comment
- * plan: one line of counts in the text, and in the JSON the texts of the line comments and of the summary comment.
- * When the number of the merge request came from the CI environment and not from `--mr`, the `merge request:` line of
- * the text ends with the variable it came from.
- *
- * Every judged finding shows the facts the judge marked first and then what the scorer derived from them: in the text
- * as `verdict`, `impact`, `trigger`, `fix_effort` and `origin`, followed by `priority`, `score` and `action`, and in
- * the JSON under the same names. The sentences the judge gave beside a fact, `trigger_condition`, `open_question` and
- * `origin_evidence`, are there when the judge gave them: in the text each on its own line after the rationale.
- *
- * `verdict` is the verdict that counted, which the score and the action came from. When the judge said another, the
- * text says so in brackets after it, and the JSON has the judge's own as `judge_verdict` after `verdict`.
- *
- * A review that wrote its comments shows the plan as it was carried out. Every finding shows its action and, when a
- * comment stands for it, the ref of that comment as `comment_ref`: its own line comment for `inline`, the summary
- * comment for `summary`. The text has one more line, which counts the written line comments and names the summary
- * comment; the JSON gives the written line comments and the summary comment their `comment_ref` too.
- *
- * The `review:` line shows the commits that were reviewed: from the base of the change, or from the last reviewed
- * commit when the review was incremental, to the head commit. A review of a merge request has a `scope:` line after
- * it, which says whether the review covered the whole change or only the commits after the last reviewed one, why a
- * review that could have been incremental covered the whole change, and when nothing was new. The JSON says the same
- * with `review_scope`, `reviewed_from_sha` and `full_fallback_reason`, for every review.
- *
- * A review whose diff was split into groups shows its parts, one reviewer session each: in the text a `parts:` line
- * and for each part its number, its kind, its count of files, the cut of its diff, how its session ended and its files
- * on indented lines, when there is more than one part or a part whose diff was cut at the reviewer's input limit; in
- * the JSON `parts`, always, with each part's files, `fit`, `status`, `reason`, `diff_cut_at` and count of findings.
- * The changed files the review did not review, because their session failed, stopped early or did not start, or
- * because the part of a diff past the input limit was left unread, are listed with their part and the reason: in the
- * text after a `review: PARTIAL, not reviewed files:` line, and in the JSON as `not_reviewed_files`, which is always
- * there. Such a run is partial and does not move the last reviewed commit.
- *
- * The changed files the review skipped as mechanical are shown with their rule, so no file is left out without a
- * trace: in the text as a count after the `review:` and `scope:` lines and one indented line for each file, when
- * there is one, and in the JSON as `skipped_files`, which is always there. The `review:` line counts the files that
- * were reviewed. Both are of the commits the `review:` line names: an incremental review counts and lists the files
- * the commits after the last reviewed one changed.
- *
- * A review that listed a skill or left one out shows its skills: in the text one `skills:` line after the skipped
- * files, which names each skill by its id and says whether a model read it or why it was closed, and after it a count
- * of the skills that were left out and one indented line for each with its reason, and the same for each source
- * that could not list its skills; in the JSON `skills`, `skipped_skills` and `unlisted_skill_sources`. A review
- * without any has neither the lines nor the keys.
- */
 @Service("kerpeten:review-printer")
 export class ReviewPrinter {
   private static readonly SHORT_COMMIT = 12;
@@ -143,10 +97,6 @@ export class ReviewPrinter {
     return comment_ref === undefined ? judged : { ...judged, comment_ref };
   }
 
-  /**
-   * The sentences the judge gave beside its facts, each behind its name: the narrow condition of an unusual trigger,
-   * the question that would settle an unverified finding, and what shows that a defect was there before the change.
-   */
   private factSentences(finding: PlannedFinding): string[] {
     if ("judge_error" in finding) return [];
 
@@ -188,10 +138,6 @@ export class ReviewPrinter {
     return { file: file.path, part: file.part, reason: file.reason };
   }
 
-  /**
-   * The line of part `part` of `count`: its number, its kind, its count of files, the limit its diff was cut at, and
-   * how its session ended, with the reason when it is not `reviewed`.
-   */
   private partLine(part: ReviewPart, count: number): string {
     const files = part.files.length === 1 ? "1 file" : `${part.files.length} files`;
     const cutAt = part.diffCutAt === undefined ? "" : `, diff cut at ${part.diffCutAt} characters`;
@@ -208,7 +154,6 @@ export class ReviewPrinter {
     return { file: file.path, rule: file.rule, ...(file.pattern === undefined ? {} : { pattern: file.pattern }) };
   }
 
-  /** The line of one skipped file: its path and its rule, and after the rule `ignore` the glob that matched. */
   private skippedFileLine(file: SkippedFile): string {
     const rule = file.pattern === undefined ? file.rule : `${file.rule}: ${terminalLine(file.pattern)}`;
 
@@ -235,10 +180,6 @@ export class ReviewPrinter {
     };
   }
 
-  /**
-   * The `skills:` line: each skill by its id, with whether a model read a file of it, or the reason it was closed;
-   * `none` when every skill that was found was left out.
-   */
   private skillSummary(uses: readonly SkillUse[]): string {
     if (uses.length === 0) return "skills: none";
 
@@ -251,7 +192,6 @@ export class ReviewPrinter {
     return `skills: ${skills.join(", ")}`;
   }
 
-  /** The line of one skill that was left out: its origin and its path there, and the reason. */
   private skippedSkillLine(skill: SkippedSkill): string {
     return `  ${terminalLine(skill.origin)}:${terminalLine(skill.path)} (${terminalLine(skill.reason)})`;
   }
@@ -284,10 +224,6 @@ export class ReviewPrinter {
     return commit.slice(0, ReviewPrinter.SHORT_COMMIT);
   }
 
-  /**
-   * The `scope:` line of a review of `mergeRequest` at the commit `headSha`: the whole change, the whole change with
-   * the reason why the review was not incremental, the commits after the last reviewed one, or nothing new.
-   */
   private scopeSummary(scope: ReviewScope, mergeRequest: ReviewedMergeRequest, headSha: string): string {
     if (scope.kind === "incremental") {
       const last = `last reviewed commit ${this.short(scope.fromSha)}`;
@@ -328,7 +264,6 @@ export class ReviewPrinter {
     return `comment plan: ${inline} line comments, ${summary} in the summary, ${duplicate} already written, ${stored} stored`;
   }
 
-  /** The line of a review that wrote its comments: how many line comments are written, and the summary comment by its ref. */
   private writtenSummary(plan: CommentPlan): string {
     const summary = plan.summary.ref === undefined ? "not written" : terminalLine(plan.summary.ref);
 
@@ -355,10 +290,6 @@ export class ReviewPrinter {
     return `${facts}, priority ${finding.priority}, score ${finding.score}, action ${finding.action}${ref}`;
   }
 
-  /**
-   * The verdict that counted for `finding`, and after it, when the judge said another, a note that names the judge's
-   * verdict and, for the trigger `unknown`, why it did not count.
-   */
   private verdict(finding: Pick<JudgeLabelFields, "verdict" | "judge_verdict" | "trigger">): string {
     if (finding.judge_verdict === undefined) return finding.verdict;
 

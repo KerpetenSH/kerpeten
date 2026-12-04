@@ -1,6 +1,5 @@
 import type { PlatformLineComment } from "../../../../src/capability/platform/types/platform.ts";
 
-/** One call of the recording writer: the line comments of a merge request at a commit, or its summary comment. */
 export type WriterCall =
   | {
       readonly kind: "lines";

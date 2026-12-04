@@ -34,9 +34,8 @@ export function jsonPart(text: string): unknown {
 }
 
 /**
- * The path of `auth.json`: under `$XDG_CONFIG_HOME/kerpeten`, or `~/.config/kerpeten` when that is not set. A path
- * inside a git work tree is refused, so that a repository, for example through its `.env`, cannot have the sign-in
- * saved where it can be committed.
+ * Under `$XDG_CONFIG_HOME/kerpeten`, or `~/.config/kerpeten` when that is not set. A path inside a git work tree is
+ * refused, so the sign-in cannot be committed.
  */
 export function authFilePath(env: Env): string {
   const path = configFilePath(env);
@@ -93,7 +92,7 @@ export function scopesOf(scope: string | undefined): string[] {
   return (scope ?? "").split(/\s+/u).filter((entry) => entry !== "");
 }
 
-/** The tokens to save from a token response; a refresh that sends no new refresh token keeps the old one. */
+/** A refresh that sends no new refresh token keeps the old one. */
 export function storedTokens(tokens: TokenResponse, previous: StoredTokens | undefined, now: number): StoredTokens {
   const refresh = tokens.refresh_token ?? previous?.refresh_token;
 

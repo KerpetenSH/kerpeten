@@ -1,10 +1,6 @@
 import type { ChatGptEndpoints } from "../../../src/capability/chatgpt/types/chatgpt.ts";
 import type { BrowseOptions, FakeOptions, PendingCode, ResponsesAnswer, SeenRequest } from "./types/fake.ts";
 
-/**
- * A stand-in for the ChatGPT sign-in server and the Responses API on 127.0.0.1. Every token, code and key it
- * hands out is made up for the test run.
- */
 export class FakeChatGpt {
   public static readonly ACCESS_PREFIX = "fake-access-token-";
 
@@ -67,7 +63,6 @@ export class FakeChatGpt {
     ]);
   }
 
-  /** A streamed reply that only calls the tool `name` with `input`. */
   public static toolCall(name: string, input: unknown): Response {
     const args = JSON.stringify(input);
     const item = { type: "function_call", id: "fc_1", call_id: `call_${name}`, name };
@@ -129,7 +124,6 @@ export class FakeChatGpt {
     return this.seen.filter((request) => request.path === path);
   }
 
-  /** Acts as the user's browser: reads the authorization URL and calls the loopback callback with a code. */
   public async browse(authorizeUrl: string, options: BrowseOptions = {}): Promise<Response> {
     const url = new URL(authorizeUrl);
     const params = url.searchParams;

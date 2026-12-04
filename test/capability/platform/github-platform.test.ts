@@ -44,7 +44,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A new repository whose remote `origin` is at `origin`, the test repository on github.com when none is given. */
 function tempDir(origin: string = GITHUB_ORIGIN): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "kerpeten-platform-")));
 
@@ -53,7 +52,6 @@ function tempDir(origin: string = GITHUB_ORIGIN): string {
   return originRepo(dir, origin === "no origin" ? undefined : origin);
 }
 
-/** The platform of a new run in `dir`, with a fake gh there that gives `answers`, and with the read budget `limits`. */
 function platform(
   dir: string,
   answers: Readonly<Record<string, GhAnswer>>,
@@ -292,10 +290,6 @@ describe("GitHub platform: the account", () => {
 
   const FORBIDDEN_SAID = "gh api failed (exit 1): gh: Resource not accessible by integration (HTTP 403)";
 
-  /**
-   * Reads the account in a program whose environment is `env`, with a fake gh that answers `answer` for it. Gives the
-   * login or the platform's error, and the lines the platform logged.
-   */
   async function accountIn(env: Record<string, string>, answer: GhAnswer) {
     const dir = tempDir();
     const captured = capturingLogger();

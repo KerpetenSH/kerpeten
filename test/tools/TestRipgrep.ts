@@ -2,7 +2,6 @@ import { Capability, type ProcessSettings, RunValue } from "@kerpetensh/harness-
 import { Permission } from "../../src/capability/Permission.ts";
 import { RipgrepSearch } from "../../src/capability/repo/RipgrepSearch.ts";
 
-/** Ripgrep whose command the run's values give, so a test can put a script in its place. */
 @Capability({
   name: "ripgrep",
   description: "Ripgrep with the command of the test run.",

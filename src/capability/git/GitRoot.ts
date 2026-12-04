@@ -11,7 +11,7 @@ import type { Instances } from "../../app/types/app.ts";
 import { Git } from "./Git.ts";
 import { GitTimeoutError } from "./GitTimeoutError.ts";
 
-/** Finds the repository around the working directory before any run exists, with the same git options as `Git`. */
+/** Finds the repository around the working directory before any run exists. */
 @Capability({
   name: "git-root",
   description: "Runs git in the working directory to find the top of the repository around it.",
@@ -20,15 +20,11 @@ export class GitRoot extends ProcessCapability {
   @Inject(Names.CWD)
   private readonly cwd!: Instances[Names.CWD];
 
-  /** The time the git command gets; a test gives a shorter one. */
   protected readMs(): number {
     return Git.READ_MS;
   }
 
-  /**
-   * The top of the repository around the working directory. Outside a git work tree it throws; a git that does not
-   * finish within `readMs` is stopped and a `GitTimeoutError` is thrown.
-   */
+  /** Throws outside a git work tree, and throws a `GitTimeoutError` when git does not finish within `readMs`. */
   public async root(): Promise<string> {
     const args = ["rev-parse", "--show-toplevel"];
     const ms = this.readMs();

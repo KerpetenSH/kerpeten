@@ -9,17 +9,8 @@ import { githubPullRequestEventSchema } from "./schemas/ci-schema.ts";
 import type { CiMergeRequestResult } from "./types/ci.ts";
 
 /**
- * Finds the number of the pull request or merge request a CI pipeline runs for, from the environment of the program.
- *
- * - GitHub Actions, `GITHUB_ACTIONS` is `true`: for the events `pull_request` and `pull_request_target`, which
- *   `GITHUB_EVENT_NAME` names, the number is `pull_request.number` of the event file `GITHUB_EVENT_PATH` names. For
- *   any other event there is no number.
- * - GitLab CI, `GITLAB_CI` is `true`: the number is `CI_MERGE_REQUEST_IID`, which only a merge request pipeline has.
- *   Without it there is no number.
- *
- * Outside both there is no number. An event file that is missing, cannot be read, is no JSON or holds no number of 1
- * or more is an error, and so is a `CI_MERGE_REQUEST_IID` that is no number of 1 or more; nothing falls back to no
- * number.
+ * Finds the number of the pull request or merge request a GitHub Actions or GitLab CI pipeline runs for. A bad event
+ * file or variable is an error; nothing falls back to no number.
  */
 @Capability({
   name: "ci-merge-request",
@@ -48,7 +39,6 @@ export class CiMergeRequest extends CapabilityBase {
     return this.fromEnv(this.env);
   }
 
-  /** What `env` says of the pull request or merge request of its CI pipeline. */
   private fromEnv(env: Env): CiMergeRequestResult {
     if (env[GitHubPlatform.ACTIONS_VARIABLE] === "true") {
       const event = env[CiMergeRequest.EVENT_NAME_VARIABLE];

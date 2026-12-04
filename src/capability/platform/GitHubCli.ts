@@ -14,21 +14,8 @@ import { SlurpedPages } from "./SlurpedPages.ts";
 import type { PlatformList, PlatformRead, PlatformReadLimits } from "./types/platform.ts";
 
 /**
- * What the two GitHub capabilities share, the one that reads a pull request and the one that writes its comments: how
- * `gh api` is started, which repository it is asked about, the budget of a call, one GET and one list read to its last
- * page, and what a call that failed means. Nothing here writes: the only request it makes is a GET.
- *
- * The repository is the one the `origin` remote names, and gh chooses nothing: every call names the host with
- * `--hostname` and the owner and the repository in its path. gh's own choice among several remotes, which prefers a
- * remote named `upstream`, plays no part. The host and the path of the origin remote are the one outside data that
- * becomes part of an argument, and `RemoteProject` lets through only what a host name and the path of a repository
- * can be.
- *
- * gh gets the program's environment without the variables that force colors, which would put color codes into the
- * JSON it prints. So the sign-in is the one of the GitHub CLI and Kerpeten holds no GitHub token.
- *
- * Every call has a budget, `PlatformLimits`: the bytes gh may print and the time it may take. A call that reaches
- * either is stopped.
+ * Shared base of the GitHub capabilities: it runs `gh api` for the repository of the `origin` remote, which every call
+ * names, and makes only GET requests.
  */
 export abstract class GitHubCli extends ProcessCapability {
   public static readonly COMMAND = "gh";
@@ -69,7 +56,6 @@ export abstract class GitHubCli extends ProcessCapability {
     };
   }
 
-  /** The repository of the `origin` remote, which on GitHub is an owner and a name. */
   protected async repository(): Promise<RemoteProject> {
     const project = await this.origin.project();
 
@@ -83,15 +69,11 @@ export abstract class GitHubCli extends ProcessCapability {
     return project;
   }
 
-  /** The budget of one call of gh. */
   protected readLimits(): PlatformReadLimits {
     return { bytes: PlatformLimits.READ_BYTES, ms: PlatformLimits.READ_MS };
   }
 
-  /**
-   * Runs one GET of gh on the host of `project`, inside the budget of a call, and gives what it printed and how it
-   * ended. A gh that cannot be started throws a `PlatformError`.
-   */
+  /** Runs one GET of gh on the host of `project`; a gh that cannot be started throws a `PlatformError`. */
   protected async get(project: RemoteProject, args: readonly string[]): Promise<PlatformRead> {
     const limits = this.readLimits();
     const output = new LimitedOutput(limits.bytes);
@@ -101,9 +83,8 @@ export abstract class GitHubCli extends ProcessCapability {
   }
 
   /**
-   * The entries of the list at `path` of pull request `number`, read to its last page. A list that gh did not read to
-   * its end, or whose entries cannot all be read, gives what was read and says in `problems` what was not. A missing
-   * sign-in and a pull request that is not found throw a `PlatformError`.
+   * The entries of the list at `path`, read to its last page, with what could not be read in `problems`. A missing
+   * sign-in or pull request throws a `PlatformError`.
    */
   protected async list<T>(
     project: RemoteProject,
@@ -139,10 +120,6 @@ export abstract class GitHubCli extends ProcessCapability {
     return { items, problems };
   }
 
-  /**
-   * How a call of gh ended, with what it printed into `output`, in the words of a platform read. A gh that could not
-   * be started throws a `PlatformError`.
-   */
   protected ended(outcome: ProcessOutcome, output: LimitedOutput, limits: PlatformReadLimits): PlatformRead {
     switch (outcome.kind) {
       case "not_started": {

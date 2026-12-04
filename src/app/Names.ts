@@ -1,4 +1,4 @@
-/** The names under which the project's values are registered in the container and injected; `Instances` types them. */
+/** The names of the values the project registers in the container; `Instances` gives their types. */
 export enum Names {
   ENV = "kerpeten:env",
   CWD = "kerpeten:cwd",

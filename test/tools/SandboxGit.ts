@@ -1,7 +1,6 @@
 import { Capability, RunValue } from "@kerpetensh/harness-kit";
 import { Git } from "../../src/capability/git/Git.ts";
 
-/** Git over a sandbox that is not a git repository: the files tracked at any commit are the run's value `tracked`. */
 @Capability({
   name: "git",
   description: "Git of a test sandbox, which lists the tracked files of the run's values.",

@@ -10,13 +10,8 @@ import type {
 import type { CliAnswer } from "./types/platform.ts";
 
 /**
- * A GitHub that lives in one file, behind a fake `gh api`: it holds one pull request with its reviews, its comments on
- * lines and the comments of its conversation, gives them to a read and keeps what a write sends, with ids of its own.
- * So a second run of a command finds what the first one wrote. It also says which account gh is signed in with: the
- * one that writes every comment it takes, `USER` unless the test names another. `main` is one call of gh: it reads the state, answers
- * as gh does, on stdout and stderr and with gh's exit code, and writes the state back with the call added.
- *
- * It answers the requests Kerpeten makes and no other: a request it does not know ends with 97.
+ * A GitHub behind a fake `gh api` that keeps its state in one file, so a later run of a command finds what an earlier
+ * one wrote.
  */
 export class FakeGitHub {
   public static readonly STATE_FILE = "github.json";
@@ -43,12 +38,10 @@ export class FakeGitHub {
     this.state = state;
   }
 
-  /** The state the fake GitHub in `dir` holds. */
   public static read(dir: string): FakeGitHubState {
     return JSON.parse(readFileSync(join(dir, FakeGitHub.STATE_FILE), "utf8"));
   }
 
-  /** One call of the fake gh in `dir` with the arguments `argv`; gives the exit code. */
   public static async main(dir: string, argv: readonly string[]): Promise<number> {
     const github = new FakeGitHub(FakeGitHub.read(dir));
     const input = argv.includes("--input") ? await Bun.stdin.text() : undefined;
@@ -66,10 +59,6 @@ export class FakeGitHub {
     return answer.exitCode ?? 0;
   }
 
-  /**
-   * What gh answers for a request GitHub refused with `status`: the body on stdout, in the form GitHub gave for a
-   * review with a line outside the diff, and one line on stderr.
-   */
   public static refusal(status: number, message: string, errors: readonly string[] = []): CliAnswer {
     return {
       stdout: JSON.stringify({
@@ -139,7 +128,6 @@ export class FakeGitHub {
     }
   }
 
-  /** The pull request as it is read now: at the commit of the rule `movesTo` from the second read on. */
   private pull(): string {
     const { state } = this;
     const moved = state.pullReads++ > 0 ? state.rules.movesTo : undefined;
@@ -151,7 +139,6 @@ export class FakeGitHub {
     return JSON.stringify({ ...pull, head: { ...pull.head, sha: moved } });
   }
 
-  /** The comments of one review as GitHub lists them there: without the side and the lines of a comment. */
   private commentsOf(review: number): unknown[] {
     return this.state.lineComments
       .filter((comment) => comment.pull_request_review_id === review)

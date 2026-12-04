@@ -27,7 +27,6 @@ export class RipgrepSearch extends ProcessCapability {
   @RunValue("pathEnv")
   private readonly pathEnv!: string;
 
-  /** Whether ripgrep is found on `pathEnv`, the PATH a review gives it; nothing is run. */
   private rgArgs(query: RipgrepQuery): string[] {
     return [
       "--no-config",

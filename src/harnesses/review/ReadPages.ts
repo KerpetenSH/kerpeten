@@ -2,15 +2,13 @@ import type { LlmToolResult } from "@kerpetensh/harness-kit";
 import type { LineSpan } from "./types/review.ts";
 
 /**
- * The lines one reviewer session read with `read_file`, by path, as the tool's results gave them: a call that failed
- * read nothing, and a call cut at the tool's page size read only the lines its result names. A line the tool cut at its
- * line limit, which its result names in `cut_lines`, was not read whole, and no later call reads more of it.
+ * The lines one reviewer session read with `read_file`, by path, as the results of the tool gave them; a line the tool
+ * cut was not read whole.
  */
 export class ReadPages {
   private readonly read = new Map<string, LineSpan[]>();
   private readonly cut = new Map<string, Set<number>>();
 
-  /** Adds the lines the result of one tool call gave, when it is a `read_file` result that read lines. */
   public record(result: LlmToolResult): void {
     if (result.name !== "read_file" || result.isError) return;
 

@@ -8,17 +8,8 @@ import { ReviewInputError } from "./ReviewInputError.ts";
 import type { RuleFile, RuleFileSet, RuleFileText, SkippedRuleFile } from "./types/review.ts";
 
 /**
- * Reads the project's rule files, `AGENTS.md` and `CLAUDE.md` in the repository root, as the tools see them: a file
- * only when it is tracked at the run's HEAD, and a link only when it ends at a tracked file inside the repository. The
- * text is the one at HEAD. Rule files with the same text come back as one file that names the others.
- *
- * `REVIEW.md` in the repository root holds the project's own instructions for its reviews. It is read from the commit
- * of the branch the change goes into, never from HEAD, so a change cannot set the instructions of its own review. When
- * that commit has the file, it is the one file that comes back and the rule files are not read. A `REVIEW.md` there
- * that is no regular file, is too large, is not UTF-8 text or is longer than the reviewer's input takes stops the
- * review with a `ReviewInputError`: the review does not go on without it, does not cut it and does not fall back to
- * the rule files. `reviewChanged` says that HEAD holds another `REVIEW.md` than that commit, which is then not in
- * force.
+ * Reads `AGENTS.md` and `CLAUDE.md` at HEAD. `REVIEW.md` is read from the commit the change goes into, never from HEAD,
+ * so a change cannot set the instructions of its own review.
  */
 @RunService("kerpeten:rule-files")
 export class RuleFiles {
@@ -38,8 +29,8 @@ export class RuleFiles {
   private readonly decoder = new TextDecoder("utf-8", { fatal: true });
 
   /**
-   * The files of a review whose change goes into the commit `target`. `reviewLimit` is the most characters of a
-   * `REVIEW.md` the reviewer's input takes.
+   * `target` is the commit the change goes into; `reviewLimit` is the most characters of a `REVIEW.md` the reviewer's
+   * input takes.
    */
   public async read(target: string, reviewLimit: number): Promise<RuleFileSet> {
     const entry = await this.git.treeEntry(target, RuleFiles.REVIEW);

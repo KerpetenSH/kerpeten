@@ -1,10 +1,6 @@
 import type { PlatformKind } from "./types/platform.ts";
 
-/**
- * The words of one platform for what the review calls a merge request: its name there, and the command of the
- * platform's CLI that checks one out. A message for the user takes its words from here, so it reads as the platform
- * the user is on does. `platformWords` gives the words of a platform.
- */
+/** The words a platform uses for a merge request, for messages to the user. */
 export class PlatformWords {
   public static readonly ALL: Readonly<Record<PlatformKind, PlatformWords>> = {
     github: new PlatformWords("pull request", "gh pr checkout"),
@@ -21,7 +17,6 @@ export class PlatformWords {
     this.checkout = checkout;
   }
 
-  /** The command that puts the working copy at the last commit of merge request `number`. */
   public checkoutCommand(number: number): string {
     return `${this.checkout} ${number}`;
   }

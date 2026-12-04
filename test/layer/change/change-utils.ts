@@ -1,10 +1,8 @@
 import type { DiffResult } from "../../../src/capability/git/types/git.ts";
 import type { ChangeFilterLists } from "../../../src/layer/change/types/change.ts";
 
-/** No glob of the project: only the built-in rules and git's word on binary files decide. */
 export const NO_LISTS: ChangeFilterLists = { ignore: [], include: [] };
 
-/** The patch section git writes for a text file whose one line changed. */
 export function textSection(path: string): string {
   return [
     `diff --git a/${path} b/${path}`,
@@ -18,7 +16,6 @@ export function textSection(path: string): string {
   ].join("\n");
 }
 
-/** The patch section git writes for a changed file it calls binary. */
 export function binarySection(path: string): string {
   return [
     `diff --git a/${path} b/${path}`,
@@ -28,7 +25,6 @@ export function binarySection(path: string): string {
   ].join("\n");
 }
 
-/** The patch section git writes for a deleted text file of one line. */
 export function deletedSection(path: string): string {
   return [
     `diff --git a/${path} b/${path}`,
@@ -42,7 +38,6 @@ export function deletedSection(path: string): string {
   ].join("\n");
 }
 
-/** The patch section git writes for a new symbolic link to `target`. */
 export function linkSection(path: string, target: string): string {
   return [
     `diff --git a/${path} b/${path}`,
@@ -57,14 +52,12 @@ export function linkSection(path: string, target: string): string {
   ].join("\n");
 }
 
-/** The patch section git writes for a file that was only renamed. */
 export function renameSection(from: string, to: string): string {
   return [`diff --git a/${from} b/${to}`, "similarity index 100%", `rename from ${from}`, `rename to ${to}`, ""].join(
     "\n",
   );
 }
 
-/** A diff of modified text files, with one section for each. */
 export function textDiff(paths: readonly string[]): DiffResult {
   return {
     files: paths.map((path) => ({ status: "modified", path })),
@@ -72,7 +65,6 @@ export function textDiff(paths: readonly string[]): DiffResult {
   };
 }
 
-/** The patch section git writes for a new text file of `lines` lines, each `+line`. */
 export function addedSection(path: string, lines: number): string {
   return [
     `diff --git a/${path} b/${path}`,
@@ -86,7 +78,6 @@ export function addedSection(path: string, lines: number): string {
   ].join("\n");
 }
 
-/** A diff of new text files, one section each, with the given number of lines per path. */
 export function addedDiff(files: Readonly<Record<string, number>>): DiffResult {
   return {
     files: Object.keys(files).map((path) => ({ status: "added", path })),

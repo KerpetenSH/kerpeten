@@ -5,17 +5,6 @@ import type { ReviewResult } from "../../review/types/review-workflow.ts";
 import { planStopMessage } from "../review-command-utils.ts";
 import type { ReviewConfigStep } from "./ReviewConfigStep.ts";
 
-/**
- * Looks at the result of the local review, which ran before it: logs its usage, ends with 1 when the ChatGPT plan
- * stopped the review or the reviewer gave no result, and reports on stderr a partial review, the count of changed
- * files that were not reviewed and each comment that could not be written to the merge request, one line each, after
- * which the command goes on to print the findings.
- *
- * A review that ends with 1 here prints nothing on stdout, so it reports each changed file that was not reviewed on
- * stderr, one line each with its part and the reason, before its error. A review split into parts whose sessions got
- * the list of changed files cut at the reviewer's input limit reports that too, when at least one session started: a
- * session then did not see the paths of the files of the other parts that are not listed.
- */
 @FlowStep({
   name: "review-outcome",
   description:
@@ -62,10 +51,6 @@ export class ReviewOutcomeStep extends FlowStepBase {
     return {};
   }
 
-  /**
-   * Reports a review of more than one part whose sessions got the list of changed files cut at the input limit. A
-   * review in which no session started gave no session a list, so it reports nothing of it.
-   */
   private reportCutList(result: ReviewResult): void {
     if (result.parts.length < 2) return;
 

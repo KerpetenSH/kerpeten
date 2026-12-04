@@ -3,8 +3,8 @@ import { Permission } from "../Permission.ts";
 import { RepoLimits } from "./RepoLimits.ts";
 
 /**
- * The time limit of a search through the repository and the clock that measures it. It declares `repo:read`, the
- * permission of the jail every search goes through, since a tool takes only capabilities that declare a permission.
+ * The time limit of a repository search and its clock. It declares `repo:read` because a tool takes only capabilities
+ * that declare a permission.
  */
 @Capability({
   name: "search-timer",
@@ -16,7 +16,7 @@ export class SearchTimer extends CapabilityBase {
     return RepoLimits.SEARCH_TIMEOUT_MS;
   }
 
-  /** The time of the clock in milliseconds, from an arbitrary start. */
+  /** The time in milliseconds, from an arbitrary start. */
   public now(): number {
     return performance.now();
   }

@@ -21,7 +21,6 @@ export function tempHome(dirs: string[]): string {
   return dir;
 }
 
-/** The ChatGPT parts from a container of their own, with the fake server's endpoints and `home` as the home directory. */
 export async function plan(fake: FakeChatGpt, home: string, now: () => number = Date.now): Promise<ChatGptParts> {
   const instances: Pick<Instances, Names.ENV | Names.CHATGPT_ENDPOINTS | Names.NOW> = {
     [Names.ENV]: { HOME: home },

@@ -2,10 +2,8 @@ import { Patch } from "../../capability/git/Patch.ts";
 import type { LineRange } from "./types/comment.ts";
 
 /**
- * The lines of a patch a line comment can sit on: for every file, the line ranges of its hunks on the new side,
- * changed lines and context lines alike. A file is known by the path the patch gives it, so a renamed file by its new
- * path. A deleted file has no new side, and a file that was only renamed or whose mode changed has no hunk: neither
- * has a line. A patch that is not whole is refused.
+ * The lines of a patch a line comment can sit on: the new-side line ranges of the hunks of each file, which a renamed
+ * file has under its new path.
  */
 export class CommentableLines {
   private static readonly HUNK = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;

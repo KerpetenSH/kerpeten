@@ -57,10 +57,6 @@ const low: JudgedFinding = { ...labelled, title: "Low", score: 10, action: "stor
 
 const SUMMARY_REF = "github:issue_comment/900";
 
-/**
- * The state after the comment plan flow step of a review of pull request 12 that is no dry run, with `findings` and
- * with the comments of Kerpeten that are `written` on it; `log` gets its log lines.
- */
 async function planned(
   findings: readonly JudgedFinding[],
   written: (head: string) => readonly WrittenComment[] = () => [],
@@ -97,7 +93,6 @@ async function planned(
   return { state, head, lines: captured.lines };
 }
 
-/** Runs the comment write flow step on `state` with a writer that answers as `lines` and `summary` say. */
 async function write(
   state: Awaited<ReturnType<typeof planned>>["state"],
   lines: Readonly<Record<number, LineCommentOutcome>> = {},
@@ -266,7 +261,6 @@ describe("comment write flow step", () => {
     });
   });
 
-  /** Comments that are on the pull request of `head`: copies of the summary's marker, and two summary comments, 77 and 78. */
   function twoSummaries(head: string): WrittenComment[] {
     const other = "c".repeat(40);
     const author = "the-user";
@@ -364,7 +358,6 @@ describe("comment write flow step", () => {
     expect(commentWrite?.plan?.findings.map((finding) => finding.action)).toEqual(["inline", "stored"]);
   });
 
-  /** Findings of the summary with long texts: `count` of them fill most of the room of one summary comment. */
   function longListed(count: number): JudgedFinding[] {
     return Array.from({ length: count }, (_, index) => ({
       ...labelled,

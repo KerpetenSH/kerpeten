@@ -41,7 +41,6 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** The `read_skill` tool in a new run over the repository, whose skills are opened at the target commit unless `open` is false. */
 async function tool(grant: PermissionGrant = ALL, open = true) {
   const run = await openRun({ repo: dir }, { grant });
   const skills = await run.ready(Skills);

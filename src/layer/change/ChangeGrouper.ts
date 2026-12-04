@@ -5,25 +5,8 @@ import { TestFiles } from "./TestFiles.ts";
 import type { DiffGroup, DiffGroups, GroupLimits, GroupUnit } from "./types/group.ts";
 
 /**
- * Splits a diff the change filter left into groups, each to be reviewed in a session of its own. Pure: the same diff,
- * the same globs and the same limits always give the same groups, whatever order the diff lists its files in, and
- * nothing outside the program is read.
- *
- * The unit is a path: every patch section of a path stays in one group, so a file's diff is never split. A path that
- * matches a built-in glob of `TestFiles` or a glob of the project's `tests` list goes to the test groups, every other
- * path to the code groups. A renamed file is matched by its new path, a deleted one by its old path.
- *
- * Each kind is filled on its own. Its paths are put in folder order, one folder name after another, with the files of
- * a folder before its subfolders, so the files of one folder stand together. Then they are taken in that order into
- * the open group while it stays within the budget; a path that would take it over closes it and opens the next. A
- * path whose diff alone is longer than the budget closes the open group and gets a group of its own, marked
- * `over_budget`, or `over_limit` when it is longer than the reviewer's input limit too.
- *
- * Every changed file is in exactly one group. A patch section of a file the diff does not list is refused, as the
- * change filter refuses it: it could be in no group.
- *
- * The patch is parsed once: its sections give each path its size and, walked once in the diff's order, each group its
- * patch.
+ * Splits a filtered diff into code groups and test groups, each reviewed in a session of its own; the diff of one file
+ * is never split between groups.
  */
 @Service("kerpeten:change-grouper")
 export class ChangeGrouper {
@@ -52,10 +35,6 @@ export class ChangeGrouper {
     };
   }
 
-  /**
-   * The order paths are grouped in: one folder name after another, the files of a folder before its subfolders, and
-   * names compared by their characters, so the order depends on nothing but the paths.
-   */
   private folderOrder(one: string, other: string): number {
     const left = one.split("/");
     const right = other.split("/");
@@ -138,10 +117,6 @@ export class ChangeGrouper {
     return groups;
   }
 
-  /**
-   * The groups of `groups`, in their order, each with its patch: the text before the first section, then every section
-   * of the group's paths in the diff's order, as `Patch.filter` gives it, from one walk over the sections.
-   */
   private assemble(
     patch: string,
     sections: readonly PatchSection[],

@@ -20,14 +20,8 @@ import type {
 } from "./types/judge.ts";
 
 /**
- * Judges every finding in its own judge call, in the kit's `HarnessPool`: at most `parallel` calls at a time. The calls
- * share one deadline counted from the start of the flow step; a call that fails, throws or finds the deadline passed
- * gives that finding a judge error and leaves the others alone. When the stop probe of the options gives an error, no
- * further call starts and each finding left gets a `model_error` that names that error. The flow step is partial only
- * when the time limit leaves a finding with a judge error, also when a call stopped at that limit and its final answer
- * then failed for another reason. The outcomes keep the order of the findings. A run component that cannot be built
- * stops the pool, which throws the build's error. The pool and its judge harness keep no state of a flow step; it all
- * lives in the flow step's own state.
+ * Judges every finding in its own judge call, at most `parallel` at a time; a call that fails gives its finding a judge
+ * error and leaves the others alone.
  */
 @Service("kerpeten:judge-pool")
 export class JudgePool {

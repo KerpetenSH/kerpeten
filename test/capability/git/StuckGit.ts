@@ -2,10 +2,6 @@ import { join } from "node:path";
 import { Capability, type ProcessSettings } from "@kerpetensh/harness-kit";
 import { Git } from "../../../src/capability/git/Git.ts";
 
-/**
- * A git whose program is the file `stuck-git` in the repository and gets a fifth of a second, so a test can put a
- * script that never ends there and see the time limit.
- */
 @Capability({
   name: "git",
   description: "The git of a test, with the program stuck-git of the repository and a short time limit.",

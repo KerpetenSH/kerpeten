@@ -15,25 +15,8 @@ import { gitlabAccountSchema } from "./schemas/gitlab-schema.ts";
 import type { PlatformList, PlatformRead, PlatformReadLimits } from "./types/platform.ts";
 
 /**
- * What the two GitLab capabilities share, the one that reads a merge request and the one that writes its comments: how
- * `glab api` is started, which project it is asked about, the budget of a call, one GET, one list read to its last
- * page, the read of the account of the sign-in, and what a call that failed means. Nothing here writes: the only
- * request it makes is a GET.
- *
- * The project is the one the `origin` remote names, and glab chooses nothing: every call names the host with
- * `--hostname` and the full path of the project, as one encoded segment, in its path. glab's own choice among several
- * remotes, which takes the one it was told is the base, else a remote named `upstream`, then `gitlab`, then `origin`,
- * plays no part. The host and the path of the origin remote are the one outside data that becomes part of an argument,
- * and `RemoteProject` lets through only what a host name and the path of a project can be.
- *
- * glab gets the program's environment with two settings of its own. `GLAB_COLOR=never` keeps color codes out of what
- * it prints, whatever its configuration says. `GLAB_CHECK_UPDATE=false` turns off its daily look for a new version,
- * which writes a notice to stderr and, when the look itself fails, can write a hint to stdout after the answer. Every
- * answer is asked for as lines of JSON, a form glab neither colors nor indents. So the sign-in is the one of the
- * GitLab CLI and Kerpeten holds no GitLab token.
- *
- * Every call has a budget, `PlatformLimits`: the bytes glab may print and the time it may take. A call that reaches
- * either is stopped.
+ * Shared base of the GitLab capabilities: it runs `glab api` for the project of the `origin` remote, which every call
+ * names, and makes only GET requests.
  */
 export abstract class GitLabCli extends ProcessCapability {
   public static readonly COMMAND = "glab";
@@ -86,12 +69,10 @@ export abstract class GitLabCli extends ProcessCapability {
     };
   }
 
-  /** The budget of one call of glab. */
   protected readLimits(): PlatformReadLimits {
     return { bytes: PlatformLimits.READ_BYTES, ms: PlatformLimits.READ_MS };
   }
 
-  /** The project of the `origin` remote, which on GitLab is a namespace and a name at least. */
   protected async project(): Promise<RemoteProject> {
     const project = await this.origin.project();
 
@@ -105,10 +86,7 @@ export abstract class GitLabCli extends ProcessCapability {
     return project;
   }
 
-  /**
-   * Runs one GET of glab on the host of `project`, inside the budget of a call, and gives what it printed and how it
-   * ended. A glab that cannot be started throws a `PlatformError`.
-   */
+  /** Runs one GET of glab on the host of `project`; a glab that cannot be started throws a `PlatformError`. */
   protected async get(project: RemoteProject, args: readonly string[]): Promise<PlatformRead> {
     const limits = this.readLimits();
     const output = new LimitedOutput(limits.bytes);
@@ -118,9 +96,8 @@ export abstract class GitLabCli extends ProcessCapability {
   }
 
   /**
-   * The entries of the list at `path` of merge request `number`, read to its last page. A list that glab did not read
-   * to its end, or whose entries cannot all be read, gives what was read and says in `problems` what was not. A
-   * sign-in GitLab does not accept and a merge request that is not found throw a `PlatformError`.
+   * The entries of the list at `path`, read to its last page, with what could not be read in `problems`. A sign-in
+   * GitLab does not accept or a missing merge request throws a `PlatformError`.
    */
   protected async list<T>(
     project: RemoteProject,
@@ -157,9 +134,8 @@ export abstract class GitLabCli extends ProcessCapability {
   }
 
   /**
-   * The name of the account glab is signed in with on the host of `project`: the account a review writes its comments
-   * from, and the author GitLab names for them. One GET of `user`. A read that fails throws a `PlatformError`, and so
-   * does an answer without a name. The name is outside data.
+   * The name of the account glab is signed in with on the host of `project`; a failed read or an answer without a name
+   * throws a `PlatformError`.
    */
   protected async signedIn(project: RemoteProject): Promise<string> {
     const result = await this.get(project, [GitLabCli.ACCOUNT]);
@@ -196,10 +172,6 @@ export abstract class GitLabCli extends ProcessCapability {
     return parsed.data.username;
   }
 
-  /**
-   * How a call of glab ended, with what it printed into `output`, in the words of a platform read. A glab that could
-   * not be started throws a `PlatformError`.
-   */
   protected ended(outcome: ProcessOutcome, output: LimitedOutput, limits: PlatformReadLimits): PlatformRead {
     switch (outcome.kind) {
       case "not_started": {

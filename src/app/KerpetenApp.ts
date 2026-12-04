@@ -81,9 +81,8 @@ import { SelfCheckCommand } from "../workflow/self-check/SelfCheckCommand.ts";
 import { SelfCheckStep } from "../workflow/self-check/step/SelfCheckStep.ts";
 
 /**
- * The components of the composition root. `runKerpeten` in `app-utils.ts` builds the container from them and the
- * values of `CliOptions`, starts it, runs the CLI and stops it. A wiring mistake stops every call, help and version
- * included, before any command runs.
+ * The components the container is built from. A wiring mistake stops every call, help and version included, before any
+ * command runs.
  */
 export class KerpetenApp {
   public static readonly COMPONENTS: readonly Class[] = [

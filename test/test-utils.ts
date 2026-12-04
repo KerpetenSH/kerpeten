@@ -19,7 +19,7 @@ const ids = { call: 0 };
 
 const noteKeys = { next: 0 };
 
-/** A container logger that stays silent but turns a warning, which is always a wiring mistake, into an error. */
+/** A silent container logger that turns a warning, which is always a wiring mistake, into an error. */
 export function quietLogger(): IocLogger {
   return {
     info: () => {},
@@ -30,7 +30,6 @@ export function quietLogger(): IocLogger {
   };
 }
 
-/** The messages of an error and of its causes, outermost first. */
 export function errorChain(error: unknown): readonly string[] {
   const messages: string[] = [];
 
@@ -39,7 +38,6 @@ export function errorChain(error: unknown): readonly string[] {
   return messages;
 }
 
-/** A test run whose permission group gives nothing. */
 export function noRun(): Run {
   return new Run({ group: "none", every: false, permissions: [] }, { test: true });
 }
@@ -59,17 +57,12 @@ export function mockClient(script: readonly (Scripted | [Scripted, Usage])[]) {
   };
 }
 
-/** A `write_note` call of the reviewer that writes `finding` into its notebook, under `key` or a key of its own. */
 export function saveFinding(finding: unknown, key?: string): ScriptedCall {
   noteKeys.next++;
 
   return { name: "write_note", input: { key: key ?? `finding-${noteKeys.next}`, value: finding } };
 }
 
-/**
- * A reviewer that answers with its notebook: one step writes every finding with `write_note`, then a short reply
- * without a tool call ends the session. A reviewer with no finding only replies.
- */
 export function savedFindings(findings: readonly unknown[]): Scripted[] {
   const closing: Scripted = { text: "done" };
 
@@ -78,12 +71,10 @@ export function savedFindings(findings: readonly unknown[]): Scripted[] {
   return [{ toolCalls: findings.map((finding) => saveFinding(finding)) }, closing];
 }
 
-/** A `write_note` call of the judge that writes `labels` into its notebook under the key `verdict`. */
 export function submitVerdict(labels: unknown): ScriptedCall {
   return { name: "write_note", input: { key: "verdict", value: labels } };
 }
 
-/** A judge that answers with its notebook: one step writes `labels` with `write_note`, which ends its run. */
 export function submittedVerdict(labels: unknown): Scripted[] {
   return [{ toolCalls: [submitVerdict(labels)] }];
 }
@@ -192,8 +183,8 @@ function flatten(diagnostic: Diagnostic): string[] {
 }
 
 /**
- * The type errors of the given sources, compiled with the project's tsconfig.json as files of `test/probes/`, a folder
- * that exists only for the compiler: a source imports the project as a file one folder below `test/` does.
+ * Compiles `sources` as files of `test/probes/`, so a source imports the project as a file one folder below `test/`
+ * does.
  */
 export async function typeErrors(sources: Readonly<Record<string, string>>): Promise<readonly ProbeDiagnostic[]> {
   const root = join(import.meta.dir, "..");

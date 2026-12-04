@@ -20,7 +20,6 @@ import { mockClient } from "../../test-utils.ts";
 
 export const dirs: string[] = [];
 
-/** A component of a started container of the components the CLI runs with, whose clock is `now`. */
 export async function reviewComponent<T>(target: Class<T>, now: () => number = () => 0): Promise<T> {
   const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env: {}, now }, KerpetenApp.COMPONENTS);
 
@@ -48,10 +47,6 @@ export function config(extra = ""): KerpetenConfig {
   return parsed.config;
 }
 
-/**
- * What belongs to a run besides its change: a dry run, the default configuration, two model clients never called and
- * a silent log.
- */
 export function runValues(): Pick<ReviewInput, "dryRun" | "config" | "reviewerClient" | "judgeClient" | "log"> {
   return {
     dryRun: true,
@@ -62,11 +57,6 @@ export function runValues(): Pick<ReviewInput, "dryRun" | "config" | "reviewerCl
   };
 }
 
-/**
- * The target of a review of the branch checked out in `repo` against `rev`, as the target workflow finds it: no merge
- * request, the commit of `rev` and the merge base of that commit and HEAD. Its configuration is the one of that commit,
- * and the change holds the same.
- */
 export function branchReview(repo: string, rev = "main"): Pick<ReviewInput, "target" | "configSource"> {
   const targetSha = sh(repo, ["rev-parse", "--verify", `${rev}^{commit}`]);
 
@@ -97,7 +87,6 @@ export function repoWithBranch(): { repo: string; base: string; head: string } {
   return { repo, base, head };
 }
 
-/** The state of a review of no merge request after its change was read: no comment of a merge request was looked for. */
 export async function changed(repo: string): Promise<After<typeof WrittenCommentStep>> {
   const state: ReviewInput = { repo, ...branchReview(repo), pathEnv: process.env.PATH ?? "", ...runValues() };
   const added = await runStep(await reviewComponent(ChangeStep), state);
@@ -107,7 +96,6 @@ export async function changed(repo: string): Promise<After<typeof WrittenComment
   return { ...state, ...added, written: undefined };
 }
 
-/** The whole of `change` as the part a run reviews: what the scope flow step adds for a full review. */
 export function wholeChange(change: ReviewChange): ReviewedChange {
   return {
     scope: { kind: "full" },
@@ -120,14 +108,12 @@ export function wholeChange(change: ReviewChange): ReviewedChange {
   };
 }
 
-/** The state of a review of no merge request after its scope was chosen: the whole change. */
 export async function scoped(repo: string): Promise<After<typeof ReviewScopeStep>> {
   const state = await changed(repo);
 
   return { ...state, reviewed: wholeChange(state.change) };
 }
 
-/** The reviewer flow step of one part, reviewed whole, that gave `findings`. */
 export function reviewerRun(findings: readonly ReviewerFinding[]): ReviewerStage {
   return {
     completed: true,
@@ -165,7 +151,6 @@ export const labels: JudgeOutput = {
   evidence: [{ location: "src/a.ts:2" }],
 };
 
-/** The state of a review after its skills were listed: a repository without a skill. */
 export async function skilled(repo: string): Promise<After<typeof SkillStep>> {
   return { ...(await scoped(repo)), skillList: { text: "", listed: [], leftOut: 0 } };
 }

@@ -29,11 +29,7 @@ export class Git extends ProcessCapability {
     "diff.suppressBlankEmpty=false",
   ];
 
-  /**
-   * The longest one git command may take. Every command Kerpeten runs reads the local repository, which two minutes
-   * cover many times over; a git that takes longer is stuck, and the user hears of it sooner than after the five
-   * minutes a started program gets at most.
-   */
+  /** The longest one git command may take, in milliseconds. */
   public static readonly READ_MS = 120_000;
 
   private static readonly NEW_IN_INDEX = /^(A[ MD]| A) /;
@@ -47,15 +43,11 @@ export class Git extends ProcessCapability {
     return { command: "git", fixedArgs: Git.FIXED_OPTIONS, cwd: this.repo, env: "inherit" };
   }
 
-  /** The time one git command gets; a test gives a shorter one. */
   protected readMs(): number {
     return Git.READ_MS;
   }
 
-  /**
-   * Runs git with `args` to its end. A git that does not finish within `readMs` is stopped and a `GitTimeoutError`
-   * is thrown.
-   */
+  /** Throws a `GitTimeoutError` when git does not finish within `readMs`. */
   public async run(args: readonly string[]): Promise<GitResult> {
     const ms = this.readMs();
 
@@ -104,10 +96,7 @@ export class Git extends ProcessCapability {
     return result.exitCode === 0;
   }
 
-  /**
-   * Whether the commit `ancestor` is an ancestor of the commit `descendant`, or the same commit. Both must be in the
-   * repository: git fails for a commit that is not, and that is a `GitError`, never a `false`.
-   */
+  /** Also true for the same commit. A commit that is not in the repository is a `GitError`, never a `false`. */
   public async isAncestor(ancestor: string, descendant: string): Promise<boolean> {
     if (!isSha(ancestor) || !isSha(descendant)) throw new Error("isAncestor takes commit ids");
 
@@ -157,8 +146,8 @@ export class Git extends ProcessCapability {
   }
 
   /**
-   * The URL of the remote `origin` as git uses it, with the `insteadOf` rewrites of the configuration applied, or
-   * `undefined` when the repository has no such remote. The URL is outside data and may hold a password.
+   * The URL of `origin` with the `insteadOf` rewrites applied, or `undefined` when there is no such remote. The URL may
+   * hold a password.
    */
   public async originUrl(): Promise<string | undefined> {
     const args = ["remote", "get-url", "origin"];
@@ -248,10 +237,8 @@ export class Git extends ProcessCapability {
   }
 
   /**
-   * Every entry below the folder `folder` in the tree of `commit`, at any depth: the files, the links and the
-   * submodules, each with its path from the repository root, its kind and its size. `folder` is a path from the
-   * repository root without a `/` at its end, taken as it is written and never as a pattern. A folder the commit does
-   * not have, or a path that is no folder there, gives no entry.
+   * Every entry below `folder` in the tree of `commit`, at any depth. `folder` is taken as it is written, never as a
+   * pattern, and a folder the commit does not have gives no entry.
    */
   public async treeFiles(commit: string, folder: string): Promise<TreeFile[]> {
     if (!isSha(commit)) throw new Error("treeFiles takes a commit id");

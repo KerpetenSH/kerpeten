@@ -13,8 +13,8 @@ import type {
 } from "./types/review.ts";
 
 /**
- * The path of a finding in the form the repository's files are named by: forward slashes, no `./` and no doubled
- * slash; `undefined` for a path that is empty, absolute, names a folder or leaves the repository.
+ * The path in the form the files of the repository are named by, or `undefined` for a path that is empty, absolute,
+ * names a folder or leaves the repository.
  */
 export function normalizeFindingPath(raw: string): string | undefined {
   let path = raw.replaceAll("\\", "/");
@@ -29,10 +29,6 @@ export function normalizeFindingPath(raw: string): string | undefined {
   return path;
 }
 
-/**
- * Whether a finding's line range fits `lines`, the lines of its file: kept, cut to at most `maxLines` lines, or
- * dropped with the reason.
- */
 export function checkCandidate<F extends CandidateLines>(
   finding: F,
   lines: CandidateFile,
@@ -53,10 +49,7 @@ export function checkCandidate<F extends CandidateLines>(
   return { kind: "keep", finding: last === end ? finding : { ...finding, end_line: last }, clipped: last !== end };
 }
 
-/**
- * The limit the diff `patch` is cut at in the reviewer's input, or `undefined` when the whole diff fits. The part
- * after the limit is not in the input, so a review of such a diff did not read all of it.
- */
+/** The limit the diff is cut at in the reviewer's input, or `undefined` when the whole diff fits. */
 export function reviewerDiffCutAt(patch: string): number | undefined {
   const max = contextSpec(ReviewerContext).MAX_PATCH_CHARS;
 
@@ -123,10 +116,8 @@ export function skippedFilesBlock(files: readonly SkippedFile[]): ListBlock {
 }
 
 /**
- * What of the diff `patch` lies past the character `at`, where it is cut: the span of the file at the head commit
- * from the first new-side line that is not shown whole to the last new-side line of the diff, and whether a removed
- * line is past the cut. A context line and an added line are on the new side; a line is shown whole when its text
- * ends before `at`.
+ * What of `patch` lies past the character `at`: the new-side span of the file at the head commit that is not shown
+ * whole, and whether a removed line is past the cut.
  */
 export function unreadDiff(patch: string, at: number): UnreadDiff {
   let offset = 0;

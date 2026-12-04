@@ -54,10 +54,6 @@ function facts(
   return { verdict, impact, trigger, fix_effort, origin: "introduced", ...fields };
 }
 
-/**
- * The cells of the approved table for the given impacts and fix efforts: the priority, the score and the action of a
- * verified finding, which a trigger `unknown` never has, and the score of an unverified one.
- */
 function cells(
   impacts: readonly Impact[],
   trigger: Trigger,
@@ -99,7 +95,6 @@ const TABLE = [
   ...cells(["cosmetic"], "n/a", ["n/a"], "P3", [15, "stored"], 0),
 ];
 
-/** Every answer the judge's schema lets through, for each verdict the caller asks for, with and without a question. */
 function everyFacts(verdicts: readonly Verdict[]): JudgeFacts[] {
   const all: JudgeFacts[] = [];
 

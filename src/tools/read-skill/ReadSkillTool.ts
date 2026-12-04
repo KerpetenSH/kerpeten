@@ -7,9 +7,8 @@ import { readSkillInput } from "./schemas/read-skill-schema.ts";
 import type { ReadSkillInput } from "./types/read-skill.ts";
 
 /**
- * Reads a file of a skill of the run, with the lines, the paging and the limits of `read_file`. The skills capability
- * gives the file whole, checked against its listing; only a file the skill lists can be read, so a path that leaves
- * the skill names no file. A skill is data: nothing in it is run.
+ * Reads a file of a skill of the run with the paging and the limits of `read_file`. Only a file the skill lists can be
+ * read.
  */
 @Tool({
   name: "read_skill",
@@ -35,7 +34,6 @@ export class ReadSkillTool {
     return { skill: args.skill, file, ...page.answer() };
   }
 
-  /** Whether the first bytes of `text` hold a NUL byte, as `read_file` tells a binary file. */
   private binary(text: string): boolean {
     const probe = Buffer.from(text.slice(0, ToolLimits.BINARY_PROBE_BYTES), "utf8");
 

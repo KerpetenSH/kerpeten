@@ -27,7 +27,6 @@ export interface TrackedSets {
   readonly dirs: Set<string>;
 }
 
-/** What a repository jail knows once its run built it: the real root and the files tracked at HEAD. */
 export interface JailIndex {
   readonly root: string;
   readonly files: readonly string[];

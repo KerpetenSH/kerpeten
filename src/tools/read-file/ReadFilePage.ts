@@ -4,9 +4,8 @@ import { ToolLimits } from "../ToolLimits.ts";
 import type { PageAnswer, PageTail } from "./types/read-file.ts";
 
 /**
- * One call's page of a text file that is read line by line: the lines from `start` to `end`, within the limits of
- * `ToolLimits.READ_FILE_*`. The reader gives every line of the file to `take`, and `answer` is what the tool gives
- * back for the page. A range whose end is before its start is a `ToolError`.
+ * One call's page of a text file that is read line by line, from `start` to `end`. A range whose end is before its
+ * start is a `ToolError`.
  */
 export class ReadFilePage {
   private readonly lines: string[] = [];
@@ -76,11 +75,7 @@ export class ReadFilePage {
     return { first: this.lineCount - lines.length + 1, lines, cutLines };
   }
 
-  /**
-   * The page as a tool answers with it, once every line was taken: the numbered lines, the range they cover, the
-   * count of lines of the file and whether more of the asked range remains, with the notice that says how to go on.
-   * A start past the end of the file gives the last lines of the file and a notice that says so.
-   */
+  /** A start past the end of the file gives the last lines of the file and a notice that says so. */
   public answer(): PageAnswer {
     const start = this.first;
     const total = this.lineCount;

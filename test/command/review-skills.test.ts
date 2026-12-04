@@ -47,10 +47,6 @@ afterEach(() => {
   mock.restore();
 });
 
-/**
- * A repository whose branch `main` holds `base` beside its configuration, and whose branch `feature`, which is checked
- * out, adds a line to `src/a.ts` and holds `change`.
- */
 function repo(
   base: Record<string, string | Uint8Array>,
   change: Record<string, string | Uint8Array> = {},
@@ -105,7 +101,6 @@ async function review(
   return { code, out: out.join("\n"), err: err.join("\n"), reviewerCalls: reviewer.calls, judgeCalls: judge.calls };
 }
 
-/** The results of the tool calls a model call carries, as one text. */
 function toolResults(call: { prompt: readonly { role: string }[] } | undefined): string {
   return JSON.stringify((call?.prompt ?? []).filter((message) => message.role === "tool"));
 }
