@@ -4,7 +4,7 @@ import { RepoJail } from "../../../../src/capability/repo/RepoJail.ts";
 import { ChangeStep } from "../../../../src/workflow/review/step/ChangeStep.ts";
 import { openRun, runStep } from "../../../app/app-utils.ts";
 import { commit, sh, tempRepo, write } from "../../../capability/git/git-utils.ts";
-import { cleanDirs, config, dirs, repoWithBranch, reviewComponent, runValues } from "../review-utils.ts";
+import { branchReview, cleanDirs, config, dirs, repoWithBranch, reviewComponent, runValues } from "../review-utils.ts";
 
 afterEach(() => {
   cleanDirs();
@@ -21,9 +21,8 @@ describe("change flow step", () => {
 
     const added = await runStep(await step(), {
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
-      mergeRequest: undefined,
       ...runValues(),
     });
 
@@ -45,10 +44,11 @@ describe("change flow step", () => {
       judgePromptVersion: "v7",
     });
 
-    expect(Object.keys(added)).toEqual(["change"]);
+    expect(Object.keys(added)).toEqual(["change", "mergeRequest"]);
+    expect(added.mergeRequest).toBeUndefined();
   });
 
-  test("the target is the commit of the base branch as given, also when that branch went on after the change left it", async () => {
+  test("the change is between the two commits of the target, also when the base branch went on after the change left it", async () => {
     const { repo, base, head } = repoWithBranch();
 
     sh(repo, ["checkout", "-q", "main"]);
@@ -60,9 +60,8 @@ describe("change flow step", () => {
 
     const added = await runStep(await step(), {
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
-      mergeRequest: undefined,
       ...runValues(),
     });
 
@@ -74,7 +73,7 @@ describe("change flow step", () => {
 
   test("leaves the repository jail to the first tool that takes it, which builds it over the files tracked at HEAD", async () => {
     const { repo } = repoWithBranch();
-    const input = { repo, base: "main", pathEnv: "", mergeRequest: undefined, ...runValues() };
+    const input = { repo, ...branchReview(repo), pathEnv: "", ...runValues() };
     const run = await openRun(input);
     const built = spyOn(RepoJail.prototype, "build");
     const changeStep = await step();
@@ -97,9 +96,8 @@ describe("change flow step", () => {
 
     const added = await runStep(await step(), {
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
-      mergeRequest: undefined,
       ...runValues(),
     });
 
@@ -130,7 +128,7 @@ describe("change flow step", () => {
     write(repo, { "bun.lock": "lock v2\n", "docs/api.md": "api\n", "logo.png": new Uint8Array([1, 0, 2]) });
     commit(repo, "lock");
 
-    const state = { repo, base: "main", pathEnv: "", mergeRequest: undefined, ...runValues() };
+    const state = { repo, ...branchReview(repo), pathEnv: "", ...runValues() };
     const added = await runStep(await step(), state);
 
     if (added instanceof WorkflowEnd) throw new Error("the change is not empty");
@@ -180,9 +178,8 @@ describe("change flow step", () => {
 
     const added = await runStep(await step(), {
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
-      mergeRequest: undefined,
       ...runValues(),
     });
 

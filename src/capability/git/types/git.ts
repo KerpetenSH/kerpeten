@@ -30,6 +30,16 @@ export interface TreeEntry {
   readonly id: string;
 }
 
+/**
+ * One entry below a folder in the tree of a commit: its path from the repository root, what it is, as `TreeEntry`
+ * tells it, and the size of its blob in bytes. An entry that is no blob, such as a submodule, has the size 0.
+ */
+export interface TreeFile {
+  readonly path: string;
+  readonly kind: TreeEntry["kind"];
+  readonly size: number;
+}
+
 export type BlobResult =
   | { readonly kind: "blob"; readonly bytes: Buffer }
   | { readonly kind: "missing" }

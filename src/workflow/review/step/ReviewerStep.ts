@@ -9,7 +9,7 @@ import { RuleFiles } from "../../../harnesses/review/RuleFiles.ts";
 import type { ReviewGroup } from "../../../harnesses/review/types/review.ts";
 import { ChangeGrouper } from "../../../layer/change/ChangeGrouper.ts";
 import { ChangeGroupLimits } from "../../../layer/change/ChangeGroupLimits.ts";
-import type { ReviewScopeStep } from "./ReviewScopeStep.ts";
+import type { SkillStep } from "./SkillStep.ts";
 
 /**
  * Reads the project's rule files, splits the reviewed part of the change into groups of files and runs the reviewer
@@ -42,7 +42,7 @@ export class ReviewerStep extends FlowStepBase {
   @Use(RuleFiles)
   private readonly ruleFiles!: RuleFiles;
 
-  public async execute(state: After<typeof ReviewScopeStep>) {
+  public async execute(state: After<typeof SkillStep>) {
     const { config, reviewerClient, log, change, reviewed, plan } = state;
     const { grant } = this.run;
     const permissions = HarnessWiring.given(ReviewerHarness, grant);

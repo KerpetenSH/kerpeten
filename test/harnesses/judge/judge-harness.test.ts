@@ -655,12 +655,13 @@ describe("judge permissions", () => {
 
     const none = new JudgeHarness().toolbox(noRun());
 
-    expect(none.specs.map((spec) => spec.name).sort()).toEqual(["glob", "grep", "list_dir", "read_file"]);
+    expect(none.specs.map((spec) => spec.name).sort()).toEqual(["glob", "grep", "list_dir", "read_file", "read_skill"]);
 
     for (const group of PermissionGroups.SET.names) {
       expect(HarnessWiring.given(JudgeHarness, PermissionGroups.SET.grant(group))).toEqual([
         "repo:read",
         "repo:search",
+        "skills:read",
       ]);
     }
   });

@@ -45,6 +45,7 @@ describe("capabilities", () => {
       "repo-jail (permission: repo:read)",
       "ripgrep (permission: repo:search)",
       "search-timer (permission: repo:read)",
+      "skills (permission: skills:read)",
       "",
       "permission groups",
       "",
@@ -57,11 +58,11 @@ describe("capabilities", () => {
       "",
       "permission groups",
       "    all: every permission",
-      "    read: repo:read, repo:search",
+      "    read: repo:read, repo:search, skills:read",
       "",
       "harnesses",
-      "    judge: repo:read, repo:search",
-      "    reviewer: repo:read, repo:search",
+      "    judge: repo:read, repo:search, skills:read",
+      "    reviewer: repo:read, repo:search, skills:read",
     ]);
 
     expect(out).toContain(
@@ -69,7 +70,7 @@ describe("capabilities", () => {
     );
   });
 
-  test("the repository capabilities and the config file writer declare their permissions and the others declare none", async () => {
+  test("the repository capabilities, the skills and the config file writer declare their permissions and the others declare none", async () => {
     const permissions = Object.fromEntries((await registered()).map((spec) => [spec.name, spec.permission]));
 
     expect(permissions).toEqual({
@@ -92,6 +93,7 @@ describe("capabilities", () => {
       "repo-jail": "repo:read",
       ripgrep: "repo:search",
       "search-timer": "repo:read",
+      skills: "skills:read",
     });
   });
 
@@ -100,7 +102,7 @@ describe("capabilities", () => {
       /^@Capability\(/m.test(readFileSync(join(root, path), "utf8")),
     );
 
-    expect(marked.length).toBe(19);
+    expect(marked.length).toBe(20);
     expect((await registered()).length).toBe(marked.length);
   });
 });

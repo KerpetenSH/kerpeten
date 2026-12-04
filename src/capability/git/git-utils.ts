@@ -1,4 +1,4 @@
-import type { ChangedFile, ChangeStatus, PatchSection } from "./types/git.ts";
+import type { ChangedFile, ChangeStatus, PatchSection, TreeEntry, TreeFile } from "./types/git.ts";
 
 const STATUS: Readonly<Record<string, ChangeStatus>> = {
   A: "added",
@@ -20,6 +20,10 @@ const ESCAPES: Readonly<Record<string, number>> = {
   '"': 34,
   "\\": 92,
 };
+
+const FILE_MODES: ReadonlySet<string> = new Set(["100644", "100755"]);
+
+const LINK_MODE = "120000";
 
 const REV = /^[A-Za-z0-9][A-Za-z0-9._/@{}^~+-]*$/;
 
@@ -125,4 +129,56 @@ export function isBinary(section: PatchSection): boolean {
   }
 
   return false;
+}
+
+function treeEntryKind(mode: string): TreeEntry["kind"] {
+  return FILE_MODES.has(mode) ? "file" : mode === LINK_MODE ? "link" : "other";
+}
+
+/**
+ * The entry of `path` in the output of `git ls-tree -z` for that path: its kind and its object id, or `undefined`
+ * when the output has no record of exactly that path.
+ */
+export function treeEntryOf(out: string, path: string): TreeEntry | undefined {
+  for (const record of out.split("\0")) {
+    const tab = record.indexOf("\t");
+
+    if (tab < 0 || record.slice(tab + 1) !== path) continue;
+
+    const [mode, , id] = record.slice(0, tab).split(" ");
+
+    if (mode === undefined || id === undefined) continue;
+
+    return { kind: treeEntryKind(mode), id };
+  }
+
+  return undefined;
+}
+
+/**
+ * The entries in the output of `git ls-tree -r -l -z`: each with its path, its kind and its size in bytes. An entry
+ * that has no size, a submodule, counts as 0 bytes. A record that does not have the form of that output throws.
+ */
+export function treeFilesOf(out: string): TreeFile[] {
+  const files: TreeFile[] = [];
+
+  for (const record of out.split("\0")) {
+    if (record === "") continue;
+
+    const tab = record.indexOf("\t");
+
+    if (tab < 0) throw new Error(`unexpected git ls-tree entry ${record}`);
+
+    const [mode, , , size] = record.slice(0, tab).split(/ +/);
+
+    if (mode === undefined || size === undefined) throw new Error(`unexpected git ls-tree entry ${record}`);
+
+    const bytes = size === "-" ? 0 : Number(size);
+
+    if (!Number.isSafeInteger(bytes)) throw new Error(`unexpected git ls-tree entry ${record}`);
+
+    files.push({ path: record.slice(tab + 1), kind: treeEntryKind(mode), size: bytes });
+  }
+
+  return files;
 }

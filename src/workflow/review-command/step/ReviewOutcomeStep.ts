@@ -3,7 +3,7 @@ import { changedFilesBlock } from "../../../harnesses/review/review-utils.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
 import type { ReviewResult } from "../../review/types/review-workflow.ts";
 import { planStopMessage } from "../review-command-utils.ts";
-import type { ReviewSetupStep } from "./ReviewSetupStep.ts";
+import type { ReviewConfigStep } from "./ReviewConfigStep.ts";
 
 /**
  * Looks at the result of the local review, which ran before it: logs its usage, ends with 1 when the ChatGPT plan
@@ -22,7 +22,7 @@ import type { ReviewSetupStep } from "./ReviewSetupStep.ts";
     "Logs the usage of the local review and reports a stopped, failed or partial review, the changed files that were not reviewed and each comment that could not be written.",
 })
 export class ReviewOutcomeStep extends FlowStepBase {
-  public execute(state: After<typeof ReviewSetupStep> & ReviewResult) {
+  public execute(state: After<typeof ReviewConfigStep> & ReviewResult) {
     const { plan, log } = state;
 
     for (const entry of state.usage) log.info("usage", { ...entry });

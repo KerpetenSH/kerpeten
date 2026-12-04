@@ -268,6 +268,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
     expect(Object.keys(printed)).toEqual([
       "merge_request",
+      "config",
       "review_scope",
       "parts",
       "not_reviewed_files",
@@ -297,6 +298,7 @@ describe("kerpeten review --dry-run --mr", () => {
     expect(local.code).toBe(ExitCode.OK);
 
     expect(Object.keys(JSON.parse(local.out))).toEqual([
+      "config",
       "review_scope",
       "parts",
       "not_reviewed_files",
@@ -1047,6 +1049,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     });
 
     expect(Object.keys(JSON.parse(json.out))).toEqual([
+      "config",
       "review_scope",
       "parts",
       "not_reviewed_files",
@@ -1116,6 +1119,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     expect(Object.keys(printed)).toEqual([
       "merge_request",
+      "config",
       "review_scope",
       "parts",
       "not_reviewed_files",
@@ -1551,6 +1555,7 @@ describe("kerpeten review --dry-run --mr: the platform of the repository", () =>
     expect(result.code).toBe(ExitCode.OK);
 
     expect(Object.keys(JSON.parse(result.out))).toEqual([
+      "config",
       "review_scope",
       "parts",
       "not_reviewed_files",
@@ -1563,14 +1568,28 @@ describe("kerpeten review --dry-run --mr: the platform of the repository", () =>
     expect(glabCalls(result.bin)).toEqual([]);
   });
 
-  test("a platform the configuration does not know is refused with the configuration, before any tool or model is called", async () => {
+  test("a platform the configuration does not know is refused with the configuration, before any model is called", async () => {
     const { dir } = repo(GITLAB_ORIGIN, "platform: bitbucket\n");
-    const result = await run(dir, ["review", "--dry-run", "--mr", "12"], {}, { cli: "glab" });
+    const result = await run(dir, ["review", "--dry-run", "--base", "main"], {}, { cli: "glab" });
 
     expect(result.code).toBe(ExitCode.USAGE);
     expect(result.err).toContain("/platform");
     expect(glabCalls(result.bin)).toEqual([]);
     expect(result.calls.length).toBe(0);
+  });
+
+  test("a change that names an unknown platform is reviewed with the configuration of its base, which does not name one", async () => {
+    const { dir } = repo(GITLAB_ORIGIN);
+
+    write(dir, { ".kerpeten.yml": `${CONFIG}platform: bitbucket\n` });
+    commit(dir, "name another platform");
+
+    const result = await run(dir, ["review", "--dry-run", "--base", "main", "--json"], {}, { cli: "glab" });
+
+    expect(result.code).toBe(ExitCode.OK);
+    expect(result.err).toContain("configuration of the change not in force");
+    expect(JSON.parse(result.out).config).toMatchObject({ from: "base", change_differs: true });
+    expect(glabCalls(result.bin)).toEqual([]);
   });
 });
 

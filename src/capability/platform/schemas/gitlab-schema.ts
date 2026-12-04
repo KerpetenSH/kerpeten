@@ -10,7 +10,8 @@ const rangeEnd = z.object({ new_line: line, old_line: line });
 
 /**
  * The fields of `GET /projects/:id/merge_requests/:iid` the review reads. `iid` is the number inside the project.
- * `sha` and `diff_refs` are null while the merge request has no diff.
+ * `sha` and `diff_refs` are null while the merge request has no diff. `diff_refs.start_sha` is the commit of the target
+ * branch the diff of the merge request starts from, not the merge base, which is `base_sha`.
  */
 export const gitlabMergeRequestSchema = z.object({
   web_url: z.string(),
@@ -21,7 +22,7 @@ export const gitlabMergeRequestSchema = z.object({
   description: z.string().nullable(),
   sha: sha.nullable(),
   target_branch: z.string(),
-  diff_refs: z.object({ base_sha: sha }).nullable(),
+  diff_refs: z.object({ start_sha: sha }).nullable(),
 });
 
 /**

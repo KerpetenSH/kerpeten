@@ -6,7 +6,7 @@ import type { Instances } from "../../app/types/app.ts";
 import { ChatGptPlan } from "../../capability/chatgpt/ChatGptPlan.ts";
 import { ChatGptTokens } from "../../capability/chatgpt/ChatGptTokens.ts";
 import { ConfigLoader } from "../../capability/config/ConfigLoader.ts";
-import type { ModelConfig } from "../../capability/config/types/config.ts";
+import type { KerpetenConfig, ModelConfig } from "../../capability/config/types/config.ts";
 import { GitRoot } from "../../capability/git/GitRoot.ts";
 import { GitTimeoutError } from "../../capability/git/GitTimeoutError.ts";
 import { RipgrepSearch } from "../../capability/repo/RipgrepSearch.ts";
@@ -14,12 +14,15 @@ import type { PromptRole, ProviderLlm } from "../../harnesses/types/harnesses.ts
 import { errorMessage } from "../../text/text-utils.ts";
 import { planFailureMessage } from "../workflow-utils.ts";
 import { ModelKeys } from "./ModelKeys.ts";
-import type { ReviewPreparation } from "./types/review-command.ts";
+import type { ModelPreparation, ReviewLocation } from "./types/review-command.ts";
 
 /**
- * Gets a review ready before any model is called: finds the repository around the working directory, loads its
- * `.kerpeten.yml`, checks the keys of both models, loads the ChatGPT sign-in when a model uses it, and builds the two
- * model clients. Every problem the user can fix comes back as a problem line, not as an error.
+ * Gets a review ready before any model is called, in two parts. `locate` finds the repository around the working
+ * directory and reads the `.kerpeten.yml` the working copy holds, which is the file of the change: it names the
+ * platform the merge request is read from, and it is the configuration of the review only when the commit of the
+ * branch the change goes into has no usable file. `models` checks the keys of both models of the configuration the
+ * review uses, loads the ChatGPT sign-in when a model uses it and builds the two model clients. Every problem the user
+ * can fix comes back as a problem line, not as an error.
  */
 @Service("kerpeten:review-setup")
 export class ReviewSetup {
@@ -44,7 +47,8 @@ export class ReviewSetup {
   @Inject(ChatGptPlan)
   private readonly chatgpt!: ChatGptPlan;
 
-  public async prepare(): Promise<ReviewPreparation> {
+  /** The repository, the `PATH` of the run and the configuration file of the change, read and checked but not yet in force. */
+  public async locate(): Promise<ReviewLocation> {
     let repo: string;
 
     try {
@@ -55,12 +59,18 @@ export class ReviewSetup {
       return { ok: false, problems: [errorMessage(error)] };
     }
 
-    const loaded = this.configLoader.load(join(repo, ConfigLoader.CONFIG_FILE));
+    return {
+      ok: true,
+      repo,
+      pathEnv: this.env.PATH ?? RipgrepSearch.FALLBACK_PATH,
+      changeConfig: this.configLoader.load(join(repo, ConfigLoader.CONFIG_FILE)),
+    };
+  }
 
-    if (!loaded.ok) return { ok: false, problems: loaded.errors.map((problem) => `invalid configuration: ${problem}`) };
-
-    const { reviewer, judge } = loaded.config.models;
-    const zdr = loaded.config.openrouter.zdr;
+  /** The keys, the ChatGPT sign-in and the two model clients of `config`, the configuration the review uses. */
+  public async models(config: KerpetenConfig): Promise<ModelPreparation> {
+    const { reviewer, judge } = config.models;
+    const zdr = config.openrouter.zdr;
 
     try {
       const reviewerKey = this.keys.checkedKey("reviewer", reviewer);
@@ -69,14 +79,10 @@ export class ReviewSetup {
 
       return {
         ok: true,
-        review: {
-          repo,
-          config: loaded.config,
-          configHash: loaded.hash,
+        models: {
           reviewerClient: this.client("reviewer", reviewer, reviewerKey, zdr, plan),
           judgeClient: this.client("judge", judge, judgeKey, zdr, plan),
           plan,
-          pathEnv: this.env.PATH ?? RipgrepSearch.FALLBACK_PATH,
         },
       };
     } catch (error) {

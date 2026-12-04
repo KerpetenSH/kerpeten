@@ -2,6 +2,7 @@ import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
 import { readText } from "../../files/files-utils.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { issueMessages } from "../../validation/validation-utils.ts";
+import { configuredPlatform } from "./config-utils.ts";
 import { configSchema } from "./schemas/config-schema.ts";
 import type { ConfigResult, KerpetenConfig } from "./types/config.ts";
 
@@ -33,7 +34,7 @@ export class ConfigLoader extends CapabilityBase {
       };
     }
 
-    let data: unknown;
+    let data: object;
 
     try {
       data = JSON.parse(JSON.stringify(parsed));
@@ -44,13 +45,13 @@ export class ConfigLoader extends CapabilityBase {
     const parsedConfig = configSchema.safeParse(data);
 
     if (!parsedConfig.success) {
-      return { ok: false, errors: issueMessages(parsedConfig.error.issues, data) };
+      return this.refused(issueMessages(parsedConfig.error.issues, data), data);
     }
 
     const config = parsedConfig.data;
     const problems = this.semanticProblems(config);
 
-    if (problems.length > 0) return { ok: false, errors: problems };
+    if (problems.length > 0) return this.refused(problems, data);
 
     return { ok: true, config, hash: this.hash(config) };
   }
@@ -68,7 +69,13 @@ export class ConfigLoader extends CapabilityBase {
 
     const result = this.parse(file.text);
 
-    return result.ok ? result : { ok: false, errors: result.errors.map((error) => `${path}: ${error}`) };
+    return result.ok ? result : { ...result, errors: result.errors.map((error) => `${path}: ${error}`) };
+  }
+
+  private refused(errors: readonly string[], data: object): ConfigResult {
+    const platform = configuredPlatform(data);
+
+    return platform === undefined ? { ok: false, errors } : { ok: false, errors, platform };
   }
 
   public hash(config: KerpetenConfig): string {

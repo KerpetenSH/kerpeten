@@ -20,7 +20,7 @@ import { log } from "../../harnesses/harnesses-utils.ts";
 import { FakeJudgeLlm } from "../../harnesses/judge/FakeJudgeLlm.ts";
 import type { FakeJudgeAnswer } from "../../harnesses/types/harnesses.ts";
 import { mockClient, promptText, savedFindings, saveFinding } from "../../test-utils.ts";
-import { reviewComponent } from "./review-utils.ts";
+import { branchReview, reviewComponent } from "./review-utils.ts";
 
 const workflow = await reviewComponent(ReviewWorkflow);
 
@@ -151,7 +151,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: process.env.PATH ?? "",
     });
 
@@ -204,7 +204,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: process.env.PATH ?? "",
     });
 
@@ -224,7 +224,7 @@ describe("local review", () => {
         judgeClient: judgeLlm(),
         log,
         repo,
-        base: "main",
+        ...branchReview(repo),
         pathEnv: "",
       });
 
@@ -254,7 +254,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
     });
 
@@ -275,7 +275,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
     });
 
@@ -310,7 +310,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: process.env.PATH ?? "",
     });
 
@@ -347,7 +347,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: process.env.PATH ?? "",
     });
 
@@ -380,7 +380,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
     });
 
@@ -408,7 +408,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: process.env.PATH ?? "",
     });
 
@@ -423,56 +423,6 @@ describe("local review", () => {
     expect(promptText(mock.calls[1])).toContain("export const div");
   });
 
-  test("without --base and without origin/HEAD the review refuses to guess", async () => {
-    const { repo } = repoWithBranch();
-
-    const run = workflow.run({
-      dryRun: true,
-      config: config(),
-      reviewerClient: mockClient([]).client,
-      judgeClient: judgeLlm(),
-      log,
-      repo,
-      pathEnv: "",
-    });
-
-    await expect(run).rejects.toThrow("pass --base");
-
-    await expect(
-      workflow.run({
-        dryRun: true,
-        config: config(),
-        reviewerClient: mockClient([]).client,
-        judgeClient: judgeLlm(),
-        log,
-        repo,
-        base: "nope",
-        pathEnv: "",
-      }),
-    ).rejects.toThrow("cannot use nope as the base");
-  });
-
-  test("origin/HEAD is the default base", async () => {
-    const { repo, base } = repoWithBranch();
-
-    sh(repo, ["update-ref", "refs/remotes/origin/main", base]);
-    sh(repo, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
-
-    const mock = mockClient(savedFindings([]));
-
-    const result = await workflow.run({
-      dryRun: true,
-      config: config(),
-      reviewerClient: mock.client,
-      judgeClient: judgeLlm(),
-      log,
-      repo,
-      pathEnv: "",
-    });
-
-    expect(result.baseSha).toBe(base);
-  });
-
   test("known findings from a context file reach the reviewer", async () => {
     const { repo } = repoWithBranch();
     const mock = mockClient(savedFindings([]));
@@ -484,7 +434,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       contextFile: packFile(),
       pathEnv: "",
     });
@@ -507,14 +457,14 @@ describe("local review", () => {
         judgeClient: judgeLlm(),
         log,
         repo,
-        base: "main",
+        ...branchReview(repo),
         ...(group === undefined ? {} : { group }),
         pathEnv: "",
       });
 
       expect({ group, tools: mock.calls[0]?.tools?.map((tool) => tool.name) }).toEqual({
         group,
-        tools: ["list_dir", "read_file", "grep", "glob", "write_note", "list_notes", "remove_note"],
+        tools: ["list_dir", "read_file", "grep", "glob", "read_skill", "write_note", "list_notes", "remove_note"],
       });
     }
 
@@ -527,7 +477,8 @@ describe("local review", () => {
       judgeClient: judgeLlm(),
       log,
       repo: "/nonexistent",
-      base: "main",
+      target: { mergeRequest: undefined, targetSha: "1".repeat(40), baseSha: "1".repeat(40) },
+      configSource: { from: "base", targetSha: "1".repeat(40), changed: false },
       group: "write",
       pathEnv: "",
     });
@@ -552,7 +503,8 @@ describe("local review", () => {
       judgeClient: judge.client,
       log,
       repo: "/nonexistent",
-      base: "main",
+      target: { mergeRequest: undefined, targetSha: "1".repeat(40), baseSha: "1".repeat(40) },
+      configSource: { from: "base", targetSha: "1".repeat(40), changed: false },
       group: "paths",
       pathEnv: "",
     });
@@ -563,7 +515,9 @@ describe("local review", () => {
       [
         'the permission group "paths" cannot start this run:',
         "- harness judge needs the permission repo:search",
+        "- harness judge needs the permission skills:read",
         "- harness reviewer needs the permission repo:search",
+        "- harness reviewer needs the permission skills:read",
       ].join("\n"),
     );
 
@@ -599,7 +553,7 @@ describe("local review", () => {
       judgeClient: judge,
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
     });
 
@@ -639,7 +593,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(() => ({ stepError: "service_unavailable_error", labels: undefined })),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
     });
 
@@ -672,7 +626,7 @@ describe("local review", () => {
       judgeClient: judge,
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
     });
 
@@ -698,7 +652,7 @@ describe("local review", () => {
       judgeClient: judge,
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
     });
 
@@ -720,7 +674,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(() => ({ onRun: () => (clock.now += 50_000) })),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
     });
 
@@ -770,7 +724,7 @@ describe("local review", () => {
       judgeClient: judgeLlm(),
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: "",
     });
 
@@ -794,7 +748,7 @@ describe("local review", () => {
         judgeClient: judge,
         log,
         repo,
-        base: "main",
+        ...branchReview(repo),
         pathEnv: process.env.PATH ?? "",
       });
 
@@ -842,7 +796,7 @@ describe("local review", () => {
       judgeClient: judge,
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: process.env.PATH ?? "",
     });
 
@@ -869,7 +823,7 @@ describe("local review", () => {
       judgeClient: judge,
       log,
       repo,
-      base: "main",
+      ...branchReview(repo),
       pathEnv: process.env.PATH ?? "",
     });
 
@@ -888,16 +842,17 @@ describe("local review", () => {
     expect(spec.description).toStartWith("Reviews the change between the base branch and HEAD");
 
     expect(spec.steps.map((step) => flowStepSpec(step).name)).toEqual([
-      "merge-request",
       "change",
       "written-comments",
       "review-scope",
+      "skills",
       "reviewer",
       "candidates",
       "judge",
       "score",
       "comment-plan",
       "comment-write",
+      "skill-report",
     ]);
 
     expect(spec.steps.every((step) => flowStepSpec(step).description.endsWith("."))).toBe(true);

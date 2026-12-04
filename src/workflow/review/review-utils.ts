@@ -4,9 +4,21 @@ import { parseCommentRef } from "../../capability/platform/platform-utils.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
 import type { JudgedFinding } from "../../harnesses/review/types/review.ts";
 import { readCommentMarker } from "../../layer/comment/comment-utils.ts";
-import type { ReviewedCommits, WrittenComment, WrittenSummary } from "../../layer/comment/types/comment.ts";
+import type {
+  ConfigNotice,
+  ReviewedCommits,
+  WrittenComment,
+  WrittenSummary,
+} from "../../layer/comment/types/comment.ts";
 import { ReviewReport } from "./ReviewReport.ts";
-import type { ReportBasis, ReportHead, ReviewedChange, ReviewOutcome, ReviewResult } from "./types/review-workflow.ts";
+import type {
+  ConfigSource,
+  ReportBasis,
+  ReportHead,
+  ReviewedChange,
+  ReviewOutcome,
+  ReviewResult,
+} from "./types/review-workflow.ts";
 
 /**
  * Whether the judge could not judge any finding of a review that has findings: every one carries a judge error. Such
@@ -62,6 +74,16 @@ export function reviewedCommits(reviewed: ReviewedChange): ReviewedCommits {
 }
 
 /**
+ * What the summary comment says about the `.kerpeten.yml` of the change, by where the configuration of the review came
+ * from: nothing when the review used the file of the base commit and the change holds the same settings.
+ */
+export function configNotice(source: ConfigSource): ConfigNotice | undefined {
+  if (source.from === "change") return { kind: "from_change", targetSha: source.targetSha };
+
+  return source.changed ? { kind: "not_in_force", targetSha: source.targetSha } : undefined;
+}
+
+/**
  * The basis of the report of a run that reviews the part `reviewed` of `change`: with its scope, and with the
  * reviewed and the skipped files of that part.
  */
@@ -93,7 +115,7 @@ export function emptyReport(basis: ReportBasis): ReviewResult {
 }
 
 export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): ReviewResult {
-  const { review, candidates, judged, findings, commentWrite } = outcome;
+  const { review, candidates, judged, findings, commentWrite, skills } = outcome;
   const commentPlan = commentWrite?.plan ?? outcome.commentPlan;
 
   const partialReason = review.partialReason ?? judged?.partialReason;
@@ -115,6 +137,7 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
     usage: judged === undefined ? [review.usage] : [review.usage, judged.usage],
     toolCalls: review.toolCalls,
     judgeToolCalls: judged?.toolCalls ?? 0,
+    ...(skills.uses.length === 0 && skills.skipped.length === 0 && skills.unlisted.length === 0 ? {} : { skills }),
   };
 }
 

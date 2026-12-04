@@ -23,6 +23,7 @@ import {
 import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
 import { Git } from "../../src/capability/git/Git.ts";
 import { HeadCommit } from "../../src/capability/git/HeadCommit.ts";
+import { Permission } from "../../src/capability/Permission.ts";
 import { RepoJail } from "../../src/capability/repo/RepoJail.ts";
 import { RepoLimits } from "../../src/capability/repo/RepoLimits.ts";
 import { RipgrepSearch } from "../../src/capability/repo/RipgrepSearch.ts";
@@ -135,13 +136,20 @@ describe("registry", () => {
     expect(description("grep")).toContain(`${RepoLimits.MAX_FILE_BYTES / 1024 / 1024} MB`);
   });
 
-  test("registers exactly the four read-only tools", () => {
-    expect(tools.definitions.map((d) => d.name)).toEqual(["list_dir", "read_file", "grep", "glob"]);
-    expect(REVIEWER_TOOLS.map((tool) => toolSpec(tool).name)).toEqual(["list_dir", "read_file", "grep", "glob"]);
+  test("registers exactly the five read-only tools", () => {
+    expect(tools.definitions.map((d) => d.name)).toEqual(["list_dir", "read_file", "grep", "glob", "read_skill"]);
+
+    expect(REVIEWER_TOOLS.map((tool) => toolSpec(tool).name)).toEqual([
+      "list_dir",
+      "read_file",
+      "grep",
+      "glob",
+      "read_skill",
+    ]);
   });
 
   test("under a group that gives repo:search but not repo:read, ripgrep still gets its jail", async () => {
-    const searchOnly: PermissionGrant = { group: "search-only", every: false, permissions: ["repo:search"] };
+    const searchOnly: PermissionGrant = { group: "search-only", every: false, permissions: [Permission.REPO_SEARCH] };
     const search = await (await runOf({}, searchOnly)).ready(RipgrepSearch);
     const chunks: Uint8Array[] = [];
     const query = { pattern: "needle", target: "src", caseInsensitive: false, fixedStrings: true };
@@ -157,11 +165,11 @@ describe("registry", () => {
   });
 
   test("a session without repo:search still offers grep, but its call fails and ripgrep is never built", async () => {
-    const paths: PermissionGrant = { group: "paths", every: false, permissions: ["repo:read"] };
+    const paths: PermissionGrant = { group: "paths", every: false, permissions: [Permission.REPO_READ] };
     const built = TestRipgrep.built;
     const toolbox = toolboxOf(REVIEWER_TOOLS, await runOf({}, paths));
 
-    expect(toolbox.specs.map((spec) => spec.name)).toEqual(["list_dir", "read_file", "grep", "glob"]);
+    expect(toolbox.specs.map((spec) => spec.name)).toEqual(["list_dir", "read_file", "grep", "glob", "read_skill"]);
 
     expect(await toolbox.execute("grep", { pattern: "needle" })).toEqual({
       ok: false,

@@ -297,6 +297,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
 
     expect(Object.keys(printed)).toEqual([
       "merge_request",
+      "config",
       "review_scope",
       "parts",
       "not_reviewed_files",
@@ -315,6 +316,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
 
     expect(Object.keys(again)).toEqual([
       "merge_request",
+      "config",
       "review_scope",
       "reviewed_from_sha",
       "parts",
@@ -368,6 +370,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
 
     expect(JSON.parse(json.out)).toEqual({
       merge_request: expect.objectContaining({ mr: 12, head_sha: head }),
+      config: expect.objectContaining({ from: "base", change_differs: false }),
       review_scope: "incremental",
       reviewed_from_sha: head,
       parts: [],
@@ -520,6 +523,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
 
     expect(Object.keys(printed)).toEqual([
       "merge_request",
+      "config",
       "review_scope",
       "full_fallback_reason",
       "parts",
@@ -1051,6 +1055,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
 
     expect(JSON.parse(json.out)).toEqual({
       merge_request: expect.objectContaining({ mr: 12, head_sha: locked }),
+      config: expect.objectContaining({ from: "base", change_differs: false }),
       review_scope: "incremental",
       reviewed_from_sha: head,
       parts: [],

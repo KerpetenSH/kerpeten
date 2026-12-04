@@ -49,6 +49,7 @@ describe("reviewer flow step", () => {
       "read_file",
       "grep",
       "glob",
+      "read_skill",
       "write_note",
       "list_notes",
       "remove_note",
@@ -57,7 +58,7 @@ describe("reviewer flow step", () => {
     expect(promptText(mock.calls[0])).toContain("It divides.");
 
     expect(captured.lines.filter((line) => line.message === "permission group").map((line) => line.fields)).toEqual([
-      { group: "read", permissions: "repo:read, repo:search" },
+      { group: "read", permissions: "repo:read, repo:search, skills:read" },
     ]);
   });
 

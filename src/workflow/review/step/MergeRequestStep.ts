@@ -5,7 +5,7 @@ import type { Instances } from "../../../app/types/app.ts";
 import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
 import { mergeRequestReadError } from "../review-utils.ts";
-import type { ReviewedMergeRequest, ReviewInput } from "../types/review-workflow.ts";
+import type { ReviewedMergeRequest, ReviewTargetInput } from "../types/review-workflow.ts";
 
 /**
  * Reads the merge request a review is of from its platform, as the first flow step: before git is read for the change
@@ -34,7 +34,7 @@ export class MergeRequestStep extends FlowStepBase {
   @Use(PlatformChoice)
   private readonly platforms!: PlatformChoice;
 
-  public async execute(state: ReviewInput) {
+  public async execute(state: ReviewTargetInput) {
     if (state.mr !== undefined && state.base !== undefined) {
       throw new ReviewInputError(
         "--mr and --base do not go together: the pull request or merge request names its own base",

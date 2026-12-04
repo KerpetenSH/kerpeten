@@ -12,8 +12,10 @@ import { assertRevision } from "../../capability/git/git-utils.ts";
 import { PermissionGroups } from "../../capability/PermissionGroups.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
 import { errorMessage } from "../../text/text-utils.ts";
+import { ReviewTargetWorkflow } from "../review/ReviewTargetWorkflow.ts";
 import { ReviewWorkflow } from "../review/ReviewWorkflow.ts";
 import { planStopMessage } from "./review-command-utils.ts";
+import { ReviewConfigStep } from "./step/ReviewConfigStep.ts";
 import { ReviewFlagStep } from "./step/ReviewFlagStep.ts";
 import { ReviewOutcomeStep } from "./step/ReviewOutcomeStep.ts";
 import { ReviewPrintStep } from "./step/ReviewPrintStep.ts";
@@ -21,8 +23,10 @@ import { ReviewSetupStep } from "./step/ReviewSetupStep.ts";
 import type { ReviewFlags } from "./types/review-command.ts";
 
 /**
- * The `review` command: checks the flags, gets the review ready, runs the local review workflow, which it lists in its
- * chain and which joins its run of the flag's permission group, and prints the result. An error of the local review
+ * The `review` command: checks the flags, finds the repository, runs the target workflow, which finds the merge
+ * request and the commit the change goes into, reads the configuration of that commit and builds the model clients,
+ * runs the local review workflow, which it lists in its chain and which joins its run of the flag's permission group,
+ * and prints the result. An error of the local review
  * ends the command with 2 when the input was wrong, which a pull request or merge request of `--mr` is that the user
  * can make readable, and with 1 otherwise, a failure of the platform among them, or with the ChatGPT plan's stop when
  * the plan stopped it. A review that wrote its comments ends with 1 when one of them could not be written, after the
@@ -32,7 +36,15 @@ import type { ReviewFlags } from "./types/review-command.ts";
   name: "review-command",
   description:
     "Review the change between the base branch and HEAD and print the findings. The reviewer model finds them, the judge model checks each one and marks the facts it found (what goes wrong, under which conditions, how big the fix is and whether the change brought it), and the scorer derives a score, a priority and the action a posted review would take from those facts. Both models only read the repository. --mr <n> reviews pull request n on GitHub, read with gh, or merge request n on GitLab, read with glab, of the project the origin remote names, with its title and description; HEAD must be its last commit. The first review of a pull request or merge request covers its whole change; a later one covers only the commits after the last reviewed one, which the summary comment your own account wrote names, and says so when it has to cover the whole change again; --full always reviews the whole change. Without --dry-run the review writes its comments to the pull request or merge request, from the account gh or glab is signed in with: one comment on the lines of each finding that earns one, and one summary comment. On GitLab the comments on lines are published together, with every draft comment the account has on the merge request, so a draft of your own that is not published yet stops the review before it starts. With --dry-run it writes nothing and shows the comments it would write. Without --mr and --base, a job of GitHub Actions for a pull_request or pull_request_target event reviews that pull request, whose number it reads from the event file GITHUB_EVENT_PATH names, and a GitLab CI merge request pipeline reviews the merge request CI_MERGE_REQUEST_IID names. Any other review without --mr needs --dry-run.",
-  steps: [ReviewFlagStep, ReviewSetupStep, ReviewWorkflow, ReviewOutcomeStep, ReviewPrintStep],
+  steps: [
+    ReviewFlagStep,
+    ReviewSetupStep,
+    ReviewTargetWorkflow,
+    ReviewConfigStep,
+    ReviewWorkflow,
+    ReviewOutcomeStep,
+    ReviewPrintStep,
+  ],
   command: {
     name: "review",
     usage:
@@ -114,14 +126,14 @@ export class ReviewCommand extends WorkflowBase<ReviewFlags, After<typeof Review
   }
 
   /**
-   * Turns an error of the local review into the exit code, as the command reports it. An error before the review is
-   * ready or after its result is no review error and is thrown. A git that did not finish in its time is reported
+   * Turns an error of the target workflow, of the configuration step or of the local review into the exit code, as the
+   * command reports it. An error before the repository is found or after the result is no review error and is thrown. A git that did not finish in its time is reported
    * with exit code 1 wherever it happened, also while the repository is looked for.
    */
   protected override rescue(error: unknown, state: ReviewFlags & Partial<After<typeof ReviewPrintStep>>): number {
     if (error instanceof GitTimeoutError) return this.command.fail(ExitCode.FAILED, errorMessage(error));
 
-    if (state.config === undefined || state.findings !== undefined) throw error;
+    if (state.repo === undefined || state.findings !== undefined) throw error;
 
     const failure = state.plan?.adapter.failure;
 

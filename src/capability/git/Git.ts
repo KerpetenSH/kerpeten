@@ -7,8 +7,8 @@ import {
 } from "@kerpetensh/harness-kit";
 import { GitError } from "./GitError.ts";
 import { GitTimeoutError } from "./GitTimeoutError.ts";
-import { assertRevision, isSha } from "./git-utils.ts";
-import type { BlobResult, GitResult, TreeEntry } from "./types/git.ts";
+import { assertRevision, isSha, treeEntryOf, treeFilesOf } from "./git-utils.ts";
+import type { BlobResult, GitResult, TreeEntry, TreeFile } from "./types/git.ts";
 
 @Capability({
   name: "git",
@@ -39,10 +39,6 @@ export class Git extends ProcessCapability {
   private static readonly NEW_IN_INDEX = /^(A[ MD]| A) /;
 
   private static readonly NO_SUCH_REMOTE_EXIT = 2;
-
-  private static readonly FILE_MODES: ReadonlySet<string> = new Set(["100644", "100755"]);
-
-  private static readonly LINK_MODE = "120000";
 
   @RunValue("repo")
   private readonly repo!: string;
@@ -238,21 +234,43 @@ export class Git extends ProcessCapability {
     if (!isSha(commit)) throw new Error("treeEntry takes a commit id");
     if (path === "" || path.includes("\0") || path.includes("\n")) return undefined;
 
-    const out = await this.outputText(["ls-tree", "-z", "--full-tree", "--end-of-options", commit, path]);
+    const out = await this.outputText([
+      "--literal-pathspecs",
+      "ls-tree",
+      "-z",
+      "--full-tree",
+      "--end-of-options",
+      commit,
+      path,
+    ]);
 
-    for (const record of out.split("\0")) {
-      const tab = record.indexOf("\t");
+    return treeEntryOf(out, path);
+  }
 
-      if (tab < 0 || record.slice(tab + 1) !== path) continue;
+  /**
+   * Every entry below the folder `folder` in the tree of `commit`, at any depth: the files, the links and the
+   * submodules, each with its path from the repository root, its kind and its size. `folder` is a path from the
+   * repository root without a `/` at its end, taken as it is written and never as a pattern. A folder the commit does
+   * not have, or a path that is no folder there, gives no entry.
+   */
+  public async treeFiles(commit: string, folder: string): Promise<TreeFile[]> {
+    if (!isSha(commit)) throw new Error("treeFiles takes a commit id");
+    if (folder === "" || folder.includes("\0") || folder.includes("\n")) return [];
 
-      const [mode, , id] = record.slice(0, tab).split(" ");
+    const out = await this.outputText([
+      "--literal-pathspecs",
+      "ls-tree",
+      "-r",
+      "-l",
+      "-z",
+      "--full-tree",
+      "--end-of-options",
+      commit,
+      "--",
+      `${folder}/`,
+    ]);
 
-      if (mode === undefined || id === undefined) continue;
-
-      return { kind: Git.FILE_MODES.has(mode) ? "file" : mode === Git.LINK_MODE ? "link" : "other", id };
-    }
-
-    return undefined;
+    return treeFilesOf(out);
   }
 
   public async readBlob(commit: string, path: string, maxBytes: number): Promise<BlobResult> {

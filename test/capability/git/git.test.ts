@@ -7,6 +7,7 @@ import {
   changedPaths,
   isBinary,
   parseNameStatus,
+  treeFilesOf,
   unquotePath,
 } from "../../../src/capability/git/git-utils.ts";
 import { Patch } from "../../../src/capability/git/Patch.ts";
@@ -327,6 +328,109 @@ describe("diff", () => {
         sh(repo, ["config", "--unset", key]);
       }
     }
+  });
+});
+
+describe("tree", () => {
+  test("lists every entry below a folder of a commit with its kind and size, and none of another folder", async () => {
+    const other = tempRepo("kerpeten-git-tree-");
+
+    try {
+      write(other, {
+        "docs/skills/x/SKILL.md": "skill x\n",
+        "docs/skills/x/ref/deep.md": "deeper\n",
+        "docs/skills/top.md": "",
+        "docs/skills-other/y.md": "y\n",
+        ":(top)docs/z.md": "z\n",
+        "a*b/c.md": "c\n",
+        "axb/c.md": "other\n",
+      });
+
+      symlinkSync("SKILL.md", `${other}/docs/skills/x/link.md`);
+      sh(other, ["add", "-A"]);
+      sh(other, ["update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},docs/skills/x/vendor`]);
+
+      sh(other, ["commit", "-q", "-m", "skills"]);
+
+      const first = sh(other, ["rev-parse", "HEAD"]);
+
+      write(other, { "docs/skills/x/SKILL.md": "skill x, edited\n" });
+      sh(other, ["add", "docs/skills/x/SKILL.md"]);
+      sh(other, ["commit", "-q", "-m", "edit"]);
+
+      const second = sh(other, ["rev-parse", "HEAD"]);
+      const reader = await git(other);
+
+      expect(await reader.treeFiles(first, "docs/skills")).toEqual([
+        { path: "docs/skills/top.md", kind: "file", size: 0 },
+        { path: "docs/skills/x/SKILL.md", kind: "file", size: 8 },
+        { path: "docs/skills/x/link.md", kind: "link", size: 8 },
+        { path: "docs/skills/x/ref/deep.md", kind: "file", size: 7 },
+        { path: "docs/skills/x/vendor", kind: "other", size: 0 },
+      ]);
+
+      expect((await reader.treeFiles(second, "docs/skills")).map((file) => [file.path, file.size])).toContainEqual([
+        "docs/skills/x/SKILL.md",
+        16,
+      ]);
+
+      expect(await reader.treeFiles(first, "docs/skills/x/ref")).toEqual([
+        { path: "docs/skills/x/ref/deep.md", kind: "file", size: 7 },
+      ]);
+
+      expect(await reader.treeFiles(first, ":(top)docs")).toEqual([{ path: ":(top)docs/z.md", kind: "file", size: 2 }]);
+      expect(await reader.treeFiles(first, "a*b")).toEqual([{ path: "a*b/c.md", kind: "file", size: 2 }]);
+      expect(await reader.treeFiles(first, "no/such/folder")).toEqual([]);
+      expect(await reader.treeFiles(first, "docs/skills/top.md")).toEqual([]);
+      expect(await reader.treeFiles(first, "")).toEqual([]);
+      await expect(reader.treeFiles("main", "docs/skills")).rejects.toThrow("treeFiles takes a commit id");
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  test("the entry of a path is taken as it is written, never as a pattern", async () => {
+    const other = tempRepo("kerpeten-git-tree-");
+
+    try {
+      write(other, { ":(top)docs/z.md": "z\n", "docs/z.md": "plain\n" });
+
+      const at = commit(other, "base");
+      const reader = await git(other);
+
+      const literal = sh(other, ["rev-parse", `${at}::(top)docs`]);
+
+      expect(literal).not.toBe(sh(other, ["rev-parse", `${at}:docs`]));
+      expect(await reader.treeEntry(at, ":(top)docs")).toEqual({ kind: "other", id: literal });
+      expect((await reader.treeEntry(at, "docs/z.md"))?.kind).toBe("file");
+      expect(await reader.treeEntry(at, ":(top)docs/missing")).toBeUndefined();
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("treeFilesOf", () => {
+  test("reads each record of git ls-tree -r -l -z, and takes the empty record after the last one", () => {
+    const out = `100644 blob ${"a".repeat(40)}       2\tdocs/a.md\x00160000 commit ${"b".repeat(40)}       -\tvendor/x\x00`;
+
+    expect(treeFilesOf(out)).toEqual([
+      { path: "docs/a.md", kind: "file", size: 2 },
+      { path: "vendor/x", kind: "other", size: 0 },
+    ]);
+
+    expect(treeFilesOf("")).toEqual([]);
+  });
+
+  test("a record that does not have the form of that output throws, and no entry is dropped", () => {
+    const good = `100644 blob ${"a".repeat(40)}       2\tdocs/a.md`;
+
+    expect(() => treeFilesOf(`${good}\x00not a record\x00`)).toThrow("unexpected git ls-tree entry not a record");
+    expect(() => treeFilesOf(`100644 blob ${"a".repeat(40)}\tdocs/a.md\x00`)).toThrow("unexpected git ls-tree entry");
+
+    expect(() => treeFilesOf(`100644 blob ${"a".repeat(40)} many\tdocs/a.md\x00`)).toThrow(
+      "unexpected git ls-tree entry",
+    );
   });
 });
 

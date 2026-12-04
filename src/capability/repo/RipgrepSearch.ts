@@ -1,4 +1,5 @@
 import { Capability, ProcessCapability, type ProcessSettings, RunValue, Use } from "@kerpetensh/harness-kit";
+import { Permission } from "../Permission.ts";
 import { RepoJail } from "./RepoJail.ts";
 import { RepoLimits } from "./RepoLimits.ts";
 import { SearchTimer } from "./SearchTimer.ts";
@@ -8,7 +9,7 @@ import type { RipgrepOutcome, RipgrepQuery } from "./types/repo.ts";
   name: "ripgrep",
   description:
     "Searches the repository with ripgrep inside the jail, under a time limit and with only PATH in its environment.",
-  permission: "repo:search",
+  permission: Permission.REPO_SEARCH,
   scope: "run",
 })
 export class RipgrepSearch extends ProcessCapability {

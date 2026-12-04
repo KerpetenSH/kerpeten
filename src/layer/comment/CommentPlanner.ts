@@ -92,6 +92,7 @@ export class CommentPlanner {
         unjudged: this.unjudged(planned),
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
         ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
+        ...(input.config === undefined ? {} : { config: input.config }),
       }),
       counts: {
         inline: inline.length,
@@ -154,6 +155,7 @@ export class CommentPlanner {
         unjudged: this.unjudged(findings),
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
         ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
+        ...(input.config === undefined ? {} : { config: input.config }),
       }),
       counts: {
         inline: lineComments.length,

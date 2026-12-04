@@ -25,6 +25,10 @@ export class CommentWords {
     partial: (reason) => `⚠️ **Partial review:** the review stopped early (${reason}), so it may have missed findings.`,
     notReviewed: (count) =>
       `⚠️ **Partial review:** changed files that were not reviewed: ${count}, so findings may be missing. The output of the review run lists them.`,
+    configNotInForce: (commit) =>
+      `⚠️ This change edits \`.kerpeten.yml\`. Its settings are not in force: the review used the file of the base commit ${commit}.`,
+    configFromChange: (commit) =>
+      `⚠️ The base commit ${commit} has no usable \`.kerpeten.yml\`, so the review used the file of this change.`,
     omitted: (count) => `Findings not shown here, because the comment would be too long: ${count}.`,
   };
 }

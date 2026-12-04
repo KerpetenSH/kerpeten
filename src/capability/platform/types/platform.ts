@@ -6,7 +6,9 @@ export type MergeRequestState = "open" | "closed" | "merged";
 /**
  * A merge request as a platform gives it, in words no platform owns: a GitHub pull request is one, a GitLab merge
  * request another. `host` is the platform's host in lowercase without a scheme, `projectId` the platform's own id of
- * the repository the merge request goes into. The title and the description are outside data.
+ * the repository the merge request goes into. `baseSha` is a commit of the branch the merge request goes into, never
+ * the merge base: `base.sha` of a GitHub pull request, and `diff_refs.start_sha` of a GitLab merge request, the commit
+ * of the target branch when its branch was last pushed. The title and the description are outside data.
  */
 export interface MergeRequest {
   readonly kind: PlatformKind;

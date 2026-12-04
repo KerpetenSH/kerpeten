@@ -4,6 +4,7 @@ import { Capability, CapabilityBase, OnFlowStart, RunValue, Use } from "@kerpete
 import { exists, regularFile } from "../../files/files-utils.ts";
 import { Git } from "../git/Git.ts";
 import { HeadCommit } from "../git/HeadCommit.ts";
+import { Permission } from "../Permission.ts";
 import { absolutePath, touchesGit } from "./repo-utils.ts";
 import type { Jail, JailIndex, JailResult, TrackedSets } from "./types/repo.ts";
 
@@ -15,7 +16,7 @@ import type { Jail, JailIndex, JailResult, TrackedSets } from "./types/repo.ts";
   name: "repo-jail",
   description:
     "Keeps tool paths inside the repository: resolves a path, follows links and refuses anything outside the root or under .git.",
-  permission: "repo:read",
+  permission: Permission.REPO_READ,
   scope: "run",
 })
 export class RepoJail extends CapabilityBase implements Jail {

@@ -1,6 +1,5 @@
 import { RunService, RunValue, Use } from "@kerpetensh/harness-kit";
 import { ConfigLoader } from "../config/ConfigLoader.ts";
-import type { KerpetenConfig } from "../config/types/config.ts";
 import { GitHubCommentWriter } from "./GitHubCommentWriter.ts";
 import { GitHubPlatform } from "./GitHubPlatform.ts";
 import { GitLabCommentWriter } from "./GitLabCommentWriter.ts";
@@ -10,8 +9,8 @@ import { PlatformChoiceError } from "./PlatformChoiceError.ts";
 import type { Platform, PlatformKind, PlatformWriter } from "./types/platform.ts";
 
 /**
- * The platform of the run's repository, chosen once per run and before any platform tool runs. The `platform` key of
- * the configuration names the kind of platform. Without the key, the host of the `origin` remote decides:
+ * The platform of the run's repository, chosen once per run and before any platform tool runs. The run value
+ * `platform`, the `platform` key of the `.kerpeten.yml` of the change, names the kind of platform. Without the key, the host of the `origin` remote decides:
  * `github.com` is GitHub and `gitlab.com` is GitLab. Any other host is a `PlatformChoiceError` that says to set the
  * key: the host name is not guessed from, and no tool is tried to see whether it answers.
  *
@@ -45,8 +44,8 @@ export class PlatformChoice {
   @Use(GitLabCommentWriter)
   private readonly gitlabWriter!: GitLabCommentWriter;
 
-  @RunValue("config")
-  private readonly config!: KerpetenConfig;
+  @RunValue("platform")
+  private readonly configured!: PlatformKind | undefined;
 
   private chosen: Promise<PlatformKind> | undefined;
 
@@ -83,7 +82,7 @@ export class PlatformChoice {
   }
 
   private async choose(): Promise<PlatformKind> {
-    const configured = this.config.platform;
+    const { configured } = this;
 
     if (configured !== undefined) return configured;
 

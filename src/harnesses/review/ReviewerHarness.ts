@@ -1,9 +1,11 @@
 import { Inject } from "@asenajs/ioc";
 import { Harness, HarnessBase, Notebook, type PartialReason } from "@kerpetensh/harness-kit";
+import { Permission } from "../../capability/Permission.ts";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
 import { GrepTool } from "../../tools/grep/GrepTool.ts";
 import { ListDirTool } from "../../tools/list-dir/ListDirTool.ts";
 import { ReadFileTool } from "../../tools/read-file/ReadFileTool.ts";
+import { ReadSkillTool } from "../../tools/read-skill/ReadSkillTool.ts";
 import { usageEntry } from "../harnesses-utils.ts";
 import { Prompts } from "../Prompts.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
@@ -14,8 +16,8 @@ import type { ReviewerRequest, ReviewerRun } from "./types/review.ts";
 
 @Harness({
   name: "reviewer",
-  tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool],
-  permissions: ["repo:read", "repo:search"],
+  tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool, ReadSkillTool],
+  permissions: [Permission.REPO_READ, Permission.REPO_SEARCH, Permission.SKILLS_READ],
 })
 export class ReviewerHarness extends HarnessBase<ReviewerRequest, never, RoleHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {

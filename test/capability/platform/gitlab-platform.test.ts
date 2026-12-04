@@ -121,6 +121,16 @@ const onLine = {
 } as const;
 
 describe("GitLab platform: the merge request", () => {
+  test("the base commit is the commit of the target branch GitLab names as start_sha, not the merge base", async () => {
+    const stdout = mergeRequestJson({ baseSha: SHA_B });
+
+    expect(JSON.parse(stdout).diff_refs).toEqual({ base_sha: SHA_C, head_sha: SHA_A, start_sha: SHA_B });
+
+    const gitlab = await platform(tempDir(), { [paths.mergeRequest]: { stdout } });
+
+    expect((await gitlab.mergeRequest(12)).baseSha).toBe(SHA_B);
+  });
+
   test("asks glab for the merge request with one GET in the run's repository and gives it in the platform's words", async () => {
     const dir = tempDir();
     const gitlab = await platform(dir, { [paths.mergeRequest]: { stdout: mergeRequestJson() } });
@@ -272,7 +282,7 @@ describe("GitLab platform: the merge request", () => {
       [mergeRequestJson({ sha: "HEAD" }), "the answer of glab for merge request 12 cannot be read: sha: "],
       [
         mergeRequestJson({ baseSha: "--upload-pack=x" }),
-        "the answer of glab for merge request 12 cannot be read: diff_refs.base_sha: ",
+        "the answer of glab for merge request 12 cannot be read: diff_refs.start_sha: ",
       ],
       [mergeRequestJson({ sha: "a".repeat(64) }), "the answer of glab for merge request 12 cannot be read: sha: "],
       [

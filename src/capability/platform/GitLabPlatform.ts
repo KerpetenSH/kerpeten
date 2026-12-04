@@ -219,7 +219,7 @@ export class GitLabPlatform extends GitLabCli implements Platform {
       description: mergeRequest.description ?? "",
       state,
       headSha: mergeRequest.sha,
-      baseSha: mergeRequest.diff_refs.base_sha,
+      baseSha: mergeRequest.diff_refs.start_sha,
       baseRef: mergeRequest.target_branch,
     };
   }
