@@ -65,13 +65,16 @@ async function skills(
 }
 
 describe("skill flow step", () => {
-  test("lists the skills of the target commit, adds nothing to the state and logs how many there are", async () => {
+  test("lists the skills of the target commit, adds their list to the state and logs how many there are", async () => {
     const result = await skills({
       [`${FOLDER}/x/SKILL.md`]: skillText("x", "A skill."),
-      [`${FOLDER}/y/SKILL.md`]: skillText("y", "Another skill."),
+      [`${FOLDER}/y/SKILL.md`]: skillText("y", "Another\n  skill."),
     });
 
-    expect(result.added).toEqual({});
+    expect(result.added).toEqual({
+      skillList: { text: "repo:x: A skill.\nrepo:y: Another skill.", listed: ["repo:x", "repo:y"], leftOut: 0 },
+    });
+
     expect(result.lines).toEqual([["info", "skills listed", { skills: 2, base: result.target }]]);
   });
 
@@ -165,7 +168,7 @@ describe("skill flow step", () => {
       give: (run) => run.give(RepoSkillSource, new FailingSkillSource()),
     });
 
-    expect(result.added).toEqual({});
+    expect(result.added).toEqual({ skillList: { text: "", listed: [], leftOut: 0 } });
 
     expect(result.lines).toEqual([
       ["info", "skills listed", { skills: 0, base: result.target }],
@@ -182,7 +185,7 @@ describe("skill flow step", () => {
     ]) {
       const result = await skills(base, {}, "", { give: (run) => run.give(Git, new TreeFailingGit(error)) });
 
-      expect(result.added).toEqual({});
+      expect(result.added).toEqual({ skillList: { text: "repo:x: A skill.", listed: ["repo:x"], leftOut: 0 } });
 
       expect(result.lines).toEqual([
         ["info", "skills listed", { skills: 1, base: result.target }],

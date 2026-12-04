@@ -1,4 +1,4 @@
-import type { HarnessLogger, PartialReason } from "@kerpetensh/harness-kit";
+import type { HarnessLogger, PartialReason, SkillCatalog } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { Finding } from "../../../api/types/api.generated.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
@@ -115,6 +115,7 @@ export interface ReviewerRequest {
   readonly skippedFiles: readonly SkippedFile[];
   readonly known: readonly DiscussedFinding[];
   readonly rules: readonly RuleFile[];
+  readonly skills?: SkillCatalog;
   readonly extraContext?: string;
   readonly commentLanguage: string;
   readonly promptVersion: string;

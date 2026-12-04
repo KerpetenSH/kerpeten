@@ -6,8 +6,9 @@ import { JudgePool } from "../../../harnesses/judge/JudgePool.ts";
 import type { CandidateStep } from "./CandidateStep.ts";
 
 /**
- * Judges every kept finding in the judge pool; with no kept finding no judge runs and `judged` is undefined. Once the
- * ChatGPT plan stopped, no further judge call starts.
+ * Judges every kept finding in the judge pool; with no kept finding no judge runs and `judged` is undefined. Each
+ * judge gets the list of the run's skills, so it can read the skill line a finding cites. Once the ChatGPT plan
+ * stopped, no further judge call starts.
  */
 @FlowStep({
   name: "judge",
@@ -22,7 +23,7 @@ export class JudgeStep extends FlowStepBase {
   private readonly judges!: JudgePool;
 
   public async execute(state: After<typeof CandidateStep>) {
-    const { config, judgeClient, log, candidates, change, plan } = state;
+    const { config, judgeClient, log, candidates, change, plan, skillList } = state;
 
     if (candidates.kept.length === 0) return { judged: undefined };
 
@@ -30,6 +31,7 @@ export class JudgeStep extends FlowStepBase {
       {
         findings: candidates.kept,
         patch: change.patch,
+        skills: skillList,
         ...(change.extraContext === undefined ? {} : { extraContext: change.extraContext }),
         commentLanguage: config.comment_language,
         promptVersion: change.judgePromptVersion,

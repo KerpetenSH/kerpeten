@@ -1,6 +1,7 @@
 import {
   Capability,
   CapabilityBase,
+  type SkillCatalog,
   type SkillEntry,
   SkillLibrary,
   type SkillUse,
@@ -64,6 +65,14 @@ export class Skills extends CapabilityBase {
   /** The sources that could not list their skills, each with its reason. */
   public get unlisted(): readonly UnlistedSource[] {
     return this.opened().unlisted;
+  }
+
+  /**
+   * The list of the skills for a model's context: one line a skill with its id and its description, as many as fit
+   * the kit's limits, and the count of the ones that did not fit. The text is empty when the run has no skill.
+   */
+  public catalog(): SkillCatalog {
+    return this.opened().catalog();
   }
 
   /**

@@ -1,6 +1,7 @@
 import { Context, ContextBase } from "@kerpetensh/harness-kit";
 import { cut, splitLines } from "../../text/text-utils.ts";
 import { ToolLimits } from "../../tools/ToolLimits.ts";
+import { skillListHeading } from "../harnesses-utils.ts";
 import { RuleFiles } from "./RuleFiles.ts";
 import { changedFilesBlock, discussedBlock, skippedFilesBlock } from "./review-utils.ts";
 import type {
@@ -19,6 +20,11 @@ import type {
  * `REVIEW.md` gets that file in the place of its rule files, under a heading that calls it the project's review
  * instructions and says that it is the file of the branch the change goes into. Its heading does not send the reviewer
  * to `read_file` for a cut part, since the tools read the head commit.
+ *
+ * A project with skills gets their list in a block of its own after the rule files: one line a skill, its id and its
+ * description, under a heading that says they are the skills of the branch the change goes into and that `read_skill`
+ * reads one. A request without a skill gets no such block. Skills the list has no room for are counted in the heading
+ * and in the notes.
  *
  * The files the change filter skipped stand in a block of their own after the changed files, one line each with the
  * path and the rule, so the reviewer knows that the change holds more than its diff shows. The block is there only
@@ -86,6 +92,12 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
           ]
         : request.rules.flatMap((file) => this.ruleBlock(file, notes));
 
+    const skills = request.skills === undefined || request.skills.listed.length === 0 ? undefined : request.skills;
+
+    if (request.skills !== undefined && request.skills.leftOut > 0) {
+      notes.push(`${request.skills.leftOut} skills left out`);
+    }
+
     return [
       "Merge request title:",
       this.dataBlock("title", title.text),
@@ -118,6 +130,7 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerRe
       this.dataBlock("discussed", discussed.text),
       "",
       ...rules,
+      ...(skills === undefined ? [] : [skillListHeading(skills), this.dataBlock("skills", skills.text), ""]),
       ...(request.extraContext === undefined
         ? []
         : [

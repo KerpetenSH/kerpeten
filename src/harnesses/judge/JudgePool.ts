@@ -136,6 +136,7 @@ export class JudgePool {
         {
           finding,
           patch: request.patch,
+          ...(request.skills === undefined ? {} : { skills: request.skills }),
           ...(request.extraContext === undefined ? {} : { extraContext: request.extraContext }),
           commentLanguage: request.commentLanguage,
           promptVersion: request.promptVersion,

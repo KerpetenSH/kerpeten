@@ -27,7 +27,7 @@ async function printed(
     headSha: "2".repeat(40),
     changedFiles: [],
     skippedFiles: [],
-    promptVersion: "v7",
+    promptVersion: "v8",
   });
 
   const result: ReviewResult = skills === undefined ? report : { ...report, skills };
@@ -93,7 +93,7 @@ describe("review printer: skills", () => {
 
   test("a result without skills prints what it printed before there were skills", async () => {
     expect(await printed(undefined, false)).toEqual([
-      "review: 111111111111..222222222222, 0 changed files, prompt reviewer v7",
+      "review: 111111111111..222222222222, 0 changed files, prompt reviewer v8",
       "findings: 0",
       "tool calls: 0",
       "judge tool calls: 0",

@@ -22,7 +22,8 @@ import type { SkillStep } from "./SkillStep.ts";
  * test files, which go to the same reviewer. A rule file that is tracked but cannot be read is logged as a warning.
  * A project's `REVIEW.md` takes the place of its rule files. It is the file of the branch the change goes into: the
  * log says that it was read, and warns when the change holds another `REVIEW.md`, which is not in force. A
- * `REVIEW.md` longer than the reviewer's input takes stops the review; it is never cut.
+ * `REVIEW.md` longer than the reviewer's input takes stops the review; it is never cut. Every session also gets the
+ * list of the run's skills that the skills step made.
  */
 @FlowStep({
   name: "reviewer",
@@ -43,7 +44,7 @@ export class ReviewerStep extends FlowStepBase {
   private readonly ruleFiles!: RuleFiles;
 
   public async execute(state: After<typeof SkillStep>) {
-    const { config, reviewerClient, log, change, reviewed, plan } = state;
+    const { config, reviewerClient, log, change, reviewed, plan, skillList } = state;
     const { grant } = this.run;
     const permissions = HarnessWiring.given(ReviewerHarness, grant);
 
@@ -88,6 +89,7 @@ export class ReviewerStep extends FlowStepBase {
             : {}),
           known: change.known,
           rules: rules.files,
+          skills: skillList,
           ...(change.extraContext === undefined ? {} : { extraContext: change.extraContext }),
           commentLanguage: config.comment_language,
           promptVersion: change.promptVersion,

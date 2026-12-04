@@ -10,6 +10,7 @@ import type { ReviewerFinding, ReviewerStage } from "../../../src/harnesses/revi
 import type { CandidateStep } from "../../../src/workflow/review/step/CandidateStep.ts";
 import { ChangeStep } from "../../../src/workflow/review/step/ChangeStep.ts";
 import type { ReviewScopeStep } from "../../../src/workflow/review/step/ReviewScopeStep.ts";
+import type { SkillStep } from "../../../src/workflow/review/step/SkillStep.ts";
 import type { WrittenCommentStep } from "../../../src/workflow/review/step/WrittenCommentStep.ts";
 import type { ReviewChange, ReviewedChange, ReviewInput } from "../../../src/workflow/review/types/review-workflow.ts";
 import { runStep } from "../../app/app-utils.ts";
@@ -164,9 +165,14 @@ export const labels: JudgeOutput = {
   evidence: [{ location: "src/a.ts:2" }],
 };
 
+/** The state of a review after its skills were listed: a repository without a skill. */
+export async function skilled(repo: string): Promise<After<typeof SkillStep>> {
+  return { ...(await scoped(repo)), skillList: { text: "", listed: [], leftOut: 0 } };
+}
+
 export async function candidates(repo: string, kept: readonly ReviewerFinding[]): Promise<After<typeof CandidateStep>> {
   return {
-    ...(await scoped(repo)),
+    ...(await skilled(repo)),
     review: reviewerRun(kept),
     candidates: { kept, dropped: {}, clipped: 0 },
   };

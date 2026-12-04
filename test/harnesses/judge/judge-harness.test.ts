@@ -55,7 +55,7 @@ const request: JudgeRequest = {
   finding,
   patch: `${sectionB}${sectionA}`,
   commentLanguage: "tr",
-  promptVersion: "v7",
+  promptVersion: "v8",
 };
 
 const labels: JudgeOutput = {
@@ -122,6 +122,33 @@ describe("judge input", () => {
 
     expect(given.indexOf("BEGIN DATA diff")).toBeLessThan(given.indexOf("BEGIN DATA extra-context"));
     expect(new JudgeContext(request, "N").text).not.toContain("xtra context");
+  });
+
+  test("the list of skills sits in a data block after the diff, and a request without a skill gets no block", () => {
+    const skills = { text: "repo:x: How errors are handled.", listed: ["repo:x"], leftOut: 0 };
+    const { text, notes } = new JudgeContext({ ...request, skills }, "N");
+
+    expect(text).toContain(
+      "Skills of the project (as on the branch the change goes into; each line is the id of a skill and what it is about; read a skill with read_skill):\n=== BEGIN DATA skills N ===\nrepo:x: How errors are handled.\n=== END DATA skills N ===",
+    );
+
+    expect(text.indexOf("BEGIN DATA diff")).toBeLessThan(text.indexOf("BEGIN DATA skills"));
+    expect(notes).toEqual([]);
+
+    for (const none of [request, { ...request, skills: { text: "", listed: [], leftOut: 0 } }]) {
+      const without = new JudgeContext(none, "N");
+
+      expect(without.text).not.toContain("Skills of the project");
+      expect(without.notes).toEqual([]);
+    }
+  });
+
+  test("skills the list has no room for are counted in the heading of the judge's list and in the notes", () => {
+    const skills = { text: "repo:x: How errors are handled.", listed: ["repo:x"], leftOut: 2 };
+    const { text, notes } = new JudgeContext({ ...request, skills }, "N");
+
+    expect(text).toContain("Skills of the project (first 1 of 3; as on the branch the change goes into;");
+    expect(notes).toEqual(["2 skills left out"]);
   });
 
   test("a file the diff does not touch gets the no-diff block", () => {
@@ -192,7 +219,7 @@ describe("judge run", () => {
 
     const run = await judge({ client: mock.client });
 
-    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined, toolCalls: 1, promptVersion: "v7" });
+    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined, toolCalls: 1, promptVersion: "v8" });
     expect(run.usage).toMatchObject({ role: "judge", provider: "anthropic", model: "mock-model", calls: 2 });
 
     const first = mock.calls[0];
