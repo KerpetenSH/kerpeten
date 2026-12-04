@@ -7,6 +7,7 @@ import {
   type PartialReason,
   UsageTally,
 } from "@kerpetensh/harness-kit";
+import { Permission } from "../../capability/Permission.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
 import { GrepTool } from "../../tools/grep/GrepTool.ts";
@@ -25,7 +26,7 @@ import type { JudgeError, JudgeOutput, JudgeRequest, JudgeRun, JudgeRunCounts } 
 @Harness({
   name: "judge",
   tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool, ReadSkillTool],
-  permissions: ["repo:read", "repo:search", "skills:read"],
+  permissions: [Permission.REPO_READ, Permission.REPO_SEARCH, Permission.SKILLS_READ],
 })
 export class JudgeHarness extends HarnessBase<JudgeRequest, never, RoleHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {

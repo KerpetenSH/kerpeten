@@ -1,4 +1,5 @@
 import { Capability } from "@kerpetensh/harness-kit";
+import { Permission } from "../../src/capability/Permission.ts";
 import { RepoLimits } from "../../src/capability/repo/RepoLimits.ts";
 import { SearchTimer } from "../../src/capability/repo/SearchTimer.ts";
 
@@ -6,7 +7,7 @@ import { SearchTimer } from "../../src/capability/repo/SearchTimer.ts";
 @Capability({
   name: "search-timer",
   description: "The search timer of a test, with the time limit and the clock the test sets.",
-  permission: "repo:read",
+  permission: Permission.REPO_READ,
 })
 export class TestTimer extends SearchTimer {
   private limit = RepoLimits.SEARCH_TIMEOUT_MS;

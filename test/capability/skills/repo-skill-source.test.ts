@@ -223,6 +223,28 @@ describe("repository skill source", () => {
     expect(listing.skills.map((skill) => skill.path)).toEqual(["b", "a"]);
   });
 
+  test("a configured folder is read as it is written, never as a pattern, an option or pathspec magic", async () => {
+    const { dir, target } = repo({
+      "docs/skills/plain/SKILL.md": skillText("plain", "In the folder the patterns would match."),
+      "*/star/SKILL.md": skillText("star", "In the folder named *."),
+      ":(top)docs/magic/SKILL.md": skillText("magic", "In the folder named :(top)docs."),
+      "-skills/dash/SKILL.md": skillText("dash", "In the folder named -skills."),
+      "%2e%2e/encoded/SKILL.md": skillText("encoded", "In the folder named %2e%2e."),
+    });
+
+    const listed = async (folder: string) =>
+      (await (await sourceAt(dir, target, [folder])).list()).skills.map((skill) => skill.path);
+
+    expect(await listed("*")).toEqual(["star"]);
+    expect(await listed(":(top)docs")).toEqual(["magic"]);
+    expect(await listed("-skills")).toEqual(["dash"]);
+    expect(await listed("%2e%2e")).toEqual(["encoded"]);
+    expect(await listed("doc?/skills")).toEqual([]);
+    expect(await listed("[d]ocs/skills")).toEqual([]);
+    expect(await listed(":(exclude)nothing")).toEqual([]);
+    expect(await listed("docs/skills")).toEqual(["plain"]);
+  });
+
   test("reads a listed file from the target commit, and says why a file cannot be read", async () => {
     const { dir, target } = repo(
       { [`${FOLDER}/x/SKILL.md`]: skillText("x", "A skill."), [`${FOLDER}/x/ref/guide.md`]: "as the base has it\n" },

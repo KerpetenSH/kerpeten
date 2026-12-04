@@ -1,7 +1,7 @@
 import type { Effort, KeyProvider } from "@kerpetensh/harness-kit/ai-sdk";
 import { z } from "zod";
 import type { Model } from "../../../api/types/api.generated.ts";
-import { noControlCharacters } from "../config-utils.ts";
+import { noControlCharacters, skillFolderFault } from "../config-utils.ts";
 
 const PROVIDERS = ["openrouter", "anthropic", "openai"] as const satisfies readonly (Model["provider"] & KeyProvider)[];
 
@@ -60,18 +60,20 @@ const globs = z
 /**
  * A folder of `skills.paths`: a directory from the repository root that holds one folder for each skill, such as
  * `.kerpeten/skills`. Its parts are joined with `/`. It does not start or end with `/` and has no empty part, no `.`
- * and no `..` part, so it names one directory inside the repository and nothing above it.
+ * and no `..` part, so it names one directory inside the repository and nothing above it. It has no backslash, no
+ * drive letter and no `~` at its start, no `.git` part, and no part that starts with a space or ends with a space or a
+ * dot, which some file systems drop. It holds no control character, no invisible character and no line separator,
+ * and its NFKC form must pass the same checks. Git reads it as it is written, never as a pattern.
  */
 const skillFolder = z
   .string()
   .min(1)
   .max(512)
-  .refine((text) => noControlCharacters(text), CONTROL_MESSAGE)
-  .refine((text) => !text.includes("\\"), "must not contain a backslash")
-  .refine(
-    (text) => text.split("/").every((part) => part !== "" && part !== "." && part !== ".."),
-    "must be a directory from the repository root, without a leading or trailing /, an empty part or a . or .. part",
-  );
+  .superRefine((text, context) => {
+    const fault = skillFolderFault(text);
+
+    if (fault !== undefined) context.addIssue({ code: "custom", message: fault });
+  });
 
 /**
  * Where the skills of a review come from, from `.kerpeten.yml`. `paths` are the folders of the repository that hold

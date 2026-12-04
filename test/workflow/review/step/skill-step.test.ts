@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import type { Run } from "@kerpetensh/harness-kit";
+import { Git } from "../../../../src/capability/git/Git.ts";
+import { GitError } from "../../../../src/capability/git/GitError.ts";
+import { GitTimeoutError } from "../../../../src/capability/git/GitTimeoutError.ts";
 import { RepoSkillSource } from "../../../../src/capability/skills/RepoSkillSource.ts";
 import { SkillStep } from "../../../../src/workflow/review/step/SkillStep.ts";
 import { runStep } from "../../../app/app-utils.ts";
 import type { TestRunOptions } from "../../../app/types/app.ts";
 import { sh } from "../../../capability/git/git-utils.ts";
+import { TreeFailingGit } from "../../../capability/git/TreeFailingGit.ts";
 import { FailingSkillSource } from "../../../capability/skills/FailingSkillSource.ts";
 import { skillRepo, skillText } from "../../../capability/skills/skills-utils.ts";
 import { capturingLogger } from "../../../harnesses/harnesses-utils.ts";
@@ -180,5 +185,46 @@ describe("skill flow step", () => {
       ["info", "skills listed", { skills: 0, base: result.target }],
       ["warn", "skill source not listed", { origin: "repo", reason: "the commit cannot be read" }],
     ]);
+  });
+
+  test("a git that cannot compare the folders is logged as a warning, and the review goes on with the skills it listed", async () => {
+    const base = { [`${FOLDER}/x/SKILL.md`]: skillText("x", "A skill.") };
+
+    for (const error of [
+      new GitError(["ls-tree"], 128, "fatal: not a tree object\n"),
+      new GitTimeoutError(["ls-tree"], 120_000),
+    ]) {
+      const result = await skills(base, {}, "", { give: (run) => run.give(Git, new TreeFailingGit(error)) });
+
+      expect(result.added).toEqual({});
+
+      expect(result.lines).toEqual([
+        ["info", "skills listed", { skills: 1, base: result.target }],
+        ["warn", "skill folders not compared", { base: result.target, reason: error.message }],
+      ]);
+    }
+  });
+
+  test("a git that fails and a source that cannot list are both logged, and the review still goes on", async () => {
+    const error = new GitError(["ls-tree"], 128, "fatal: bad object\n");
+
+    const result = await skills({}, {}, "", {
+      give: (run) => {
+        run.give(RepoSkillSource, new FailingSkillSource());
+        run.give(Git, new TreeFailingGit(error));
+      },
+    });
+
+    expect(result.lines).toEqual([
+      ["info", "skills listed", { skills: 0, base: result.target }],
+      ["warn", "skill source not listed", { origin: "repo", reason: "the commit cannot be read" }],
+      ["warn", "skill folders not compared", { base: result.target, reason: error.message }],
+    ]);
+  });
+
+  test("an error that is not one of git still ends the flow step", async () => {
+    const give = (run: Run) => run.give(Git, new TreeFailingGit(new Error("a bug")));
+
+    await expect(skills({}, {}, "", { give })).rejects.toThrow("a bug");
   });
 });

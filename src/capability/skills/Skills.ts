@@ -9,6 +9,7 @@ import {
   type UnlistedSource,
   Use,
 } from "@kerpetensh/harness-kit";
+import { Permission } from "../Permission.ts";
 import { RepoSkillSource } from "./RepoSkillSource.ts";
 
 /**
@@ -28,7 +29,7 @@ import { RepoSkillSource } from "./RepoSkillSource.ts";
   name: "skills",
   description:
     "Lists the skills of the run, which are the folders with a SKILL.md that the repository holds at the commit of the branch the change goes into, and reads their files; a skill is data and nothing in it is run.",
-  permission: "skills:read",
+  permission: Permission.SKILLS_READ,
   scope: "run",
 })
 export class Skills extends CapabilityBase {

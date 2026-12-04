@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { type PermissionGrant, Toolbox, type ToolOutcome, toolSpec } from "@kerpetensh/harness-kit";
+import { Permission } from "../../src/capability/Permission.ts";
 import { Skills } from "../../src/capability/skills/Skills.ts";
 import { ReadSkillTool } from "../../src/tools/read-skill/ReadSkillTool.ts";
 import { ToolLimits } from "../../src/tools/ToolLimits.ts";
@@ -230,7 +231,12 @@ describe("read_skill", () => {
   });
 
   test("a run whose permission group does not give skills:read still offers the tool, but its call fails", async () => {
-    const paths: PermissionGrant = { group: "paths", every: false, permissions: ["repo:read", "repo:search"] };
+    const paths: PermissionGrant = {
+      group: "paths",
+      every: false,
+      permissions: [Permission.REPO_READ, Permission.REPO_SEARCH],
+    };
+
     const { read } = await tool(paths);
 
     expect(await read({ skill: "repo:x" })).toEqual({
@@ -239,7 +245,7 @@ describe("read_skill", () => {
         'read_skill failed: ReadSkillTool.skills needs the capability skills, which the permission group "paths" does not give',
     });
 
-    const given: PermissionGrant = { group: "skills", every: false, permissions: ["skills:read"] };
+    const given: PermissionGrant = { group: "skills", every: false, permissions: [Permission.SKILLS_READ] };
 
     expect(output(await (await tool(given)).read({ skill: "repo:y" })).total_lines).toBe(5);
   });

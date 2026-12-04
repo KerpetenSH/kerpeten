@@ -119,6 +119,20 @@ describe("config", () => {
 
     expect(ok(`${MODELS}skills: { paths: [${ten}] }\n`).skills.paths.length).toBe(10);
     expect(ok(`${MODELS}skills: { paths: ["${"s".repeat(512)}"] }\n`).skills.paths[0]?.length).toBe(512);
+
+    const literal = [
+      "%2e%2e/x",
+      ":(top)docs",
+      "*",
+      "-skills",
+      "--",
+      "...a/b..c",
+      ".github/skills",
+      ".gitignore",
+      "café/skills",
+    ];
+
+    expect(ok(`${MODELS}skills: { paths: ${JSON.stringify(literal)} }\n`).skills.paths).toEqual(literal);
   });
 
   test("takes the judge limits apart from the reviewer limits", () => {
@@ -303,6 +317,206 @@ describe("config", () => {
       "a skills folder that ends with /",
       `${MODELS}skills: { paths: [".kerpeten/skills/"] }\n`,
       "/skills/paths/0: must be a directory from the repository root, without a leading or trailing /",
+    ],
+    [
+      "a skills folder with a DEL character",
+      `${MODELS}skills: { paths: ["docs/\\x7fskills"] }\n`,
+      "/skills/paths/0: must not contain control characters",
+    ],
+    [
+      "a skills folder with a C1 control character",
+      `${MODELS}skills: { paths: ["docs/\\x9bskills"] }\n`,
+      "/skills/paths/0: must not contain control characters",
+    ],
+    [
+      "a skills folder with a NUL character",
+      `${MODELS}skills: { paths: ["docs\\0/skills"] }\n`,
+      "/skills/paths/0: must not contain control characters",
+    ],
+    [
+      "a skills folder with a newline",
+      `${MODELS}skills: { paths: ["docs\\n../etc"] }\n`,
+      "/skills/paths/0: must not contain control characters",
+    ],
+    [
+      "a skills folder with a carriage return",
+      `${MODELS}skills: { paths: ["docs\\r"] }\n`,
+      "/skills/paths/0: must not contain control characters",
+    ],
+    [
+      "a skills folder with a zero-width space",
+      `${MODELS}skills: { paths: ["docs/\\u200b../skills"] }\n`,
+      "/skills/paths/0: must not contain invisible characters",
+    ],
+    [
+      "a skills folder with a right-to-left override",
+      `${MODELS}skills: { paths: ["docs/\\u202eslliks"] }\n`,
+      "/skills/paths/0: must not contain invisible characters",
+    ],
+    [
+      "a skills folder that starts with a byte order mark",
+      `${MODELS}skills: { paths: ["\\ufeffdocs"] }\n`,
+      "/skills/paths/0: must not contain invisible characters",
+    ],
+    [
+      "a skills folder with a line separator",
+      `${MODELS}skills: { paths: ["docs\\u2028skills"] }\n`,
+      "/skills/paths/0: must not contain invisible characters",
+    ],
+    [
+      "a skills folder with a paragraph separator",
+      `${MODELS}skills: { paths: ["docs\\u2029skills"] }\n`,
+      "/skills/paths/0: must not contain invisible characters",
+    ],
+    [
+      "a skills folder that leaves the repository with backslashes",
+      `${MODELS}skills: { paths: ['..\\skills'] }\n`,
+      "/skills/paths/0: must not contain a backslash",
+    ],
+    [
+      "a skills folder that climbs with backslashes",
+      `${MODELS}skills: { paths: ['docs\\..\\..\\etc'] }\n`,
+      "/skills/paths/0: must not contain a backslash",
+    ],
+    [
+      "a skills folder with a full-width backslash",
+      `${MODELS}skills: { paths: ["docs\\uff3c..\\uff3cetc"] }\n`,
+      "/skills/paths/0: must not contain a backslash",
+    ],
+    [
+      "a skills folder in the home directory",
+      `${MODELS}skills: { paths: ["~/skills"] }\n`,
+      "/skills/paths/0: must not start with ~",
+    ],
+    [
+      "a skills folder in the home directory of another user",
+      `${MODELS}skills: { paths: ["~root/skills"] }\n`,
+      "/skills/paths/0: must not start with ~",
+    ],
+    [
+      "a skills folder on a drive",
+      `${MODELS}skills: { paths: ["C:/skills"] }\n`,
+      "/skills/paths/0: must not start with a drive letter",
+    ],
+    [
+      "a skills folder relative to a drive",
+      `${MODELS}skills: { paths: ["c:skills"] }\n`,
+      "/skills/paths/0: must not start with a drive letter",
+    ],
+    [
+      "a skills folder that is the root",
+      `${MODELS}skills: { paths: ["/"] }\n`,
+      "/skills/paths/0: must be a directory from the repository root",
+    ],
+    [
+      "a skills folder on a network share",
+      `${MODELS}skills: { paths: ["//server/share/skills"] }\n`,
+      "/skills/paths/0: must be a directory from the repository root",
+    ],
+    [
+      "a skills folder that is ..",
+      `${MODELS}skills: { paths: [".."] }\n`,
+      "/skills/paths/0: must be a directory from the repository root",
+    ],
+    [
+      "a skills folder that climbs three levels",
+      `${MODELS}skills: { paths: ["../../../etc"] }\n`,
+      "/skills/paths/0: must be a directory from the repository root",
+    ],
+    [
+      "a skills folder that climbs at its end",
+      `${MODELS}skills: { paths: ["docs/.."] }\n`,
+      "/skills/paths/0: must be a directory from the repository root",
+    ],
+    [
+      "a skills folder that climbs past the root in its middle",
+      `${MODELS}skills: { paths: ["a/b/../../../etc"] }\n`,
+      "/skills/paths/0: must be a directory from the repository root",
+    ],
+    [
+      "a skills folder with full-width dots",
+      `${MODELS}skills: { paths: ["\\uff0e\\uff0e/etc"] }\n`,
+      "/skills/paths/0: must be a directory from the repository root",
+    ],
+    [
+      "a skills folder with a one dot leader pair",
+      `${MODELS}skills: { paths: ["docs/\\u2024\\u2024/x"] }\n`,
+      "/skills/paths/0: must be a directory from the repository root",
+    ],
+    [
+      "a skills folder with small full stops",
+      `${MODELS}skills: { paths: ["\\ufe52\\ufe52/x"] }\n`,
+      "/skills/paths/0: must be a directory from the repository root",
+    ],
+    [
+      "a skills folder with a full-width slash",
+      `${MODELS}skills: { paths: ["\\uff0fetc/skills"] }\n`,
+      "/skills/paths/0: must be a directory from the repository root",
+    ],
+    [
+      "a skills folder of three dots",
+      `${MODELS}skills: { paths: ["..."] }\n`,
+      "/skills/paths/0: must not have a part that starts with a space or ends with a space or a dot",
+    ],
+    [
+      "a skills folder with a part of dots and a space",
+      `${MODELS}skills: { paths: ["docs/.. /x"] }\n`,
+      "/skills/paths/0: must not have a part that starts with a space",
+    ],
+    [
+      "a skills folder with a part that is a dot and a space",
+      `${MODELS}skills: { paths: [". /skills"] }\n`,
+      "/skills/paths/0: must not have a part that starts with a space",
+    ],
+    [
+      "a skills folder with a part that starts with a space",
+      `${MODELS}skills: { paths: ["docs/ ../x"] }\n`,
+      "/skills/paths/0: must not have a part that starts with a space",
+    ],
+    [
+      "a skills folder with a part that ends with a dot",
+      `${MODELS}skills: { paths: ["docs/skills."] }\n`,
+      "/skills/paths/0: must not have a part that starts with a space",
+    ],
+    [
+      "a skills folder with a part that ends with a space",
+      `${MODELS}skills: { paths: ["docs /skills"] }\n`,
+      "/skills/paths/0: must not have a part that starts with a space",
+    ],
+    [
+      "a skills folder with a part that ends with a no-break space",
+      `${MODELS}skills: { paths: ["docs/..\\u00a0"] }\n`,
+      "/skills/paths/0: must not have a part that starts with a space",
+    ],
+    [
+      "a skills folder with an ideographic space",
+      `${MODELS}skills: { paths: ["\\u3000../skills"] }\n`,
+      "/skills/paths/0: must not have a part that starts with a space",
+    ],
+    [
+      "a skills folder inside .git",
+      `${MODELS}skills: { paths: [".git/hooks"] }\n`,
+      "/skills/paths/0: must not have a .git part",
+    ],
+    [
+      "a skills folder that is .GIT",
+      `${MODELS}skills: { paths: [".GIT"] }\n`,
+      "/skills/paths/0: must not have a .git part",
+    ],
+    [
+      "a skills folder with a .Git part",
+      `${MODELS}skills: { paths: ["docs/.Git/skills"] }\n`,
+      "/skills/paths/0: must not have a .git part",
+    ],
+    [
+      "a skills folder with a full-width .git part",
+      `${MODELS}skills: { paths: ["\\uff0egit/hooks"] }\n`,
+      "/skills/paths/0: must not have a .git part",
+    ],
+    [
+      "an escaping skills folder after a good one",
+      `${MODELS}skills: { paths: ["docs/skills", "../etc"] }\n`,
+      "/skills/paths/1: must be a directory from the repository root",
     ],
     [
       "11 skills folders",
