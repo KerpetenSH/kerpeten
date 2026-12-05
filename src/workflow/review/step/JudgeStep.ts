@@ -2,6 +2,7 @@ import { Inject } from "@asenajs/ioc";
 import { type After, FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
+import { ContextWindows } from "../../../harnesses/ContextWindows.ts";
 import { JudgePool } from "../../../harnesses/judge/JudgePool.ts";
 import type { ChangeInput, ReviewerStage } from "../../../harnesses/review/types/review.ts";
 import type { CandidateStep } from "./CandidateStep.ts";
@@ -10,7 +11,7 @@ import type { CandidateStep } from "./CandidateStep.ts";
 @FlowStep({
   name: "judge",
   description:
-    "Has the judge model label every kept finding, with the input about the change that the reviewer of the finding's part got; with no kept finding no judge runs.",
+    "Has the judge model label every kept finding, with the input about the change that the reviewer of the finding's part got: in one session that gets the findings one after the other, or with max_judge_parallel above 1 each finding in a session of its own; with no kept finding no judge runs.",
 })
 export class JudgeStep extends FlowStepBase {
   @Inject(Names.NOW)
@@ -19,10 +20,15 @@ export class JudgeStep extends FlowStepBase {
   @Inject(JudgePool)
   private readonly judges!: JudgePool;
 
+  @Inject(ContextWindows)
+  private readonly windows!: ContextWindows;
+
   public async execute(state: After<typeof CandidateStep>) {
     const { config, judgeClient, log, candidates, change, plan, review } = state;
 
     if (candidates.kept.length === 0) return { judged: undefined };
+
+    const contextWindow = await this.windows.of("judge", config.models.judge, judgeClient, log);
 
     const judged = await this.judges.judge(
       {
@@ -43,6 +49,7 @@ export class JudgeStep extends FlowStepBase {
         now: this.now,
         log,
         ...(plan === undefined ? {} : { stop: () => plan.adapter.failure }),
+        contextWindow,
       },
     );
 

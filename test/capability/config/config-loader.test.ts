@@ -61,8 +61,8 @@ describe("config", () => {
     expect(config.limits).toEqual({
       max_inline_comments: 10,
       max_duration_minutes: 60,
-      max_reviewer_parallel: 4,
-      max_judge_parallel: 4,
+      max_reviewer_parallel: 1,
+      max_judge_parallel: 1,
       max_judge_duration_minutes: 60,
     });
 
@@ -247,6 +247,16 @@ describe("config", () => {
       "output tokens written with an underscore",
       MODELS.replace("model: some/model", "model: some/model, max_output_tokens: 16_000"),
       "/models/judge/max_output_tokens",
+    ],
+    [
+      "a context window under 16000 tokens",
+      MODELS.replace("model: some/model", "model: some/model, context_window: 15999"),
+      "/models/judge/context_window",
+    ],
+    [
+      "a fractional context window",
+      MODELS.replace("model: some/model", "model: some/model, context_window: 200000.5"),
+      "/models/judge/context_window",
     ],
     ["a quoted number", `${MODELS}thresholds: { inline: "60" }\n`, "/thresholds/inline"],
     ["a score above 100", `${MODELS}scoring: { impact: { broken: 101 } }\n`, "/scoring/impact/broken"],
@@ -629,13 +639,22 @@ describe("config", () => {
     }
   });
 
-  test("accepts a chatgpt model with a model id and an effort and nothing else", () => {
+  test("accepts a chatgpt model with a model id and an effort", () => {
     const config = ok(
       "models:\n  reviewer: { provider: chatgpt, model: gpt-6.1-sol, effort: high }\n  judge: { provider: chatgpt, model: m }\n",
     );
 
     expect(config.models.reviewer).toEqual({ provider: "chatgpt", model: "gpt-6.1-sol", effort: "high" });
     expect(config.models.judge).toEqual({ provider: "chatgpt", model: "m" });
+  });
+
+  test("accepts a context_window on a chatgpt model and on a model with a key", () => {
+    const config = ok(
+      "models:\n  reviewer: { provider: chatgpt, model: m, context_window: 400000 }\n  judge: { provider: openai, model: m, context_window: 16000 }\n",
+    );
+
+    expect(config.models.reviewer).toEqual({ provider: "chatgpt", model: "m", context_window: 400_000 });
+    expect(config.models.judge).toMatchObject({ provider: "openai", model: "m", context_window: 16_000 });
   });
 
   const CHATGPT = "models:\n  reviewer: { provider: chatgpt, model: m }\n  judge: { provider: openai, model: m }\n";

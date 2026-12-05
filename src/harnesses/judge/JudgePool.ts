@@ -1,15 +1,24 @@
 import { Inject, Service } from "@asenajs/ioc";
-import { HarnessPool, type PoolSkip, type PoolTask } from "@kerpetensh/harness-kit";
+import {
+  type HarnessLogger,
+  HarnessPool,
+  type PoolSkip,
+  type PoolTask,
+  RunScope,
+  UsageTally,
+} from "@kerpetensh/harness-kit";
 import { judgeLimitsSchema } from "../../capability/config/schemas/config-schema.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { deadlines, usageEntry } from "../harnesses-utils.ts";
 import type { ChangeInput, ReviewerFinding } from "../review/types/review.ts";
+import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { FindingLog } from "./FindingLog.ts";
 import { JudgeHarness } from "./JudgeHarness.ts";
 import { RecordingLlm } from "./RecordingLlm.ts";
 import type {
   FlowStepLimitReason,
   JudgeError,
+  JudgeOutcome,
   JudgeRun,
   JudgeSlot,
   JudgeStepLimits,
@@ -19,7 +28,11 @@ import type {
   JudgeStepState,
 } from "./types/judge.ts";
 
-/** A call that fails gives its finding a judge error and leaves the others alone. */
+/**
+ * Has the judge label the findings: with `parallel` 1 in one session that gets the findings one after the other, and
+ * else each finding in a session of its own, where a call that fails gives its finding a judge error and leaves the
+ * others alone.
+ */
 @Service("kerpeten:judge-pool")
 export class JudgePool {
   private static readonly FLOW_STEP_LIMITS: ReadonlySet<string> = new Set(["time_budget"]);
@@ -45,16 +58,21 @@ export class JudgePool {
       toolCalls: 0,
     };
 
+    const sessions = limits.parallel === 1 ? 1 : request.findings.length;
+
     log.info("judge stage started", {
       findings: request.findings.length,
-      parallel: Math.min(limits.parallel, request.findings.length),
+      sessions,
+      parallel: Math.min(limits.parallel, sessions),
     });
+
+    if (limits.parallel === 1) return this.inOneSession(state);
 
     const pool = new HarnessPool<ReviewerFinding, JudgeSlot>(
       {
         run: (finding, task) => this.judgeOne(state, finding, task),
         failed: (finding, error, task) => this.failed(state, finding, error, task),
-        skipped: (finding, why, task) => this.skipped(state, finding, why, task),
+        skipped: (finding, why, task) => this.skipped(state, finding, why, task.index),
       },
       {
         parallel: limits.parallel,
@@ -86,6 +104,117 @@ export class JudgePool {
     };
   }
 
+  /** One session gets every finding, one after the other. A session that throws gives every finding a judge error. */
+  private async inOneSession(state: JudgeStepState): Promise<JudgeStepResult> {
+    const { request, options } = state;
+    const { llm, log } = options;
+    const recorder = new RecordingLlm(llm);
+    const usage = new UsageTally();
+    const stopped = options.stop?.();
+
+    if (stopped !== undefined) return this.notStarted(state, { kind: "stopped", error: stopped });
+
+    if (options.now() >= state.window.stepDeadline) return this.notStarted(state, { kind: "deadline" });
+
+    let outcomes: readonly JudgeOutcome[];
+    let toolCalls: number;
+    let partialReason: FlowStepLimitReason | undefined;
+    let compactions = 0;
+
+    try {
+      const run = await this.harness.judgeAll(
+        {
+          items: request.findings.map((finding, index) => ({ finding, change: request.changes[index] as ChangeInput })),
+          commentLanguage: request.commentLanguage,
+          promptVersion: request.promptVersion,
+        },
+        this.sessionOptions(state, recorder, request.findings.length === 1 ? new FindingLog(log, 1) : log),
+      );
+
+      for (const [index, item] of run.items.entries()) {
+        this.logOutcome(new FindingLog(log, index + 1), request.findings[index] as ReviewerFinding, item.outcome);
+      }
+
+      outcomes = run.items.map((item) => item.outcome);
+      toolCalls = run.toolCalls;
+      compactions = run.compactions;
+
+      partialReason = run.items
+        .map((item) =>
+          "judgeError" in item.outcome
+            ? (this.flowStepLimit(item.outcome.judgeError.reason) ?? this.flowStepLimit(item.partialReason))
+            : undefined,
+        )
+        .find((limit) => limit !== undefined);
+    } catch (error) {
+      RunScope.find()?.throwFailure();
+
+      const message = errorMessage(error);
+
+      log.warn("judge session failed", { error: message });
+
+      outcomes = request.findings.map(() => ({ judgeError: { reason: "harness_error", message } }));
+      toolCalls = recorder.started?.toolCalls ?? 0;
+    }
+
+    usage.add(recorder.started?.usage.calls ?? []);
+
+    const totals = usage.totals;
+
+    log.info("judge stage ended", {
+      judged: outcomes.filter((outcome) => "labels" in outcome).length,
+      errors: outcomes.filter((outcome) => "judgeError" in outcome).length,
+      input_tokens: totals.inputTokens,
+      compactions,
+      partial: partialReason,
+    });
+
+    return {
+      outcomes,
+      usage: usageEntry("judge", llm.provider, llm.model, totals),
+      toolCalls,
+      unknownUsageCalls: totals.unknownCounts,
+      partialReason,
+    };
+  }
+
+  /** The one session did not start, for the stop probe gave an error or the time was up: no finding is judged. */
+  private notStarted(state: JudgeStepState, why: PoolSkip): JudgeStepResult {
+    const { request, options } = state;
+    const slots = request.findings.map((finding, index) => this.skipped(state, finding, why, index));
+
+    return {
+      outcomes: slots.map((slot) => slot.outcome),
+      usage: usageEntry("judge", options.llm.provider, options.llm.model, new UsageTally().totals),
+      toolCalls: 0,
+      unknownUsageCalls: 0,
+      partialReason: slots.find((slot) => slot.limit !== undefined)?.limit,
+    };
+  }
+
+  private sessionOptions(state: JudgeStepState, llm: RecordingLlm, log: HarnessLogger): RoleHarnessOptions {
+    const { limits, now } = state.options;
+
+    return {
+      llm,
+      limits: { ...(limits.maxToolCalls === undefined ? {} : { maxToolCalls: limits.maxToolCalls }), ...state.window },
+      now,
+      log,
+      ...(state.options.nonce === undefined ? {} : { nonce: state.options.nonce }),
+      ...(state.options.contextWindow === undefined ? {} : { contextWindow: state.options.contextWindow }),
+    };
+  }
+
+  private logOutcome(log: FindingLog, finding: ReviewerFinding, outcome: JudgeOutcome, ms?: number): void {
+    if ("labels" in outcome) {
+      const { verdict, impact, trigger, origin } = outcome.labels;
+
+      log.info("finding judged", { file: finding.file, verdict, impact, trigger, origin, ms });
+    } else {
+      log.info("finding not judged", { file: finding.file, reason: outcome.judgeError.reason, ms });
+    }
+  }
+
   private findingLog(state: JudgeStepState, task: PoolTask): FindingLog {
     return new FindingLog(state.options.log, task.index + 1);
   }
@@ -101,15 +230,8 @@ export class JudgePool {
 
     try {
       const slot = await this.call(state, finding, task.index, recorder, log);
-      const ms = options.now() - start;
 
-      if ("labels" in slot.outcome) {
-        const { verdict, impact, trigger, origin } = slot.outcome.labels;
-
-        log.info("finding judged", { file: finding.file, verdict, impact, trigger, origin, ms });
-      } else {
-        log.info("finding not judged", { file: finding.file, reason: slot.outcome.judgeError.reason, ms });
-      }
+      this.logOutcome(log, finding, slot.outcome, options.now() - start);
 
       return slot;
     } finally {
@@ -125,7 +247,7 @@ export class JudgePool {
     log: FindingLog,
   ): Promise<JudgeSlot> {
     const { request, options } = state;
-    const { limits, now } = options;
+    const { limits } = options;
 
     let run: JudgeRun;
 
@@ -137,16 +259,7 @@ export class JudgePool {
           commentLanguage: request.commentLanguage,
           promptVersion: request.promptVersion,
         },
-        {
-          llm: recorder,
-          limits: {
-            ...(limits.maxToolCalls === undefined ? {} : { maxToolCalls: limits.maxToolCalls }),
-            ...state.window,
-          },
-          now,
-          log,
-          ...(options.nonce === undefined ? {} : { nonce: options.nonce }),
-        },
+        this.sessionOptions(state, recorder, log),
       );
     } catch (error) {
       state.toolCalls += Math.min(recorder.started?.toolCalls ?? 0, limits.maxToolCalls ?? Number.POSITIVE_INFINITY);
@@ -171,8 +284,8 @@ export class JudgePool {
     return { outcome: { judgeError: { reason: "harness_error", message: errorMessage(error) } }, limit: undefined };
   }
 
-  private skipped(state: JudgeStepState, finding: ReviewerFinding, why: PoolSkip, task: PoolTask): JudgeSlot {
-    const log = this.findingLog(state, task);
+  private skipped(state: JudgeStepState, finding: ReviewerFinding, why: PoolSkip, index: number): JudgeSlot {
+    const log = new FindingLog(state.options.log, index + 1);
 
     if (why.kind === "stopped") {
       const message = `the judge stopped before this finding: ${errorMessage(why.error)}`;

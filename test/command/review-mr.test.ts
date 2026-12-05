@@ -213,7 +213,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v12`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v13`,
       "scope: full",
     ]);
 
@@ -687,7 +687,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
     const options = {
       script: savedFindings(findings),
-      judgeScript: answers.flatMap((answer) => submittedVerdict(answer)),
+      judgeScript: answers.flatMap((answer, index) => submittedVerdict(answer, index + 1)),
     };
 
     const pull = { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) } };
@@ -771,7 +771,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) } },
       {
         script: savedFindings([finding, onLock]),
-        judgeScript: [...JUDGED_HIGH, ...JUDGED_HIGH],
+        judgeScript: [...JUDGED_HIGH, ...submittedVerdict({ ...labels, impact: "broken_core" }, 2)],
       },
     );
 
@@ -1071,7 +1071,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), gitlab gitlab.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v12`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v13`,
       "scope: full",
     ]);
 
@@ -1835,7 +1835,7 @@ describe("kerpeten review in CI without --mr", () => {
 
       expect(result.out.split("\n").slice(0, 3)).toEqual([
         "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default, number from GITHUB_EVENT_PATH",
-        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v12`,
+        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v13`,
         "scope: full",
       ]);
 

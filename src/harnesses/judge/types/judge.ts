@@ -1,6 +1,6 @@
 import type { HarnessLogger, PartialReason } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
-import type { ChangeInput, ReviewerFinding } from "../../review/types/review.ts";
+import type { ChangeHead, ChangeInput, ChangeSplit, ReviewerFinding } from "../../review/types/review.ts";
 import type { Deadlines, ProviderLlm, UsageEntry } from "../../types/harnesses.ts";
 import type { judgeOutput } from "../schemas/judge-output-schema.ts";
 
@@ -13,6 +13,37 @@ export interface JudgeRequest {
   readonly commentLanguage: string;
   readonly promptVersion: string;
 }
+
+/** What one judge session gets: findings to label one after the other, each with the input about its part. */
+export interface JudgeSessionRequest {
+  readonly items: readonly JudgeItem[];
+  readonly commentLanguage: string;
+  readonly promptVersion: string;
+}
+
+export interface JudgeItem {
+  readonly finding: ReviewerFinding;
+  readonly change: ChangeInput;
+}
+
+/**
+ * One finding to label. `key` is the notebook key of its labels; `diffShowsFile` says whether the diff of its part
+ * changes its file.
+ */
+export interface JudgeFindingMessage {
+  readonly kind: "finding";
+  readonly finding: ReviewerFinding;
+  readonly key: string;
+  readonly number: number;
+  readonly count: number;
+  readonly diffShowsFile: boolean;
+}
+
+/** One message of a judge session: the change, the diff of one part of it, or one finding to label. */
+export type JudgeMessage =
+  | { readonly kind: "change"; readonly change: ChangeHead; readonly split: ChangeSplit; readonly findings: number }
+  | { readonly kind: "diff"; readonly change: ChangeInput; readonly split: ChangeSplit }
+  | JudgeFindingMessage;
 
 export type JudgeErrorReason = PartialReason | "invalid_input" | "harness_error";
 
@@ -42,12 +73,29 @@ export interface JudgeFailure {
 
 export type JudgeRun = JudgeRunCounts & (JudgeLabels | JudgeFailure);
 
+/** What became of one finding of a session; `toolCalls` are those counted while the finding was open. */
+export interface JudgedItem {
+  readonly outcome: JudgeOutcome;
+  readonly partialReason: PartialReason | undefined;
+  readonly toolCalls: number;
+}
+
+/** `items` has an entry for each finding of the request, in its order. */
+export interface JudgeSessionRun extends JudgeRunCounts {
+  readonly compactions: number;
+  readonly items: readonly JudgedItem[];
+}
+
 export interface JudgeContextSpec {
   readonly MAX_TEXT_CHARS: number;
   readonly MAX_EVIDENCE_ITEMS: number;
   readonly MAX_LINE_CHARS: number;
 }
 
+/**
+ * With `parallel` 1 one session labels every finding, one after the other; with a higher number each finding has a
+ * session of its own. `maxToolCalls` holds for each finding.
+ */
 export interface JudgeStepLimits {
   readonly parallel: number;
   readonly maxToolCalls?: number;
@@ -61,6 +109,8 @@ export interface JudgeStepOptions {
   readonly log: HarnessLogger;
   readonly nonce?: string;
   readonly stop?: () => Error | undefined;
+  /** The size of the model's context window in tokens; with it a session that comes close to it is compacted. */
+  readonly contextWindow?: number;
 }
 
 export interface JudgeStepRequest {

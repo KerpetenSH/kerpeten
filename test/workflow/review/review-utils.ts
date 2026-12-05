@@ -150,6 +150,7 @@ export function reviewerRun(findings: readonly ReviewerFinding[]): ReviewerStage
     ],
     inputs: [reviewerInput],
     notReviewed: [],
+    compactions: 0,
   };
 }
 

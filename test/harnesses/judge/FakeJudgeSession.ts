@@ -3,6 +3,7 @@ import type {
   ClosingAnswer,
   FinalizeOutcome,
   LlmSession,
+  SummaryOutcome,
   ToolPhaseHooks,
   ToolPhaseOutcome,
 } from "@kerpetensh/harness-kit";
@@ -13,16 +14,40 @@ import type { FakeJudgeLlm } from "./FakeJudgeLlm.ts";
 export class FakeJudgeSession implements LlmSession {
   public static readonly SUBMIT = "write_note";
 
-  private readonly llm: FakeJudgeLlm;
-  private readonly answer: FakeJudgeAnswer;
+  private static readonly KEY = /under the key "([^"]+)"/;
 
-  public constructor(llm: FakeJudgeLlm, answer: FakeJudgeAnswer) {
+  private readonly llm: FakeJudgeLlm;
+  private readonly index: number;
+  private latest: string;
+  private answer: FakeJudgeAnswer = { name: "" };
+
+  public constructor(llm: FakeJudgeLlm, index: number, context: string) {
     this.llm = llm;
-    this.answer = answer;
+    this.index = index;
+    this.latest = context;
+  }
+
+  /** A message is added to the session's input, and the answer to a finding is the one for its message. */
+  public send(message: string): void {
+    this.latest = message;
+    this.llm.contexts[this.index] = `${this.llm.contexts[this.index]}\n${message}`;
+  }
+
+  /** After a compaction the next answer is the one for the finding that the kept messages name last. */
+  public restart(messages: readonly string[]): void {
+    this.llm.restarts.push(messages);
+    this.latest = messages.findLast((message) => FakeJudgeSession.KEY.test(message)) ?? this.latest;
+  }
+
+  public async summarize(): Promise<SummaryOutcome> {
+    return { ok: true, summary: "what the session did so far", usage: FakeJudgeSession.usage(10) };
   }
 
   public async runTools(hooks: ToolPhaseHooks): Promise<ToolPhaseOutcome> {
+    this.answer = this.llm.answerTo(this.latest);
+
     const { name } = this.answer;
+    const key = FakeJudgeSession.KEY.exec(this.latest)?.[1] ?? "verdict";
 
     this.llm.enter(name);
 
@@ -51,7 +76,7 @@ export class FakeJudgeSession implements LlmSession {
           await hooks.runTool({
             id: `${name}-verdict`,
             name: FakeJudgeSession.SUBMIT,
-            input: { key: "verdict", value: labels },
+            input: { key: this.answer.key ?? key, value: labels },
           });
         }
 

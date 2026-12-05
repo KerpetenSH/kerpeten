@@ -4,6 +4,7 @@ import {
   type FinalizeOutcome,
   type LlmSession,
   type LlmToolResult,
+  type SummaryOutcome,
   type ToolPhaseHooks,
   type ToolPhaseOutcome,
   UsageTally,
@@ -60,6 +61,22 @@ export class RecordingSession implements LlmSession {
     );
   }
 
+  public send(message: string): void {
+    this.forwarded("send")(message);
+  }
+
+  public restart(messages: readonly string[]): void {
+    this.forwarded("restart")(messages);
+  }
+
+  public async summarize(request: string, signal: AbortSignal): Promise<SummaryOutcome> {
+    const outcome = await this.forwarded("summarize")(request, signal);
+
+    this.record([outcome.usage]);
+
+    return outcome;
+  }
+
   public async closingAnswer<T>(output: z.ZodType<T>): Promise<ClosingAnswer<T> | undefined> {
     return this.inner.closingAnswer(output);
   }
@@ -70,6 +87,16 @@ export class RecordingSession implements LlmSession {
     this.record(outcome.usage);
 
     return outcome;
+  }
+
+  private forwarded<Method extends "send" | "restart" | "summarize">(method: Method): Required<LlmSession>[Method] {
+    const forward = this.inner[method];
+
+    if (forward === undefined) {
+      throw new Error(`the model session has no ${method}, so it cannot take its work message by message`);
+    }
+
+    return forward.bind(this.inner) as Required<LlmSession>[Method];
   }
 
   private record(calls: readonly CallUsage[]): void {

@@ -11,7 +11,14 @@ export type RunProvider = Model["provider"] | "chatgpt";
 
 export type UsageEntry = Readonly<Omit<Usage, "provider"> & { readonly provider: RunProvider }>;
 
-export type ProviderLlm = LlmAdapter & { readonly provider: RunProvider };
+/**
+ * `contextWindow` asks the provider for the size of the model's context window in tokens, and gives `undefined` when
+ * the provider does not say it. A client without it knows no size.
+ */
+export type ProviderLlm = LlmAdapter & {
+  readonly provider: RunProvider;
+  readonly contextWindow?: (signal: AbortSignal) => Promise<number | undefined>;
+};
 
 export interface Deadlines {
   readonly stepDeadline: number;

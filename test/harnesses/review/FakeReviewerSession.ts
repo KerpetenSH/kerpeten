@@ -3,6 +3,7 @@ import type {
   ClosingAnswer,
   FinalizeOutcome,
   LlmSession,
+  SummaryOutcome,
   ToolPhaseHooks,
   ToolPhaseOutcome,
 } from "@kerpetensh/harness-kit";
@@ -12,17 +13,39 @@ import type { FakeReviewerLlm } from "./FakeReviewerLlm.ts";
 
 export class FakeReviewerSession implements LlmSession {
   public static readonly CLOSING_INPUT_TOKENS = 50;
+  public static readonly PART = /This is part \d+ of \d+/;
 
   private readonly llm: FakeReviewerLlm;
-  private readonly answer: FakeReviewerAnswer;
+  private readonly index: number;
+  private latest: string;
+  private written = 0;
+  private answer: FakeReviewerAnswer = {};
 
-  public constructor(llm: FakeReviewerLlm, answer: FakeReviewerAnswer) {
+  public constructor(llm: FakeReviewerLlm, index: number, context: string) {
     this.llm = llm;
-    this.answer = answer;
+    this.index = index;
+    this.latest = context;
+  }
+
+  /** A message is added to the session's input, and the answer to it is the one for that message. */
+  public send(message: string): void {
+    this.latest = message;
+    this.llm.contexts[this.index] = `${this.llm.contexts[this.index]}\n${message}`;
+  }
+
+  /** After a compaction the next answer is the one for the part that the kept messages name last. */
+  public restart(messages: readonly string[]): void {
+    this.llm.restarts.push(messages);
+    this.latest = messages.findLast((message) => FakeReviewerSession.PART.test(message)) ?? this.latest;
+  }
+
+  public async summarize(): Promise<SummaryOutcome> {
+    return { ok: true, summary: "what the session did so far", usage: FakeReviewerSession.usage(10) };
   }
 
   public async runTools(hooks: ToolPhaseHooks): Promise<ToolPhaseOutcome> {
     this.llm.enter();
+    this.answer = this.llm.answerTo(this.llm.contexts[this.index] ?? "", this.latest);
 
     try {
       if (this.answer.delayMs !== undefined) await Bun.sleep(this.answer.delayMs);
@@ -37,11 +60,11 @@ export class FakeReviewerSession implements LlmSession {
         this.llm.toolOutputs.push(result.output);
       }
 
-      for (const [index, finding] of (this.answer.findings ?? []).entries()) {
+      for (const finding of this.answer.findings ?? []) {
         await hooks.runTool({
-          id: `note-${index}`,
+          id: `note-${this.written}`,
           name: "write_note",
-          input: { key: `finding-${index + 1}`, value: finding },
+          input: { key: `finding-${++this.written}`, value: finding },
         });
       }
 

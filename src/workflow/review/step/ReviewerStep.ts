@@ -2,19 +2,21 @@ import { Inject } from "@asenajs/ioc";
 import { type After, contextSpec, FlowStep, FlowStepBase, HarnessWiring, Use } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
+import { ContextWindows } from "../../../harnesses/ContextWindows.ts";
 import { ReviewerContext } from "../../../harnesses/review/ReviewerContext.ts";
 import { ReviewerHarness } from "../../../harnesses/review/ReviewerHarness.ts";
 import { ReviewerPool } from "../../../harnesses/review/ReviewerPool.ts";
 import { RuleFiles } from "../../../harnesses/review/RuleFiles.ts";
 import { ChangeGrouper } from "../../../layer/change/ChangeGrouper.ts";
 import { ChangeGroupLimits } from "../../../layer/change/ChangeGroupLimits.ts";
+import { SessionDiffLimits } from "../../../layer/change/SessionDiffLimits.ts";
 import type { SkillStep } from "./SkillStep.ts";
 
 /** A `REVIEW.md` longer than the reviewer's input stops the review; it is never cut. */
 @FlowStep({
   name: "reviewer",
   description:
-    "Reads the project's rule files, splits the reviewed part of the change, the whole change or the commits after the last reviewed one, into groups of files and runs the reviewer model on each group in a session of its own, with the tools of the permission group, within the time counted from the start of the review.",
+    "Reads the project's rule files, splits the reviewed part of the change, the whole change or the commits after the last reviewed one, into groups of files that fit the context window of the reviewer model, and runs the reviewer model on them with the tools of the permission group, within the time counted from the start of the review: in one session that gets the groups one after the other, or with max_reviewer_parallel above 1 each group in a session of its own.",
 })
 export class ReviewerStep extends FlowStepBase {
   @Inject(Names.NOW)
@@ -25,6 +27,9 @@ export class ReviewerStep extends FlowStepBase {
 
   @Inject(ChangeGrouper)
   private readonly grouper!: ChangeGrouper;
+
+  @Inject(ContextWindows)
+  private readonly windows!: ContextWindows;
 
   @Use(RuleFiles)
   private readonly ruleFiles!: RuleFiles;
@@ -53,13 +58,16 @@ export class ReviewerStep extends FlowStepBase {
       });
     }
 
-    const groups = this.grouper.group(
-      { files: reviewed.files, patch: reviewed.patch },
-      {
-        budgetChars: ChangeGroupLimits.BUDGET_CHARS,
-        limitChars: contextSpec(ReviewerContext).MAX_PATCH_CHARS,
-      },
-    );
+    const contextWindow = await this.windows.of("reviewer", config.models.reviewer, reviewerClient, log);
+    const fits = new SessionDiffLimits(contextWindow, contextSpec(ReviewerContext).MAX_PATCH_CHARS);
+    const oneSession = config.limits.max_reviewer_parallel === 1;
+
+    const limits = {
+      budgetChars: oneSession ? fits.budgetChars : Math.min(ChangeGroupLimits.BUDGET_CHARS, fits.budgetChars),
+      limitChars: fits.limitChars,
+    };
+
+    const groups = this.grouper.group({ files: reviewed.files, patch: reviewed.patch }, limits);
 
     const review = await this.reviewers.review(
       {
@@ -79,6 +87,7 @@ export class ReviewerStep extends FlowStepBase {
           promptVersion: change.promptVersion,
         },
         groups,
+        patchLimit: limits.limitChars,
       },
       {
         llm: reviewerClient,
@@ -91,6 +100,7 @@ export class ReviewerStep extends FlowStepBase {
         now: this.now,
         log,
         ...(plan === undefined ? {} : { stop: () => plan.adapter.failure }),
+        contextWindow,
       },
     );
 
@@ -100,6 +110,7 @@ export class ReviewerStep extends FlowStepBase {
       findings: review.findings.length,
       steps: review.steps,
       tool_calls: review.toolCalls,
+      compactions: review.compactions,
       ms: this.now() - change.start,
       partial: review.partialReason,
       not_reviewed: review.notReviewed.length === 0 ? undefined : review.notReviewed.length,

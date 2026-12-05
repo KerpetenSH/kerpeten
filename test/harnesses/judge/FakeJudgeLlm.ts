@@ -8,6 +8,7 @@ export class FakeJudgeLlm implements ProviderLlm {
   public readonly model: string;
   public readonly events: string[] = [];
   public readonly contexts: string[] = [];
+  public readonly restarts: (readonly string[])[] = [];
   public readonly toolOutputs: unknown[] = [];
   public maxRunning = 0;
   private readonly answer: (context: string) => FakeJudgeAnswer;
@@ -27,10 +28,16 @@ export class FakeJudgeLlm implements ProviderLlm {
     return /^title: (.*)$/m.exec(context)?.[1] ?? "";
   }
 
+  /** `contexts` holds, for each session, its context and every message it was sent after it. */
   public start(input: SessionInput): LlmSession {
     this.contexts.push(input.context);
 
-    return new FakeJudgeSession(this, this.answer(input.context));
+    return new FakeJudgeSession(this, this.contexts.length - 1, input.context);
+  }
+
+  /** The answer to the finding that `message` gives. */
+  public answerTo(message: string): FakeJudgeAnswer {
+    return this.answer(message);
   }
 
   public enter(name: string): void {

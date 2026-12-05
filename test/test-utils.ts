@@ -70,12 +70,13 @@ export function savedFindings(findings: readonly unknown[]): Scripted[] {
   return [{ toolCalls: findings.map((finding) => saveFinding(finding)) }, closing];
 }
 
-export function submitVerdict(labels: unknown): ScriptedCall {
-  return { name: "write_note", input: { key: "verdict", value: labels } };
+/** `finding` is the place of the finding among those of the judge session, counted from 1. */
+export function submitVerdict(labels: unknown, finding = 1): ScriptedCall {
+  return { name: "write_note", input: { key: `finding-${finding}`, value: labels } };
 }
 
-export function submittedVerdict(labels: unknown): Scripted[] {
-  return [{ toolCalls: [submitVerdict(labels)] }];
+export function submittedVerdict(labels: unknown, finding = 1): Scripted[] {
+  return [{ toolCalls: [submitVerdict(labels, finding)] }];
 }
 
 export function limits(

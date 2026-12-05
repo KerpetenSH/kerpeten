@@ -69,6 +69,9 @@ const modelId = z
   .regex(/^\S+$/u)
   .refine((text) => noControlCharacters(text), CONTROL_MESSAGE);
 
+/** The size of a model's context window in tokens, for a model whose provider does not say it or says it wrong. */
+const contextWindow = z.int().min(16_000).max(10_000_000).optional();
+
 const keyModel = z.strictObject({
   provider: z.enum(PROVIDERS),
   model: modelId,
@@ -80,12 +83,14 @@ const keyModel = z.strictObject({
     .refine((name) => !RESERVED_KEY_ENV.test(name), "must not name a CI, platform, runner or Kerpeten variable")
     .optional(),
   max_output_tokens: z.int().min(1).max(1_000_000).optional(),
+  context_window: contextWindow,
   effort: z.enum(EFFORTS).optional(),
 });
 
 const chatgptModel = z.strictObject({
   provider: z.literal("chatgpt"),
   model: modelId,
+  context_window: contextWindow,
   effort: z.enum(CHATGPT_EFFORTS).optional(),
 });
 
@@ -136,15 +141,19 @@ export const thresholdsSchema = z
 
 export const scoringConfigSchema = z.strictObject({ scoring: scoringSchema, thresholds: thresholdsSchema });
 
+/**
+ * With `max_reviewer_parallel` 1 one session reviews the whole change, part by part, and with a higher number each
+ * part gets a session of its own. `max_judge_parallel` does the same for the findings.
+ */
 export const reviewerLimitsSchema = z.strictObject({
   max_tool_calls: z.int().min(1).max(1000).optional(),
   max_duration_minutes: z.int().min(1).max(360).default(60),
-  max_reviewer_parallel: z.int().min(1).max(16).default(4),
+  max_reviewer_parallel: z.int().min(1).max(16).default(1),
 });
 
 export const judgeLimitsSchema = z.strictObject({
   max_judge_tool_calls: z.int().min(1).max(1000).optional(),
-  max_judge_parallel: z.int().min(1).max(16).default(4),
+  max_judge_parallel: z.int().min(1).max(16).default(1),
   max_judge_duration_minutes: z.int().min(1).max(360).default(60),
 });
 

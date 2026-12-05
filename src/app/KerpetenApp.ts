@@ -26,6 +26,7 @@ import { RepoSkillSource } from "../capability/skills/RepoSkillSource.ts";
 import { Skills } from "../capability/skills/Skills.ts";
 import { AnswerReader } from "../capability/stdin/AnswerReader.ts";
 import { Cli } from "../cli/Cli.ts";
+import { ContextWindows } from "../harnesses/ContextWindows.ts";
 import { Harnesses } from "../harnesses/Harnesses.ts";
 import { JudgePool } from "../harnesses/judge/JudgePool.ts";
 import { Prompts } from "../harnesses/Prompts.ts";
@@ -122,6 +123,7 @@ export class KerpetenApp {
     Prompts,
     JudgePool,
     ReviewerPool,
+    ContextWindows,
     DuplicateFindings,
     ReviewSetup,
     ModelKeys,

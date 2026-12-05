@@ -1,5 +1,6 @@
 import { Inject } from "@asenajs/ioc";
 import {
+  contextSpec,
   Harness,
   HarnessBase,
   type HarnessRun,
@@ -16,95 +17,171 @@ import { ReadFileTool } from "../../tools/read-file/ReadFileTool.ts";
 import { ReadSkillTool } from "../../tools/read-skill/ReadSkillTool.ts";
 import { usageEntry } from "../harnesses-utils.ts";
 import { Prompts } from "../Prompts.ts";
+import { ReviewerContext } from "../review/ReviewerContext.ts";
 import { reviewerFinding } from "../review/schemas/reviewer-output-schema.ts";
+import type { ChangeSplit, ReviewerFinding } from "../review/types/review.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { JudgeContext } from "./JudgeContext.ts";
 import { JudgeInputError } from "./JudgeInputError.ts";
+import { patchChangesFile } from "./judge-utils.ts";
 import { judgeOutput } from "./schemas/judge-output-schema.ts";
-import type { JudgeError, JudgeOutput, JudgeRequest, JudgeRun, JudgeRunCounts } from "./types/judge.ts";
+import type {
+  JudgedItem,
+  JudgeError,
+  JudgeItem,
+  JudgeMessage,
+  JudgeOutput,
+  JudgeRequest,
+  JudgeRun,
+  JudgeSessionRequest,
+  JudgeSessionRun,
+} from "./types/judge.ts";
 
 @Harness({
   name: "judge",
   tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool, ReadSkillTool],
   permissions: [Permission.REPO_READ, Permission.REPO_SEARCH, Permission.SKILLS_READ],
 })
-export class JudgeHarness extends HarnessBase<JudgeRequest, never, RoleHarnessOptions> {
+export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {
     tool_call_budget: "not run: the tool call budget is used up; decide with what you have",
     time_budget: "not run: the time budget is used up; decide with what you have",
     model_error: "not run: the judgement is ending; decide with what you have",
   };
 
+  private static readonly NO_VERDICT = "the judge ended without a verdict in its notebook";
+
   protected override readonly skippedToolCall = JudgeHarness.SKIPPED_CALL_NOTICES;
 
   @Inject(Prompts)
   private readonly prompts!: Prompts;
 
-  protected instructions(request: JudgeRequest): string {
+  protected instructions(request: JudgeSessionRequest): string {
     return this.prompts.render("judge", request.promptVersion, { comment_language: request.commentLanguage });
   }
 
-  protected context(request: JudgeRequest, options: RoleHarnessOptions): string {
-    let context: JudgeContext;
+  protected context(request: JudgeSessionRequest, options: RoleHarnessOptions): string {
+    const [first] = request.items;
 
-    try {
-      context = new JudgeContext(request, options.nonce ?? crypto.randomUUID());
-    } catch (error) {
-      throw new JudgeInputError(errorMessage(error), { cause: error });
-    }
+    if (first === undefined) throw new JudgeInputError("a judge session got no finding");
 
-    for (const note of context.notes) options.log.warn("judge input shortened", { file: request.finding.file, note });
-
-    return context.text;
+    return this.message(
+      { kind: "change", change: first.change, split: this.split(request), findings: request.items.length },
+      options,
+      first.finding,
+    );
   }
 
   /** A run that ends without a verdict gives a judge error; labels written before a budget ran out are kept. */
   public async judge(request: JudgeRequest, options: RoleHarnessOptions): Promise<JudgeRun> {
+    const { finding, change, ...rest } = request;
+
+    const {
+      items,
+      compactions: _compactions,
+      ...counts
+    } = await this.judgeAll({ ...rest, items: [{ finding, change }] }, options);
+
+    const [item] = items;
+
+    if (item === undefined) throw new Error("the judge session gave no entry for its finding");
+
+    if ("labels" in item.outcome) return { ...counts, completed: true, labels: item.outcome.labels };
+
+    return {
+      ...counts,
+      partialReason: item.partialReason ?? counts.partialReason,
+      completed: false,
+      judgeError: item.outcome.judgeError,
+    };
+  }
+
+  /**
+   * Labels the findings in one session, each given when the one before it has its labels. A finding the session never
+   * reached or left without labels gets a judge error; labels written before a budget ran out are kept.
+   */
+  public async judgeAll(request: JudgeSessionRequest, options: RoleHarnessOptions): Promise<JudgeSessionRun> {
     this.prompts.template("judge", request.promptVersion);
 
-    const checked = reviewerFinding.safeParse(request.finding);
+    const invalid = new Map<number, JudgeError>();
 
-    if (!checked.success) {
-      return this.failed(request, options, undefined, { reason: "invalid_input", message: checked.error.message });
+    for (const [index, item] of request.items.entries()) {
+      const checked = reviewerFinding.safeParse(item.finding);
+
+      if (!checked.success) invalid.set(index, { reason: "invalid_input", message: checked.error.message });
     }
+
+    const order = request.items
+      .map((item, index) => ({ item, index }))
+      .filter((entry) => !invalid.has(entry.index))
+      .sort((one, other) => (one.item.change.part?.number ?? 0) - (other.item.change.part?.number ?? 0));
+
+    if (order.length === 0) return this.unjudged(request, options, (index) => invalid.get(index));
+
+    const session = { ...options, nonce: options.nonce ?? crypto.randomUUID() };
+    const asked = { ...request, items: order.map((entry) => entry.item) };
+    const keys = order.map((_entry, position) => `finding-${position + 1}`);
 
     const notes = new Notebook({
       entry: judgeOutput,
-      holds: "your labels for the finding, with the fields the instructions describe",
-      capacity: 1,
+      holds: "your labels for one finding, with the fields the instructions describe",
     });
 
     let result: HarnessRun<JudgeOutput[]>;
 
     try {
-      result = await this.runWithNotes(request, options, notes);
+      const assignments = this.assignments(
+        asked,
+        keys,
+        order.map((entry) => entry.index + 1),
+        session,
+      );
+
+      result = await this.runWithNotes(asked, { ...session, assignments }, notes);
     } catch (error) {
       if (!(error instanceof JudgeInputError)) throw error;
 
-      return this.failed(request, options, undefined, { reason: "harness_error", message: error.message });
-    }
-
-    const counts = this.counts(request, options, result);
-    const [labels] = result.value ?? [];
-
-    if (labels === undefined) {
-      const reason = result.partialReason ?? "model_error";
-
-      return this.failed(
+      return this.unjudged(
         request,
         options,
-        { ...counts, partialReason: reason },
-        { reason, message: result.error ?? "the judge ended without a verdict in its notebook" },
+        (index) => invalid.get(index) ?? { reason: "harness_error", message: error.message },
       );
     }
 
-    return { ...counts, completed: true, labels };
-  }
-
-  private counts(request: JudgeRequest, options: RoleHarnessOptions, result: HarnessRun<unknown>): JudgeRunCounts {
     if (result.totals.unknownCounts > 0) {
       options.log.warn("model usage without token counts", { calls: result.totals.unknownCounts });
     }
+
+    const items: JudgedItem[] = request.items.map((item, index) => {
+      const position = order.findIndex((entry) => entry.index === index);
+      const given = result.assignments[position];
+      const error = invalid.get(index);
+
+      if (error !== undefined) return this.missed(item, options, error, undefined, 0);
+
+      const labels = this.labels(notes, keys, position, given?.keys ?? []);
+
+      if (labels !== undefined) {
+        return { outcome: { labels }, partialReason: given?.partialReason, toolCalls: given?.toolCalls ?? 0 };
+      }
+
+      if (given === undefined) {
+        const reason = result.partialReason ?? "model_error";
+
+        const message =
+          reason === "time_budget"
+            ? "the judge time budget was used up before this finding"
+            : `the judge stopped before this finding: ${result.error ?? "the session ended"}`;
+
+        return this.missed(item, options, { reason, message }, reason, 0);
+      }
+
+      const reason = given.partialReason ?? "model_error";
+      const ending = given.partialReason !== undefined && given.partialReason === result.partialReason;
+      const message = (ending ? result.error : undefined) ?? JudgeHarness.NO_VERDICT;
+
+      return this.missed(item, options, { reason, message }, reason, given.toolCalls);
+    });
 
     return {
       partialReason: result.partialReason,
@@ -113,32 +190,122 @@ export class JudgeHarness extends HarnessBase<JudgeRequest, never, RoleHarnessOp
       toolCalls: result.toolCalls,
       steps: result.steps,
       promptVersion: request.promptVersion,
+      compactions: result.compactions,
+      items,
     };
   }
 
-  private failed(
-    request: JudgeRequest,
+  /** `numbers` are the numbers of the findings in the order they were given in, which the log names them by. */
+  private assignments(
+    request: JudgeSessionRequest,
+    keys: readonly string[],
+    numbers: readonly number[],
     options: RoleHarnessOptions,
-    counts: JudgeRunCounts | undefined,
-    error: JudgeError,
-  ): JudgeRun {
-    options.log.warn("judge gave no result", {
-      file: request.finding.file,
-      reason: error.reason,
-      error: error.message,
-    });
+  ) {
+    const split = this.split(request);
+    const spec = contextSpec(ReviewerContext);
 
+    return request.items.map((item, position) => {
+      const { finding, change } = item;
+      const limit = change.part?.cut?.limit ?? spec.MAX_PATCH_CHARS;
+
+      return {
+        background: this.message({ kind: "diff", change, split }, options, finding),
+        text: this.message(
+          {
+            kind: "finding",
+            finding,
+            key: keys[position] as string,
+            number: position + 1,
+            count: request.items.length,
+            diffShowsFile: this.diffShowsFile(change.patch.slice(0, limit), finding.file),
+          },
+          options,
+          finding,
+        ),
+        key: keys[position] as string,
+        ...(split.oneSession ? { log: { finding: numbers[position] as number } } : {}),
+      };
+    });
+  }
+
+  private diffShowsFile(patch: string, file: string): boolean {
+    try {
+      return patchChangesFile(patch, file);
+    } catch (error) {
+      throw new JudgeInputError(errorMessage(error), { cause: error });
+    }
+  }
+
+  /** The labels of the finding at `position`: those under its key, or else the last note written while it was open. */
+  private labels(
+    notes: Notebook<JudgeOutput>,
+    keys: readonly string[],
+    position: number,
+    written: readonly string[],
+  ): JudgeOutput | undefined {
+    const own = notes.get(keys[position] as string);
+
+    if (own !== undefined) return own;
+
+    const other = written.filter((key) => !keys.includes(key)).at(-1);
+
+    return other === undefined ? undefined : notes.get(other);
+  }
+
+  private split(request: JudgeSessionRequest): ChangeSplit {
+    return { parts: request.items[0]?.change.part?.count ?? 1, oneSession: request.items.length > 1 };
+  }
+
+  private message(message: JudgeMessage, options: RoleHarnessOptions, finding: ReviewerFinding): string {
+    let context: JudgeContext;
+
+    try {
+      context = new JudgeContext(message, options.nonce ?? crypto.randomUUID());
+    } catch (error) {
+      throw new JudgeInputError(errorMessage(error), { cause: error });
+    }
+
+    for (const note of context.notes) options.log.warn("judge input shortened", { file: finding.file, note });
+
+    return context.text;
+  }
+
+  private missed(
+    item: JudgeItem,
+    options: RoleHarnessOptions,
+    error: JudgeError,
+    partialReason: PartialReason | undefined,
+    toolCalls: number,
+  ): JudgedItem {
+    options.log.warn("judge gave no result", { file: item.finding.file, reason: error.reason, error: error.message });
+
+    return { outcome: { judgeError: error }, partialReason, toolCalls };
+  }
+
+  /** The run of a session that made no model call: every finding has the error `error` gives for its index. */
+  private unjudged(
+    request: JudgeSessionRequest,
+    options: RoleHarnessOptions,
+    error: (index: number) => JudgeError | undefined,
+  ): JudgeSessionRun {
     return {
-      ...(counts ?? {
-        partialReason: undefined,
-        usage: usageEntry("judge", options.llm.provider, options.llm.model, new UsageTally().totals),
-        unknownUsageCalls: 0,
-        toolCalls: 0,
-        steps: 0,
-        promptVersion: request.promptVersion,
-      }),
-      completed: false,
-      judgeError: error,
+      partialReason: undefined,
+      usage: usageEntry("judge", options.llm.provider, options.llm.model, new UsageTally().totals),
+      unknownUsageCalls: 0,
+      toolCalls: 0,
+      steps: 0,
+      promptVersion: request.promptVersion,
+      compactions: 0,
+      items: request.items.map((item, index) =>
+        this.missed(
+          item,
+          options,
+          error(index) ?? { reason: "harness_error", message: "the judge session did not start" },
+          undefined,
+          0,
+        ),
+      ),
     };
   }
 }

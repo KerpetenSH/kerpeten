@@ -2,36 +2,55 @@ import { Context, ContextBase, contextSpec } from "@kerpetensh/harness-kit";
 import { cut, shortLine } from "../../text/text-utils.ts";
 import { ChangeSections } from "../review/ChangeSections.ts";
 import { ReviewerContext } from "../review/ReviewerContext.ts";
-import type { ReviewerFinding } from "../review/types/review.ts";
-import { patchChangesFile } from "./judge-utils.ts";
-import type { JudgeContextSpec, JudgeRequest } from "./types/judge.ts";
+import type { ChangeSplit, ReviewerFinding } from "../review/types/review.ts";
+import type { JudgeContextSpec, JudgeFindingMessage, JudgeMessage } from "./types/judge.ts";
 
-/** The judge gets the blocks of the change that the reviewer of the finding's part got, and then the finding. */
+/**
+ * One message of a judge session. `change` and `diff` hold the blocks of the change that the reviewer of the
+ * finding's part got, and `finding` gives one finding to label.
+ */
 @Context({
   MAX_TEXT_CHARS: 20_000,
   MAX_EVIDENCE_ITEMS: 50,
   MAX_LINE_CHARS: 500,
 })
-export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeRequest> {
-  protected sections(request: JudgeRequest, notes: string[]): readonly string[] {
-    const { change, finding } = request;
-    const limit = contextSpec(ReviewerContext).MAX_PATCH_CHARS;
+export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeMessage> {
+  protected sections(message: JudgeMessage, notes: string[]): readonly string[] {
+    if (message.kind === "finding") return this.findingSections(message, notes);
 
     const blocks = new ChangeSections(
       contextSpec(ReviewerContext),
       (name, body) => this.dataBlock(name, body),
       "judge",
-    ).sections(change, notes);
+    );
 
-    const shown = patchChangesFile(change.patch.slice(0, limit), finding.file);
+    if (message.kind === "diff") return blocks.diff(message.change, message.split, notes);
+
+    return [...blocks.head(message.change, message.split, notes), this.announcement(message.split, message.findings)];
+  }
+
+  private announcement(split: ChangeSplit, findings: number): string {
+    if (findings === 1) return "The diff and the finding come in the next messages.";
+
+    const parts =
+      split.parts > 1
+        ? " The change is split into parts by files, so the diff of a part comes before the findings of that part."
+        : "";
+
+    return `The diff comes in the next message. After it you get ${findings} findings to label, one message each: the next finding comes when the one before it has its labels.${parts}`;
+  }
+
+  private findingSections(message: JudgeFindingMessage, notes: string[]): readonly string[] {
+    const { finding, key, number, count } = message;
 
     return [
-      ...blocks,
-      "The finding to label:",
+      count > 1 ? `Finding ${number} of ${count} to label:` : "The finding to label:",
       this.dataBlock("finding", this.findingText(finding, notes)),
       "",
-      ...(shown ? [] : ["The diff above holds no change of the finding's file: read the file with the tools.", ""]),
-      "Put your labels on the finding. Look up every fact that a label needs. When you have decided, end as your instructions describe.",
+      ...(message.diffShowsFile
+        ? []
+        : ["The diff above holds no change of the finding's file: read the file with the tools.", ""]),
+      `Put your labels on the finding. Look up every fact that a label needs. When you have decided, write your labels under the key ${JSON.stringify(key)} and end as your instructions describe.`,
     ];
   }
 

@@ -26,7 +26,7 @@ const base: ReviewerStageBase = {
   known: [],
   rules: [],
   commentLanguage: "en",
-  promptVersion: "v12",
+  promptVersion: "v13",
 };
 
 function finding(file: string, title = `In ${file}`): ReviewerFinding {
@@ -115,7 +115,7 @@ describe("reviewer flow step: one session per group", () => {
         /BEGIN DATA changed-files \S+ ===\nsrc\/a\.ts\nsrc\/b\.ts\nsrc\/c\.ts\ntest\/a\.test\.ts\n/,
       );
 
-      expect(context.indexOf("This is part")).toBeLessThan(context.indexOf("Changed files:"));
+      expect(context.indexOf("Changed files:")).toBeLessThan(context.indexOf("This is part"));
     }
 
     expect(contexts[0]).toContain("diff --git a/src/a.ts");
@@ -283,16 +283,20 @@ describe("reviewer flow step: a session that fails or does not run", () => {
   test("once the stop probe gives an error, no further session starts and the parts left are not reviewed", async () => {
     const stopped = new Error("ChatGPT plan: usage limit reached");
     let stop: Error | undefined;
-    const llm = byPart({ 1: { findings: [finding("src/a.ts")], onRun: () => (stop = stopped) } });
+
+    const llm = byPart({
+      1: { findings: [finding("src/a.ts")], delayMs: 20 },
+      2: { findings: [], onRun: () => (stop = stopped) },
+    });
 
     const stage = await review(
-      [group(["src/a.ts"]), group(["src/b.ts"]), group(["src/c.ts"])],
-      options(llm, { parallel: 1 }, { stop: () => stop }),
+      [group(["src/a.ts"]), group(["src/b.ts"]), group(["src/c.ts"]), group(["test/a.test.ts"])],
+      options(llm, { parallel: 2 }, { stop: () => stop }),
     );
 
-    expect(llm.contexts.length).toBe(1);
-    expect(stage.parts.map((part) => part.status)).toEqual(["reviewed", "not_started", "not_started"]);
-    expect(stage.parts[1]?.reason).toBe("the reviewer stopped before this part: ChatGPT plan: usage limit reached");
+    expect(llm.contexts.length).toBe(2);
+    expect(stage.parts.map((part) => part.status)).toEqual(["reviewed", "reviewed", "not_started", "not_started"]);
+    expect(stage.parts[2]?.reason).toBe("the reviewer stopped before this part: ChatGPT plan: usage limit reached");
     expect(stage.partialReason).toBe("model_error");
   });
 
@@ -308,6 +312,241 @@ describe("reviewer flow step: a session that fails or does not run", () => {
     );
 
     expect(review([], options(llm))).rejects.toThrow("the reviewer flow step got no group to review");
+  });
+});
+
+describe("reviewer flow step: one session for every part", () => {
+  const three = [group(["src/a.ts", "src/b.ts"]), group(["src/c.ts"]), group(["test/a.test.ts"])];
+
+  test("with a limit of 1 one session gets the change once and the diff of each part in a message of its own", async () => {
+    const llm = byPart({ 1: { findings: [finding("src/a.ts")] }, 3: { findings: [finding("test/a.test.ts")] } });
+    const captured = capturingLogger();
+
+    const stage = await review(three, options(llm, { parallel: 1 }, {}, captured.log));
+
+    expect(llm.contexts.length).toBe(1);
+
+    const context = llm.contexts[0] ?? "";
+
+    expect(context.match(/BEGIN DATA changed-files/g)?.length).toBe(1);
+
+    expect(context).toContain(
+      "The diff of the change comes in 3 parts by files, one message each. The next part comes when you end the part before it.",
+    );
+
+    const notes = [1, 2, 3].map((part) =>
+      context.indexOf(`This is part ${part} of 3 of the change: the diff below holds only the files of this part.`),
+    );
+
+    expect(context.indexOf("Changed files:")).toBeLessThan(notes[0] ?? -1);
+    expect(notes).toEqual([...notes].sort((one, other) => one - other));
+    expect(notes[0]).toBeGreaterThan(-1);
+    expect(context).not.toContain("each reviewed in a session of its own");
+
+    expect(context.indexOf("diff --git a/src/a.ts")).toBeLessThan(notes[1] ?? -1);
+    expect(context.indexOf("diff --git a/src/c.ts")).toBeGreaterThan(notes[1] ?? -1);
+    expect(context.indexOf("diff --git a/test/a.test.ts")).toBeGreaterThan(notes[2] ?? -1);
+
+    expect(stage.parts.map((part) => [part.number, part.status, part.findings.map((item) => item.file)])).toEqual([
+      [1, "reviewed", ["src/a.ts"]],
+      [2, "reviewed", []],
+      [3, "reviewed", ["test/a.test.ts"]],
+    ]);
+
+    expect(stage.inputs.map((input) => input.part)).toEqual([
+      { number: 1, count: 3 },
+      { number: 2, count: 3 },
+      { number: 3, count: 3 },
+    ]);
+
+    expect(stage.completed).toBe(true);
+    expect(stage.partialReason).toBeUndefined();
+    expect(stage.notReviewed).toEqual([]);
+    expect(stage.compactions).toBe(0);
+    expect(stage.usage.calls).toBe(6);
+
+    expect(captured.lines.find((line) => line.message === "reviewer stage started")?.fields).toEqual({
+      parts: 3,
+      sessions: 1,
+      parallel: 1,
+    });
+
+    expect(captured.lines.filter((line) => line.message === "part ended").map((line) => line.fields.part)).toEqual([
+      "1/3",
+      "2/3",
+      "3/3",
+    ]);
+  });
+
+  test("a finding written while a later part is open is listed under the part that holds its file", async () => {
+    const llm = byPart({
+      1: { findings: [finding("src/a.ts", "first")] },
+      2: { findings: [finding("src/b.ts", "seen later"), finding("src/c.ts"), finding("docs/none.md")] },
+    });
+
+    const stage = await review(three, options(llm, { parallel: 1 }));
+
+    expect(stage.parts.map((part) => part.findings.map((item) => item.title))).toEqual([
+      ["first", "seen later"],
+      ["In src/c.ts", "In docs/none.md"],
+      [],
+    ]);
+  });
+
+  test("a model step that fails ends the session: the parts after it are not started", async () => {
+    const llm = byPart({ 1: { findings: [finding("src/a.ts")] }, 2: { findings: undefined, error: "overloaded" } });
+
+    const stage = await review(three, options(llm, { parallel: 1 }));
+
+    expect(stage.parts.map((part) => [part.status, part.reason])).toEqual([
+      ["reviewed", undefined],
+      ["failed", "overloaded"],
+      ["not_started", "the reviewer stopped before this part: overloaded"],
+    ]);
+
+    expect(stage.notReviewed).toEqual([
+      { path: "src/c.ts", part: 2, reason: "failed" },
+      { path: "test/a.test.ts", part: 3, reason: "not_started" },
+    ]);
+
+    expect(stage.completed).toBe(true);
+    expect(stage.partialReason).toBe("model_error");
+    expect(stage.findings.map((item) => item.file)).toEqual(["src/a.ts"]);
+  });
+
+  test("a session that runs out of time keeps the findings of its part, and the parts after it are not started", async () => {
+    const clock = { now: 0 };
+    const llm = byPart({ 1: { findings: [finding("src/a.ts")], onRun: () => (clock.now = 11 * 60 * 1000) } });
+
+    const stage = await review(three, options(llm, { parallel: 1 }, { now: () => clock.now }));
+
+    expect(stage.parts.map((part) => [part.status, part.reason])).toEqual([
+      ["partial", "time_budget"],
+      ["not_started", "the reviewer time budget was used up before this part"],
+      ["not_started", "the reviewer time budget was used up before this part"],
+    ]);
+
+    expect(stage.partialReason).toBe("time_budget");
+    expect(stage.findings.map((item) => item.file)).toEqual(["src/a.ts"]);
+  });
+
+  test("a session that throws fails every part, and its usage still counts", async () => {
+    const llm = byPart({ 1: { findings: [finding("src/a.ts")] }, 2: { throws: true } });
+
+    const stage = await review(three, options(llm, { parallel: 1 }));
+
+    expect(stage.completed).toBe(false);
+    expect(stage.error).toBe("the reviewer session broke");
+
+    expect(stage.parts.map((part) => [part.status, part.reason])).toEqual([
+      ["failed", "the reviewer session broke"],
+      ["failed", "the reviewer session broke"],
+      ["failed", "the reviewer session broke"],
+    ]);
+
+    expect(stage.notReviewed.map((file) => file.reason)).toEqual(["failed", "failed", "failed", "failed"]);
+    expect(stage.usage.calls).toBe(2);
+  });
+
+  test("a stop error before the session starts leaves every part not started, without a model call", async () => {
+    const llm = byPart({});
+
+    const stage = await review(
+      three,
+      options(llm, { parallel: 1 }, { stop: () => new Error("ChatGPT plan: usage limit reached") }),
+    );
+
+    expect(llm.contexts).toEqual([]);
+    expect(stage.parts.map((part) => part.status)).toEqual(["not_started", "not_started", "not_started"]);
+    expect(stage.parts[0]?.reason).toBe("the reviewer stopped before this part: ChatGPT plan: usage limit reached");
+    expect(stage.partialReason).toBe("model_error");
+    expect(stage.completed).toBe(false);
+  });
+
+  test("a review whose time is up before the session starts leaves every part not started, without a model call", async () => {
+    const llm = byPart({});
+
+    const stage = await review(three, options(llm, { parallel: 1 }, { now: () => 10 * 60 * 1000 }));
+
+    expect(llm.contexts).toEqual([]);
+
+    expect(stage.parts.map((part) => [part.status, part.reason])).toEqual(
+      three.map(() => ["not_started", "the reviewer time budget was used up before this part"]),
+    );
+
+    expect(stage.partialReason).toBe("time_budget");
+  });
+
+  test("the log lines of the session carry the label of the part that is open", async () => {
+    const reads = [{ path: "src/a.ts" }];
+    const llm = byPart({ 1: { findings: [], reads }, 2: { findings: [], reads }, 3: { findings: [], reads } });
+    const captured = capturingLogger();
+
+    await review(three, options(llm, { parallel: 1 }, {}, captured.log));
+
+    expect(captured.lines.filter((line) => line.message === "tool call").map((line) => line.fields.part)).toEqual([
+      "1/3",
+      "2/3",
+      "3/3",
+    ]);
+
+    expect(captured.lines.find((line) => line.message === "notebook read")?.fields.part).toBeUndefined();
+  });
+
+  test("a review of one part in one session labels every line of the session with the part", async () => {
+    const llm = byPart({ 1: { findings: [], reads: [{ path: "src/a.ts" }] } });
+    const captured = capturingLogger();
+
+    await review([group(["src/a.ts"])], options(llm, { parallel: 1 }, {}, captured.log));
+
+    const session = captured.lines.filter((line) =>
+      ["tool call", "model step", "notebook read"].includes(line.message),
+    );
+
+    expect(session.length).toBeGreaterThan(2);
+
+    for (const line of session) expect(line.fields.part).toBe("1/1");
+  });
+
+  test("a session that fills its context window is compacted and goes on with the part it is on", async () => {
+    const asked = { first: 0 };
+
+    const llm = new FakeReviewerLlm((context) => {
+      if (FakeReviewerLlm.partOf(context) === 2) return { findings: [finding("src/c.ts")] };
+
+      if (FakeReviewerLlm.partOf(context) === 3) return { findings: [] };
+
+      return asked.first++ === 0
+        ? { findings: [finding("src/a.ts")], inputTokens: 850 }
+        : { findings: [finding("src/b.ts")] };
+    });
+
+    const stage = await review(three, options(llm, { parallel: 1 }, { contextWindow: 1000 }));
+
+    expect(stage.compactions).toBe(1);
+    expect(llm.restarts.length).toBe(1);
+
+    const [part, summary] = llm.restarts[0] ?? [];
+
+    expect(part).toContain("This is part 1 of 3 of the change");
+    expect(part).toContain("diff --git a/src/a.ts");
+    expect(summary).toContain("what the session did so far");
+    expect(stage.parts.map((item) => item.status)).toEqual(["reviewed", "reviewed", "reviewed"]);
+    expect(stage.findings.map((item) => item.file)).toEqual(["src/a.ts", "src/b.ts", "src/c.ts"]);
+    expect(stage.usage.calls).toBe(8);
+  });
+
+  test("the tool call limit holds for each part", async () => {
+    const reads = Array.from({ length: 5 }, () => ({ path: "src/a.ts" }));
+    const llm = byPart({ 1: { findings: [], reads }, 2: { findings: [finding("src/c.ts")], reads } });
+
+    const stage = await review(three, options(llm, { parallel: 1, maxToolCalls: 2 }));
+
+    expect(stage.parts.map((part) => [part.status, part.reason, part.toolCalls])).toEqual([
+      ["partial", "tool_call_budget", 2],
+      ["partial", "tool_call_budget", 2],
+      ["reviewed", undefined, 0],
+    ]);
   });
 });
 

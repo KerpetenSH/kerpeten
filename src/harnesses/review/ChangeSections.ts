@@ -4,8 +4,10 @@ import { skillListHeading } from "../harnesses-utils.ts";
 import { RuleFiles } from "./RuleFiles.ts";
 import { changedFilesBlock, discussedBlock, skippedFilesBlock } from "./review-utils.ts";
 import type {
+  ChangeHead,
   ChangeInput,
   ChangeReader,
+  ChangeSplit,
   DataBlock,
   PartCut,
   ReviewedSince,
@@ -14,7 +16,10 @@ import type {
   RuleFile,
 } from "./types/review.ts";
 
-/** The blocks that say what the change is. The reviewer and the judge get the same ones. */
+/**
+ * The blocks that say what the change is. The reviewer and the judge get the same ones: first everything but the
+ * diff, and then the diff in a message of its own, one for each part of a change that is split.
+ */
 export class ChangeSections {
   private static readonly COMMIT = /^[0-9a-f]{40}$/;
 
@@ -28,13 +33,15 @@ export class ChangeSections {
     this.reader = reader;
   }
 
-  public sections(request: ChangeInput, notes: string[]): readonly string[] {
+  /**
+   * Everything about the change but its diff: what a session is given first. `split` says how many parts the diff
+   * comes in and whether this session gets all of them.
+   */
+  public head(request: ChangeHead, split: ChangeSplit, notes: string[]): readonly string[] {
     const title = cut(request.title, this.spec.MAX_TEXT_CHARS);
     const description = cut(request.description, this.spec.MAX_TEXT_CHARS);
-    const patch = cut(request.patch, this.spec.MAX_PATCH_CHARS);
 
     if (title.cut || description.cut) notes.push("merge request text cut");
-    if (patch.cut) notes.push(`diff cut at ${this.spec.MAX_PATCH_CHARS} characters`);
 
     const discussed = discussedBlock(request.known);
 
@@ -44,12 +51,7 @@ export class ChangeSections {
 
     if (changed.omitted > 0) notes.push(`${changed.omitted} changed files left out`);
 
-    const oldSide = request.since === undefined ? "the base" : "the last reviewed commit";
     const since = request.since === undefined ? [] : this.sinceBlock(request.since, notes);
-
-    const part =
-      request.part === undefined ? [] : this.partBlock(request.part, changed.omitted, request.changedFiles.length);
-
     const skipped = skippedFilesBlock(request.skippedFiles);
 
     if (skipped.omitted > 0) notes.push(`${skipped.omitted} skipped files left out`);
@@ -69,6 +71,8 @@ export class ChangeSections {
       notes.push(`${request.skills.leftOut} skills left out`);
     }
 
+    const onePart = split.parts > 1 && !split.oneSession;
+
     return [
       "Merge request title:",
       this.dataBlock("title", title.text),
@@ -77,9 +81,8 @@ export class ChangeSections {
       this.dataBlock("description", description.text),
       "",
       ...since,
-      ...part,
       changed.omitted > 0
-        ? `Changed files (first ${request.changedFiles.length - changed.omitted} of ${request.changedFiles.length}; ${(request.part?.count ?? 1) > 1 ? "the rest are not listed, and the diff below holds only the files of this part" : "the diff and the tools show the rest"}):`
+        ? `Changed files (first ${request.changedFiles.length - changed.omitted} of ${request.changedFiles.length}; ${onePart ? "the rest are not listed, and the diff that follows holds only the files of one part" : "the diff that follows and the tools show the rest"}):`
         : "Changed files:",
       this.dataBlock("changed-files", changed.text),
       "",
@@ -92,11 +95,6 @@ export class ChangeSections {
             this.dataBlock("skipped-files", skipped.text),
             "",
           ]),
-      patch.cut
-        ? `Diff (${request.since === undefined ? "" : `a/ is ${oldSide}; `}cut at ${this.spec.MAX_PATCH_CHARS} characters; ${request.part?.cut === undefined ? "the files at the head commit hold the new code of the cut part but not its removed lines, read only the lines you need" : "the note above says how to read the rest"}):`
-        : `Diff (unified, a/ is ${oldSide}, b/ is the head):`,
-      this.dataBlock("diff", patch.text),
-      "",
       this.reader === "reviewer"
         ? "Already discussed or known findings (do not report these again):"
         : "Already discussed or known findings:",
@@ -114,18 +112,47 @@ export class ChangeSections {
     ];
   }
 
-  private partBlock(part: ReviewerPart, omitted: number, total: number): readonly string[] {
+  /** The diff of the change, or of one part of it, with the note that says which part it is. */
+  public diff(request: ChangeInput, split: ChangeSplit, notes: string[]): readonly string[] {
+    const limit = request.part?.cut?.limit ?? this.spec.MAX_PATCH_CHARS;
+    const patch = cut(request.patch, limit);
+
+    if (patch.cut) notes.push(`diff cut at ${limit} characters`);
+
+    const oldSide = request.since === undefined ? "the base" : "the last reviewed commit";
+    const omitted = changedFilesBlock(request.changedFiles).omitted;
+
+    const part =
+      request.part === undefined ? [] : this.partBlock(request.part, split, omitted, request.changedFiles.length);
+
+    return [
+      ...part,
+      patch.cut
+        ? `Diff (${request.since === undefined ? "" : `a/ is ${oldSide}; `}cut at ${limit} characters; ${request.part?.cut === undefined ? "the files at the head commit hold the new code of the cut part but not its removed lines, read only the lines you need" : "the note above says how to read the rest"}):`
+        : `Diff (unified, a/ is ${oldSide}, b/ is the head):`,
+      this.dataBlock("diff", patch.text),
+      "",
+    ];
+  }
+
+  private partBlock(part: ReviewerPart, split: ChangeSplit, omitted: number, total: number): readonly string[] {
+    const note = part.count > 1 ? [this.splitNote(part, split, omitted, total)] : [];
+
+    return [...note, ...(part.cut === undefined ? [] : [this.cutNote(part.cut)]), ""];
+  }
+
+  private splitNote(part: ReviewerPart, split: ChangeSplit, omitted: number, total: number): string {
+    if (split.oneSession) {
+      return this.reader === "reviewer"
+        ? `This is part ${part.number} of ${part.count} of the change: the diff below holds only the files of this part.`
+        : `This is part ${part.number} of ${part.count} of the change: the diff below holds only the files of this part, and the findings that follow it come from this part.`;
+    }
+
     const listed =
       omitted > 0
         ? `The changed files are cut at the input limit, so ${omitted} of the ${total} changed files are not listed: the diff below shows the paths of the files of this part, and a file of another part that is not listed is not shown to this session at all`
         : "The changed files list every file of the change";
 
-    const split = part.count > 1 ? [this.splitNote(part, listed)] : [];
-
-    return [...split, ...(part.cut === undefined ? [] : [this.cutNote(part.cut)]), ""];
-  }
-
-  private splitNote(part: ReviewerPart, listed: string): string {
     if (this.reader === "reviewer") {
       return `This review is split into ${part.count} parts by files, each reviewed in a session of its own. This is part ${part.number} of ${part.count}: the diff below holds only the files of this part. ${listed}; the other parts review the diffs of the other files, and the tools read any file at the head commit.`;
     }
@@ -174,8 +201,8 @@ export class ChangeSections {
 
     const scope =
       this.reader === "reviewer"
-        ? "The diff and the changed files below hold only the commits after that commit: review what these commits change, not the earlier part of the merge request."
-        : "The diff and the changed files below hold only the commits after that commit.";
+        ? "The changed files below and the diff that follows hold only the commits after that commit: review what these commits change, not the earlier part of the merge request."
+        : "The changed files below and the diff that follows hold only the commits after that commit.";
 
     return [
       `This merge request was reviewed before, up to commit ${since.sha}. ${scope} The tools still read the whole files at the head commit.`,

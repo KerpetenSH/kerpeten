@@ -16,7 +16,7 @@ export class ReviewOutcomeStep extends FlowStepBase {
 
     for (const entry of state.usage) log.info("usage", { ...entry });
 
-    this.reportCutList(state);
+    if (state.config.limits.max_reviewer_parallel > 1) this.reportCutList(state);
 
     const fatal =
       plan?.adapter.failure !== undefined
@@ -51,6 +51,10 @@ export class ReviewOutcomeStep extends FlowStepBase {
     return {};
   }
 
+  /**
+   * Only a review with a session for each part has this to say: one session for every part gets the diff of each,
+   * so it sees every path whatever the list leaves out.
+   */
   private reportCutList(result: ReviewResult): void {
     if (result.parts.length < 2) return;
 

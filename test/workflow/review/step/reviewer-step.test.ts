@@ -184,7 +184,75 @@ describe("reviewer flow step", () => {
 
     expect(captured.lines.find((line) => line.message === "reviewer stage started")?.fields).toEqual({
       parts: 1,
+      sessions: 1,
       parallel: 1,
+    });
+  });
+
+  test("the parts of the diff are sized by the model's context window, and one session reviews them all", async () => {
+    const { repo } = repoWithBranch();
+
+    const body = (name: string) =>
+      `${Array.from({ length: 200 }, (_, i) => `export const ${name}${i} = ${i}; // ${"x".repeat(20)}`).join("\n")}\n`;
+
+    write(repo, { "src/one.ts": body("one"), "src/two.ts": body("two") });
+    commit(repo, "two larger files");
+
+    const state = await skilled(repo);
+    const plain = config();
+    const mock = mockClient([{ text: "done" }, { text: "done" }]);
+    const captured = capturingLogger();
+
+    const added = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: { ...plain, models: { ...plain.models, reviewer: { ...plain.models.reviewer, context_window: 16_000 } } },
+      reviewerClient: mock.client,
+      log: captured.log,
+    });
+
+    expect(captured.lines.find((line) => line.message === "context window")?.fields).toEqual({
+      role: "reviewer",
+      model: "m",
+      tokens: 16_000,
+      from: "config",
+    });
+
+    expect(added.review.parts.map((part) => [part.status, part.files])).toEqual([
+      ["reviewed", ["src/a.ts", "src/one.ts"]],
+      ["reviewed", ["src/two.ts"]],
+    ]);
+
+    expect(mock.calls.length).toBe(2);
+    expect(promptText(mock.calls[1])).toContain("This is part 2 of 2 of the change");
+
+    expect(captured.lines.find((line) => line.message === "reviewer stage started")?.fields).toEqual({
+      parts: 2,
+      sessions: 1,
+      parallel: 1,
+    });
+  });
+
+  test("a model client that can ask its provider gives the context window when the config has none", async () => {
+    const { repo } = repoWithBranch();
+    const state = await skilled(repo);
+    const mock = mockClient(savedFindings([]));
+    const captured = capturingLogger();
+
+    await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      reviewerClient: {
+        ...mock.client,
+        start: (input) => mock.client.start(input),
+        contextWindow: async () => 500_000,
+      },
+      log: captured.log,
+    });
+
+    expect(captured.lines.find((line) => line.message === "context window")?.fields).toEqual({
+      role: "reviewer",
+      model: "m",
+      tokens: 500_000,
+      from: "provider",
     });
   });
 });

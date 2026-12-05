@@ -19,6 +19,8 @@ export interface FakeJudgeAnswer {
   readonly inputTokens?: number;
   readonly steps?: number;
   readonly toolCalls?: number;
+  /** The notebook key the labels are written under; left out, it is the key the finding's message names. */
+  readonly key?: string;
   readonly onRun?: () => void;
 }
 
@@ -36,4 +38,10 @@ export interface FakeRead {
   readonly path: string;
   readonly start_line?: number;
   readonly end_line?: number;
+}
+
+/** The messages a session is given, joined, and the notes about what was cut in them. */
+export interface SessionInputText {
+  readonly text: string;
+  readonly notes: readonly string[];
 }

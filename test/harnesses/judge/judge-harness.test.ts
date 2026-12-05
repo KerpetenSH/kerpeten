@@ -12,7 +12,7 @@ import type { ChangeInput, ReviewerFinding } from "../../../src/harnesses/review
 import { FactLabels } from "../../../src/layer/scoring/FactLabels.ts";
 import type { Logger } from "../../../src/log/Logger.ts";
 import { limits, mockClient, noRun, promptText, submittedVerdict, submitVerdict } from "../../test-utils.ts";
-import { capturingLogger, component, log } from "../harnesses-utils.ts";
+import { capturingLogger, component, judgeInput, log, reviewerInput } from "../harnesses-utils.ts";
 import { FakeToolsJudge } from "./FakeToolsJudge.ts";
 
 const judgeSpec = contextSpec(JudgeContext);
@@ -67,7 +67,7 @@ const request: JudgeRequest = {
   finding,
   change,
   commentLanguage: "tr",
-  promptVersion: "v12",
+  promptVersion: "v13",
 };
 
 const labels: JudgeOutput = {
@@ -99,7 +99,7 @@ function judge(options: {
 
 describe("judge input", () => {
   test("the change and the finding sit in nonce-marked data blocks, the finding last", () => {
-    const { text, notes } = new JudgeContext(request, "NONCE");
+    const { text, notes } = judgeInput(request, "NONCE");
 
     expect(text).toContain(
       [
@@ -127,7 +127,13 @@ describe("judge input", () => {
 
     expect(text.indexOf("BEGIN DATA diff")).toBeLessThan(text.indexOf("BEGIN DATA finding"));
     expect(text).not.toContain("holds no change of the finding's file");
-    expect(text.endsWith("When you have decided, end as your instructions describe.")).toBe(true);
+
+    expect(
+      text.endsWith(
+        'When you have decided, write your labels under the key "finding-1" and end as your instructions describe.',
+      ),
+    ).toBe(true);
+
     expect(notes).toEqual([]);
   });
 
@@ -143,8 +149,8 @@ describe("judge input", () => {
       part: { number: 2, count: 3 },
     };
 
-    const reviewer = new ReviewerContext({ ...full, commentLanguage: "tr", promptVersion: "v12" }, "N").text;
-    const judged = new JudgeContext({ ...request, change: full }, "N").text;
+    const reviewer = reviewerInput(full, "N").text;
+    const judged = judgeInput({ ...request, change: full }, "N").text;
 
     const blocks = (text: string) => [
       ...text.matchAll(/=== BEGIN DATA (\S+) N ===\n([\s\S]*?)\n=== END DATA \1 N ===/g),
@@ -170,7 +176,7 @@ describe("judge input", () => {
       },
     };
 
-    const { text } = new JudgeContext({ ...request, change: full }, "N");
+    const { text } = judgeInput({ ...request, change: full }, "N");
 
     expect(text).toContain("The change is split into 3 parts by files. The finding comes from part 2 of 3:");
     expect(text).toContain("on lines 10 to 20 of the file at the head commit: read the lines you need with read_file.");
@@ -181,8 +187,8 @@ describe("judge input", () => {
     expect(text).not.toMatch(/reviewer/i);
   });
 
-  test("extra context sits in its own data block after the diff, and only when it is given", () => {
-    const given = new JudgeContext(
+  test("extra context sits in its own data block before the diff, and only when it is given", () => {
+    const given = judgeInput(
       { ...request, change: { ...change, extraContext: "Ticket 7: y is never zero." } },
       "N",
     ).text;
@@ -191,24 +197,24 @@ describe("judge input", () => {
       "Extra context, given by the person who started the review:\n=== BEGIN DATA extra-context N ===\nTicket 7: y is never zero.\n=== END DATA extra-context N ===",
     );
 
-    expect(given.indexOf("BEGIN DATA diff")).toBeLessThan(given.indexOf("BEGIN DATA extra-context"));
-    expect(new JudgeContext(request, "N").text).not.toContain("xtra context");
+    expect(given.indexOf("BEGIN DATA extra-context")).toBeLessThan(given.indexOf("BEGIN DATA diff"));
+    expect(judgeInput(request, "N").text).not.toContain("xtra context");
   });
 
-  test("the list of skills sits in a data block after the diff, and a request without a skill gets no block", () => {
+  test("the list of skills sits in a data block before the diff, and a request without a skill gets no block", () => {
     const skills = { text: "repo:x: How errors are handled.", listed: ["repo:x"], leftOut: 0 };
-    const { text, notes } = new JudgeContext({ ...request, change: { ...change, skills } }, "N");
+    const { text, notes } = judgeInput({ ...request, change: { ...change, skills } }, "N");
 
     expect(text).toContain(
       "Skills of the project (as on the branch the change goes into; each line is the id of a skill and what it is about; read a skill with read_skill):\n=== BEGIN DATA skills N ===\nrepo:x: How errors are handled.\n=== END DATA skills N ===",
     );
 
     expect(text).toContain("=== END DATA diff N ===");
-    expect(text.indexOf("END DATA diff")).toBeLessThan(text.indexOf("BEGIN DATA skills"));
+    expect(text.indexOf("END DATA skills")).toBeLessThan(text.indexOf("BEGIN DATA diff"));
     expect(notes).toEqual([]);
 
     for (const none of [request, { ...request, change: { ...change, skills: { text: "", listed: [], leftOut: 0 } } }]) {
-      const without = new JudgeContext(none, "N");
+      const without = judgeInput(none, "N");
 
       expect(without.text).not.toContain("Skills of the project");
       expect(without.notes).toEqual([]);
@@ -217,7 +223,7 @@ describe("judge input", () => {
 
   test("skills the list has no room for are counted in the heading of the judge's list and in the notes", () => {
     const skills = { text: "repo:x: How errors are handled.", listed: ["repo:x"], leftOut: 2 };
-    const { text, notes } = new JudgeContext({ ...request, change: { ...change, skills } }, "N");
+    const { text, notes } = judgeInput({ ...request, change: { ...change, skills } }, "N");
 
     expect(text).toContain("Skills of the project (first 1 of 3; as on the branch the change goes into;");
     expect(notes).toEqual(["2 skills left out"]);
@@ -225,7 +231,7 @@ describe("judge input", () => {
 
   test("a finding on a file the diff does not touch gets a line that says so", () => {
     for (const patch of [sectionB, "", "not a git diff\n+x\n"]) {
-      const { text } = new JudgeContext({ ...request, change: { ...change, patch } }, "N");
+      const { text } = judgeInput({ ...request, change: { ...change, patch } }, "N");
 
       expect(text).toContain(
         "=== END DATA finding N ===\n\nThe diff above holds no change of the finding's file: read the file with the tools.\n",
@@ -248,7 +254,7 @@ describe("judge input", () => {
 
   test("a large diff is cut at the reviewer's cap and the cut is noted", () => {
     const big = `${sectionA}${"+".repeat(changeSpec.MAX_PATCH_CHARS)}\n`;
-    const { text, notes } = new JudgeContext({ ...request, change: { ...change, patch: big } }, "N");
+    const { text, notes } = judgeInput({ ...request, change: { ...change, patch: big } }, "N");
 
     expect(notes).toEqual([`diff cut at ${changeSpec.MAX_PATCH_CHARS} characters`]);
     expect(text).toContain(`Diff (cut at ${changeSpec.MAX_PATCH_CHARS} characters`);
@@ -259,7 +265,7 @@ describe("judge input", () => {
   test("long finding text and long evidence lists are cut and noted", () => {
     const evidence = Array.from({ length: judgeSpec.MAX_EVIDENCE_ITEMS + 3 }, (_, i) => ({ location: `f:${i}` }));
 
-    const { text, notes } = new JudgeContext(
+    const { text, notes } = judgeInput(
       { ...request, finding: { ...finding, body: "B".repeat(judgeSpec.MAX_TEXT_CHARS + 1), evidence } },
       "N",
     );
@@ -270,7 +276,7 @@ describe("judge input", () => {
     expect(text).toContain(`- f:${judgeSpec.MAX_EVIDENCE_ITEMS - 1}\n`);
     expect(text).not.toContain(`- f:${judgeSpec.MAX_EVIDENCE_ITEMS}\n`);
 
-    const longFix = new JudgeContext(
+    const longFix = judgeInput(
       { ...request, finding: { ...finding, fix: "F".repeat(judgeSpec.MAX_TEXT_CHARS + 1) } },
       "N",
     );
@@ -294,14 +300,14 @@ describe("judge run", () => {
       labels,
       partialReason: undefined,
       toolCalls: 1,
-      promptVersion: "v12",
+      promptVersion: "v13",
     });
 
     expect(run.usage).toMatchObject({ role: "judge", provider: "anthropic", model: "mock-model", calls: 2 });
 
     const first = mock.calls[0];
 
-    expect(first?.prompt.map((message) => message.role)).toEqual(["system", "user"]);
+    expect(first?.prompt.map((message) => message.role)).toEqual(["system", "user", "user", "user"]);
 
     const sent = promptText(first);
 

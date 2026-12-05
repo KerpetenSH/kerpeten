@@ -579,7 +579,7 @@ describe("local review", () => {
 
     expect(result.partial).toBe(false);
     expect(mock.calls.length).toBe(2);
-    expect(judge.contexts.length).toBe(4);
+    expect(judge.contexts.length).toBe(1);
   });
 
   test("a judge whose model step failed before it submitted leaves its finding unjudged, stored with its judge error", async () => {
@@ -710,6 +710,13 @@ describe("local review", () => {
 
             return outcome;
           },
+          send: (message) => session.send?.(message),
+          restart: (messages) => session.restart?.(messages),
+          summarize: (request, signal) => {
+            if (session.summarize === undefined) throw new Error("the wrapped session has no summarize");
+
+            return session.summarize(request, signal);
+          },
           closingAnswer: <T>(output: z.ZodType<T>) => session.closingAnswer(output),
           finalize: <T>(request: string, output: z.ZodType<T>, signal: AbortSignal) =>
             session.finalize(request, output, signal),
@@ -763,7 +770,7 @@ describe("local review", () => {
     expect(sequential.result.toolCalls).toBe(0);
     expect(sequential.judge.toolOutputs.filter((output) => String(output).startsWith("not run")).length).toBe(5);
 
-    const parallel = await review("");
+    const parallel = await review("limits: { max_judge_parallel: 4 }\n");
 
     expect(parallel.result.findings.length).toBe(5);
     expect(parallel.judge.maxRunning).toBe(4);
