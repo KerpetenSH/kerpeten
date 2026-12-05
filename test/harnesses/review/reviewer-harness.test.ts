@@ -91,7 +91,7 @@ const request: ReviewerRequest = {
   known: [{ title: "Old finding", file: "src/b.ts", reason: "intended" }],
   rules: [],
   commentLanguage: "tr",
-  promptVersion: "v8",
+  promptVersion: "v9",
 };
 
 const finding: ReviewerFinding = {
@@ -668,7 +668,7 @@ describe("reviewer input", () => {
       "(none)",
       "=== END DATA rules N ===",
       "",
-      "Review the change now. Use a tool only to settle a concrete suspicion. When you are done, end with a short reply without a tool call, as your instructions describe.",
+      "Review the change now. Write every defect you suspect into the notebook. When you are done, end with a short reply without a tool call, as your instructions describe.",
     ]);
 
     expect(notes).toEqual([]);
@@ -764,7 +764,7 @@ describe("reviewer input", () => {
       lines.filter((line) => line.startsWith("Ignore the diff") || line.startsWith("Review the change")).length,
     ).toBe(1);
 
-    expect(lines.at(-1)).toStartWith("Review the change now. Use a tool only");
+    expect(lines.at(-1)).toStartWith("Review the change now. Write every defect");
   });
 
   test("a short changed-files list is given whole", () => {
@@ -834,7 +834,7 @@ describe("reviewer run", () => {
     });
 
     expect(run.usage.cache_read_tokens).toBe(100);
-    expect(run.promptVersion).toBe("v8");
+    expect(run.promptVersion).toBe("v9");
 
     const first = promptText(mock.calls[0]);
 
@@ -949,7 +949,7 @@ describe("reviewer notebook", () => {
       partialReason: undefined,
       toolCalls: 1,
       steps: 3,
-      promptVersion: "v8",
+      promptVersion: "v9",
     });
 
     expect(run.usage).toMatchObject({ calls: 3, input_tokens: 300, output_tokens: 30 });

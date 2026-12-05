@@ -1,6 +1,6 @@
 import { Service } from "@asenajs/ioc";
 import judgeV8 from "../../prompts/judge/v8.md" with { type: "text" };
-import reviewerV8 from "../../prompts/reviewer/v8.md" with { type: "text" };
+import reviewerV9 from "../../prompts/reviewer/v9.md" with { type: "text" };
 import type { PromptRole, PromptVariables } from "./types/harnesses.ts";
 
 @Service("kerpeten:prompts")
@@ -10,12 +10,12 @@ export class Prompts {
   public readonly roles: readonly PromptRole[] = ["reviewer", "judge"];
 
   public readonly embedded: Readonly<Record<PromptRole, Readonly<Record<string, string>>>> = {
-    reviewer: { v8: reviewerV8 },
+    reviewer: { v9: reviewerV9 },
     judge: { v8: judgeV8 },
   };
 
   public readonly current: Readonly<Record<PromptRole, string>> = {
-    reviewer: "v8",
+    reviewer: "v9",
     judge: "v8",
   };
 
