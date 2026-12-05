@@ -102,16 +102,16 @@ export interface ReviewerRequest {
 
 export type ReviewerStageBase = Omit<ReviewerRequest, "patch" | "part">;
 
-export type ReviewGroupKind = "code" | "tests";
+/** What a model is given about the change: the reviewer of a part, and the judge of a finding of that part. */
+export type ChangeInput = Omit<ReviewerRequest, "commentLanguage" | "promptVersion">;
 
-export interface ReviewGroup {
-  readonly kind: ReviewGroupKind;
-  readonly group: DiffGroup;
-}
+export type ChangeReader = "reviewer" | "judge";
+
+export type DataBlock = (name: string, body: string) => string;
 
 export interface ReviewerStageRequest {
   readonly base: ReviewerStageBase;
-  readonly groups: readonly ReviewGroup[];
+  readonly groups: readonly DiffGroup[];
 }
 
 /** `durationMinutes` holds for all sessions together, counted from `start`; `maxToolCalls` holds for each session. */
@@ -135,7 +135,7 @@ export interface ReviewerStageOptions {
 /** `number` counts from 1. */
 export interface ReviewerJob {
   readonly number: number;
-  readonly review: ReviewGroup;
+  readonly group: DiffGroup;
   readonly cut?: PartCut;
 }
 
@@ -155,7 +155,6 @@ export interface NotReviewedFile {
 
 export interface ReviewPart {
   readonly number: number;
-  readonly kind: ReviewGroupKind;
   readonly files: readonly string[];
   readonly fit: GroupFit;
   readonly status: ReviewPartStatus;
@@ -216,6 +215,8 @@ export interface ReviewerStage {
   readonly steps: number;
   readonly promptVersion: string;
   readonly parts: readonly ReviewPart[];
+  /** The request of each part, in the order of `parts`. */
+  readonly inputs: readonly ReviewerRequest[];
   readonly notReviewed: readonly NotReviewedFile[];
 }
 
@@ -279,6 +280,11 @@ export interface FilteredCandidates {
   readonly kept: readonly ReviewerFinding[];
   readonly dropped: Readonly<Partial<Record<DropReason, number>>>;
   readonly clipped: number;
+}
+
+/** `parts` gives, for each kept finding, the number of the part it comes from. */
+export interface Candidates extends FilteredCandidates {
+  readonly parts: readonly number[];
 }
 
 export type CandidateFile = readonly string[] | "missing" | "unreadable";

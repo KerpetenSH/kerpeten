@@ -3,7 +3,15 @@ import type { ReviewerFinding, ReviewerStage } from "../../../../src/harnesses/r
 import { CandidateStep } from "../../../../src/workflow/review/step/CandidateStep.ts";
 import { runStep } from "../../../app/app-utils.ts";
 import { capturingLogger } from "../../../harnesses/harnesses-utils.ts";
-import { cleanDirs, good, repoWithBranch, reviewComponent, reviewerRun, scoped } from "../review-utils.ts";
+import {
+  cleanDirs,
+  good,
+  repoWithBranch,
+  reviewComponent,
+  reviewerInput,
+  reviewerRun,
+  scoped,
+} from "../review-utils.ts";
 
 afterEach(cleanDirs);
 
@@ -17,6 +25,7 @@ function split(parts: readonly (readonly ReviewerFinding[])[]): ReviewerStage {
     ...one,
     findings: parts.flat(),
     parts: parts.map((findings, index) => ({ ...template, number: index + 1, findings })),
+    inputs: parts.map(() => reviewerInput),
   };
 }
 
@@ -29,7 +38,12 @@ describe("candidate flow step", () => {
     const added = await runStep(await reviewComponent(CandidateStep), state);
 
     expect(added).toEqual({
-      candidates: { kept: [{ ...good, file: "src/a.ts" }], dropped: { no_file: 1, line_outside: 1 }, clipped: 0 },
+      candidates: {
+        kept: [{ ...good, file: "src/a.ts" }],
+        parts: [1],
+        dropped: { no_file: 1, line_outside: 1 },
+        clipped: 0,
+      },
     });
   });
 
@@ -56,6 +70,7 @@ describe("candidate flow step", () => {
           { ...sameLinesOfOnePart, file: "src/a.ts" },
           { ...otherCategory, file: "src/a.ts" },
         ],
+        parts: [1, 1, 2],
         dropped: { duplicate: 2 },
         clipped: 0,
       },

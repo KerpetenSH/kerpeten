@@ -47,7 +47,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerRequest, never, RoleHar
   public async review(request: ReviewerRequest, options: RoleHarnessOptions): Promise<ReviewerRun> {
     const notes = new Notebook({
       entry: reviewerFinding,
-      holds: "one finding you have confirmed, with the fields the instructions describe for a finding",
+      holds: "one finding you suspect, with the fields the instructions describe for a finding",
       label: (finding) => `${finding.file}:${finding.start_line}-${finding.end_line} ${finding.title}`,
     });
 

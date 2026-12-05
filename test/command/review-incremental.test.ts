@@ -225,7 +225,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
 
     expect(second.lines.slice(0, 6)).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v8`,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v12`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
@@ -330,7 +330,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
 
     expect(second.lines).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v8`,
+      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v12`,
       `scope: nothing new since last reviewed commit ${short(head)}; --full reviews the whole pull request again`,
       "findings: 0",
       "tool calls: 0",
@@ -418,7 +418,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v8`,
+      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v12`,
       "scope: full",
     ]);
 
@@ -487,7 +487,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
     expect(result.reviewerCalls.length).toBeGreaterThan(0);
 
     expect(result.lines.slice(1, 4)).toEqual([
-      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v8`,
+      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v12`,
       "scope: full, fallback: the summary comment that is there was written by another account",
       "findings: 1",
     ]);
@@ -533,7 +533,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v8`,
+      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v12`,
       "scope: full, fallback: the account that runs the review could not be read",
     ]);
 
@@ -576,7 +576,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(base)}..${short(rewritten)}, 1 changed files, prompt reviewer v8`,
+      `review: ${short(base)}..${short(rewritten)}, 1 changed files, prompt reviewer v12`,
       `scope: full, fallback: the last reviewed commit is no longer part of the branch (last reviewed commit ${short(head)})`,
     ]);
 
@@ -598,7 +598,7 @@ describe("kerpeten review --mr: a review that falls back to the whole pull reque
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v8`,
+      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v12`,
       `scope: full, fallback: the last review was not whole (last reviewed commit ${short(base)})`,
     ]);
 
@@ -664,9 +664,9 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
   function unreadLines(first: string): string[] {
     return [
       "parts: 2",
-      "  part 1/2 code, 1 file: reviewed",
+      "  part 1/2, 1 file: reviewed",
       `    ${first}`,
-      "  part 2/2 code, 1 file, diff cut at 400000 characters: partial (diff_unread)",
+      "  part 2/2, 1 file, diff cut at 400000 characters: partial (diff_unread)",
       "    src/big.ts",
       "review: PARTIAL, not reviewed files: 1",
       "  src/big.ts (part 2: diff_unread)",
@@ -701,7 +701,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     expect(first.code).toBe(ExitCode.OK);
 
     expect(first.lines.slice(1, 12)).toEqual([
-      `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v8`,
+      `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v12`,
       "scope: full",
       ...unreadLines("src/a.ts"),
       "findings: 1",
@@ -730,7 +730,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 10)).toEqual([
-      `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v8`,
+      `review: ${short(base)}..${short(head)}, 2 changed files, prompt reviewer v12`,
       `scope: full, fallback: the last review was not whole (last reviewed commit ${short(base)})`,
       ...unreadLines("src/a.ts"),
     ]);
@@ -747,9 +747,9 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
 
     expect(first.lines.slice(3, 9)).toEqual([
       "parts: 2",
-      "  part 1/2 code, 1 file: reviewed",
+      "  part 1/2, 1 file: reviewed",
       "    src/a.ts",
-      "  part 2/2 code, 1 file, diff cut at 400000 characters: reviewed",
+      "  part 2/2, 1 file, diff cut at 400000 characters: reviewed",
       "    src/big.ts",
       "findings: 1",
     ]);
@@ -780,7 +780,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
 
     expect(result.lines.slice(3, 7)).toEqual([
       "parts: 1",
-      "  part 1/1 code, 1 file, diff cut at 400000 characters: partial (diff_unread)",
+      "  part 1/1, 1 file, diff cut at 400000 characters: partial (diff_unread)",
       "    src/big.ts",
       "review: PARTIAL, not reviewed files: 1",
     ]);
@@ -807,10 +807,9 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     expect(cut.code).toBe(ExitCode.OK);
 
     expect(printed.parts).toEqual([
-      { part: 1, kind: "code", files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 1 },
+      { part: 1, files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 1 },
       {
         part: 2,
-        kind: "code",
         files: ["src/big.ts"],
         fit: "over_limit",
         status: "partial",
@@ -830,7 +829,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     const plain = JSON.parse(whole.out);
 
     expect(plain.parts).toEqual([
-      { part: 1, kind: "code", files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 1 },
+      { part: 1, files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 1 },
     ]);
 
     expect(plain.not_reviewed_files).toEqual([]);
@@ -857,7 +856,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 10)).toEqual([
-      `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v8`,
+      `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v12`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       ...unreadLines("src/b.ts"),
     ]);
@@ -877,7 +876,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     const third = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script });
 
     expect(third.lines.slice(1, 10)).toEqual([
-      `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v8`,
+      `review: ${short(head)}..${short(pushed)}, 2 changed files, prompt reviewer v12`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       ...unreadLines("src/b.ts"),
     ]);
@@ -929,14 +928,14 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
       "export const a = 1;\nexport const div = (x: number, y: number) => x / y;\nexport const mod = (x: number, y: number) => x % y;\n",
   };
 
-  test("new commits that change src/a.ts and bun.lock: the output and the reviewer get bun.lock as the one skipped file, not the file an earlier commit added, and the judge still gets the diff of the whole pull request", async () => {
+  test("new commits that change src/a.ts and bun.lock: the output and the reviewer get bun.lock as the one skipped file, not the file an earlier commit added, and the judge gets the same diff as the reviewer", async () => {
     const { dir, base, head } = repoWithLogo();
     const first = await run(dir, ["review", "--mr", "12"], { head, base });
 
     expect(first.code).toBe(ExitCode.OK);
 
     expect(first.lines.slice(1, 5)).toEqual([
-      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v8`,
+      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v12`,
       "scope: full",
       ...LOGO,
     ]);
@@ -961,7 +960,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
 
     expect(second.lines.slice(0, 8)).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v8`,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v12`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       ...LOCK,
       "findings: 1",
@@ -979,8 +978,9 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
     expect(prompt).not.toContain("lock v2");
     expect(prompt).toContain("+export const mod");
     expect(prompt).not.toContain("+export const div");
-    expect(promptText(second.judgeCalls[0])).toContain("+export const div");
+    expect(promptText(second.judgeCalls[0])).not.toContain("+export const div");
     expect(promptText(second.judgeCalls[0])).toContain("+export const mod");
+    expect(promptText(second.judgeCalls[0])).toContain("bun.lock (lockfile)");
 
     expect(gitHub(first.bin).lineComments.map((comment) => [comment.path, comment.line, comment.commit_id])).toEqual([
       ["src/a.ts", 2, head],
@@ -1009,7 +1009,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
 
     expect(second.lines).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(locked)}, 0 changed files, prompt reviewer v8`,
+      `review: ${short(head)}..${short(locked)}, 0 changed files, prompt reviewer v12`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       ...LOCK,
       "findings: 0",
@@ -1043,7 +1043,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
     const third = await run(dir, ["review", "--mr", "12"], { bin: first.bin, script: NO_FINDINGS });
 
     expect(third.lines.slice(1, 5)).toEqual([
-      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v8`,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v12`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       ...LOCK,
     ]);
@@ -1066,7 +1066,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
     const fallback = await run(dir, ["review", "--dry-run", "--mr", "12"], { bin: first.bin, script: NO_FINDINGS });
 
     expect(fallback.lines.slice(1, 6)).toEqual([
-      `review: ${short(base)}..${short(rewritten)}, 1 changed files, prompt reviewer v8`,
+      `review: ${short(base)}..${short(rewritten)}, 1 changed files, prompt reviewer v12`,
       `scope: full, fallback: the last reviewed commit is no longer part of the branch (last reviewed commit ${short(head)})`,
       ...whole,
     ]);
@@ -1109,7 +1109,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
 
     expect(second.lines).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v8`,
+      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v12`,
       `scope: nothing new since last reviewed commit ${short(head)}; --full reviews the whole pull request again`,
       "findings: 0",
       "tool calls: 0",
@@ -1151,7 +1151,7 @@ describe("kerpeten review --mr inside GitHub Actions: the token of the workflow"
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v8`,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v12`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
     ]);
 
@@ -1202,7 +1202,7 @@ describe("kerpeten review --mr inside GitHub Actions: the token of the workflow"
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(1, 3)).toEqual([
-      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v8`,
+      `review: ${short(base)}..${short(pushed)}, 2 changed files, prompt reviewer v12`,
       "scope: full, fallback: the summary comment that is there was written by another account",
     ]);
 
@@ -1257,7 +1257,7 @@ describe("kerpeten review: --full without --mr", () => {
 
     expect(full.code).toBe(ExitCode.OK);
     expect(full.lines).toEqual(plain.lines);
-    expect(full.lines[0]).toBe(`review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v8`);
+    expect(full.lines[0]).toBe(`review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v12`);
     expect(full.out).not.toContain("scope:");
     expect(full.ghCalls).toEqual([]);
 

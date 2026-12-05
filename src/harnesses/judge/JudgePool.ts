@@ -3,7 +3,7 @@ import { HarnessPool, type PoolSkip, type PoolTask } from "@kerpetensh/harness-k
 import { judgeLimitsSchema } from "../../capability/config/schemas/config-schema.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { deadlines, usageEntry } from "../harnesses-utils.ts";
-import type { ReviewerFinding } from "../review/types/review.ts";
+import type { ChangeInput, ReviewerFinding } from "../review/types/review.ts";
 import { FindingLog } from "./FindingLog.ts";
 import { JudgeHarness } from "./JudgeHarness.ts";
 import { RecordingLlm } from "./RecordingLlm.ts";
@@ -29,6 +29,12 @@ export class JudgePool {
 
   public async judge(request: JudgeStepRequest, options: JudgeStepOptions): Promise<JudgeStepResult> {
     this.checkLimits(options.limits);
+
+    if (request.changes.length !== request.findings.length) {
+      throw new Error(
+        `the judge flow step got ${request.findings.length} findings and ${request.changes.length} changes`,
+      );
+    }
 
     const { limits, llm, log, now } = options;
 
@@ -94,7 +100,7 @@ export class JudgePool {
     const recorder = new RecordingLlm(options.llm);
 
     try {
-      const slot = await this.call(state, finding, recorder, log);
+      const slot = await this.call(state, finding, task.index, recorder, log);
       const ms = options.now() - start;
 
       if ("labels" in slot.outcome) {
@@ -114,6 +120,7 @@ export class JudgePool {
   private async call(
     state: JudgeStepState,
     finding: ReviewerFinding,
+    index: number,
     recorder: RecordingLlm,
     log: FindingLog,
   ): Promise<JudgeSlot> {
@@ -126,9 +133,7 @@ export class JudgePool {
       run = await this.harness.judge(
         {
           finding,
-          patch: request.patch,
-          ...(request.skills === undefined ? {} : { skills: request.skills }),
-          ...(request.extraContext === undefined ? {} : { extraContext: request.extraContext }),
+          change: request.changes[index] as ChangeInput,
           commentLanguage: request.commentLanguage,
           promptVersion: request.promptVersion,
         },

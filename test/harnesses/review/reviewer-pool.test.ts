@@ -8,9 +8,8 @@ import type {
   ReviewerStageBase,
   ReviewerStageLimits,
   ReviewerStageOptions,
-  ReviewGroup,
 } from "../../../src/harnesses/review/types/review.ts";
-import type { DiffGroup, GroupFit } from "../../../src/layer/change/types/group.ts";
+import type { DiffGroup } from "../../../src/layer/change/types/group.ts";
 import { addedSection, textSection } from "../../layer/change/change-utils.ts";
 import { noRun } from "../../test-utils.ts";
 import { capturingLogger, component, log } from "../harnesses-utils.ts";
@@ -27,7 +26,7 @@ const base: ReviewerStageBase = {
   known: [],
   rules: [],
   commentLanguage: "en",
-  promptVersion: "v8",
+  promptVersion: "v12",
 };
 
 function finding(file: string, title = `In ${file}`): ReviewerFinding {
@@ -43,27 +42,21 @@ function finding(file: string, title = `In ${file}`): ReviewerFinding {
   };
 }
 
-function group(
-  paths: readonly string[],
-  kind: ReviewGroup["kind"] = "code",
-  fit: GroupFit = "within_budget",
-): ReviewGroup {
+function group(paths: readonly string[]): DiffGroup {
   const patch = paths.map((path) => textSection(path)).join("");
 
-  const diff: DiffGroup = {
+  return {
     files: paths.map((path) => ({ status: "modified", path })),
     patch,
     chars: patch.length,
-    fit,
+    fit: "within_budget",
   };
-
-  return { kind, group: diff };
 }
 
-function bigGroup(path: string, lines: number): ReviewGroup {
+function bigGroup(path: string, lines: number): DiffGroup {
   const patch = addedSection(path, lines);
 
-  return { kind: "code", group: { files: [{ status: "added", path }], patch, chars: patch.length, fit: "over_limit" } };
+  return { files: [{ status: "added", path }], patch, chars: patch.length, fit: "over_limit" };
 }
 
 function options(
@@ -85,7 +78,7 @@ function byPart(answers: Readonly<Record<number, FakeReviewerAnswer>>): FakeRevi
   return new FakeReviewerLlm((context) => answers[FakeReviewerLlm.partOf(context)] ?? { findings: [] });
 }
 
-function review(groups: readonly ReviewGroup[], stageOptions: ReviewerStageOptions) {
+function review(groups: readonly DiffGroup[], stageOptions: ReviewerStageOptions) {
   return RunScope.enter(noRun(), () => pool.review({ base, groups }, stageOptions));
 }
 
@@ -93,10 +86,19 @@ describe("reviewer flow step: one session per group", () => {
   test("each session gets every changed file, the diff of its own group alone and the note of its part", async () => {
     const llm = byPart({});
 
-    await review(
-      [group(["src/a.ts", "src/b.ts"]), group(["src/c.ts"]), group(["test/a.test.ts"], "tests")],
+    const stage = await review(
+      [group(["src/a.ts", "src/b.ts"]), group(["src/c.ts"]), group(["test/a.test.ts"])],
       options(llm),
     );
+
+    expect(stage.inputs.map((input) => input.part)).toEqual([
+      { number: 1, count: 3 },
+      { number: 2, count: 3 },
+      { number: 3, count: 3 },
+    ]);
+
+    expect(stage.inputs[1]?.patch).toContain("diff --git a/src/c.ts");
+    expect(stage.inputs[1]?.patch).not.toContain("diff --git a/src/a.ts");
 
     const contexts = [...llm.contexts].sort(
       (one, other) => FakeReviewerLlm.partOf(one) - FakeReviewerLlm.partOf(other),
@@ -159,13 +161,13 @@ describe("reviewer flow step: one session per group", () => {
     expect(stage).toMatchObject({ completed: true, partialReason: undefined, error: undefined, notReviewed: [] });
   });
 
-  test("the test groups go to the same reviewer after the code groups, as parts of their own", async () => {
+  test("a part names its number, its files and its status", async () => {
     const llm = byPart({ 2: { findings: [finding("test/a.test.ts")] } });
-    const stage = await review([group(["src/a.ts"]), group(["test/a.test.ts"], "tests")], options(llm));
+    const stage = await review([group(["src/a.ts"]), group(["test/a.test.ts"])], options(llm));
 
-    expect(stage.parts.map((part) => [part.number, part.kind, part.files, part.status])).toEqual([
-      [1, "code", ["src/a.ts"], "reviewed"],
-      [2, "tests", ["test/a.test.ts"], "reviewed"],
+    expect(stage.parts.map((part) => [part.number, part.files, part.status])).toEqual([
+      [1, ["src/a.ts"], "reviewed"],
+      [2, ["test/a.test.ts"], "reviewed"],
     ]);
 
     expect(stage.findings).toEqual([finding("test/a.test.ts")]);
@@ -314,7 +316,7 @@ describe("reviewer flow step: a file whose diff is longer than the input limit",
     const big = bigGroup("src/big.ts", 70_000);
     const llm = byPart({});
     const stage = await review([big], options(llm));
-    const unread = unreadDiff(big.group.patch, 400_000);
+    const unread = unreadDiff(big.patch, 400_000);
 
     expect(unread.lines?.to).toBe(70_000);
     expect(llm.contexts[0]).not.toContain("This review is split");
@@ -352,12 +354,7 @@ describe("reviewer flow step: a file whose diff is longer than the input limit",
     const llm = byPart({});
 
     const stage = await review(
-      [
-        {
-          kind: "code",
-          group: { files: [{ status: "deleted", path: "src/old.ts" }], patch, chars: patch.length, fit: "over_limit" },
-        },
-      ],
+      [{ files: [{ status: "deleted", path: "src/old.ts" }], patch, chars: patch.length, fit: "over_limit" }],
       options(llm),
     );
 

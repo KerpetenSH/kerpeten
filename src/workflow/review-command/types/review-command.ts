@@ -1,7 +1,7 @@
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { ConfigResult, KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { MergeRequestState, PlatformKind } from "../../../capability/platform/types/platform.ts";
-import type { NotReviewedReason, ReviewGroupKind, ReviewPartStatus } from "../../../harnesses/review/types/review.ts";
+import type { NotReviewedReason, ReviewPartStatus } from "../../../harnesses/review/types/review.ts";
 import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
 import type { SkipRule } from "../../../layer/change/types/change.ts";
 import type { GroupFit } from "../../../layer/change/types/group.ts";
@@ -63,7 +63,6 @@ export interface SkippedFileJson {
 
 export interface ReviewPartJson {
   readonly part: number;
-  readonly kind: ReviewGroupKind;
   readonly files: readonly string[];
   readonly fit: GroupFit;
   readonly status: ReviewPartStatus;

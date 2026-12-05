@@ -3,7 +3,7 @@ import { type HarnessLogger, RunScope } from "@kerpetensh/harness-kit";
 import { JudgeHarness } from "../../../src/harnesses/judge/JudgeHarness.ts";
 import { JudgePool } from "../../../src/harnesses/judge/JudgePool.ts";
 import type { JudgeOutput, JudgeStepLimits, JudgeStepOptions } from "../../../src/harnesses/judge/types/judge.ts";
-import type { ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
+import type { ChangeInput, ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
 import { noRun } from "../../test-utils.ts";
 import { capturingLogger, component, log } from "../harnesses-utils.ts";
 import type { FakeJudgeAnswer } from "../types/harnesses.ts";
@@ -18,6 +18,16 @@ const base: ReviewerFinding = {
   body: "y can be 0",
   fix: "Throw when y is 0.",
   evidence: [{ location: "src/a.ts:2" }],
+};
+
+const change: ChangeInput = {
+  title: "",
+  description: "",
+  patch: "",
+  changedFiles: [],
+  skippedFiles: [],
+  known: [],
+  rules: [],
 };
 
 function labels(name: string): JudgeOutput {
@@ -62,7 +72,10 @@ function step(
 
 function judge(options: JudgeStepOptions, names: ReviewerFinding[]) {
   return RunScope.enter(noRun(), () =>
-    pool.judge({ findings: names, patch: "", commentLanguage: "en", promptVersion: "v8" }, options),
+    pool.judge(
+      { findings: names, changes: names.map(() => change), commentLanguage: "en", promptVersion: "v12" },
+      options,
+    ),
   );
 }
 
@@ -333,7 +346,12 @@ describe("judge flow step", () => {
 
     const judging = RunScope.enter(run, () =>
       pool.judge(
-        { findings: findings("A", "B", "C"), patch: "", commentLanguage: "en", promptVersion: "v8" },
+        {
+          findings: findings("A", "B", "C"),
+          changes: [change, change, change],
+          commentLanguage: "en",
+          promptVersion: "v12",
+        },
         step(llm, { parallel: 1 }),
       ),
     );

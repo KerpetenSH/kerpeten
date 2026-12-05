@@ -1,6 +1,7 @@
 import { Inject, Service } from "@asenajs/ioc";
 import { contextSpec, HarnessPool, type PartialReason, type PoolSkip, type PoolTask } from "@kerpetensh/harness-kit";
 import { reviewerLimitsSchema } from "../../capability/config/schemas/config-schema.ts";
+import type { DiffGroup } from "../../layer/change/types/group.ts";
 import { cut, errorMessage } from "../../text/text-utils.ts";
 import { deadlines, usageEntry } from "../harnesses-utils.ts";
 import { RecordingLlm } from "../judge/RecordingLlm.ts";
@@ -41,12 +42,10 @@ export class ReviewerPool {
 
     const { limits, llm, log, now } = options;
     const window = deadlines(limits.start, limits.durationMinutes);
-    const jobs = request.groups.map((review, index) => this.job(review, index));
+    const jobs = request.groups.map((group, index) => this.job(group, index));
 
     log.info("reviewer stage started", {
       parts: jobs.length,
-      code: jobs.filter((job) => job.review.kind === "code").length,
-      tests: jobs.filter((job) => job.review.kind === "tests").length,
       parallel: Math.min(limits.parallel, jobs.length),
     });
 
@@ -80,27 +79,27 @@ export class ReviewerPool {
       steps: parts.reduce((total, part) => total + part.steps, 0),
       promptVersion: request.base.promptVersion,
       parts,
+      inputs: jobs.map((job) => this.request(request.base, job, jobs.length)),
       notReviewed: slots.flatMap((slot) => slot.notReviewed),
     };
   }
 
-  private job(review: ReviewerJob["review"], index: number): ReviewerJob {
+  private job(group: DiffGroup, index: number): ReviewerJob {
     const limit = contextSpec(ReviewerContext).MAX_PATCH_CHARS;
-    const { patch } = review.group;
-    const shown = cut(patch, limit);
+    const shown = cut(group.patch, limit);
 
-    if (!shown.cut) return { number: index + 1, review };
+    if (!shown.cut) return { number: index + 1, group };
 
-    const paths = this.paths(review);
+    const paths = this.paths(group);
     const path = paths.length === 1 ? paths[0] : undefined;
 
     if (path === undefined) {
       throw new Error(`a group of ${paths.length} files has a diff longer than the input limit of ${limit} characters`);
     }
 
-    const partCut: PartCut = { path, limit, ...unreadDiff(patch, shown.text.length) };
+    const partCut: PartCut = { path, limit, ...unreadDiff(group.patch, shown.text.length) };
 
-    return { number: index + 1, review, cut: partCut };
+    return { number: index + 1, group, cut: partCut };
   }
 
   private request(base: ReviewerStageRequest["base"], job: ReviewerJob, count: number): ReviewerRequest {
@@ -108,13 +107,13 @@ export class ReviewerPool {
 
     return {
       ...base,
-      patch: job.review.group.patch,
+      patch: job.group.patch,
       ...(noted ? { part: { number: job.number, count, ...(job.cut === undefined ? {} : { cut: job.cut }) } } : {}),
     };
   }
 
-  private paths(review: ReviewerJob["review"]): string[] {
-    return [...new Set(review.group.files.map((file) => file.path))];
+  private paths(group: DiffGroup): string[] {
+    return [...new Set(group.files.map((file) => file.path))];
   }
 
   private partLog(options: ReviewerStageOptions, count: number, job: ReviewerJob): PartLog {
@@ -133,12 +132,11 @@ export class ReviewerPool {
     const log = this.partLog(options, count, job);
     const pages = new ReadPages();
     const recorder = new RecordingLlm(options.llm, (result) => pages.record(result));
-    const { group, kind } = job.review;
+    const { group } = job;
 
     log.info("reviewing part", {
       of: count,
-      kind,
-      files: this.paths(job.review).length,
+      files: this.paths(group).length,
       chars: group.chars,
       fit: group.fit,
     });
@@ -240,8 +238,8 @@ export class ReviewerPool {
     counts: Pick<ReviewPart, "findings" | "toolCalls" | "steps">,
     outcome: SlotOutcome,
   ): ReviewerSlot {
-    const { group, kind } = job.review;
-    const files = this.paths(job.review);
+    const { group } = job;
+    const files = this.paths(group);
     const every = outcome.notReviewed;
 
     const notReviewed: NotReviewedFile[] =
@@ -254,7 +252,6 @@ export class ReviewerPool {
     return {
       part: {
         number: job.number,
-        kind,
         files,
         fit: group.fit,
         status: outcome.status,

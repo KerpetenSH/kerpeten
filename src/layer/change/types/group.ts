@@ -13,11 +13,6 @@ export interface DiffGroup {
   readonly fit: GroupFit;
 }
 
-export interface DiffGroups {
-  readonly code: readonly DiffGroup[];
-  readonly tests: readonly DiffGroup[];
-}
-
 export interface GroupLimits {
   readonly budgetChars: number;
   readonly limitChars: number;

@@ -2,7 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { JudgeStep } from "../../../../src/workflow/review/step/JudgeStep.ts";
 import { runStep } from "../../../app/app-utils.ts";
 import { FakeJudgeLlm } from "../../../harnesses/judge/FakeJudgeLlm.ts";
-import { candidates, cleanDirs, good, labels, repoWithBranch, reviewComponent } from "../review-utils.ts";
+import {
+  candidates,
+  cleanDirs,
+  good,
+  labels,
+  repoWithBranch,
+  reviewComponent,
+  reviewerInput,
+} from "../review-utils.ts";
 
 afterEach(cleanDirs);
 
@@ -24,6 +32,32 @@ describe("judge flow step", () => {
     expect(added.judged?.outcomes).toEqual([{ labels }, { labels }]);
     expect(added.judged?.usage.role).toBe("judge");
     expect(judge.contexts.length).toBe(2);
+  });
+
+  test("each finding is judged with the input about the change of the part it comes from", async () => {
+    const { repo } = repoWithBranch();
+    const second = { ...good, title: "Second" };
+    const judge = judgeLlm();
+    const state = await candidates(repo, [good, second]);
+
+    const part = (number: number) => ({
+      ...reviewerInput,
+      description: `the input of part ${number}`,
+      part: { number, count: 2 },
+    });
+
+    await runStep(await reviewComponent(JudgeStep), {
+      ...state,
+      review: { ...state.review, inputs: [part(1), part(2)] },
+      candidates: { ...state.candidates, parts: [2, 1] },
+      judgeClient: judge,
+    });
+
+    const of = (title: string) => judge.contexts.find((context) => FakeJudgeLlm.titleOf(context) === title);
+
+    expect(of(good.title)).toContain("the input of part 2");
+    expect(of(good.title)).toContain("The finding comes from part 2 of 2:");
+    expect(of("Second")).toContain("the input of part 1");
   });
 
   test("no kept finding adds an undefined judge result and makes no judge call", async () => {

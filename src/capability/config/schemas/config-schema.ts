@@ -98,6 +98,12 @@ const retired = z
   })
   .optional();
 
+const retiredTests = z
+  .never({
+    error: "this key is no longer read; test files are reviewed in the same parts as the code, so remove the key",
+  })
+  .optional();
+
 /** The impacts `security_vuln`, `data_loss` and `broken_core` never get the hard fix penalty. */
 export const scoringSchema = z
   .strictObject({
@@ -157,7 +163,7 @@ export const configSchema = z.strictObject({
     .prefault({}),
   ignore: globs,
   include: globs,
-  tests: globs,
+  tests: retiredTests,
   skills: skillsSchema,
   comment_language: z
     .string()
