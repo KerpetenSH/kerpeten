@@ -1481,7 +1481,7 @@ describe("kerpeten review --dry-run", () => {
     expect(JSON.parse(result.out)).toEqual({
       config: { file: ".kerpeten.yml", from: "base", base_commit: expect.any(String), change_differs: false },
       review_scope: "full",
-      parts: [{ part: 1, kind: "code", files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 0 }],
+      parts: [{ part: 1, files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 0 }],
       not_reviewed_files: [],
       skipped_files: [],
       findings: [],

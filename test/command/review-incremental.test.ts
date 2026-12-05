@@ -664,9 +664,9 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
   function unreadLines(first: string): string[] {
     return [
       "parts: 2",
-      "  part 1/2 code, 1 file: reviewed",
+      "  part 1/2, 1 file: reviewed",
       `    ${first}`,
-      "  part 2/2 code, 1 file, diff cut at 400000 characters: partial (diff_unread)",
+      "  part 2/2, 1 file, diff cut at 400000 characters: partial (diff_unread)",
       "    src/big.ts",
       "review: PARTIAL, not reviewed files: 1",
       "  src/big.ts (part 2: diff_unread)",
@@ -747,9 +747,9 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
 
     expect(first.lines.slice(3, 9)).toEqual([
       "parts: 2",
-      "  part 1/2 code, 1 file: reviewed",
+      "  part 1/2, 1 file: reviewed",
       "    src/a.ts",
-      "  part 2/2 code, 1 file, diff cut at 400000 characters: reviewed",
+      "  part 2/2, 1 file, diff cut at 400000 characters: reviewed",
       "    src/big.ts",
       "findings: 1",
     ]);
@@ -780,7 +780,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
 
     expect(result.lines.slice(3, 7)).toEqual([
       "parts: 1",
-      "  part 1/1 code, 1 file, diff cut at 400000 characters: partial (diff_unread)",
+      "  part 1/1, 1 file, diff cut at 400000 characters: partial (diff_unread)",
       "    src/big.ts",
       "review: PARTIAL, not reviewed files: 1",
     ]);
@@ -807,10 +807,9 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     expect(cut.code).toBe(ExitCode.OK);
 
     expect(printed.parts).toEqual([
-      { part: 1, kind: "code", files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 1 },
+      { part: 1, files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 1 },
       {
         part: 2,
-        kind: "code",
         files: ["src/big.ts"],
         fit: "over_limit",
         status: "partial",
@@ -830,7 +829,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
     const plain = JSON.parse(whole.out);
 
     expect(plain.parts).toEqual([
-      { part: 1, kind: "code", files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 1 },
+      { part: 1, files: ["src/a.ts"], fit: "within_budget", status: "reviewed", findings: 1 },
     ]);
 
     expect(plain.not_reviewed_files).toEqual([]);

@@ -128,7 +128,6 @@ export function reviewerRun(findings: readonly ReviewerFinding[]): ReviewerStage
     parts: [
       {
         number: 1,
-        kind: "code",
         files: ["src/a.ts"],
         fit: "within_budget",
         status: "reviewed",

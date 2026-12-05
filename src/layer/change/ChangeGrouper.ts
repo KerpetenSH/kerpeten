@@ -1,35 +1,18 @@
 import { Service } from "@asenajs/ioc";
 import { Patch } from "../../capability/git/Patch.ts";
 import type { ChangedFile, DiffResult, PatchSection } from "../../capability/git/types/git.ts";
-import { TestFiles } from "./TestFiles.ts";
-import type { DiffGroup, DiffGroups, GroupLimits, GroupUnit } from "./types/group.ts";
+import type { DiffGroup, GroupLimits, GroupUnit } from "./types/group.ts";
 
 /** The diff of one file is never split between groups. */
 @Service("kerpeten:change-grouper")
 export class ChangeGrouper {
-  public group(change: DiffResult, tests: readonly string[], limits: GroupLimits): DiffGroups {
+  public group(change: DiffResult, limits: GroupLimits): DiffGroup[] {
     this.assertLimits(limits);
 
     const sections = new Patch(change.patch).sections();
-    const units = this.units(change, sections);
-    const testFiles = new TestFiles(tests);
+    const groups = this.pack(this.units(change, sections), limits.budgetChars);
 
-    const code = this.pack(
-      units.filter((unit) => !testFiles.has(unit.path)),
-      limits.budgetChars,
-    );
-
-    const test = this.pack(
-      units.filter((unit) => testFiles.has(unit.path)),
-      limits.budgetChars,
-    );
-
-    const groups = this.assemble(change.patch, sections, [...code, ...test], limits);
-
-    return {
-      code: groups.slice(0, code.length),
-      tests: groups.slice(code.length),
-    };
+    return this.assemble(change.patch, sections, groups, limits);
   }
 
   private folderOrder(one: string, other: string): number {

@@ -155,7 +155,7 @@ describe("reviewer flow step", () => {
     expect(promptText(viaStep.calls[0])).not.toContain("This review is split");
   });
 
-  test("a change of code and tests is reviewed in two parts, the code first, at most max_reviewer_parallel at a time", async () => {
+  test("a change of code and tests under the budget is reviewed in one part that holds both", async () => {
     const { repo } = repoWithBranch();
 
     write(repo, { "test/a.test.ts": 'test("div", () => {});\n' });
@@ -164,7 +164,7 @@ describe("reviewer flow step", () => {
     const state = await skilled(repo);
     const tested = { ...good, file: "test/a.test.ts", start_line: 1, end_line: 1 };
 
-    const mock = mockClient([...savedFindings([good]), ...savedFindings([tested])]);
+    const mock = mockClient(savedFindings([good, tested]));
 
     const captured = capturingLogger();
 
@@ -175,24 +175,15 @@ describe("reviewer flow step", () => {
       log: captured.log,
     });
 
-    expect(added.review.parts.map((part) => [part.number, part.kind, part.files])).toEqual([
-      [1, "code", ["src/a.ts"]],
-      [2, "tests", ["test/a.test.ts"]],
-    ]);
+    expect(added.review.parts.map((part) => [part.number, part.files])).toEqual([[1, ["src/a.ts", "test/a.test.ts"]]]);
 
     expect(added.review.findings).toEqual([good, tested]);
-    expect(added.review.usage).toMatchObject({ calls: 4, input_tokens: 400 });
-    expect(promptText(mock.calls[0])).toContain("This is part 1 of 2");
+    expect(promptText(mock.calls[0])).not.toContain("This review is split");
     expect(promptText(mock.calls[0])).toContain("+export const div");
-    expect(promptText(mock.calls[0])).not.toContain("+test(");
-    expect(promptText(mock.calls[2])).toContain("This is part 2 of 2");
-    expect(promptText(mock.calls[2])).toContain("+test(");
-    expect(promptText(mock.calls[2])).not.toContain("+export const div");
+    expect(promptText(mock.calls[0])).toContain("+test(");
 
     expect(captured.lines.find((line) => line.message === "reviewer stage started")?.fields).toEqual({
-      parts: 2,
-      code: 1,
-      tests: 1,
+      parts: 1,
       parallel: 1,
     });
   });

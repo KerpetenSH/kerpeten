@@ -68,7 +68,6 @@ describe("config", () => {
 
     expect(config.ignore).toEqual([]);
     expect(config.include).toEqual([]);
-    expect(config.tests).toEqual([]);
     expect(config.skills).toEqual({ paths: [".kerpeten/skills"] });
     expect(config.comment_language).toBe("en");
     expect(config.openrouter).toEqual({ zdr: true });
@@ -103,7 +102,7 @@ describe("config", () => {
 
   test("keeps partially given sections and fills the rest", () => {
     const config = ok(
-      `${MODELS}scoring:\n  impact: { broken: 70 }\n  trigger_penalty: { unknown: 8 }\nlimits: { max_tool_calls: 5 }\nignore: ["vendor/**"]\ninclude: ["**/bun.lock", "docs/*.md"]\ntests: ["e2e/**"]\n`,
+      `${MODELS}scoring:\n  impact: { broken: 70 }\n  trigger_penalty: { unknown: 8 }\nlimits: { max_tool_calls: 5 }\nignore: ["vendor/**"]\ninclude: ["**/bun.lock", "docs/*.md"]\n`,
     );
 
     expect(config.scoring.impact).toEqual({
@@ -122,7 +121,6 @@ describe("config", () => {
     expect(config.limits.max_judge_tool_calls).toBeUndefined();
     expect(config.ignore).toEqual(["vendor/**"]);
     expect(config.include).toEqual(["**/bun.lock", "docs/*.md"]);
-    expect(config.tests).toEqual(["e2e/**"]);
   });
 
   test("takes the folders of skills.paths as written, an empty list too, and the default when paths is left out", () => {
@@ -295,13 +293,6 @@ describe("config", () => {
     ["an include glob that is not a string", `${MODELS}include: [1]\n`, "/include/0"],
     ["an empty include glob", `${MODELS}include: [""]\n`, "/include/0"],
     ["an include that is no list", `${MODELS}include: "**"\n`, "/include"],
-    ["an absolute tests glob", `${MODELS}tests: ["/e2e/**"]\n`, "/tests/0"],
-    ["a tests glob that starts at the working directory", `${MODELS}tests: ["e2e/**", "./x"]\n`, "/tests/1"],
-    ["a negated tests glob", `${MODELS}tests: ["!test/**"]\n`, "/tests/0"],
-    ["an empty tests glob", `${MODELS}tests: [""]\n`, "/tests/0"],
-    ["a tests glob with a control character", `${MODELS}tests: ["e2e/\\t**"]\n`, "/tests/0"],
-    ["a tests that is no list", `${MODELS}tests: "e2e/**"\n`, "/tests"],
-    ["201 tests globs", `${MODELS}tests: [${Array.from({ length: 201 }, () => '"a"').join(", ")}]\n`, "/tests"],
     ["an empty skills folder", `${MODELS}skills: { paths: [""] }\n`, "/skills/paths/0"],
     ["a skills folder that is not a string", `${MODELS}skills: { paths: [1] }\n`, "/skills/paths/0"],
     ["a skills folder of 513 characters", `${MODELS}skills: { paths: ["${"s".repeat(513)}"] }\n`, "/skills/paths/0"],
@@ -594,6 +585,14 @@ describe("config", () => {
     });
   }
 
+  for (const text of ['tests: ["e2e/**"]', "tests: []"]) {
+    test(`refuses ${text}, the key of the test parts a review no longer has`, () => {
+      expect(errors(`${MODELS}${text}\n`)).toBe(
+        "/tests: this key is no longer read; test files are reviewed in the same parts as the code, so remove the key",
+      );
+    });
+  }
+
   test("refuses every old scoring key of a file that sets several, beside its other problems", () => {
     expect(
       errors(
@@ -699,7 +698,7 @@ describe("config_hash", () => {
 
     expect(ok(reordered).hash).toBe(base);
     expect(ok(`${MODELS}thresholds: { inline: 60 }\ncomment_language: en\n`).hash).toBe(base);
-    expect(ok(`${MODELS}ignore: []\ninclude: []\ntests: []\n`).hash).toBe(base);
+    expect(ok(`${MODELS}ignore: []\ninclude: []\n`).hash).toBe(base);
     expect(ok(`${MODELS}skills: { paths: [".kerpeten/skills"] }\n`).hash).toBe(base);
   });
 
@@ -707,7 +706,6 @@ describe("config_hash", () => {
     expect(ok(`${MODELS}thresholds: { inline: 61 }\n`).hash).not.toBe(ok(MODELS).hash);
     expect(ok(`${MODELS}ignore: ["vendor/**"]\n`).hash).not.toBe(ok(MODELS).hash);
     expect(ok(`${MODELS}include: ["vendor/**"]\n`).hash).not.toBe(ok(`${MODELS}ignore: ["vendor/**"]\n`).hash);
-    expect(ok(`${MODELS}tests: ["vendor/**"]\n`).hash).not.toBe(ok(`${MODELS}include: ["vendor/**"]\n`).hash);
     expect(ok(`${MODELS}skills: { paths: [] }\n`).hash).not.toBe(ok(MODELS).hash);
     expect(ok(MODELS.replace("k3.1-pro", "k3.2-pro")).hash).not.toBe(ok(MODELS).hash);
   });

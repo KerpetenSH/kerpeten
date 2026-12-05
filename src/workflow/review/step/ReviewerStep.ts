@@ -6,7 +6,6 @@ import { ReviewerContext } from "../../../harnesses/review/ReviewerContext.ts";
 import { ReviewerHarness } from "../../../harnesses/review/ReviewerHarness.ts";
 import { ReviewerPool } from "../../../harnesses/review/ReviewerPool.ts";
 import { RuleFiles } from "../../../harnesses/review/RuleFiles.ts";
-import type { ReviewGroup } from "../../../harnesses/review/types/review.ts";
 import { ChangeGrouper } from "../../../layer/change/ChangeGrouper.ts";
 import { ChangeGroupLimits } from "../../../layer/change/ChangeGroupLimits.ts";
 import type { SkillStep } from "./SkillStep.ts";
@@ -54,15 +53,13 @@ export class ReviewerStep extends FlowStepBase {
       });
     }
 
-    const grouped = this.grouper.group({ files: reviewed.files, patch: reviewed.patch }, config.tests, {
-      budgetChars: ChangeGroupLimits.BUDGET_CHARS,
-      limitChars: contextSpec(ReviewerContext).MAX_PATCH_CHARS,
-    });
-
-    const groups: ReviewGroup[] = [
-      ...grouped.code.map((group) => ({ kind: "code" as const, group })),
-      ...grouped.tests.map((group) => ({ kind: "tests" as const, group })),
-    ];
+    const groups = this.grouper.group(
+      { files: reviewed.files, patch: reviewed.patch },
+      {
+        budgetChars: ChangeGroupLimits.BUDGET_CHARS,
+        limitChars: contextSpec(ReviewerContext).MAX_PATCH_CHARS,
+      },
+    );
 
     const review = await this.reviewers.review(
       {

@@ -120,11 +120,10 @@ export class ReviewPrinter {
   }
 
   private partFields(part: ReviewPart): ReviewPartJson {
-    const { number, kind, files, fit, status, reason, diffCutAt, findings } = part;
+    const { number, files, fit, status, reason, diffCutAt, findings } = part;
 
     return {
       part: number,
-      kind,
       files,
       fit,
       status,
@@ -143,7 +142,7 @@ export class ReviewPrinter {
     const cutAt = part.diffCutAt === undefined ? "" : `, diff cut at ${part.diffCutAt} characters`;
     const reason = part.reason === undefined ? "" : ` (${terminalLine(part.reason)})`;
 
-    return `  part ${part.number}/${count} ${part.kind}, ${files}${cutAt}: ${part.status}${reason}`;
+    return `  part ${part.number}/${count}, ${files}${cutAt}: ${part.status}${reason}`;
   }
 
   private notReviewedLine(file: NotReviewedFile): string {

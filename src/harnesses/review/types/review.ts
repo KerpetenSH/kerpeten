@@ -102,16 +102,9 @@ export interface ReviewerRequest {
 
 export type ReviewerStageBase = Omit<ReviewerRequest, "patch" | "part">;
 
-export type ReviewGroupKind = "code" | "tests";
-
-export interface ReviewGroup {
-  readonly kind: ReviewGroupKind;
-  readonly group: DiffGroup;
-}
-
 export interface ReviewerStageRequest {
   readonly base: ReviewerStageBase;
-  readonly groups: readonly ReviewGroup[];
+  readonly groups: readonly DiffGroup[];
 }
 
 /** `durationMinutes` holds for all sessions together, counted from `start`; `maxToolCalls` holds for each session. */
@@ -135,7 +128,7 @@ export interface ReviewerStageOptions {
 /** `number` counts from 1. */
 export interface ReviewerJob {
   readonly number: number;
-  readonly review: ReviewGroup;
+  readonly group: DiffGroup;
   readonly cut?: PartCut;
 }
 
@@ -155,7 +148,6 @@ export interface NotReviewedFile {
 
 export interface ReviewPart {
   readonly number: number;
-  readonly kind: ReviewGroupKind;
   readonly files: readonly string[];
   readonly fit: GroupFit;
   readonly status: ReviewPartStatus;
