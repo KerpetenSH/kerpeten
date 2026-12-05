@@ -1,5 +1,14 @@
 # kerpeten
 
+## 0.12.0
+
+### Minor Changes
+
+- 8847582: The judge now gets everything the reviewer got about the change (judge prompt `v12`). With each finding it gets the title and the description of the merge request, the changed and the skipped files, the diff, the known findings, the rule files or `REVIEW.md` as on the target branch, the list of skills and the extra context. Until now it got only the finding and the diff of the finding's file. In a review in parts the judge gets the input of the part the finding comes from, and in a later run of a merge request it gets the diff of the new commits, as the reviewer does. A judge call sends more input tokens than before.
+- 8ae04d4: The judge now has one job: to put its labels on a finding (judge prompt `v12`). The first label, `verdict`, says whether the defect is real: verified (the code shows the failure), refuted (the code rules it out) or unverified (the code decides neither). The other labels say what kind of defect it is. The judge no longer tries to refute a finding first, no longer leans toward `unverified` on a tie, and no longer stops after one lookup: it searches the repository as much as the finding needs. Every finding gets the same check.
+- 5747b16: Test files are no longer reviewed in parts of their own. A review now fills its parts with code and test files together, in folder order, so a test is read beside the code of its folder and a change of code and tests that fits the budget is one part. A part has no `kind` any more: the text output prints `part 1/2, 3 files`, and the `parts` of `--json` have no `kind` field. The `tests` key of `.kerpeten.yml` is no longer read, and a file that still sets it stops the review with an error that says so: remove the key.
+- be954f4: The reviewer now has one job: to find defects and write down every one it suspects (reviewer prompt `v12`). Until now it checked each candidate itself and left out what it could not confirm, so it did the work of the judge and a defect it was not sure of was never seen. It no longer confirms a finding, no longer takes one back because it came to doubt it, and follows a trail in the code as far as it can show a new defect. A finding says nothing about how sure the reviewer is. A review can give more findings than before, and more of them can be ones that the judge refutes. The reviewer prompt no longer speaks of the judge, and the judge prompt no longer speaks of the reviewer: each is told only its own job.
+
 ## 0.11.0
 
 ### Minor Changes
