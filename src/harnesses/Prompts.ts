@@ -1,5 +1,5 @@
 import { Service } from "@asenajs/ioc";
-import judgeV11 from "../../prompts/judge/v11.md" with { type: "text" };
+import judgeV12 from "../../prompts/judge/v12.md" with { type: "text" };
 import reviewerV12 from "../../prompts/reviewer/v12.md" with { type: "text" };
 import type { PromptRole, PromptVariables } from "./types/harnesses.ts";
 
@@ -11,12 +11,12 @@ export class Prompts {
 
   public readonly embedded: Readonly<Record<PromptRole, Readonly<Record<string, string>>>> = {
     reviewer: { v12: reviewerV12 },
-    judge: { v11: judgeV11 },
+    judge: { v12: judgeV12 },
   };
 
   public readonly current: Readonly<Record<PromptRole, string>> = {
     reviewer: "v12",
-    judge: "v11",
+    judge: "v12",
   };
 
   public template(role: PromptRole, version: string): string {

@@ -928,7 +928,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
       "export const a = 1;\nexport const div = (x: number, y: number) => x / y;\nexport const mod = (x: number, y: number) => x % y;\n",
   };
 
-  test("new commits that change src/a.ts and bun.lock: the output and the reviewer get bun.lock as the one skipped file, not the file an earlier commit added, and the judge still gets the diff of the whole pull request", async () => {
+  test("new commits that change src/a.ts and bun.lock: the output and the reviewer get bun.lock as the one skipped file, not the file an earlier commit added, and the judge gets the same diff as the reviewer", async () => {
     const { dir, base, head } = repoWithLogo();
     const first = await run(dir, ["review", "--mr", "12"], { head, base });
 
@@ -978,8 +978,9 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
     expect(prompt).not.toContain("lock v2");
     expect(prompt).toContain("+export const mod");
     expect(prompt).not.toContain("+export const div");
-    expect(promptText(second.judgeCalls[0])).toContain("+export const div");
+    expect(promptText(second.judgeCalls[0])).not.toContain("+export const div");
     expect(promptText(second.judgeCalls[0])).toContain("+export const mod");
+    expect(promptText(second.judgeCalls[0])).toContain("bun.lock (lockfile)");
 
     expect(gitHub(first.bin).lineComments.map((comment) => [comment.path, comment.line, comment.commit_id])).toEqual([
       ["src/a.ts", 2, head],

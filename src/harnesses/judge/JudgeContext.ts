@@ -1,53 +1,36 @@
-import { Context, ContextBase } from "@kerpetensh/harness-kit";
+import { Context, ContextBase, contextSpec } from "@kerpetensh/harness-kit";
 import { cut, shortLine } from "../../text/text-utils.ts";
-import { skillListHeading } from "../harnesses-utils.ts";
+import { ChangeSections } from "../review/ChangeSections.ts";
+import { ReviewerContext } from "../review/ReviewerContext.ts";
 import type { ReviewerFinding } from "../review/types/review.ts";
-import { judgeFileDiff } from "./judge-utils.ts";
+import { patchChangesFile } from "./judge-utils.ts";
 import type { JudgeContextSpec, JudgeRequest } from "./types/judge.ts";
 
+/** The judge gets the blocks of the change that the reviewer of the finding's part got, and then the finding. */
 @Context({
-  MAX_DIFF_CHARS: 100_000,
   MAX_TEXT_CHARS: 20_000,
   MAX_EVIDENCE_ITEMS: 50,
   MAX_LINE_CHARS: 500,
-  NO_DIFF: "(no diff for this file)",
-  DIFF_HEADER: "diff --git ",
 })
 export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeRequest> {
   protected sections(request: JudgeRequest, notes: string[]): readonly string[] {
-    const finding = this.findingText(request.finding, notes);
-    const diff = judgeFileDiff(request.patch, request.finding.file);
-    const patch = cut(diff.text, this.spec.MAX_DIFF_CHARS);
+    const { change, finding } = request;
+    const limit = contextSpec(ReviewerContext).MAX_PATCH_CHARS;
 
-    if (patch.cut) notes.push(`diff cut at ${this.spec.MAX_DIFF_CHARS} characters`);
+    const blocks = new ChangeSections(
+      contextSpec(ReviewerContext),
+      (name, body) => this.dataBlock(name, body),
+      "judge",
+    ).sections(change, notes);
 
-    let heading = "Diff of the finding's file (unified, a/ is the base, b/ is the head):";
-
-    if (!diff.found) heading = "Diff of the finding's file (no diff is given for this file; use the tools):";
-    else if (patch.cut)
-      heading = `Diff of the finding's file (cut at ${this.spec.MAX_DIFF_CHARS} characters; the file at the head commit holds the new code of the cut part but not its removed lines, read only the lines you need):`;
-
-    const skills = request.skills === undefined || request.skills.listed.length === 0 ? undefined : request.skills;
-
-    if (request.skills !== undefined && request.skills.leftOut > 0) {
-      notes.push(`${request.skills.leftOut} skills left out`);
-    }
+    const shown = patchChangesFile(change.patch.slice(0, limit), finding.file);
 
     return [
-      "Candidate finding:",
-      this.dataBlock("finding", finding),
+      ...blocks,
+      "The finding to label:",
+      this.dataBlock("finding", this.findingText(finding, notes)),
       "",
-      heading,
-      this.dataBlock("diff", diff.found ? patch.text : this.spec.NO_DIFF),
-      "",
-      ...(skills === undefined ? [] : [skillListHeading(skills), this.dataBlock("skills", skills.text), ""]),
-      ...(request.extraContext === undefined
-        ? []
-        : [
-            "Extra context, given by the person who started the review:",
-            this.dataBlock("extra-context", request.extraContext),
-            "",
-          ]),
+      ...(shown ? [] : ["The diff above holds no change of the finding's file: read the file with the tools.", ""]),
       "Put your labels on the finding. Look up every fact that a label needs. When you have decided, end as your instructions describe.",
     ];
   }

@@ -3,13 +3,14 @@ import { type After, FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { JudgePool } from "../../../harnesses/judge/JudgePool.ts";
+import type { ChangeInput, ReviewerStage } from "../../../harnesses/review/types/review.ts";
 import type { CandidateStep } from "./CandidateStep.ts";
 
 /** With no kept finding `judged` is undefined. */
 @FlowStep({
   name: "judge",
   description:
-    "Has the judge model check every kept finding and mark the facts it found; with no kept finding no judge runs.",
+    "Has the judge model label every kept finding, with the input about the change that the reviewer of the finding's part got; with no kept finding no judge runs.",
 })
 export class JudgeStep extends FlowStepBase {
   @Inject(Names.NOW)
@@ -19,16 +20,14 @@ export class JudgeStep extends FlowStepBase {
   private readonly judges!: JudgePool;
 
   public async execute(state: After<typeof CandidateStep>) {
-    const { config, judgeClient, log, candidates, change, plan, skillList } = state;
+    const { config, judgeClient, log, candidates, change, plan, review } = state;
 
     if (candidates.kept.length === 0) return { judged: undefined };
 
     const judged = await this.judges.judge(
       {
         findings: candidates.kept,
-        patch: change.patch,
-        skills: skillList,
-        ...(change.extraContext === undefined ? {} : { extraContext: change.extraContext }),
+        changes: candidates.parts.map((part) => this.input(review, part)),
         commentLanguage: config.comment_language,
         promptVersion: change.judgePromptVersion,
       },
@@ -48,5 +47,14 @@ export class JudgeStep extends FlowStepBase {
     );
 
     return { judged };
+  }
+
+  private input(review: ReviewerStage, part: number): ChangeInput {
+    const input = review.inputs[part - 1];
+
+    if (input === undefined)
+      throw new Error(`a finding comes from part ${part}, which the reviewer flow step did not run`);
+
+    return input;
   }
 }

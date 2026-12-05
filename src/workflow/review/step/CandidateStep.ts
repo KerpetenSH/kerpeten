@@ -2,7 +2,7 @@ import { Inject } from "@asenajs/ioc";
 import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { CandidateFilter } from "../../../harnesses/review/CandidateFilter.ts";
 import { DuplicateFindings } from "../../../harnesses/review/DuplicateFindings.ts";
-import type { DropReason, FilteredCandidates, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
+import type { Candidates, DropReason, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
 import type { ReviewerStep } from "./ReviewerStep.ts";
 
 @FlowStep({
@@ -38,7 +38,12 @@ export class CandidateStep extends FlowStepBase {
 
     if (removed > 0) dropped.duplicate = removed;
 
-    const candidates: FilteredCandidates = { kept, dropped, clipped };
+    const candidates: Candidates = {
+      kept: kept.map((item) => item.finding),
+      parts: kept.map((item) => item.part),
+      dropped,
+      clipped,
+    };
 
     return { candidates };
   }

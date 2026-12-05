@@ -6,7 +6,7 @@ import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
 import type { JudgeOutput } from "../../../src/harnesses/judge/types/judge.ts";
-import type { ReviewerFinding, ReviewerStage } from "../../../src/harnesses/review/types/review.ts";
+import type { ReviewerFinding, ReviewerRequest, ReviewerStage } from "../../../src/harnesses/review/types/review.ts";
 import type { CandidateStep } from "../../../src/workflow/review/step/CandidateStep.ts";
 import { ChangeStep } from "../../../src/workflow/review/step/ChangeStep.ts";
 import type { ReviewScopeStep } from "../../../src/workflow/review/step/ReviewScopeStep.ts";
@@ -114,6 +114,18 @@ export async function scoped(repo: string): Promise<After<typeof ReviewScopeStep
   return { ...state, reviewed: wholeChange(state.change) };
 }
 
+export const reviewerInput: ReviewerRequest = {
+  title: "Add div",
+  description: "Adds a helper that divides.",
+  patch: "",
+  changedFiles: ["src/a.ts"],
+  skippedFiles: [],
+  known: [],
+  rules: [],
+  commentLanguage: "en",
+  promptVersion: "v1",
+};
+
 export function reviewerRun(findings: readonly ReviewerFinding[]): ReviewerStage {
   return {
     completed: true,
@@ -136,6 +148,7 @@ export function reviewerRun(findings: readonly ReviewerFinding[]): ReviewerStage
         steps: 1,
       },
     ],
+    inputs: [reviewerInput],
     notReviewed: [],
   };
 }
@@ -158,6 +171,6 @@ export async function candidates(repo: string, kept: readonly ReviewerFinding[])
   return {
     ...(await skilled(repo)),
     review: reviewerRun(kept),
-    candidates: { kept, dropped: {}, clipped: 0 },
+    candidates: { kept, parts: kept.map(() => 1), dropped: {}, clipped: 0 },
   };
 }

@@ -86,7 +86,19 @@ describe("reviewer flow step: one session per group", () => {
   test("each session gets every changed file, the diff of its own group alone and the note of its part", async () => {
     const llm = byPart({});
 
-    await review([group(["src/a.ts", "src/b.ts"]), group(["src/c.ts"]), group(["test/a.test.ts"])], options(llm));
+    const stage = await review(
+      [group(["src/a.ts", "src/b.ts"]), group(["src/c.ts"]), group(["test/a.test.ts"])],
+      options(llm),
+    );
+
+    expect(stage.inputs.map((input) => input.part)).toEqual([
+      { number: 1, count: 3 },
+      { number: 2, count: 3 },
+      { number: 3, count: 3 },
+    ]);
+
+    expect(stage.inputs[1]?.patch).toContain("diff --git a/src/c.ts");
+    expect(stage.inputs[1]?.patch).not.toContain("diff --git a/src/a.ts");
 
     const contexts = [...llm.contexts].sort(
       (one, other) => FakeReviewerLlm.partOf(one) - FakeReviewerLlm.partOf(other),

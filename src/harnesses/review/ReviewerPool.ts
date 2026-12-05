@@ -79,6 +79,7 @@ export class ReviewerPool {
       steps: parts.reduce((total, part) => total + part.steps, 0),
       promptVersion: request.base.promptVersion,
       parts,
+      inputs: jobs.map((job) => this.request(request.base, job, jobs.length)),
       notReviewed: slots.flatMap((slot) => slot.notReviewed),
     };
   }

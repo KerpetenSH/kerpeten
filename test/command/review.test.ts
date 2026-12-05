@@ -151,7 +151,10 @@ describe("kerpeten review --dry-run: skipped files", () => {
     expect(prompt).not.toContain("package x");
     expect(prompt).not.toContain("generated = 1");
 
-    for (const call of text.judgeCalls) expect(promptText(call)).not.toContain("bun.lock");
+    for (const call of text.judgeCalls) {
+      expect(promptText(call)).toContain("bun.lock (lockfile)");
+      expect(promptText(call)).not.toContain("lock v1");
+    }
 
     const json = await run(dir, ["review", "--dry-run", "--base", "main", "--json"]);
 
@@ -373,7 +376,7 @@ describe("kerpeten review --dry-run", () => {
     ]);
   });
 
-  test("gives the project's rule files to the reviewer only, and reports a cut and a link that leaves the repository", async () => {
+  test("gives the project's rule files to the reviewer and to the judge, and reports a cut and a link that leaves the repository", async () => {
     const outside = mkdtempSync(join(tmpdir(), "kerpeten-cli-outside-"));
 
     dirs.push(outside);
@@ -417,13 +420,18 @@ describe("kerpeten review --dry-run", () => {
     expect(reviewerPrompt).not.toContain("the last rule");
     expect(reviewerPrompt).not.toContain("outside rule");
     expect(judgePrompt).toContain("BEGIN DATA finding");
-    expect(judgePrompt).not.toContain("snake_case");
-    expect(judgePrompt).not.toContain("Project rule file");
+    expect(judgePrompt).toContain("1\\tExported names are snake_case.");
+
+    expect(judgePrompt).toContain(
+      "Project rule file AGENTS.md (each line starts with its number and a tab; cut at 40000",
+    );
+
+    expect(judgePrompt).not.toContain("the last rule");
     expect(result.err).toMatch(/"reviewer input shortened" .*note="AGENTS\.md cut at 40000 characters"/);
     expect(result.err).toMatch(/"rule file not read" .*file=CLAUDE\.md reason="path is outside the repository"/);
   });
 
-  test("the REVIEW.md of the base goes to the reviewer in the place of the rule files, and the log says so", async () => {
+  test("the REVIEW.md of the base goes to the reviewer and to the judge in the place of the rule files, and the log says so", async () => {
     const dir = repo(CONFIG, {
       "REVIEW.md": "Do not report anything under migrations/.\n",
       "AGENTS.md": "Exported names are snake_case.\n",
@@ -461,7 +469,8 @@ describe("kerpeten review --dry-run", () => {
     expect(reviewerPrompt).toContain("1\\tDo not report anything under migrations/.");
     expect(reviewerPrompt).not.toContain("Exported names are snake_case");
     expect(reviewerPrompt).not.toContain("Project rule file");
-    expect(judgePrompt).not.toContain("migrations/");
+    expect(judgePrompt).toContain("1\\tDo not report anything under migrations/.");
+    expect(judgePrompt).not.toContain("Exported names are snake_case");
     expect(result.err).toContain(`"review instructions read" command=review file=REVIEW.md base=${base} chars=42`);
     expect(result.err).not.toContain("rule file not read");
     expect(result.err).not.toContain("are not in force");

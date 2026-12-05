@@ -5,7 +5,7 @@ import type { PartFinding, ReviewerFinding } from "./types/review.ts";
 /** Two findings of one part are never duplicates. */
 @Service("kerpeten:duplicate-findings")
 export class DuplicateFindings {
-  public remove(parts: readonly (readonly ReviewerFinding[])[], log: HarnessLogger): ReviewerFinding[] {
+  public remove(parts: readonly (readonly ReviewerFinding[])[], log: HarnessLogger): PartFinding[] {
     const kept: PartFinding[] = [];
 
     for (const [index, findings] of parts.entries()) {
@@ -35,7 +35,7 @@ export class DuplicateFindings {
       }
     }
 
-    return kept.map((item) => item.finding);
+    return kept;
   }
 
   private repeats(finding: ReviewerFinding, other: ReviewerFinding): boolean {

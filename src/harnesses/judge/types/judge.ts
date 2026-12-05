@@ -1,16 +1,15 @@
-import type { HarnessLogger, PartialReason, SkillCatalog } from "@kerpetensh/harness-kit";
+import type { HarnessLogger, PartialReason } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
-import type { ReviewerFinding } from "../../review/types/review.ts";
+import type { ChangeInput, ReviewerFinding } from "../../review/types/review.ts";
 import type { Deadlines, ProviderLlm, UsageEntry } from "../../types/harnesses.ts";
 import type { judgeOutput } from "../schemas/judge-output-schema.ts";
 
 export type JudgeOutput = z.infer<typeof judgeOutput>;
 
+/** `change` is what the reviewer of the finding's part was given about the change. */
 export interface JudgeRequest {
   readonly finding: ReviewerFinding;
-  readonly patch: string;
-  readonly skills?: SkillCatalog;
-  readonly extraContext?: string;
+  readonly change: ChangeInput;
   readonly commentLanguage: string;
   readonly promptVersion: string;
 }
@@ -43,18 +42,10 @@ export interface JudgeFailure {
 
 export type JudgeRun = JudgeRunCounts & (JudgeLabels | JudgeFailure);
 
-export interface FileDiff {
-  readonly text: string;
-  readonly found: boolean;
-}
-
 export interface JudgeContextSpec {
-  readonly MAX_DIFF_CHARS: number;
   readonly MAX_TEXT_CHARS: number;
   readonly MAX_EVIDENCE_ITEMS: number;
   readonly MAX_LINE_CHARS: number;
-  readonly NO_DIFF: string;
-  readonly DIFF_HEADER: string;
 }
 
 export interface JudgeStepLimits {
@@ -74,9 +65,8 @@ export interface JudgeStepOptions {
 
 export interface JudgeStepRequest {
   readonly findings: readonly ReviewerFinding[];
-  readonly patch: string;
-  readonly skills?: SkillCatalog;
-  readonly extraContext?: string;
+  /** One for each finding, in the order of `findings`. */
+  readonly changes: readonly ChangeInput[];
   readonly commentLanguage: string;
   readonly promptVersion: string;
 }
