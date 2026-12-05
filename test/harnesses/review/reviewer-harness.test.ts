@@ -91,7 +91,7 @@ const request: ReviewerRequest = {
   known: [{ title: "Old finding", file: "src/b.ts", reason: "intended" }],
   rules: [],
   commentLanguage: "tr",
-  promptVersion: "v9",
+  promptVersion: "v10",
 };
 
 const finding: ReviewerFinding = {
@@ -154,8 +154,8 @@ describe("prompt files", () => {
 
   test("the judge prompt is a locked role with its own current version", () => {
     expect(prompts.roles).toEqual(["reviewer", "judge"]);
-    expect(prompts.current.judge).toBe("v8");
-    expect(lock.judge?.v8).toBeDefined();
+    expect(prompts.current.judge).toBe("v9");
+    expect(lock.judge?.v9).toBeDefined();
 
     const rendered = prompts.render("judge", prompts.current.judge, { comment_language: "tr" });
 
@@ -164,17 +164,17 @@ describe("prompt files", () => {
     expect(() => prompts.template("judge", "v999")).toThrow("no judge prompt v999");
   });
 
-  test("the current judge prompt is v8, the file the lock pins under that name", () => {
-    const file = readFileSync(join(promptsDir, "judge", "v8.md"));
+  test("the current judge prompt is v9, the file the lock pins under that name", () => {
+    const file = readFileSync(join(promptsDir, "judge", "v9.md"));
 
-    expect(prompts.current.judge).toBe("v8");
+    expect(prompts.current.judge).toBe("v9");
     expect(prompts.template("judge", prompts.current.judge)).toBe(new TextDecoder().decode(file));
-    expect(lock.judge?.v8).toBe(sha256(file));
+    expect(lock.judge?.v9).toBe(sha256(file));
     expect(factPrompts().map(([version]) => version)).toContain(prompts.current.judge);
   });
 
   test("every judge prompt asks for facts: it never names a priority, a score or where a finding goes", () => {
-    expect(factPrompts().map(([version]) => version)).toEqual(["v8"]);
+    expect(factPrompts().map(([version]) => version)).toEqual(["v9"]);
 
     for (const [version, text] of factPrompts()) {
       for (const word of JUDGE_FORBIDDEN_WORDS) {
@@ -834,7 +834,7 @@ describe("reviewer run", () => {
     });
 
     expect(run.usage.cache_read_tokens).toBe(100);
-    expect(run.promptVersion).toBe("v9");
+    expect(run.promptVersion).toBe("v10");
 
     const first = promptText(mock.calls[0]);
 
@@ -949,7 +949,7 @@ describe("reviewer notebook", () => {
       partialReason: undefined,
       toolCalls: 1,
       steps: 3,
-      promptVersion: "v9",
+      promptVersion: "v10",
     });
 
     expect(run.usage).toMatchObject({ calls: 3, input_tokens: 300, output_tokens: 30 });

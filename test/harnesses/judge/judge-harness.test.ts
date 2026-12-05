@@ -55,7 +55,7 @@ const request: JudgeRequest = {
   finding,
   patch: `${sectionB}${sectionA}`,
   commentLanguage: "tr",
-  promptVersion: "v8",
+  promptVersion: "v9",
 };
 
 const labels: JudgeOutput = {
@@ -220,7 +220,7 @@ describe("judge run", () => {
 
     const run = await judge({ client: mock.client });
 
-    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined, toolCalls: 1, promptVersion: "v8" });
+    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined, toolCalls: 1, promptVersion: "v9" });
     expect(run.usage).toMatchObject({ role: "judge", provider: "anthropic", model: "mock-model", calls: 2 });
 
     const first = mock.calls[0];
@@ -229,7 +229,7 @@ describe("judge run", () => {
 
     const sent = promptText(first);
 
-    expect(sent).toContain("Try to refute the claim against the supplied code first");
+    expect(sent).toContain("Check the claim against the supplied code.");
     expect(sent).toContain("Its tag is `tr`");
     expect(sent).toContain("BEGIN DATA finding N1");
     expect(sent).toContain("BEGIN DATA diff N1");

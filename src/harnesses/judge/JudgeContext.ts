@@ -48,7 +48,7 @@ export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeRequest> {
             this.dataBlock("extra-context", request.extraContext),
             "",
           ]),
-      "Try to refute the finding first. Use a tool only for a fact you still need. When you have decided, end as your instructions describe.",
+      "Decide whether the defect is real. Use a tool only for a fact you still need. When you have decided, end as your instructions describe.",
     ];
   }
 

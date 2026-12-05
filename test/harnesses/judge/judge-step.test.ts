@@ -62,7 +62,7 @@ function step(
 
 function judge(options: JudgeStepOptions, names: ReviewerFinding[]) {
   return RunScope.enter(noRun(), () =>
-    pool.judge({ findings: names, patch: "", commentLanguage: "en", promptVersion: "v8" }, options),
+    pool.judge({ findings: names, patch: "", commentLanguage: "en", promptVersion: "v9" }, options),
   );
 }
 
@@ -333,7 +333,7 @@ describe("judge flow step", () => {
 
     const judging = RunScope.enter(run, () =>
       pool.judge(
-        { findings: findings("A", "B", "C"), patch: "", commentLanguage: "en", promptVersion: "v8" },
+        { findings: findings("A", "B", "C"), patch: "", commentLanguage: "en", promptVersion: "v9" },
         step(llm, { parallel: 1 }),
       ),
     );
