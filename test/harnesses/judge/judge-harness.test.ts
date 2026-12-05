@@ -55,7 +55,7 @@ const request: JudgeRequest = {
   finding,
   patch: `${sectionB}${sectionA}`,
   commentLanguage: "tr",
-  promptVersion: "v10",
+  promptVersion: "v11",
 };
 
 const labels: JudgeOutput = {
@@ -225,7 +225,7 @@ describe("judge run", () => {
       labels,
       partialReason: undefined,
       toolCalls: 1,
-      promptVersion: "v10",
+      promptVersion: "v11",
     });
 
     expect(run.usage).toMatchObject({ role: "judge", provider: "anthropic", model: "mock-model", calls: 2 });

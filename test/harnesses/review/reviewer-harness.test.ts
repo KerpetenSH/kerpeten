@@ -91,7 +91,7 @@ const request: ReviewerRequest = {
   known: [{ title: "Old finding", file: "src/b.ts", reason: "intended" }],
   rules: [],
   commentLanguage: "tr",
-  promptVersion: "v11",
+  promptVersion: "v12",
 };
 
 const finding: ReviewerFinding = {
@@ -154,8 +154,8 @@ describe("prompt files", () => {
 
   test("the judge prompt is a locked role with its own current version", () => {
     expect(prompts.roles).toEqual(["reviewer", "judge"]);
-    expect(prompts.current.judge).toBe("v10");
-    expect(lock.judge?.v10).toBeDefined();
+    expect(prompts.current.judge).toBe("v11");
+    expect(lock.judge?.v11).toBeDefined();
 
     const rendered = prompts.render("judge", prompts.current.judge, { comment_language: "tr" });
 
@@ -164,17 +164,17 @@ describe("prompt files", () => {
     expect(() => prompts.template("judge", "v999")).toThrow("no judge prompt v999");
   });
 
-  test("the current judge prompt is v10, the file the lock pins under that name", () => {
-    const file = readFileSync(join(promptsDir, "judge", "v10.md"));
+  test("the current judge prompt is v11, the file the lock pins under that name", () => {
+    const file = readFileSync(join(promptsDir, "judge", "v11.md"));
 
-    expect(prompts.current.judge).toBe("v10");
+    expect(prompts.current.judge).toBe("v11");
     expect(prompts.template("judge", prompts.current.judge)).toBe(new TextDecoder().decode(file));
-    expect(lock.judge?.v10).toBe(sha256(file));
+    expect(lock.judge?.v11).toBe(sha256(file));
     expect(factPrompts().map(([version]) => version)).toContain(prompts.current.judge);
   });
 
   test("every judge prompt asks for facts: it never names a priority, a score or where a finding goes", () => {
-    expect(factPrompts().map(([version]) => version)).toEqual(["v10"]);
+    expect(factPrompts().map(([version]) => version)).toEqual(["v11"]);
 
     for (const [version, text] of factPrompts()) {
       for (const word of JUDGE_FORBIDDEN_WORDS) {
@@ -202,6 +202,19 @@ describe("prompt files", () => {
 
     expect(found).toEqual(["P0", "P1", "P2", "priority", "score"]);
     expect(JUDGE_FORBIDDEN_PHRASES.filter((phrase) => old.toLowerCase().includes(phrase))).toEqual(["block the merge"]);
+  });
+
+  test("a prompt tells a role only its own job: the reviewer prompt never names the judge, nor the judge prompt the reviewer", () => {
+    const others = { reviewer: /judge/i, judge: /reviewer/i } as const;
+
+    expect(others.reviewer.test("So you find, and the judge checks.")).toBe(true);
+    expect(others.judge.test("A reviewer model reported one finding.")).toBe(true);
+
+    for (const role of prompts.roles) {
+      for (const [version, text] of Object.entries(prompts.embedded[role])) {
+        expect({ role, version, found: others[role].exec(text)?.[0] }).toEqual({ role, version, found: undefined });
+      }
+    }
   });
 
   test("every judge prompt names every value of every label and the three sentence fields", () => {
@@ -834,7 +847,7 @@ describe("reviewer run", () => {
     });
 
     expect(run.usage.cache_read_tokens).toBe(100);
-    expect(run.promptVersion).toBe("v11");
+    expect(run.promptVersion).toBe("v12");
 
     const first = promptText(mock.calls[0]);
 
@@ -949,7 +962,7 @@ describe("reviewer notebook", () => {
       partialReason: undefined,
       toolCalls: 1,
       steps: 3,
-      promptVersion: "v11",
+      promptVersion: "v12",
     });
 
     expect(run.usage).toMatchObject({ calls: 3, input_tokens: 300, output_tokens: 30 });

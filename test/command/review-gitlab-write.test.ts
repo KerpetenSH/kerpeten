@@ -265,7 +265,7 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
 
     expect(result.lines.slice(0, 8)).toEqual([
       MERGE_REQUEST,
-      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v11`,
+      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v12`,
       "scope: full",
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
@@ -353,7 +353,7 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
 
     expect(second.lines).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v11`,
+      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v12`,
       `scope: nothing new since last reviewed commit ${short(head)}; --full reviews the whole merge request again`,
       "findings: 0",
       "tool calls: 0",
@@ -381,7 +381,7 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
 
     expect(second.lines.slice(0, 6)).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v11`,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v12`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       "findings: 1",
       "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
