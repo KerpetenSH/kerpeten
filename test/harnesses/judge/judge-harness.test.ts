@@ -55,7 +55,7 @@ const request: JudgeRequest = {
   finding,
   patch: `${sectionB}${sectionA}`,
   commentLanguage: "tr",
-  promptVersion: "v9",
+  promptVersion: "v10",
 };
 
 const labels: JudgeOutput = {
@@ -220,7 +220,14 @@ describe("judge run", () => {
 
     const run = await judge({ client: mock.client });
 
-    expect(run).toMatchObject({ completed: true, labels, partialReason: undefined, toolCalls: 1, promptVersion: "v9" });
+    expect(run).toMatchObject({
+      completed: true,
+      labels,
+      partialReason: undefined,
+      toolCalls: 1,
+      promptVersion: "v10",
+    });
+
     expect(run.usage).toMatchObject({ role: "judge", provider: "anthropic", model: "mock-model", calls: 2 });
 
     const first = mock.calls[0];
