@@ -59,8 +59,7 @@ function kerpetenInstances(options: CliOptions): Instances {
     [Names.CWD]: options.cwd ?? process.cwd(),
     [Names.NOW]: options.now ?? Date.now,
     [Names.CHATGPT_ENDPOINTS]: options.chatgpt ?? ChatGptOAuth.PRODUCTION,
-    [Names.MODEL_CLIENTS]:
-      options.createClient ?? ((settings, adapter) => AiSdkAdapter.fromSettings(settings, adapter)),
+    [Names.MODEL_CLIENTS]: options.createClient ?? AiSdkAdapter.fromSettings,
     [Names.STDIN]: options.stdin ?? (() => Bun.stdin.stream()),
   };
 }

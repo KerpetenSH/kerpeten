@@ -93,7 +93,8 @@ export class CommentTexts {
     const { words, reviewed } = this;
     const unwritten = facts.unwritten ?? 0;
     const unjudged = facts.unjudged ?? 0;
-    const empty = listed.length === 0 && facts.lineComments === 0 && facts.alreadyWritten === 0;
+    const limited = facts.summaryLimited ?? 0;
+    const empty = listed.length === 0 && facts.lineComments === 0 && facts.alreadyWritten === 0 && limited === 0;
     const quiet = empty && unwritten === 0 && unjudged === 0;
     const notReviewed = facts.notReviewed ?? 0;
     const whole = unwritten === 0 && unjudged === 0 && facts.partialReason === undefined && notReviewed === 0;
@@ -111,8 +112,9 @@ export class CommentTexts {
       ...(quiet ? [words.nothing] : []),
     ];
 
+    const limitedNote = limited > 0 ? this.limitedNote(limited) : "";
     const items = listed.map((finding) => this.joined(this.ruled(this.summaryItem(finding))));
-    const shown = this.shown(this.joined([...intro, marker]).length, items);
+    const shown = this.shown(this.joined([...intro, limitedNote, marker]).length, items);
     const omitted = items.length - shown;
 
     return {
@@ -120,9 +122,11 @@ export class CommentTexts {
         ...intro,
         ...items.slice(0, shown),
         ...(omitted > 0 ? [this.omittedNote(omitted)] : []),
+        limitedNote,
         marker,
       ]),
       omitted,
+      ...(limited > 0 ? { limited } : {}),
     };
   }
 
@@ -203,6 +207,10 @@ export class CommentTexts {
 
   private omittedNote(omitted: number): string {
     return this.joined(this.ruled(this.words.omitted(omitted)));
+  }
+
+  private limitedNote(limited: number): string {
+    return this.joined(this.ruled(this.words.summaryLimited(limited)));
   }
 
   private question(finding: RankedFinding): string {

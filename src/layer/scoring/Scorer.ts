@@ -46,18 +46,40 @@ export class Scorer {
 
     const trigger = this.points(
       "trigger",
-      { normal: 0, "n/a": 0, unusual: scoring.trigger_penalty.unusual, unknown: scoring.trigger_penalty.unknown },
+      {
+        normal: 0,
+        "n/a": 0,
+        unusual: scoring.trigger_penalty.unusual,
+        extreme: scoring.trigger_penalty.extreme,
+        unknown: scoring.trigger_penalty.unknown,
+      },
       facts.trigger,
+    );
+
+    const origin = this.points(
+      "origin",
+      {
+        introduced: 0,
+        unknown: 0,
+        worsened: scoring.origin_penalty.worsened,
+        pre_existing: scoring.origin_penalty.pre_existing,
+      },
+      facts.origin,
     );
 
     const hard =
       facts.fix_effort === "hard" && !Scorer.NO_HARD_FIX_PENALTY.has(facts.impact) ? scoring.hard_fix_penalty : 0;
 
-    return Math.min(Scorer.MAX_SCORE, Math.max(0, base - trigger - hard));
+    return Math.min(Scorer.MAX_SCORE, Math.max(0, base - trigger - hard - origin));
   }
 
   private asked(facts: JudgeFacts): boolean {
-    return Scorer.HEAVY.has(facts.impact) && facts.open_question !== undefined && facts.open_question.trim() !== "";
+    return (
+      Scorer.HEAVY.has(facts.impact) &&
+      facts.trigger !== "extreme" &&
+      facts.open_question !== undefined &&
+      facts.open_question.trim() !== ""
+    );
   }
 
   private reached(score: number, thresholds: ScoringConfig["thresholds"]): ScoredAction {
@@ -80,15 +102,15 @@ export class Scorer {
 
   private derived(facts: JudgeFacts): Priority {
     const normal = facts.trigger === "normal";
+    const extreme = facts.trigger === "extreme";
 
     switch (facts.impact) {
       case "security_vuln":
       case "data_loss":
-        return "P0";
       case "broken_core":
-        return normal ? "P0" : "P1";
+        return normal ? "P0" : extreme ? "P2" : "P1";
       case "broken":
-        return normal ? "P1" : "P2";
+        return normal ? "P1" : extreme ? "P3" : "P2";
       case "security_hardening":
       case "degraded":
         return normal ? "P2" : "P3";

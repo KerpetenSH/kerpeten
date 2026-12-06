@@ -7,6 +7,7 @@ export class FakeReviewerLlm implements ProviderLlm {
   public readonly provider: ProviderLlm["provider"] = "openai";
   public readonly model = "reviewer-model";
   public readonly contexts: string[] = [];
+  public readonly restarts: (readonly string[])[] = [];
   public readonly toolOutputs: unknown[] = [];
   public maxRunning = 0;
   private readonly answer: (context: string) => FakeReviewerAnswer;
@@ -17,13 +18,19 @@ export class FakeReviewerLlm implements ProviderLlm {
   }
 
   public static partOf(context: string): number {
-    return Number(/This is part (\d+) of \d+/.exec(context)?.[1] ?? "1");
+    return Number(/(?:This is|Review) part (\d+) of \d+/.exec(context)?.[1] ?? "1");
   }
 
+  /** `contexts` holds, for each session, its context and every message it was sent after it. */
   public start(input: SessionInput): LlmSession {
     this.contexts.push(input.context);
 
-    return new FakeReviewerSession(this, this.answer(input.context));
+    return new FakeReviewerSession(this, this.contexts.length - 1, input.context);
+  }
+
+  /** The answer to a part of the diff: the one for its message when that names its part, else for the whole input. */
+  public answerTo(input: string, message: string): FakeReviewerAnswer {
+    return this.answer(FakeReviewerSession.PART.test(message) ? message : input);
   }
 
   public enter(): void {

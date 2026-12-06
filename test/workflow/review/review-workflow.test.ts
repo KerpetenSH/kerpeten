@@ -579,7 +579,7 @@ describe("local review", () => {
 
     expect(result.partial).toBe(false);
     expect(mock.calls.length).toBe(2);
-    expect(judge.contexts.length).toBe(4);
+    expect(judge.contexts.length).toBe(1);
   });
 
   test("a judge whose model step failed before it submitted leaves its finding unjudged, stored with its judge error", async () => {
@@ -710,6 +710,14 @@ describe("local review", () => {
 
             return outcome;
           },
+          send: (message) => session.send?.(message),
+          restart: (messages) => session.restart?.(messages),
+          recent: (maxChars) => session.recent?.(maxChars) ?? "",
+          summarize: (request, signal) => {
+            if (session.summarize === undefined) throw new Error("the wrapped session has no summarize");
+
+            return session.summarize(request, signal);
+          },
           closingAnswer: <T>(output: z.ZodType<T>) => session.closingAnswer(output),
           finalize: <T>(request: string, output: z.ZodType<T>, signal: AbortSignal) =>
             session.finalize(request, output, signal),
@@ -763,7 +771,7 @@ describe("local review", () => {
     expect(sequential.result.toolCalls).toBe(0);
     expect(sequential.judge.toolOutputs.filter((output) => String(output).startsWith("not run")).length).toBe(5);
 
-    const parallel = await review("");
+    const parallel = await review("limits: { max_judge_parallel: 4 }\n");
 
     expect(parallel.result.findings.length).toBe(5);
     expect(parallel.judge.maxRunning).toBe(4);
@@ -848,6 +856,7 @@ describe("local review", () => {
       "skills",
       "reviewer",
       "candidates",
+      "consolidate",
       "judge",
       "score",
       "comment-plan",
@@ -865,6 +874,45 @@ describe("local review", () => {
     });
 
     expect(deadlines(0, 1)).toEqual({ stepDeadline: 45_000, finalizeDeadline: 60_000 });
+  });
+
+  test("consolidates duplicate findings before judging and folds consolidation usage into judge usage", async () => {
+    const { repo } = repoWithBranch();
+    const duplicate = { ...good, title: "Duplicate division defect" };
+    const mock = mockClient(savedFindings([good, duplicate]));
+
+    const judge = new FakeJudgeLlm(
+      (context) => ({ name: FakeJudgeLlm.titleOf(context), labels }),
+      "openai",
+      "judge-model",
+      () => ({
+        groups: [
+          {
+            keep: 1,
+            merge: [2],
+            title: "Merged division by zero",
+            body: "Single merged defect.",
+            fix: "Check divisor.",
+          },
+        ],
+      }),
+    );
+
+    const result = await workflow.run({
+      dryRun: true,
+      config: config(),
+      reviewerClient: mock.client,
+      judgeClient: judge,
+      log,
+      repo,
+      ...branchReview(repo),
+      pathEnv: process.env.PATH ?? "",
+    });
+
+    expect(judge.contexts).toHaveLength(1);
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.title).toBe("Merged division by zero");
+    expect(result.dropped).toEqual({ duplicate: 1 });
   });
 });
 

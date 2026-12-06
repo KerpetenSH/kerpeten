@@ -213,7 +213,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v12`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v14`,
       "scope: full",
     ]);
 
@@ -687,7 +687,10 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
     const options = {
       script: savedFindings(findings),
-      judgeScript: answers.flatMap((answer) => submittedVerdict(answer)),
+      judgeScript: [
+        { text: '{"groups":[]}' },
+        ...answers.flatMap((answer, index) => submittedVerdict(answer, index + 1)),
+      ],
     };
 
     const pull = { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) } };
@@ -700,7 +703,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       "  verdict verified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 75, action inline",
       "  verdict unverified, impact broken, trigger unknown, fix_effort easy, origin introduced, priority P2, score 35, action summary",
       "  open_question Can a caller pass 0 for y, @ada?",
-      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin pre_existing, priority P0, score 90, action summary",
+      "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin pre_existing, priority P0, score 70, action summary",
       "  origin_evidence Line 1 divided by y before.",
       "  verdict unverified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 38, action stored",
       "  verdict refuted, impact data_loss, trigger normal, fix_effort easy, origin introduced, priority P0, score 0, action stored",
@@ -721,7 +724,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     ).toEqual([
       ["On its line", "P1", 75, "inline"],
       ["Asked", "P2", 35, "summary"],
-      ["Was there before", "P0", 90, "summary"],
+      ["Was there before", "P0", 70, "summary"],
       ["Not asked", "P1", 38, "stored"],
       ["Cannot happen", "P0", 0, "stored"],
     ]);
@@ -771,7 +774,11 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       { [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) } },
       {
         script: savedFindings([finding, onLock]),
-        judgeScript: [...JUDGED_HIGH, ...JUDGED_HIGH],
+        judgeScript: [
+          { text: '{"groups":[]}' },
+          ...JUDGED_HIGH,
+          ...submittedVerdict({ ...labels, impact: "broken_core" }, 2),
+        ],
       },
     );
 
@@ -1071,7 +1078,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), gitlab gitlab.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v12`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v14`,
       "scope: full",
     ]);
 
@@ -1835,7 +1842,7 @@ describe("kerpeten review in CI without --mr", () => {
 
       expect(result.out.split("\n").slice(0, 3)).toEqual([
         "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default, number from GITHUB_EVENT_PATH",
-        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v12`,
+        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v14`,
         "scope: full",
       ]);
 

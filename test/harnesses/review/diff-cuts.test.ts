@@ -81,6 +81,27 @@ describe("read pages: the lines a session read", () => {
     expect(pages.covers("src/c.ts", { from: 1, to: 1 })).toBe(false);
   });
 
+  test("the list names each file once with the spans of lines read, joined where they touch, and counts the files past its limit", () => {
+    const pages = new ReadPages();
+
+    expect(pages.list()).toBe("(none)");
+
+    pages.record(read("src/a.ts", 300, 420));
+    pages.record(read("src/a.ts", 1, 100));
+    pages.record(read("src/a.ts", 101, 200));
+    pages.record(read("src/a.ts", 150, 180));
+    pages.record(read("src/b.ts", 5, 9));
+
+    expect(pages.list()).toBe("- src/a.ts: lines 1-200, 300-420\n- src/b.ts: lines 5-9");
+
+    for (let index = 0; index < ReadPages.LISTED_FILES; index++) pages.record(read(`src/more-${index}.ts`, 1, 2));
+
+    const lines = pages.list().split("\n");
+
+    expect(lines.length).toBe(ReadPages.LISTED_FILES + 1);
+    expect(lines.at(-1)).toBe("- and 2 more files");
+  });
+
   test("a line read_file cut at its line limit is not read whole, so no span holding it is covered", () => {
     const pages = new ReadPages();
 

@@ -338,7 +338,7 @@ describe("kerpeten review --dry-run", () => {
     ]);
 
     expect(result.code).toBe(0);
-    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v12$/m);
+    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v14$/m);
     expect(result.out).toContain("findings: 1");
     expect(result.out).toContain("usage: reviewer anthropic/mock-model: 3 calls, 300 input tokens, 30 output tokens");
     expect(result.out).toContain("tool calls: 5");
@@ -372,7 +372,7 @@ describe("kerpeten review --dry-run", () => {
       '"model step" command=review part=1/1 harness=reviewer step=2 ms=N input_tokens=100 output_tokens=10',
       '"model step" command=review part=1/1 harness=reviewer step=3 ms=N input_tokens=100 output_tokens=10',
       '"notebook read" command=review part=1/1 harness=reviewer notes=1',
-      '"reviewer ended" command=review completed=true parts=1 findings=1 steps=3 tool_calls=5 ms=N',
+      '"reviewer ended" command=review completed=true parts=1 findings=1 steps=3 tool_calls=5 compactions=0 ms=N',
     ]);
   });
 
@@ -726,7 +726,7 @@ describe("kerpeten review --dry-run", () => {
   });
 
   test("a split review whose sessions get the changed-file list cut says so on stderr", async () => {
-    const dir = repo(`${CONFIG}limits: { max_reviewer_parallel: 1 }\n`);
+    const dir = repo(`${CONFIG}limits: { max_reviewer_parallel: 2 }\n`);
 
     const files = Object.fromEntries(
       Array.from({ length: 2_000 }, (_, i) => [`src/many/f${i}.ts`, `export const f${i} = ${i};\n`]),
@@ -752,8 +752,43 @@ describe("kerpeten review --dry-run", () => {
     ]);
 
     expect(promptText(result.reviewerCalls[0])).toContain(
-      "Changed files (first 2000 of 2001; the rest are not listed, and the diff below holds only the files of this part):",
+      "Changed files (first 2000 of 2001; the rest are not listed, and the diff that follows holds only the files of one part):",
     );
+  });
+
+  test("a split review in one session says nothing of the cut changed-file list: the session gets the diff of every part", async () => {
+    const dir = repo(`${CONFIG}limits: { max_reviewer_parallel: 1 }\n`);
+
+    const files = Object.fromEntries(
+      Array.from({ length: 2_000 }, (_, i) => [`src/many/f${i}.ts`, `export const f${i} = ${i};\n`]),
+    );
+
+    write(dir, files);
+    commit(dir, "many files");
+
+    const empty = savedFindings([]);
+
+    const result = await run(
+      dir,
+      ["review", "--dry-run", "--base", "main", "--json"],
+      undefined,
+      Array.from({ length: 20 }, () => empty).flat(),
+    );
+
+    const { parts } = JSON.parse(result.out);
+
+    expect(result.code).toBe(0);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.map((part: { status: string }) => part.status)).toEqual(parts.map(() => "reviewed"));
+    expect(result.err.split("\n").filter((line) => line.startsWith("kerpeten review: "))).toEqual([]);
+    expect(result.reviewerCalls.length).toBe(parts.length);
+
+    const last = promptText(result.reviewerCalls.at(-1));
+
+    expect(last).toContain("Changed files (first 2000 of 2001; the diff that follows and the tools show the rest):");
+
+    expect(last).toContain(`This is part ${parts.length} of ${parts.length} of the change`);
+    expect(last).toContain("src/many/f1999.ts");
   });
 
   test("a split review in which no session started says nothing of a changed-file list cut for the sessions", async () => {
@@ -887,7 +922,11 @@ describe("kerpeten review --dry-run", () => {
     const config = `${CONFIG}limits: { max_judge_parallel: 1 }\n`;
     const reviewer = savedFindings([finding, second]);
 
-    const judge = [{ toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] }, ...submittedVerdict(labels)];
+    const judge = [
+      { text: '{"groups":[]}' },
+      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] },
+      ...submittedVerdict(labels),
+    ];
 
     const env = { ...TRUSTED, KIMI_API_KEY: SECRET };
     const text = await run(repo(config), ["review", "--dry-run", "--base", "main"], env, reviewer, judge);
@@ -904,7 +943,7 @@ describe("kerpeten review --dry-run", () => {
 
     expect(text.out).not.toContain("\u001b");
     expect(text.out).toContain("usage: reviewer anthropic/mock-model: 2 calls");
-    expect(text.out).toMatch(/^usage: judge anthropic\/mock-model: 3 calls, 200 input tokens, 20 output tokens$/m);
+    expect(text.out).toMatch(/^usage: judge anthropic\/mock-model: 4 calls, 300 input tokens, 30 output tokens$/m);
     expect(text.out).toMatch(/^judge tool calls: 1$/m);
 
     const json = await run(repo(config), ["review", "--dry-run", "--base", "main", "--json"], env, reviewer, judge);
@@ -958,9 +997,9 @@ describe("kerpeten review --dry-run", () => {
         role: "judge",
         provider: "anthropic",
         model: "mock-model",
-        calls: 3,
-        input_tokens: 200,
-        output_tokens: 20,
+        calls: 4,
+        input_tokens: 300,
+        output_tokens: 30,
       }),
     ]);
   });
@@ -989,9 +1028,12 @@ describe("kerpeten review --dry-run", () => {
     const config = `${CONFIG}limits: { max_judge_parallel: 1 }\n`;
     const reviewer = savedFindings(findings);
 
-    const judge = answers.flatMap((answer, index) =>
-      submittedVerdict(index === 0 ? { ...answer, open_question: null, trigger_condition: null } : answer),
-    );
+    const judge = [
+      { text: '{"groups":[]}' },
+      ...answers.flatMap((answer, index) =>
+        submittedVerdict(index === 0 ? { ...answer, open_question: null, trigger_condition: null } : answer, index + 1),
+      ),
+    ];
 
     const env = { ...TRUSTED, KIMI_API_KEY: SECRET };
     const text = await run(repo(config), ["review", "--dry-run", "--base", "main"], env, reviewer, judge);
@@ -1008,7 +1050,7 @@ describe("kerpeten review --dry-run", () => {
       "  open_question Can a caller�[2J pass 0 for y?",
       "  verdict unverified, impact broken, trigger unusual, fix_effort easy, origin introduced, priority P2, score 28, action stored",
       "  trigger_condition Only when the cart� is empty.",
-      "  verdict verified, impact broken, trigger normal, fix_effort easy, origin pre_existing, priority P1, score 75, action summary",
+      "  verdict verified, impact broken, trigger normal, fix_effort easy, origin pre_existing, priority P1, score 55, action summary",
       "  origin_evidence Line 1 divided� by y before this change.",
       "  verdict verified, impact cosmetic, trigger n/a, fix_effort n/a, origin introduced, priority P3, score 15, action stored",
       "  verdict refuted, impact data_loss, trigger normal, fix_effort hard, origin introduced, priority P0, score 0, action stored",
@@ -1030,7 +1072,7 @@ describe("kerpeten review --dry-run", () => {
       { priority: "P1", score: 75, action: "inline" },
       { priority: "P2", score: 35, action: "summary" },
       { priority: "P2", score: 28, action: "stored" },
-      { priority: "P1", score: 75, action: "summary" },
+      { priority: "P1", score: 55, action: "summary" },
       { priority: "P3", score: 15, action: "stored" },
       { priority: "P0", score: 0, action: "stored" },
     ];
@@ -1056,7 +1098,12 @@ describe("kerpeten review --dry-run", () => {
 
     const config = `${CONFIG}limits: { max_judge_parallel: 1 }\n`;
     const reviewer = savedFindings(findings);
-    const judge = answers.flatMap((answer) => submittedVerdict(answer));
+
+    const judge = [
+      { text: '{"groups":[]}' },
+      ...answers.flatMap((answer, index) => submittedVerdict(answer, index + 1)),
+    ];
+
     const env = { ...TRUSTED, KIMI_API_KEY: SECRET };
     const text = await run(repo(config), ["review", "--dry-run", "--base", "main"], env, reviewer, judge);
 

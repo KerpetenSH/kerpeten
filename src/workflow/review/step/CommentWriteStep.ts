@@ -92,6 +92,7 @@ export class CommentWriteStep extends FlowStepBase {
     const basis = {
       headSha: change.headSha,
       reviewed: reviewedCommits(state.reviewed),
+      maxSummaryComments: state.config.limits.max_summary_comments,
       ...(partialReason === undefined ? {} : { partialReason }),
       ...(review.notReviewed.length === 0 ? {} : { notReviewed: review.notReviewed.length }),
       ...(notice === undefined ? {} : { config: notice }),

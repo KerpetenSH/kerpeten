@@ -7,8 +7,8 @@ import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
 import type { JudgeOutput } from "../../../src/harnesses/judge/types/judge.ts";
 import type { ReviewerFinding, ReviewerRequest, ReviewerStage } from "../../../src/harnesses/review/types/review.ts";
-import type { CandidateStep } from "../../../src/workflow/review/step/CandidateStep.ts";
 import { ChangeStep } from "../../../src/workflow/review/step/ChangeStep.ts";
+import type { ConsolidateStep } from "../../../src/workflow/review/step/ConsolidateStep.ts";
 import type { ReviewScopeStep } from "../../../src/workflow/review/step/ReviewScopeStep.ts";
 import type { SkillStep } from "../../../src/workflow/review/step/SkillStep.ts";
 import type { WrittenCommentStep } from "../../../src/workflow/review/step/WrittenCommentStep.ts";
@@ -150,6 +150,7 @@ export function reviewerRun(findings: readonly ReviewerFinding[]): ReviewerStage
     ],
     inputs: [reviewerInput],
     notReviewed: [],
+    compactions: 0,
   };
 }
 
@@ -167,10 +168,17 @@ export async function skilled(repo: string): Promise<After<typeof SkillStep>> {
   return { ...(await scoped(repo)), skillList: { text: "", listed: [], leftOut: 0 } };
 }
 
-export async function candidates(repo: string, kept: readonly ReviewerFinding[]): Promise<After<typeof CandidateStep>> {
+export async function candidates(
+  repo: string,
+  kept: readonly ReviewerFinding[],
+): Promise<After<typeof ConsolidateStep>> {
+  const listed = { kept, parts: kept.map(() => 1), dropped: {}, clipped: 0 };
+
   return {
     ...(await skilled(repo)),
     review: reviewerRun(kept),
-    candidates: { kept, parts: kept.map(() => 1), dropped: {}, clipped: 0 },
+    judgeWindow: 200_000,
+    candidates: listed,
+    consolidated: { candidates: listed, usage: [], merged: 0 },
   };
 }

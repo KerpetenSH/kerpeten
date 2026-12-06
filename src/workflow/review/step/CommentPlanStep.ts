@@ -37,6 +37,7 @@ export class CommentPlanStep extends FlowStepBase {
       headSha: change.headSha,
       reviewed: reviewedCommits(state.reviewed),
       maxInlineComments: config.limits.max_inline_comments,
+      maxSummaryComments: config.limits.max_summary_comments,
       ...(partialReason === undefined ? {} : { partialReason }),
       ...(review.notReviewed.length === 0 ? {} : { notReviewed: review.notReviewed.length }),
       ...(notice === undefined ? {} : { config: notice }),

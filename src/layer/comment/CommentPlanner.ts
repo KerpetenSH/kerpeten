@@ -1,5 +1,6 @@
 import { Service } from "@asenajs/ioc";
 import type { JudgedFinding } from "../../harnesses/review/types/review.ts";
+import type { Priority } from "../scoring/types/scoring.ts";
 import type { CommentableLines } from "./CommentableLines.ts";
 import { CommentTexts } from "./CommentTexts.ts";
 import type {
@@ -15,12 +16,13 @@ import { WrittenFindings } from "./WrittenFindings.ts";
 
 @Service("kerpeten:comment-planner")
 export class CommentPlanner {
-  public plan(input: CommentPlanInput): CommentPlan {
-    const { findings, lines, headSha, maxInlineComments } = input;
+  private static readonly PRIORITY_ORDER: Readonly<Record<Priority, number>> = { P0: 0, P1: 1, P2: 2, P3: 3 };
 
-    if (!Number.isSafeInteger(maxInlineComments) || maxInlineComments < 0) {
-      throw new RangeError(`not a count of line comments: ${String(maxInlineComments)}`);
-    }
+  public plan(input: CommentPlanInput): CommentPlan {
+    const { findings, lines, headSha, maxInlineComments, maxSummaryComments } = input;
+
+    this.checkLimit("line", maxInlineComments);
+    this.checkLimit("summary", maxSummaryComments);
 
     const texts = new CommentTexts(headSha, input.reviewed);
     const written = new WrittenFindings(input.written);
@@ -30,14 +32,22 @@ export class CommentPlanner {
       action: this.first(finding, written.has(headSha, finding), lines),
     }));
 
-    const overLimit = new Set(
+    const overInlineLimit = new Set(
       first
         .filter((entry) => entry.action === "inline")
         .sort((one, other) => this.byRank(one.finding, other.finding))
         .slice(maxInlineComments),
     );
 
-    const planned = first.map((entry) => this.planned(entry.finding, overLimit.has(entry) ? "summary" : entry.action));
+    const afterInline = first.map((entry) =>
+      this.planned(entry.finding, overInlineLimit.has(entry) ? "summary" : entry.action),
+    );
+
+    const overSummaryLimit = this.overSummaryLimit(afterInline, maxSummaryComments);
+
+    const planned = afterInline.map((finding, index) =>
+      overSummaryLimit.has(index) ? this.planned(finding, "stored") : finding,
+    );
 
     const inline = this.ranked(planned, "inline");
     const listed = this.ranked(planned, "summary");
@@ -50,6 +60,7 @@ export class CommentPlanner {
         lineComments: inline.length,
         alreadyWritten: duplicate,
         unjudged: this.unjudged(planned),
+        ...(overSummaryLimit.size > 0 ? { summaryLimited: overSummaryLimit.size } : {}),
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
         ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
         ...(input.config === undefined ? {} : { config: input.config }),
@@ -68,7 +79,9 @@ export class CommentPlanner {
    * order.
    */
   public afterLineComments(input: LineWriteInput): CommentPlan {
-    const { plan, results } = input;
+    const { plan, results, maxSummaryComments } = input;
+
+    if (maxSummaryComments !== undefined) this.checkLimit("summary", maxSummaryComments);
 
     const inline = plan.findings
       .map((finding, index) => ({ finding, index }))
@@ -94,8 +107,17 @@ export class CommentPlanner {
     }
 
     const result = new Map(inline.map((entry, rank) => [entry.index, results[rank]]));
-    const findings = plan.findings.map((finding, index) => this.written(finding, result.get(index)));
+    const updated = plan.findings.map((finding, index) => this.written(finding, result.get(index)));
+
+    const overSummaryLimit =
+      maxSummaryComments === undefined ? new Set<number>() : this.overSummaryLimit(updated, maxSummaryComments);
+
+    const findings = updated.map((finding, index) =>
+      overSummaryLimit.has(index) ? this.planned(finding, "stored") : finding,
+    );
+
     const listed = this.ranked(findings, "summary");
+    const summaryLimited = (plan.summary.limited ?? 0) + overSummaryLimit.size;
 
     const lineComments = plan.lineComments.flatMap((comment, index) => {
       const written = results[index];
@@ -113,6 +135,7 @@ export class CommentPlanner {
         alreadyWritten: plan.counts.duplicate,
         unwritten: results.filter((written) => written.kind === "failed").length,
         unjudged: this.unjudged(findings),
+        ...(summaryLimited > 0 ? { summaryLimited } : {}),
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
         ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
         ...(input.config === undefined ? {} : { config: input.config }),
@@ -190,9 +213,27 @@ export class CommentPlanner {
     return findings.filter((finding) => finding.action === action).sort((first, second) => this.byRank(first, second));
   }
 
+  private checkLimit(kind: "line" | "summary", limit: number): void {
+    if (!Number.isSafeInteger(limit) || limit < 0) {
+      throw new RangeError(`not a count of ${kind} comments: ${String(limit)}`);
+    }
+  }
+
+  private overSummaryLimit(findings: readonly PlannedFinding[], maxSummaryComments: number): Set<number> {
+    return new Set(
+      findings
+        .map((finding, index) => ({ finding, index }))
+        .filter((entry) => entry.finding.action === "summary")
+        .sort((one, other) => this.byRank(one.finding, other.finding))
+        .slice(maxSummaryComments)
+        .map((entry) => entry.index),
+    );
+  }
+
   private byRank(first: RankedFinding, second: RankedFinding): number {
     return (
       this.score(second) - this.score(first) ||
+      this.priorityRank(first) - this.priorityRank(second) ||
       this.order(first.file, second.file) ||
       first.start_line - second.start_line ||
       this.order(first.title, second.title) ||
@@ -205,6 +246,10 @@ export class CommentPlanner {
 
   private score(finding: RankedFinding): number {
     return "judge_error" in finding ? 0 : finding.score;
+  }
+
+  private priorityRank(finding: RankedFinding): number {
+    return "judge_error" in finding ? 4 : CommentPlanner.PRIORITY_ORDER[finding.priority];
   }
 
   private order(first: string, second: string): number {

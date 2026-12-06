@@ -5,6 +5,7 @@ import { FakeJudgeLlm } from "../../../harnesses/judge/FakeJudgeLlm.ts";
 import {
   candidates,
   cleanDirs,
+  config,
   good,
   labels,
   repoWithBranch,
@@ -31,10 +32,61 @@ describe("judge flow step", () => {
 
     expect(added.judged?.outcomes).toEqual([{ labels }, { labels }]);
     expect(added.judged?.usage.role).toBe("judge");
+    expect(judge.contexts.length).toBe(1);
+  });
+
+  test("with max_judge_parallel above 1 each finding is judged in a session of its own", async () => {
+    const { repo } = repoWithBranch();
+    const second = { ...good, title: "Second" };
+    const judge = judgeLlm();
+
+    const added = await runStep(await reviewComponent(JudgeStep), {
+      ...(await candidates(repo, [good, second])),
+      config: config("limits: { max_judge_parallel: 4 }\n"),
+      judgeClient: judge,
+    });
+
+    expect(added.judged?.outcomes).toEqual([{ labels }, { labels }]);
     expect(judge.contexts.length).toBe(2);
   });
 
-  test("each finding is judged with the input about the change of the part it comes from", async () => {
+  test("each finding is judged after the diff of the part it comes from", async () => {
+    const { repo } = repoWithBranch();
+    const second = { ...good, title: "Second" };
+    const judge = judgeLlm();
+    const state = await candidates(repo, [good, second]);
+
+    const part = (number: number) => ({
+      ...reviewerInput,
+      patch: `the diff of part ${number}`,
+      part: { number, count: 2 },
+    });
+
+    await runStep(await reviewComponent(JudgeStep), {
+      ...state,
+      review: { ...state.review, inputs: [part(1), part(2)] },
+      consolidated: { ...state.consolidated, candidates: { ...state.candidates, parts: [2, 1] } },
+      judgeClient: judge,
+    });
+
+    expect(judge.contexts.length).toBe(1);
+
+    const context = judge.contexts[0] ?? "";
+
+    expect(context.indexOf("the diff of part 1")).toBeGreaterThan(-1);
+    expect(context.indexOf("title: Second")).toBeGreaterThan(context.indexOf("the diff of part 1"));
+    expect(context).not.toContain("the diff of part 2");
+
+    expect(
+      judge.restarts.map((messages) => messages.map((message) => /the diff of part \d|title: .*/.exec(message)?.[0])),
+    ).toEqual([["the diff of part 2", `title: ${good.title}`]]);
+
+    expect(judge.restarts[0]?.[0]).toContain(
+      "The finding comes from part 2 of 2: the diff below holds only the files of this part.",
+    );
+  });
+
+  test("in a session of its own a finding is judged with the input about the change of the part it comes from", async () => {
     const { repo } = repoWithBranch();
     const second = { ...good, title: "Second" };
     const judge = judgeLlm();
@@ -48,8 +100,9 @@ describe("judge flow step", () => {
 
     await runStep(await reviewComponent(JudgeStep), {
       ...state,
+      config: config("limits: { max_judge_parallel: 4 }\n"),
       review: { ...state.review, inputs: [part(1), part(2)] },
-      candidates: { ...state.candidates, parts: [2, 1] },
+      consolidated: { ...state.consolidated, candidates: { ...state.candidates, parts: [2, 1] } },
       judgeClient: judge,
     });
 

@@ -78,6 +78,7 @@ export interface CommentPlanInput {
   readonly headSha: string;
   readonly reviewed: ReviewedCommits;
   readonly maxInlineComments: number;
+  readonly maxSummaryComments: number;
   readonly partialReason?: string;
   readonly notReviewed?: number;
   readonly config?: ConfigNotice;
@@ -95,6 +96,7 @@ export interface LineComment {
 export interface SummaryComment {
   readonly body: string;
   readonly omitted: number;
+  readonly limited?: number;
   readonly ref?: string;
 }
 
@@ -122,6 +124,7 @@ export interface LineWriteInput {
   readonly results: readonly LineCommentResult[];
   readonly headSha: string;
   readonly reviewed: ReviewedCommits;
+  readonly maxSummaryComments?: number;
   readonly partialReason?: string;
   readonly notReviewed?: number;
   readonly config?: ConfigNotice;
@@ -132,6 +135,7 @@ export interface SummaryFacts {
   readonly alreadyWritten: number;
   readonly unwritten?: number;
   readonly unjudged?: number;
+  readonly summaryLimited?: number;
   readonly partialReason?: string;
   readonly notReviewed?: number;
   readonly config?: ConfigNotice;
@@ -154,6 +158,7 @@ export interface CommentWordSet {
   configNotInForce(commit: string): string;
   configFromChange(commit: string): string;
   omitted(count: number): string;
+  summaryLimited(count: number): string;
 }
 
 export interface CodeFence {

@@ -37,7 +37,7 @@ describe("reviewer flow step", () => {
       { grant: PermissionGroups.SET.grant("read") },
     );
 
-    expect(Object.keys(added)).toEqual(["review"]);
+    expect(Object.keys(added)).toEqual(["review", "judgeWindow"]);
     expect(added.review).toMatchObject({ completed: true, findings: [good], toolCalls: 0 });
 
     expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual([
@@ -184,7 +184,179 @@ describe("reviewer flow step", () => {
 
     expect(captured.lines.find((line) => line.message === "reviewer stage started")?.fields).toEqual({
       parts: 1,
+      sessions: 1,
       parallel: 1,
     });
+  });
+
+  test("the parts of the diff are sized by what the start of a session leaves of the context window, and with a limit of 1 one session reviews them all", async () => {
+    const { repo } = repoWithBranch();
+
+    const body = (name: string) =>
+      `${Array.from({ length: 40 }, (_, i) => `export const ${name}${i} = ${i}; // ${"x".repeat(20)}`).join("\n")}\n`;
+
+    write(repo, { "src/one.ts": body("one"), "src/two.ts": body("two") });
+    commit(repo, "two larger files");
+
+    const state = await skilled(repo);
+    const plain = config("limits: { max_reviewer_parallel: 1 }\n");
+    const mock = mockClient([{ text: "done" }, { text: "done" }]);
+    const captured = capturingLogger();
+
+    const added = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: { ...plain, models: { ...plain.models, reviewer: { ...plain.models.reviewer, context_window: 10_000 } } },
+      reviewerClient: mock.client,
+      log: captured.log,
+    });
+
+    expect(captured.lines.filter((line) => line.message === "context window").map((line) => line.fields)).toEqual([
+      { role: "reviewer", model: "m", tokens: 10_000, from: "config" },
+      {
+        role: "judge",
+        model: "m",
+        tokens: 200_000,
+        from: "default",
+        hint: "the provider gave no size; set context_window for the model when its window differs",
+      },
+    ]);
+
+    const size = captured.lines.find((line) => line.message === "diff part size")?.fields;
+
+    expect(size?.start_chars).toBeGreaterThan(10_500);
+    expect([size?.part_chars, size?.cut_chars]).toEqual([3_000, 3_000]);
+    expect(added.judgeWindow).toBe(200_000);
+
+    expect(added.review.parts.map((part) => [part.status, part.files])).toEqual([
+      ["reviewed", ["src/a.ts", "src/one.ts"]],
+      ["reviewed", ["src/two.ts"]],
+    ]);
+
+    expect(mock.calls.length).toBe(2);
+    expect(promptText(mock.calls[1])).toContain("This is part 2 of 2 of the change");
+    expect(promptText(mock.calls[1])).toContain("Review part 2 of 2 now: its diff is above.");
+
+    expect(captured.lines.find((line) => line.message === "reviewer stage started")?.fields).toEqual({
+      parts: 2,
+      sessions: 1,
+      parallel: 1,
+    });
+  });
+
+  test("the smaller window of the two models sizes the parts, and by default each part has a session of its own", async () => {
+    const { repo } = repoWithBranch();
+
+    const body = (name: string) =>
+      `${Array.from({ length: 40 }, (_, i) => `export const ${name}${i} = ${i}; // ${"x".repeat(20)}`).join("\n")}\n`;
+
+    write(repo, { "src/one.ts": body("one"), "src/two.ts": body("two") });
+    commit(repo, "two larger files");
+
+    const state = await skilled(repo);
+    const plain = config();
+    const mock = mockClient([{ text: "done" }, { text: "done" }]);
+    const captured = capturingLogger();
+
+    const added = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: { ...plain, models: { ...plain.models, judge: { ...plain.models.judge, context_window: 10_000 } } },
+      reviewerClient: mock.client,
+      log: captured.log,
+    });
+
+    expect(added.judgeWindow).toBe(10_000);
+    expect(captured.lines.find((line) => line.message === "diff part size")?.fields.part_chars).toBe(3_000);
+    expect(added.review.parts.map((part) => part.files)).toEqual([["src/a.ts", "src/one.ts"], ["src/two.ts"]]);
+
+    expect(captured.lines.find((line) => line.message === "reviewer stage started")?.fields).toEqual({
+      parts: 2,
+      sessions: 2,
+      parallel: 2,
+    });
+
+    expect(mock.calls.map((call) => promptText(call).includes("each reviewed in a session of its own"))).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  test("a session that would not leave the reserve of its window free is compacted: the model is asked for the reviewer's headings, and the checkpoint lists the findings and the lines read", async () => {
+    const { repo } = repoWithBranch();
+    const state = await skilled(repo);
+    const captured = capturingLogger();
+
+    const mock = mockClient([
+      [
+        {
+          toolCalls: [
+            { name: "read_file", input: { path: "src/a.ts" } },
+            { name: "write_note", input: { key: "div-zero", value: good } },
+          ],
+        },
+        { input: 175_000, output: 500 },
+      ],
+      { text: "## Reviewed so far\nsrc/a.ts is done.\n\n## Open leads\nnone" },
+      [{ text: "done" }, { input: 30_000, output: 5 }],
+    ]);
+
+    const added = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      reviewerClient: mock.client,
+      log: captured.log,
+    });
+
+    expect(mock.calls.length).toBe(3);
+    expect(mock.calls[1]?.toolChoice).toEqual({ type: "auto" });
+
+    const request = promptText(mock.calls[1]);
+
+    for (const heading of ["## Reviewed so far", "## Ruled out", "## Open leads", "## Facts about the code"]) {
+      expect(request).toContain(`${heading}\\n`);
+    }
+
+    expect(request).not.toContain("## Found out");
+
+    const users = (mock.calls[2]?.prompt ?? []).flatMap((message) =>
+      message.role === "user" ? message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])) : [],
+    );
+
+    expect(users.length).toBe(5);
+    expect(users[1]).toContain("+export const div");
+    expect(users[2]).toStartWith("Review the change now: its diff is above.");
+
+    expect(users[3]).toContain(
+      `## Findings so far\nThese findings are in your notebook, each under its key. Do not write them again.\ndiv-zero: ${good.file}:${good.start_line}-${good.end_line} ${good.title}\n\n## Files read\nYou read these lines with read_file. Their text is no longer in the session: read lines again only when you need their text.\n- src/a.ts: lines 1-2\n\nThis is the summary you wrote of the part that was taken out:\n\n## Reviewed so far\nsrc/a.ts is done.`,
+    );
+
+    expect(users[3]).toContain('[call read_file] {"path":"src/a.ts"}');
+    expect(users[4]).toBe("Go on from where the checkpoint ends.");
+    expect(added.review).toMatchObject({ completed: true, findings: [good], compactions: 1, partialReason: undefined });
+    expect(captured.lines.find((line) => line.message === "reviewer ended")?.fields.compactions).toBe(1);
+  });
+
+  test("a model client that can ask its provider gives the context window when the config has none", async () => {
+    const { repo } = repoWithBranch();
+    const state = await skilled(repo);
+    const mock = mockClient(savedFindings([]));
+    const captured = capturingLogger();
+
+    await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      reviewerClient: {
+        ...mock.client,
+        start: (input) => mock.client.start(input),
+        contextWindow: async () => 500_000,
+      },
+      log: captured.log,
+    });
+
+    expect(captured.lines.find((line) => line.message === "context window")?.fields).toEqual({
+      role: "reviewer",
+      model: "m",
+      tokens: 500_000,
+      from: "provider",
+    });
+
+    expect(captured.lines.find((line) => line.message === "diff part size")?.fields.part_chars).toBeLessThan(270_000);
   });
 });

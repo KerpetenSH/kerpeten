@@ -2,6 +2,9 @@ import type { LlmToolResult } from "@kerpetensh/harness-kit";
 import type { LineSpan } from "./types/review.ts";
 
 export class ReadPages {
+  /** The most files `list` names. */
+  public static readonly LISTED_FILES = 200;
+
   private readonly read = new Map<string, LineSpan[]>();
   private readonly cut = new Map<string, Set<number>>();
 
@@ -49,5 +52,33 @@ export class ReadPages {
     }
 
     return next > span.to;
+  }
+
+  /**
+   * The files read so far as the model reads them: one a line, each with the spans of lines that were read, joined
+   * where they touch. At most `LISTED_FILES` files are named, and a last line counts the rest.
+   */
+  public list(): string {
+    if (this.read.size === 0) return "(none)";
+
+    const lines = [...this.read.entries()].slice(0, ReadPages.LISTED_FILES).map(([path, spans]) => {
+      const joined: LineSpan[] = [];
+
+      for (const span of [...spans].sort((one, other) => one.from - other.from)) {
+        const last = joined.at(-1);
+
+        if (last !== undefined && span.from <= last.to + 1) {
+          joined[joined.length - 1] = { from: last.from, to: Math.max(last.to, span.to) };
+        } else {
+          joined.push(span);
+        }
+      }
+
+      return `- ${path}: lines ${joined.map((span) => `${span.from}-${span.to}`).join(", ")}`;
+    });
+
+    const more = this.read.size - lines.length;
+
+    return [...lines, ...(more > 0 ? [`- and ${more} more ${more === 1 ? "file" : "files"}`] : [])].join("\n");
   }
 }

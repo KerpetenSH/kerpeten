@@ -369,6 +369,71 @@ describe("comment planner: the limit of line comments", () => {
   test("a limit that is no count is refused", () => {
     expect(() => planner.plan(planInput([], { maxInlineComments: -1 }))).toThrow("not a count of line comments: -1");
     expect(() => planner.plan(planInput([], { maxInlineComments: 1.5 }))).toThrow("not a count of line comments: 1.5");
+
+    expect(() => planner.plan(planInput([], { maxSummaryComments: -1 }))).toThrow(
+      "not a count of summary comments: -1",
+    );
+  });
+});
+
+describe("comment planner: the limit of summary comments", () => {
+  const listed = [
+    finding({ title: "Low P2", start_line: 4, end_line: 4, priority: "P2", score: 45, action: "summary" }),
+    finding({ title: "High P1", start_line: 5, end_line: 5, priority: "P1", score: 55, action: "summary" }),
+    finding({ title: "Same score P1", start_line: 6, end_line: 6, priority: "P1", score: 45, action: "summary" }),
+    finding({ title: "Stored", start_line: 7, end_line: 7, priority: "P3", score: 25, action: "stored" }),
+  ];
+
+  test("caps summary findings by score and priority rank and notes the dropped count", () => {
+    const plan = planner.plan(planInput(listed, { maxSummaryComments: 2 }));
+
+    expect(actions(plan.findings)).toEqual([
+      "Low P2: stored",
+      "High P1: summary",
+      "Same score P1: summary",
+      "Stored: stored",
+    ]);
+
+    expect(plan.counts).toEqual({ inline: 0, summary: 2, duplicate: 0, stored: 2 });
+    expect(plan.summary.limited).toBe(1);
+    expect(plan.summary.body.match(/^### .*$/gm)).toEqual(["### 🟠 P1 · High P1", "### 🟠 P1 · Same score P1"]);
+    expect(plan.summary.body).toContain("Findings left out of the summary by the summary comment limit: 1.");
+    expect(planner.writes(plan)).toEqual([false, true, true, false]);
+  });
+
+  test("with maxSummaryComments 0 all summary findings are stored without saying nothing to report", () => {
+    const plan = planner.plan(planInput(listed.slice(0, 2), { maxSummaryComments: 0 }));
+
+    expect(plan.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, stored: 2 });
+    expect(plan.summary.limited).toBe(2);
+    expect(plan.summary.body).not.toContain("nothing to report");
+    expect(plan.summary.body).toContain("Findings left out of the summary by the summary comment limit: 2.");
+  });
+
+  test("re-applies maxSummaryComments after refused line comments fall back to the summary", () => {
+    const mix = [
+      finding({ title: "Inline A", start_line: 4, end_line: 4, priority: "P0", score: 90 }),
+      finding({ title: "Summary B", start_line: 5, end_line: 5, priority: "P1", score: 55, action: "summary" }),
+      finding({ title: "Summary C", start_line: 6, end_line: 6, priority: "P2", score: 45, action: "summary" }),
+    ];
+
+    const plan = planner.plan(planInput(mix, { maxSummaryComments: 1 }));
+
+    expect(actions(plan.findings)).toEqual(["Inline A: inline", "Summary B: summary", "Summary C: stored"]);
+
+    const after = planner.afterLineComments({
+      plan,
+      results: [{ kind: "refused" }],
+      headSha: HEAD,
+      reviewed: WHOLE_CHANGE,
+      maxSummaryComments: 1,
+    });
+
+    expect(actions(after.findings)).toEqual(["Inline A: summary", "Summary B: stored", "Summary C: stored"]);
+    expect(after.counts).toEqual({ inline: 0, summary: 1, duplicate: 0, stored: 2 });
+    expect(after.summary.limited).toBe(2);
+    expect(after.summary.body).toContain("### 🔴 P0 · Inline A");
+    expect(after.summary.body).toContain("Findings left out of the summary by the summary comment limit: 2.");
   });
 });
 

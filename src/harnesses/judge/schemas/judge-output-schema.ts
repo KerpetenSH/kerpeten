@@ -39,19 +39,22 @@ export const judgeOutput = z
       });
     }
 
-    if (answer.trigger === "unusual" && (answer.trigger_condition ?? null) === null) {
+    if ((answer.trigger === "unusual" || answer.trigger === "extreme") && (answer.trigger_condition ?? null) === null) {
       context.addIssue({
         code: "custom",
         path: ["trigger_condition"],
-        message: "trigger unusual needs a trigger_condition",
+        message: `trigger ${answer.trigger} needs a trigger_condition`,
       });
     }
 
-    if (answer.origin === "pre_existing" && (answer.origin_evidence ?? null) === null) {
+    if (
+      (answer.origin === "pre_existing" || answer.origin === "worsened") &&
+      (answer.origin_evidence ?? null) === null
+    ) {
       context.addIssue({
         code: "custom",
         path: ["origin_evidence"],
-        message: "origin pre_existing needs an origin_evidence",
+        message: `origin ${answer.origin} needs an origin_evidence`,
       });
     }
   });

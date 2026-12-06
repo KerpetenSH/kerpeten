@@ -1,5 +1,14 @@
 import { Inject, Service } from "@asenajs/ioc";
-import { contextSpec, HarnessPool, type PartialReason, type PoolSkip, type PoolTask } from "@kerpetensh/harness-kit";
+import {
+  contextSpec,
+  type HarnessLogger,
+  HarnessPool,
+  type PartialReason,
+  type PoolSkip,
+  type PoolTask,
+  RunScope,
+  UsageTally,
+} from "@kerpetensh/harness-kit";
 import { reviewerLimitsSchema } from "../../capability/config/schemas/config-schema.ts";
 import type { DiffGroup } from "../../layer/change/types/group.ts";
 import { cut, errorMessage } from "../../text/text-utils.ts";
@@ -12,9 +21,15 @@ import { ReviewerContext } from "./ReviewerContext.ts";
 import { ReviewerHarness } from "./ReviewerHarness.ts";
 import { unreadDiff } from "./review-utils.ts";
 import type {
+  DiffPart,
   NotReviewedFile,
   NotReviewedReason,
   PartCut,
+  PartRun,
+  RestOfParts,
+  ReviewedPart,
+  ReviewedParts,
+  ReviewerHarnessOptions,
   ReviewerJob,
   ReviewerRequest,
   ReviewerRun,
@@ -24,47 +39,57 @@ import type {
   ReviewerStageOptions,
   ReviewerStageRequest,
   ReviewPart,
+  SessionParts,
+  SessionSlot,
   SlotOutcome,
 } from "./types/review.ts";
 
-/** A session that fails lists the files of its group as not reviewed. */
+/**
+ * Runs the reviewer on the parts of a change, each in a session of its own or, with `parallel` 1, all in one. All
+ * sessions share one nonce, so they start alike. A session of several parts that dies is followed by one new one.
+ */
 @Service("kerpeten:reviewer-pool")
 export class ReviewerPool {
   private static readonly STOPPED_EARLY: ReadonlySet<PartialReason> = new Set(["time_budget", "model_error"]);
 
+  private static readonly DETERMINISTIC_ERROR =
+    /\b(401|403|404)\b|unauthorized|authentication|invalid[\s_-]*api[\s_-]*key|permission_error|insufficient_quota|billing|quota|account.*suspended/i;
+
   @Inject(ReviewerHarness)
   private readonly harness!: ReviewerHarness;
+
+  /**
+   * The size in characters of what every session of a review of `base` starts with before any diff. The parts of the
+   * diff are sized by what this leaves of the context window (`SessionDiffLimits`).
+   */
+  public startChars(base: ReviewerStageRequest["base"]): number {
+    return this.harness.startChars({ ...base, parts: [] });
+  }
 
   public async review(request: ReviewerStageRequest, options: ReviewerStageOptions): Promise<ReviewerStage> {
     this.checkLimits(options.limits);
 
     if (request.groups.length === 0) throw new Error("the reviewer flow step got no group to review");
 
-    const { limits, llm, log, now } = options;
+    const { limits, llm, log } = options;
     const window = deadlines(limits.start, limits.durationMinutes);
-    const jobs = request.groups.map((group, index) => this.job(group, index));
+    const patchLimit = request.patchLimit ?? contextSpec(ReviewerContext).MAX_PATCH_CHARS;
+    const jobs = request.groups.map((group, index) => this.job(group, index, patchLimit));
+    const sessions = limits.parallel === 1 ? 1 : jobs.length;
 
     log.info("reviewer stage started", {
       parts: jobs.length,
-      parallel: Math.min(limits.parallel, jobs.length),
+      sessions,
+      parallel: Math.min(limits.parallel, sessions),
     });
 
-    const pool = new HarnessPool<ReviewerJob, ReviewerSlot>(
-      {
-        run: (job, task) => this.reviewOne(request, options, window, jobs.length, job, task),
-        failed: (job, error) => this.failed(options, jobs.length, job, error),
-        skipped: (job, why) => this.skipped(options, jobs.length, job, why),
-      },
-      {
-        parallel: limits.parallel,
-        deadline: window.stepDeadline,
-        now,
-        ...(options.stop === undefined ? {} : { stop: options.stop }),
-      },
-    );
+    const shared = { ...options, nonce: options.nonce ?? crypto.randomUUID() };
 
-    const { results: slots, usage } = await pool.run(jobs);
-    const totals = usage.totals;
+    const { slots, totals, compactions } =
+      limits.parallel === 1
+        ? await this.inOneSession(request, shared, window, jobs)
+        : await this.inSessions(request, shared, window, jobs);
+
     const completed = slots.some((slot) => slot.completed);
     const parts = slots.map((slot) => slot.part);
 
@@ -81,11 +106,293 @@ export class ReviewerPool {
       parts,
       inputs: jobs.map((job) => this.request(request.base, job, jobs.length)),
       notReviewed: slots.flatMap((slot) => slot.notReviewed),
+      compactions,
     };
   }
 
-  private job(group: DiffGroup, index: number): ReviewerJob {
-    const limit = contextSpec(ReviewerContext).MAX_PATCH_CHARS;
+  private async inSessions(
+    request: ReviewerStageRequest,
+    options: ReviewerStageOptions,
+    window: Deadlines,
+    jobs: readonly ReviewerJob[],
+  ): Promise<ReviewedParts> {
+    const { limits, now } = options;
+    const counted = { compactions: 0 };
+
+    const pool = new HarnessPool<ReviewerJob, ReviewerSlot>(
+      {
+        run: async (job, task) => {
+          const { slot, compactions } = await this.reviewOne(request, options, window, jobs.length, job, task);
+
+          counted.compactions += compactions;
+
+          return slot;
+        },
+        failed: (job, error) => this.failed(options, jobs.length, job, error),
+        skipped: (job, why) => this.skipped(options, jobs.length, job, why),
+      },
+      {
+        parallel: limits.parallel,
+        deadline: window.stepDeadline,
+        now,
+        ...(options.stop === undefined ? {} : { stop: options.stop }),
+      },
+    );
+
+    const { results: slots, usage } = await pool.run(jobs);
+
+    return { slots, totals: usage.totals, compactions: counted.compactions };
+  }
+
+  /**
+   * One session gets every part, one after the other. A finding is listed under the part that holds its file, also
+   * when the session wrote it while a later part was open; a part the session never reached is not started.
+   */
+  private async inOneSession(
+    request: ReviewerStageRequest,
+    options: ReviewerStageOptions,
+    window: Deadlines,
+    jobs: readonly ReviewerJob[],
+  ): Promise<ReviewedParts> {
+    const { log } = options;
+    const count = jobs.length;
+    const pages = new ReadPages();
+    const recorder = new RecordingLlm(options.llm, (result) => pages.record(result));
+    const usage = new UsageTally();
+    const only = count === 1 ? jobs[0] : undefined;
+    const stopped = options.stop?.();
+
+    const early: PoolSkip | undefined =
+      stopped !== undefined
+        ? { kind: "stopped", error: stopped }
+        : options.now() >= window.stepDeadline
+          ? { kind: "deadline" }
+          : undefined;
+
+    if (early !== undefined) {
+      const slots = jobs.map((job) => this.skipped(options, count, job, early));
+
+      return { slots, totals: usage.totals, compactions: 0 };
+    }
+
+    log.info("reviewing change in one session", {
+      parts: count,
+      chars: jobs.reduce((total, job) => total + job.group.chars, 0),
+    });
+
+    let run: SessionParts;
+
+    try {
+      run = await this.harness.reviewParts(
+        { ...request.base, parts: jobs.map((job) => this.diffPart(job, count)) },
+        this.sessionOptions(
+          options,
+          window,
+          recorder,
+          only === undefined ? log : this.partLog(options, 1, only),
+          pages,
+        ),
+      );
+    } catch (error) {
+      RunScope.find()?.throwFailure();
+
+      usage.add(recorder.started?.usage.calls ?? []);
+
+      const toolCalls = recorder.started?.toolCalls ?? 0;
+      const slots = jobs.map((job, index) => this.failed(options, count, job, error, index === 0 ? toolCalls : 0));
+
+      return { slots, totals: usage.totals, compactions: 0 };
+    }
+
+    usage.add(recorder.started?.usage.calls ?? []);
+
+    const open = run.parts.length - 1;
+
+    if (
+      count > 1 &&
+      run.partialReason === "model_error" &&
+      open >= 0 &&
+      !this.isDeterministicError(run.error) &&
+      this.timeLeft(options, window)
+    ) {
+      log.warn("reviewer session ended early, a new session goes on", { part: open + 1, error: run.error });
+
+      const nextPages = new ReadPages();
+
+      const again = new RecordingLlm(options.llm, (result) => {
+        pages.record(result);
+        nextPages.record(result);
+      });
+
+      const rest: RestOfParts = {
+        jobs: jobs.slice(open),
+        count,
+        priorFindings: run.parts.flatMap((part) => part.findings),
+      };
+
+      const next = await this.goneOn(request, options, window, rest, again, nextPages);
+
+      usage.add(again.started?.usage.calls ?? []);
+
+      if (next !== undefined) run = this.joined(run, next, open);
+    }
+
+    const slots = jobs.map((job, index) => {
+      const part = run.parts[index];
+
+      if (part === undefined) {
+        return this.skipped(
+          options,
+          count,
+          job,
+          run.partialReason === "time_budget"
+            ? { kind: "deadline" }
+            : { kind: "stopped", error: new Error(run.error ?? "the session ended") },
+        );
+      }
+
+      const unanswered = part.partialReason === "model_error" && part.findings.length === 0;
+
+      const slot = this.ran(
+        job,
+        {
+          completed: !unanswered,
+          findings: part.findings,
+          partialReason: part.partialReason,
+          error: part.partialReason === "model_error" ? run.error : undefined,
+          toolCalls: part.toolCalls,
+          steps: part.steps,
+        },
+        pages,
+      );
+
+      this.logPart(this.partLog(options, count, job), slot);
+
+      return slot;
+    });
+
+    return { slots: this.atHome(jobs, slots), totals: usage.totals, compactions: run.compactions };
+  }
+
+  private timeLeft(options: ReviewerStageOptions, window: Deadlines): boolean {
+    return options.stop?.() === undefined && options.now() < window.stepDeadline;
+  }
+
+  private isDeterministicError(error: string | undefined): boolean {
+    return error !== undefined && ReviewerPool.DETERMINISTIC_ERROR.test(error);
+  }
+
+  /**
+   * A new session from the open part. Earlier parts' findings are given as known so they are not written again;
+   * a session that throws gives nothing.
+   */
+  private async goneOn(
+    request: ReviewerStageRequest,
+    options: ReviewerStageOptions,
+    window: Deadlines,
+    rest: RestOfParts,
+    llm: RecordingLlm,
+    pages: ReadPages,
+  ): Promise<SessionParts | undefined> {
+    const written = rest.priorFindings.map((finding) => ({ title: finding.title, file: finding.file }));
+
+    try {
+      return await this.harness.reviewParts(
+        {
+          ...request.base,
+          known: [...request.base.known, ...written],
+          parts: rest.jobs.map((job) => this.diffPart(job, rest.count)),
+          oneSession: rest.count > 1,
+        },
+        this.sessionOptions(options, window, llm, options.log, pages),
+      );
+    } catch (error) {
+      RunScope.find()?.throwFailure();
+
+      options.log.warn("reviewer session failed", { error: errorMessage(error) });
+
+      return undefined;
+    }
+  }
+
+  /** The run of two sessions as one: `next` began at the part `open` of `first`, which both worked on. */
+  private joined(first: SessionParts, next: SessionParts, open: number): SessionParts {
+    const before = first.parts[open];
+    const [after, ...later] = next.parts;
+
+    const shared: ReviewedPart[] =
+      before === undefined || after === undefined
+        ? [...(before === undefined ? [] : [before])]
+        : [
+            {
+              partialReason: after.partialReason,
+              findings: [...before.findings, ...after.findings],
+              toolCalls: before.toolCalls + after.toolCalls,
+              steps: before.steps + after.steps,
+            },
+          ];
+
+    return {
+      parts: [...first.parts.slice(0, open), ...shared, ...later],
+      partialReason: next.partialReason,
+      error: next.error,
+      compactions: first.compactions + next.compactions,
+    };
+  }
+
+  /** Moves each finding to the part that holds its file; a finding on a file of no part stays where it was written. */
+  private atHome(jobs: readonly ReviewerJob[], slots: readonly ReviewerSlot[]): ReviewerSlot[] {
+    const home = new Map<string, number>();
+
+    for (const job of jobs) for (const path of this.paths(job.group)) home.set(path, job.number);
+
+    const placed = slots.flatMap((slot) =>
+      slot.part.findings.map((finding) => ({ finding, part: home.get(finding.file) ?? slot.part.number })),
+    );
+
+    return slots.map((slot) => ({
+      ...slot,
+      part: {
+        ...slot.part,
+        findings: placed.filter((entry) => entry.part === slot.part.number).map((entry) => entry.finding),
+      },
+    }));
+  }
+
+  private sessionOptions(
+    options: ReviewerStageOptions,
+    window: Deadlines,
+    llm: RecordingLlm,
+    log: HarnessLogger,
+    pages: ReadPages,
+  ): ReviewerHarnessOptions {
+    const { limits, now } = options;
+
+    return {
+      llm,
+      limits: { ...(limits.maxToolCalls === undefined ? {} : { maxToolCalls: limits.maxToolCalls }), ...window },
+      now,
+      log,
+      ...(options.nonce === undefined ? {} : { nonce: options.nonce }),
+      ...(options.contextWindow === undefined ? {} : { contextWindow: options.contextWindow }),
+      filesRead: () => pages.list(),
+    };
+  }
+
+  private logPart(log: PartLog, slot: ReviewerSlot): void {
+    log.info("part ended", {
+      status: slot.part.status,
+      reason: slot.part.reason,
+      findings: slot.part.findings.length,
+      steps: slot.part.steps,
+      tool_calls: slot.part.toolCalls,
+      not_reviewed: slot.notReviewed.length,
+    });
+
+    for (const file of slot.notReviewed) log.warn("file not reviewed", { file: file.path, reason: file.reason });
+  }
+
+  private job(group: DiffGroup, index: number, limit: number): ReviewerJob {
     const shown = cut(group.patch, limit);
 
     if (!shown.cut) return { number: index + 1, group };
@@ -102,14 +409,17 @@ export class ReviewerPool {
     return { number: index + 1, group, cut: partCut };
   }
 
-  private request(base: ReviewerStageRequest["base"], job: ReviewerJob, count: number): ReviewerRequest {
+  private diffPart(job: ReviewerJob, count: number): DiffPart {
     const noted = count > 1 || job.cut !== undefined;
 
     return {
-      ...base,
       patch: job.group.patch,
       ...(noted ? { part: { number: job.number, count, ...(job.cut === undefined ? {} : { cut: job.cut }) } } : {}),
     };
+  }
+
+  private request(base: ReviewerStageRequest["base"], job: ReviewerJob, count: number): ReviewerRequest {
+    return { ...base, ...this.diffPart(job, count) };
   }
 
   private paths(group: DiffGroup): string[] {
@@ -127,8 +437,8 @@ export class ReviewerPool {
     count: number,
     job: ReviewerJob,
     task: PoolTask,
-  ): Promise<ReviewerSlot> {
-    const { limits, now } = options;
+  ): Promise<SessionSlot> {
+    const { limits } = options;
     const log = this.partLog(options, count, job);
     const pages = new ReadPages();
     const recorder = new RecordingLlm(options.llm, (result) => pages.record(result));
@@ -144,38 +454,26 @@ export class ReviewerPool {
     let run: ReviewerRun;
 
     try {
-      run = await this.harness.review(this.request(request.base, job, count), {
-        llm: recorder,
-        limits: { ...(limits.maxToolCalls === undefined ? {} : { maxToolCalls: limits.maxToolCalls }), ...window },
-        now,
-        log,
-        ...(options.nonce === undefined ? {} : { nonce: options.nonce }),
-      });
+      run = await this.harness.review(
+        this.request(request.base, job, count),
+        this.sessionOptions(options, window, recorder, log, pages),
+      );
     } catch (error) {
       const toolCalls = Math.min(recorder.started?.toolCalls ?? 0, limits.maxToolCalls ?? Number.POSITIVE_INFINITY);
 
-      return this.failed(options, count, job, error, toolCalls);
+      return { slot: this.failed(options, count, job, error, toolCalls), compactions: 0 };
     } finally {
       task.usage.add(recorder.started?.usage.calls ?? []);
     }
 
     const slot = this.ran(job, run, pages);
 
-    log.info("part ended", {
-      status: slot.part.status,
-      reason: slot.part.reason,
-      findings: slot.part.findings.length,
-      steps: run.steps,
-      tool_calls: run.toolCalls,
-      not_reviewed: slot.notReviewed.length,
-    });
+    this.logPart(log, slot);
 
-    for (const file of slot.notReviewed) log.warn("file not reviewed", { file: file.path, reason: file.reason });
-
-    return slot;
+    return { slot, compactions: run.compactions };
   }
 
-  private ran(job: ReviewerJob, run: ReviewerRun, pages: ReadPages): ReviewerSlot {
+  private ran(job: ReviewerJob, run: PartRun, pages: ReadPages): ReviewerSlot {
     const counts = { findings: run.findings, toolCalls: run.toolCalls, steps: run.steps };
 
     if (!run.completed) {

@@ -69,6 +69,9 @@ const modelId = z
   .regex(/^\S+$/u)
   .refine((text) => noControlCharacters(text), CONTROL_MESSAGE);
 
+/** The size of a model's context window in tokens, for a model whose provider does not say it or says it wrong. */
+const contextWindow = z.int().min(16_000).max(10_000_000).optional();
+
 const keyModel = z.strictObject({
   provider: z.enum(PROVIDERS),
   model: modelId,
@@ -80,12 +83,14 @@ const keyModel = z.strictObject({
     .refine((name) => !RESERVED_KEY_ENV.test(name), "must not name a CI, platform, runner or Kerpeten variable")
     .optional(),
   max_output_tokens: z.int().min(1).max(1_000_000).optional(),
+  context_window: contextWindow,
   effort: z.enum(EFFORTS).optional(),
 });
 
 const chatgptModel = z.strictObject({
   provider: z.literal("chatgpt"),
   model: modelId,
+  context_window: contextWindow,
   effort: z.enum(CHATGPT_EFFORTS).optional(),
 });
 
@@ -118,7 +123,10 @@ export const scoringSchema = z
         cosmetic: points.default(15),
       })
       .prefault({}),
-    trigger_penalty: z.strictObject({ unusual: points.default(20), unknown: points.default(5) }).prefault({}),
+    trigger_penalty: z
+      .strictObject({ unusual: points.default(20), extreme: points.default(50), unknown: points.default(5) })
+      .prefault({}),
+    origin_penalty: z.strictObject({ worsened: points.default(10), pre_existing: points.default(20) }).prefault({}),
     hard_fix_penalty: points.default(10),
     convention: points.default(45),
     unverified_multiplier: multiplier.default(0.5),
@@ -136,6 +144,10 @@ export const thresholdsSchema = z
 
 export const scoringConfigSchema = z.strictObject({ scoring: scoringSchema, thresholds: thresholdsSchema });
 
+/**
+ * `max_reviewer_parallel` parts are reviewed at a time, each in a session of its own; with 1 one session reviews
+ * them all. With `max_judge_parallel` 1 one judge session labels the findings, each from its start.
+ */
 export const reviewerLimitsSchema = z.strictObject({
   max_tool_calls: z.int().min(1).max(1000).optional(),
   max_duration_minutes: z.int().min(1).max(360).default(60),
@@ -144,7 +156,7 @@ export const reviewerLimitsSchema = z.strictObject({
 
 export const judgeLimitsSchema = z.strictObject({
   max_judge_tool_calls: z.int().min(1).max(1000).optional(),
-  max_judge_parallel: z.int().min(1).max(16).default(4),
+  max_judge_parallel: z.int().min(1).max(16).default(1),
   max_judge_duration_minutes: z.int().min(1).max(360).default(60),
 });
 
@@ -157,6 +169,7 @@ export const configSchema = z.strictObject({
   limits: z
     .strictObject({
       max_inline_comments: z.int().min(0).max(100).default(10),
+      max_summary_comments: z.int().min(0).max(100).default(10),
       ...reviewerLimitsSchema.shape,
       ...judgeLimitsSchema.shape,
     })

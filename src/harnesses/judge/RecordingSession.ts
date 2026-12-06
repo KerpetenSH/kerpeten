@@ -11,6 +11,11 @@ import {
 import type { z } from "zod";
 
 export class RecordingSession implements LlmSession {
+  public readonly send?: NonNullable<LlmSession["send"]>;
+  public readonly restart?: NonNullable<LlmSession["restart"]>;
+  public readonly recent?: NonNullable<LlmSession["recent"]>;
+  public readonly summarize?: NonNullable<LlmSession["summarize"]>;
+
   private readonly inner: LlmSession;
 
   private readonly onToolResult: ((result: LlmToolResult) => void) | undefined;
@@ -19,12 +24,54 @@ export class RecordingSession implements LlmSession {
 
   private requestedToolCalls = 0;
 
+  private pendingOverflowUsage: CallUsage | undefined;
+
   public constructor(inner: LlmSession, onToolResult?: (result: LlmToolResult) => void) {
     this.inner = inner;
     this.onToolResult = onToolResult;
+
+    if (inner.send !== undefined) {
+      const send = inner.send.bind(inner);
+
+      this.send = (message, stable) => send(message, stable);
+    }
+
+    if (inner.restart !== undefined) {
+      const restart = inner.restart.bind(inner);
+
+      this.restart = (messages) => {
+        this.pendingOverflowUsage = undefined;
+        restart(messages);
+      };
+    }
+
+    if (inner.recent !== undefined) {
+      const recent = inner.recent.bind(inner);
+
+      this.recent = (maxChars) => recent(maxChars);
+    }
+
+    if (inner.summarize !== undefined) {
+      const summarize = inner.summarize.bind(inner);
+
+      this.summarize = async (request, signal, options) => {
+        this.pendingOverflowUsage = undefined;
+
+        const outcome = await summarize(request, signal, options);
+
+        this.record([outcome.usage]);
+
+        return outcome;
+      };
+    }
   }
 
   public get usage(): UsageTally {
+    if (this.pendingOverflowUsage !== undefined) {
+      this.record([this.pendingOverflowUsage]);
+      this.pendingOverflowUsage = undefined;
+    }
+
     return this.tally;
   }
 
@@ -32,32 +79,53 @@ export class RecordingSession implements LlmSession {
     return this.requestedToolCalls;
   }
 
-  public runTools(hooks: ToolPhaseHooks, signal: AbortSignal): Promise<ToolPhaseOutcome> {
-    return this.inner.runTools(
-      {
-        ...hooks,
-        runTool: async (call) => {
-          this.requestedToolCalls++;
+  public async runTools(hooks: ToolPhaseHooks, signal: AbortSignal): Promise<ToolPhaseOutcome> {
+    let failedStepUsage: CallUsage | undefined;
 
-          const result = await hooks.runTool(call);
+    try {
+      const outcome = await this.inner.runTools(
+        {
+          ...hooks,
+          runTool: async (call) => {
+            this.requestedToolCalls++;
 
-          this.onToolResult?.(result);
+            const result = await hooks.runTool(call);
 
-          return result;
+            this.onToolResult?.(result);
+
+            return result;
+          },
+          onRefusedCall: (call, error) => {
+            this.requestedToolCalls++;
+
+            hooks.onRefusedCall(call, error);
+          },
+          onUsage: (usage) => {
+            this.record([usage]);
+
+            hooks.onUsage(usage);
+          },
+          onStepError: (usage) => {
+            failedStepUsage = usage;
+
+            if (hooks.onStepError !== undefined) hooks.onStepError(usage);
+            else hooks.onUsage(usage);
+          },
         },
-        onRefusedCall: (call, error) => {
-          this.requestedToolCalls++;
+        signal,
+      );
 
-          hooks.onRefusedCall(call, error);
-        },
-        onUsage: (usage) => {
-          this.record([usage]);
+      if (!outcome.ok && failedStepUsage !== undefined) {
+        if (outcome.kind === "context_overflow") this.pendingOverflowUsage = failedStepUsage;
+        else this.record([failedStepUsage]);
+      }
 
-          hooks.onUsage(usage);
-        },
-      },
-      signal,
-    );
+      return outcome;
+    } catch (error) {
+      if (failedStepUsage !== undefined) this.record([failedStepUsage]);
+
+      throw error;
+    }
   }
 
   public async closingAnswer<T>(output: z.ZodType<T>): Promise<ClosingAnswer<T> | undefined> {
