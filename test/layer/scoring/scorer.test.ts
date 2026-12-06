@@ -75,21 +75,26 @@ const BOTH: readonly FixEffort[] = ["easy", "hard"];
 
 const TABLE = [
   ...cells(TOP, "normal", BOTH, "P0", [100, "inline"], 50),
-  ...cells(TOP, "unusual", BOTH, "P0", [80, "inline"], 40),
-  ...cells(TOP, "unknown", BOTH, "P0", undefined, 48),
+  ...cells(TOP, "unusual", BOTH, "P1", [80, "inline"], 40),
+  ...cells(TOP, "extreme", BOTH, "P2", [50, "summary"], 25),
+  ...cells(TOP, "unknown", BOTH, "P1", undefined, 48),
   ...cells(["broken_core"], "normal", BOTH, "P0", [90, "inline"], 45),
   ...cells(["broken_core"], "unusual", BOTH, "P1", [70, "inline"], 35),
+  ...cells(["broken_core"], "extreme", BOTH, "P2", [40, "summary"], 20),
   ...cells(["broken_core"], "unknown", BOTH, "P1", undefined, 43),
   ...cells(["broken"], "normal", ["easy"], "P1", [75, "inline"], 38),
   ...cells(["broken"], "normal", ["hard"], "P1", [65, "inline"], 33),
   ...cells(["broken"], "unusual", ["easy"], "P2", [55, "summary"], 28),
   ...cells(["broken"], "unusual", ["hard"], "P2", [45, "summary"], 23),
+  ...cells(["broken"], "extreme", ["easy"], "P3", [25, "stored"], 13),
+  ...cells(["broken"], "extreme", ["hard"], "P3", [15, "stored"], 8),
   ...cells(["broken"], "unknown", ["easy"], "P2", undefined, 35),
   ...cells(["broken"], "unknown", ["hard"], "P2", undefined, 30),
   ...cells(LIGHT, "normal", ["easy"], "P2", [45, "summary"], 23),
   ...cells(LIGHT, "normal", ["hard"], "P2", [35, "summary"], 18),
   ...cells(LIGHT, "unusual", ["easy"], "P3", [25, "stored"], 13),
   ...cells(LIGHT, "unusual", ["hard"], "P3", [15, "stored"], 8),
+  ...cells(LIGHT, "extreme", BOTH, "P3", [0, "stored"], 0),
   ...cells(LIGHT, "unknown", ["easy"], "P3", undefined, 20),
   ...cells(LIGHT, "unknown", ["hard"], "P3", undefined, 15),
   ...cells(["cosmetic"], "n/a", ["n/a"], "P3", [15, "stored"], 0),
@@ -117,7 +122,7 @@ describe("scorer with the default config: the approved table", () => {
     const pairs = new Set(TABLE.map((cell) => `${cell.impact} ${cell.trigger} ${cell.fix_effort}`));
 
     expect(pairs.size).toBe(TABLE.length);
-    expect(TABLE.length).toBe(6 * 3 * 2 + 1);
+    expect(TABLE.length).toBe(6 * 4 * 2 + 1);
     expect([...new Set(TABLE.map((cell) => cell.impact))].sort()).toEqual([...FactLabels.IMPACTS].sort());
   });
 
@@ -154,11 +159,11 @@ describe("scorer with the default config: the approved table", () => {
     }
   });
 
-  test("an unverified finding of impact broken or heavier goes to the summary with an open question and is stored without one", () => {
+  test("an unverified finding of impact broken or heavier goes to the summary with an open question unless trigger is extreme", () => {
     for (const cell of TABLE) {
       const without = facts(cell.impact, cell.trigger, cell.fix_effort, "unverified");
       const asked = { ...without, open_question: QUESTION };
-      const heavy = HEAVY.includes(cell.impact);
+      const promoted = HEAVY.includes(cell.impact) && cell.trigger !== "extreme";
 
       expect({ ...without, action: scorer.rate(without, "bug", defaults).action }).toEqual({
         ...without,
@@ -167,7 +172,7 @@ describe("scorer with the default config: the approved table", () => {
 
       expect({ ...asked, action: scorer.rate(asked, "bug", defaults).action }).toEqual({
         ...asked,
-        action: heavy ? "summary" : "stored",
+        action: promoted ? "summary" : "stored",
       });
 
       expect(scorer.rate(asked, "bug", defaults).score).toBe(cell.unverified);
@@ -240,24 +245,24 @@ describe("scorer with the default config: the approved table", () => {
 describe("scorer: the origin of a finding", () => {
   const defaults = config();
 
-  test("pre_existing and unknown move a finding from its line to the summary and change nothing else", () => {
+  test("worsened, pre_existing, and unknown never get inline, and origin penalties reduce score cleanly", () => {
     for (const given of everyFacts(FactLabels.VERDICTS)) {
       const introduced = scorer.rate({ ...given, origin: "introduced" }, "bug", defaults);
       const rated = scorer.rate(given, "bug", defaults);
-      const capped = given.origin !== "introduced" && introduced.action === "inline";
 
-      expect({ ...given, ...rated }).toEqual({
-        ...given,
-        ...introduced,
-        action: capped ? "summary" : introduced.action,
-      });
+      if (given.origin !== "introduced") expect(rated.action).not.toBe("inline");
+
+      expect(rated.priority).toBe(introduced.priority);
+      expect(rated.score).toBeLessThanOrEqual(introduced.score);
     }
   });
 
-  test("a verified data loss that was there before goes to the summary with its whole score", () => {
+  test("a verified data loss applies origin penalties and caps to summary", () => {
+    const worsened = facts("data_loss", "normal", "easy", "verified", { origin: "worsened" });
     const before = facts("data_loss", "normal", "easy", "verified", { origin: "pre_existing" });
 
-    expect(scorer.rate(before, "bug", defaults)).toEqual({ score: 100, priority: "P0", action: "summary" });
+    expect(scorer.rate(worsened, "bug", defaults)).toEqual({ score: 90, priority: "P0", action: "summary" });
+    expect(scorer.rate(before, "bug", defaults)).toEqual({ score: 80, priority: "P0", action: "summary" });
 
     expect(scorer.rate({ ...before, origin: "unknown" }, "bug", defaults)).toEqual({
       score: 100,
@@ -266,11 +271,13 @@ describe("scorer: the origin of a finding", () => {
     });
   });
 
-  test("the origin never takes a finding out of the summary", () => {
+  test("verified degraded remains in summary when introduced and drops when pre_existing", () => {
     const listed = facts("degraded", "normal", "easy", "verified", { origin: "pre_existing" });
+    const worsened = facts("degraded", "normal", "easy", "verified", { origin: "worsened" });
     const asked = facts("broken", "unusual", "hard", "unverified", { origin: "unknown", open_question: QUESTION });
 
-    expect(scorer.rate(listed, "bug", defaults).action).toBe("summary");
+    expect(scorer.rate(worsened, "bug", defaults)).toEqual({ score: 35, priority: "P2", action: "summary" });
+    expect(scorer.rate(listed, "bug", defaults)).toEqual({ score: 25, priority: "P2", action: "stored" });
     expect(scorer.rate(asked, "bug", defaults)).toEqual({ score: 23, priority: "P2", action: "summary" });
   });
 });
@@ -348,9 +355,13 @@ describe("scorer: what holds for every combination", () => {
     }
   });
 
-  test("a verified finding of impact broken or heavier never scores below a cosmetic one", () => {
+  test("an introduced verified finding of impact broken or heavier under normal or unusual trigger never scores below a cosmetic one", () => {
     const defaults = config();
-    const verified = everyFacts(["verified"]).filter((given) => countedVerdict(given) === "verified");
+
+    const verified = everyFacts(["verified"]).filter(
+      (given) => countedVerdict(given) === "verified" && given.origin === "introduced" && given.trigger !== "extreme",
+    );
+
     const scores = { heavy: [] as number[], cosmetic: [] as number[] };
 
     for (const given of verified) {
@@ -362,8 +373,8 @@ describe("scorer: what holds for every combination", () => {
       }
     }
 
-    expect(scores.heavy.length).toBe(4 * 2 * 2 * 3 * 2 * CATEGORIES.length);
-    expect(scores.cosmetic.length).toBe(3 * 2 * CATEGORIES.length);
+    expect(scores.heavy.length).toBe(4 * 2 * 2 * 2 * CATEGORIES.length);
+    expect(scores.cosmetic.length).toBe(2 * CATEGORIES.length);
     expect(Math.min(...scores.heavy)).toBe(45);
     expect(Math.max(...scores.cosmetic)).toBe(45);
     expect(Math.min(...scores.heavy)).toBeGreaterThanOrEqual(Math.max(...scores.cosmetic));
@@ -540,7 +551,10 @@ describe("scorer limits", () => {
 
     expect(problems(boosted)).toContain("/scoring/unverified_multiplier:");
 
-    const penalty = { ...base, scoring: { ...base.scoring, trigger_penalty: { unusual: 101, unknown: 5 } } };
+    const penalty = {
+      ...base,
+      scoring: { ...base.scoring, trigger_penalty: { unusual: 101, extreme: 50, unknown: 5 } },
+    };
 
     expect(problems(penalty)).toContain("/scoring/trigger_penalty/unusual:");
 

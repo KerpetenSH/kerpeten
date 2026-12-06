@@ -27,5 +27,6 @@ export class CommentWords {
     configFromChange: (commit) =>
       `⚠️ The base commit ${commit} has no usable \`.kerpeten.yml\`, so the review used the file of this change.`,
     omitted: (count) => `Findings not shown here, because the comment would be too long: ${count}.`,
+    summaryLimited: (count) => `Findings left out of the summary by the summary comment limit: ${count}.`,
   };
 }

@@ -154,8 +154,8 @@ describe("prompt files", () => {
 
   test("the judge prompt is a locked role with its own current version", () => {
     expect(prompts.roles).toEqual(["reviewer", "judge"]);
-    expect(prompts.current.judge).toBe("v14");
-    expect(lock.judge?.v14).toBeDefined();
+    expect(prompts.current.judge).toBe("v15");
+    expect(lock.judge?.v15).toBeDefined();
 
     const rendered = prompts.render("judge", prompts.current.judge, { comment_language: "tr" });
 
@@ -164,17 +164,17 @@ describe("prompt files", () => {
     expect(() => prompts.template("judge", "v999")).toThrow("no judge prompt v999");
   });
 
-  test("the current judge prompt is v14, the file the lock pins under that name", () => {
-    const file = readFileSync(join(promptsDir, "judge", "v14.md"));
+  test("the current judge prompt is v15, the file the lock pins under that name", () => {
+    const file = readFileSync(join(promptsDir, "judge", "v15.md"));
 
-    expect(prompts.current.judge).toBe("v14");
+    expect(prompts.current.judge).toBe("v15");
     expect(prompts.template("judge", prompts.current.judge)).toBe(new TextDecoder().decode(file));
-    expect(lock.judge?.v14).toBe(sha256(file));
+    expect(lock.judge?.v15).toBe(sha256(file));
     expect(factPrompts().map(([version]) => version)).toContain(prompts.current.judge);
   });
 
   test("every judge prompt asks for facts: it never names a priority, a score or where a finding goes", () => {
-    expect(factPrompts().map(([version]) => version)).toEqual(["v14"]);
+    expect(factPrompts().map(([version]) => version)).toEqual(["v15"]);
 
     for (const [version, text] of factPrompts()) {
       for (const word of JUDGE_FORBIDDEN_WORDS) {
@@ -1137,5 +1137,34 @@ describe("usage summary", () => {
     });
 
     expect(some.unknownCounts).toBe(1);
+  });
+
+  test("review sets diffCutAt from part.cut.limit and startChars accounts for tool schemas", async () => {
+    const big = "diff --git a/src/a.ts b/src/a.ts\n+1\n".repeat(20);
+    const mock = mockClient(savedFindings([finding]));
+
+    const run = await review({
+      client: mock.client,
+      request: {
+        ...request,
+        patch: big,
+        part: {
+          number: 1,
+          count: 1,
+          cut: { path: "src/a.ts", limit: 120, lines: { from: 5, to: 20 }, removedLines: false },
+        },
+      },
+      limits: limits(),
+      now: () => 0,
+      log,
+    });
+
+    expect(run.diffCutAt).toBe(120);
+
+    const start = reviewer.startChars({ ...request, parts: [{ patch: request.patch }] });
+
+    expect(start).toBeGreaterThan(
+      prompts.render("reviewer", request.promptVersion, { comment_language: "tr" }).length + 1_000,
+    );
   });
 });

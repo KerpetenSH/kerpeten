@@ -98,4 +98,46 @@ describe("context windows", () => {
       ["info", "context window", "default"],
     ]);
   });
+
+  test("ofAll looks up distinct models concurrently, deduplicates matching models, and keeps 1M provider sizes", async () => {
+    const captured = capturingLogger();
+    const shared = { lookups: 0 };
+    const gate = Promise.withResolvers<void>();
+    const active = { count: 0, max: 0 };
+
+    const sameClient = llm(async () => {
+      shared.lookups++;
+      active.count++;
+      active.max = Math.max(active.max, active.count);
+      await gate.promise;
+      active.count--;
+
+      return 1_000_000;
+    });
+
+    const otherClient = llm(async () => {
+      active.count++;
+      active.max = Math.max(active.max, active.count);
+      await gate.promise;
+      active.count--;
+
+      return 128_000;
+    });
+
+    const pending = new ContextWindows().ofAll(
+      [
+        { role: "reviewer", model: { provider: "anthropic", model: "claude-a" }, llm: sameClient },
+        { role: "judge", model: { provider: "anthropic", model: "claude-a" }, llm: sameClient },
+        { role: "judge", model: { provider: "anthropic", model: "claude-b" }, llm: otherClient },
+      ],
+      captured.log,
+    );
+
+    await Bun.sleep(10);
+    gate.resolve();
+
+    expect(await pending).toEqual([1_000_000, 1_000_000, 128_000]);
+    expect(shared.lookups).toBe(1);
+    expect(active.max).toBe(2);
+  });
 });

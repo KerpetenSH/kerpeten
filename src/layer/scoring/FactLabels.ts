@@ -11,7 +11,7 @@ export class FactLabels {
     "cosmetic",
   ] as const;
 
-  public static readonly TRIGGERS = ["normal", "unusual", "unknown", "n/a"] as const;
+  public static readonly TRIGGERS = ["normal", "unusual", "extreme", "unknown", "n/a"] as const;
 
   public static readonly FIX_EFFORTS = ["easy", "hard", "n/a"] as const;
 
@@ -19,7 +19,7 @@ export class FactLabels {
     Finding["verdict"]
   >[];
 
-  public static readonly ORIGINS = ["introduced", "pre_existing", "unknown"] as const;
+  public static readonly ORIGINS = ["introduced", "worsened", "pre_existing", "unknown"] as const;
 
   public static readonly PRIORITIES = ["P0", "P1", "P2", "P3"] as const;
 }

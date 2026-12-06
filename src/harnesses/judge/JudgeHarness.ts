@@ -1,5 +1,6 @@
 import { Inject } from "@asenajs/ioc";
 import {
+  type Assignment,
   type Compaction,
   contextSpec,
   Harness,
@@ -27,7 +28,9 @@ import { JudgeInputError } from "./JudgeInputError.ts";
 import { patchChangesFile } from "./judge-utils.ts";
 import { judgeOutput } from "./schemas/judge-output-schema.ts";
 import type {
+  BuiltJudgeAssignment,
   JudgedItem,
+  JudgeEntry,
   JudgeError,
   JudgeItem,
   JudgeMessage,
@@ -86,13 +89,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
   /** A run that ends without a verdict gives a judge error; labels written before a budget ran out are kept. */
   public async judge(request: JudgeRequest, options: RoleHarnessOptions): Promise<JudgeRun> {
     const { finding, change, ...rest } = request;
-
-    const {
-      items,
-      compactions: _compactions,
-      ...counts
-    } = await this.judgeAll({ ...rest, items: [{ finding, change }] }, options);
-
+    const { items, ...counts } = await this.judgeAll({ ...rest, items: [{ finding, change }] }, options);
     const [item] = items;
 
     if (item === undefined) throw new Error("the judge session gave no entry for its finding");
@@ -122,7 +119,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
       if (!checked.success) invalid.set(index, { reason: "invalid_input", message: checked.error.message });
     }
 
-    const order = request.items
+    const order: readonly JudgeEntry[] = request.items
       .map((item, index) => ({ item, index }))
       .filter((entry) => !invalid.has(entry.index))
       .sort((one, other) => (one.item.change.part?.number ?? 0) - (other.item.change.part?.number ?? 0));
@@ -130,8 +127,13 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     if (order.length === 0) return this.unjudged(request, options, (index) => invalid.get(index));
 
     const session = { ...options, nonce: options.nonce ?? crypto.randomUUID() };
-    const asked = { ...request, items: order.map((entry) => entry.item) };
-    const keys = order.map((_entry, position) => `finding-${position + 1}`);
+    const built = this.builtAssignments(request, order, session, invalid);
+
+    if (built.length === 0) return this.unjudged(request, options, (index) => invalid.get(index));
+
+    const asked: JudgeSessionRequest = { ...request, items: built.map((entry) => entry.entry.item) };
+    const keys = built.map((entry) => entry.key);
+    const assignments = built.map((entry) => entry.assignment);
 
     const notes = new Notebook({
       entry: judgeOutput,
@@ -141,13 +143,6 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     let result: HarnessRun<JudgeOutput[]>;
 
     try {
-      const assignments = this.assignments(
-        asked,
-        keys,
-        order.map((entry) => entry.index + 1),
-        session,
-      );
-
       result = await this.runWithNotes(asked, { ...session, assignments, compaction: JudgeHarness.CHECKPOINT }, notes);
     } catch (error) {
       if (!(error instanceof JudgeInputError)) throw error;
@@ -164,16 +159,21 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     }
 
     const items: JudgedItem[] = request.items.map((item, index) => {
-      const position = order.findIndex((entry) => entry.index === index);
-      const given = result.assignments[position];
+      const position = built.findIndex((entry) => entry.entry.index === index);
+      const given = position === -1 ? undefined : result.assignments[position];
       const error = invalid.get(index);
 
-      if (error !== undefined) return this.missed(item, options, error, undefined, 0);
+      if (error !== undefined) return this.missed(item, options, error, undefined, 0, true);
 
-      const labels = this.labels(notes, keys, position, given?.keys ?? []);
+      const labels = notes.get(keys[position] as string);
 
       if (labels !== undefined) {
-        return { outcome: { labels }, partialReason: given?.partialReason, toolCalls: given?.toolCalls ?? 0 };
+        return {
+          outcome: { labels },
+          partialReason: given?.partialReason,
+          toolCalls: given?.toolCalls ?? 0,
+          reached: true,
+        };
       }
 
       if (given === undefined) {
@@ -184,14 +184,14 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
             ? "the judge time budget was used up before this finding"
             : `the judge stopped before this finding: ${result.error ?? "the session ended"}`;
 
-        return this.missed(item, options, { reason, message }, reason, 0);
+        return this.missed(item, options, { reason, message }, reason, 0, false);
       }
 
       const reason = given.partialReason ?? "model_error";
       const ending = given.partialReason !== undefined && given.partialReason === result.partialReason;
       const message = (ending ? result.error : undefined) ?? JudgeHarness.NO_VERDICT;
 
-      return this.missed(item, options, { reason, message }, reason, given.toolCalls);
+      return this.missed(item, options, { reason, message }, reason, given.toolCalls, true);
     });
 
     return {
@@ -206,38 +206,61 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     };
   }
 
-  /** `numbers` are the numbers of the findings in the order they were given in, which the log names them by. */
-  private assignments(
+  private builtAssignments(
     request: JudgeSessionRequest,
-    keys: readonly string[],
-    numbers: readonly number[],
+    order: readonly JudgeEntry[],
     options: RoleHarnessOptions,
-  ) {
+    invalid: Map<number, JudgeError>,
+  ): BuiltJudgeAssignment[] {
     const split = this.split(request);
     const spec = contextSpec(ReviewerContext);
-    const several = request.items.length > 1;
+    const built: BuiltJudgeAssignment[] = [];
 
-    return request.items.map((item, position) => {
-      const { finding, change } = item;
-      const limit = change.part?.cut?.limit ?? spec.MAX_PATCH_CHARS;
+    for (const entry of order) {
+      const key = `finding-${built.length + 1}`;
 
-      return {
-        background: this.message({ kind: "diff", change, split }, options, finding),
-        text: this.message(
-          {
-            kind: "finding",
-            finding,
-            key: keys[position] as string,
-            diffShowsFile: this.diffShowsFile(change.patch.slice(0, limit), finding.file),
-          },
-          options,
+      try {
+        const assignment = this.assignmentFor(entry, key, order.length > 1, split, spec.MAX_PATCH_CHARS, options);
+
+        built.push({ entry, key, assignment });
+      } catch (error) {
+        if (!(error instanceof JudgeInputError)) throw error;
+
+        invalid.set(entry.index, { reason: "harness_error", message: error.message });
+      }
+    }
+
+    return built;
+  }
+
+  private assignmentFor(
+    entry: JudgeEntry,
+    key: string,
+    several: boolean,
+    split: ChangeSplit,
+    defaultLimit: number,
+    options: RoleHarnessOptions,
+  ): Assignment {
+    const { finding, change, number } = entry.item;
+    const limit = change.part?.cut?.limit ?? defaultLimit;
+    const logFinding = number ?? entry.index + 1;
+
+    return {
+      background: this.message({ kind: "diff", change, split }, options, finding),
+      text: this.message(
+        {
+          kind: "finding",
           finding,
-        ),
-        key: keys[position] as string,
-        fresh: true,
-        ...(several ? { log: { finding: numbers[position] as number } } : {}),
-      };
-    });
+          key,
+          diffShowsFile: this.diffShowsFile(change.patch.slice(0, limit), finding.file),
+        },
+        options,
+        finding,
+      ),
+      key,
+      fresh: true,
+      ...(several || number !== undefined ? { log: { finding: logFinding } } : {}),
+    };
   }
 
   private diffShowsFile(patch: string, file: string): boolean {
@@ -246,22 +269,6 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     } catch (error) {
       throw new JudgeInputError(errorMessage(error), { cause: error });
     }
-  }
-
-  /** The labels of the finding at `position`: those under its key, or else the last note written while it was open. */
-  private labels(
-    notes: Notebook<JudgeOutput>,
-    keys: readonly string[],
-    position: number,
-    written: readonly string[],
-  ): JudgeOutput | undefined {
-    const own = notes.get(keys[position] as string);
-
-    if (own !== undefined) return own;
-
-    const other = written.filter((key) => !keys.includes(key)).at(-1);
-
-    return other === undefined ? undefined : notes.get(other);
   }
 
   /** A judge session sees one part of the change at a time, as the session of one finding does. */
@@ -289,10 +296,11 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     error: JudgeError,
     partialReason: PartialReason | undefined,
     toolCalls: number,
+    reached: boolean,
   ): JudgedItem {
     options.log.warn("judge gave no result", { file: item.finding.file, reason: error.reason, error: error.message });
 
-    return { outcome: { judgeError: error }, partialReason, toolCalls };
+    return { outcome: { judgeError: error }, partialReason, toolCalls, reached };
   }
 
   /** The run of a session that made no model call: every finding has the error `error` gives for its index. */
@@ -316,6 +324,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
           error(index) ?? { reason: "harness_error", message: "the judge session did not start" },
           undefined,
           0,
+          true,
         ),
       ),
     };

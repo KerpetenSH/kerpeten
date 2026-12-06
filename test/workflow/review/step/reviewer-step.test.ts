@@ -306,7 +306,7 @@ describe("reviewer flow step", () => {
     });
 
     expect(mock.calls.length).toBe(3);
-    expect(mock.calls[1]?.toolChoice).toEqual({ type: "none" });
+    expect(mock.calls[1]?.toolChoice).toEqual({ type: "auto" });
 
     const request = promptText(mock.calls[1]);
 

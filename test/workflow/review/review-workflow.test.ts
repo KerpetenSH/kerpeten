@@ -712,6 +712,7 @@ describe("local review", () => {
           },
           send: (message) => session.send?.(message),
           restart: (messages) => session.restart?.(messages),
+          recent: (maxChars) => session.recent?.(maxChars) ?? "",
           summarize: (request, signal) => {
             if (session.summarize === undefined) throw new Error("the wrapped session has no summarize");
 
@@ -855,6 +856,7 @@ describe("local review", () => {
       "skills",
       "reviewer",
       "candidates",
+      "consolidate",
       "judge",
       "score",
       "comment-plan",
@@ -872,6 +874,45 @@ describe("local review", () => {
     });
 
     expect(deadlines(0, 1)).toEqual({ stepDeadline: 45_000, finalizeDeadline: 60_000 });
+  });
+
+  test("consolidates duplicate findings before judging and folds consolidation usage into judge usage", async () => {
+    const { repo } = repoWithBranch();
+    const duplicate = { ...good, title: "Duplicate division defect" };
+    const mock = mockClient(savedFindings([good, duplicate]));
+
+    const judge = new FakeJudgeLlm(
+      (context) => ({ name: FakeJudgeLlm.titleOf(context), labels }),
+      "openai",
+      "judge-model",
+      () => ({
+        groups: [
+          {
+            keep: 1,
+            merge: [2],
+            title: "Merged division by zero",
+            body: "Single merged defect.",
+            fix: "Check divisor.",
+          },
+        ],
+      }),
+    );
+
+    const result = await workflow.run({
+      dryRun: true,
+      config: config(),
+      reviewerClient: mock.client,
+      judgeClient: judge,
+      log,
+      repo,
+      ...branchReview(repo),
+      pathEnv: process.env.PATH ?? "",
+    });
+
+    expect(judge.contexts).toHaveLength(1);
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.title).toBe("Merged division by zero");
+    expect(result.dropped).toEqual({ duplicate: 1 });
   });
 });
 

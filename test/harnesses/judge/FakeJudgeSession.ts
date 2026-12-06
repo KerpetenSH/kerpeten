@@ -19,12 +19,14 @@ export class FakeJudgeSession implements LlmSession {
 
   private readonly llm: FakeJudgeLlm;
   private readonly index: number;
+  private readonly consolidation: boolean;
   private latest: string;
   private answer: FakeJudgeAnswer = { name: "" };
 
-  public constructor(llm: FakeJudgeLlm, index: number, context: string) {
+  public constructor(llm: FakeJudgeLlm, index: number, context: string, consolidation = false) {
     this.llm = llm;
     this.index = index;
+    this.consolidation = consolidation;
     this.latest = context;
   }
 
@@ -112,7 +114,11 @@ export class FakeJudgeSession implements LlmSession {
     return undefined;
   }
 
-  public async finalize<T>(_request: string, _output: z.ZodType<T>): Promise<FinalizeOutcome<T>> {
+  public async finalize<T>(_request: string, output: z.ZodType<T>): Promise<FinalizeOutcome<T>> {
+    if (this.consolidation) {
+      return { ok: true, value: output.parse(this.llm.consolidate(this.latest)), usage: [] };
+    }
+
     throw new Error("a judge session has no final call");
   }
 

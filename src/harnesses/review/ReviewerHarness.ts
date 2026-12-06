@@ -1,5 +1,6 @@
 import { Inject } from "@asenajs/ioc";
-import { Harness, HarnessBase, Notebook, type PartialReason } from "@kerpetensh/harness-kit";
+import { Harness, HarnessBase, Notebook, type PartialReason, toolSpec } from "@kerpetensh/harness-kit";
+import { z } from "zod";
 import { Permission } from "../../capability/Permission.ts";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
 import { GrepTool } from "../../tools/grep/GrepTool.ts";
@@ -15,6 +16,7 @@ import { reviewerDiffCutAt } from "./review-utils.ts";
 import { reviewerFinding } from "./schemas/reviewer-output-schema.ts";
 import type {
   ChangeSplit,
+  ReviewerFinding,
   ReviewerHarnessOptions,
   ReviewerMessage,
   ReviewerPart,
@@ -41,6 +43,8 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
   @Inject(Prompts)
   private readonly prompts!: Prompts;
 
+  private cachedToolChars: number | undefined;
+
   protected instructions(request: ReviewerSessionRequest): string {
     return this.prompts.render("reviewer", request.promptVersion, { comment_language: request.commentLanguage });
   }
@@ -50,8 +54,8 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
   }
 
   /**
-   * The size in characters of what a session of `request` starts with before any diff: its instructions and the
-   * message that says what the change is. The parts of a diff are sized by what this leaves of the context window.
+   * The size in characters of what a session of `request` starts with before any diff: its instructions, head
+   * message, and tool schemas. The parts of a diff are sized by what this leaves of the context window.
    */
   public startChars(request: ReviewerSessionRequest): number {
     const head = new ReviewerContext(
@@ -59,7 +63,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
       crypto.randomUUID(),
     );
 
-    return this.instructions(request).length + head.text.length;
+    return this.instructions(request).length + head.text.length + this.toolChars();
   }
 
   /** Reviews a change whose diff is one message: the whole diff, or the one part this session is given. */
@@ -68,7 +72,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     const session = { ...base, parts: [part === undefined ? { patch } : { patch, part }] };
     const { parts: _parts, ...run } = await this.reviewParts(session, options);
 
-    return { ...run, diffCutAt: reviewerDiffCutAt(patch) };
+    return { ...run, diffCutAt: reviewerDiffCutAt(patch, part?.cut?.limit) };
   }
 
   /**
@@ -81,11 +85,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
   ): Promise<ReviewerSessionRun> {
     if (request.parts.length === 0) throw new Error("a reviewer session got no part of the diff");
 
-    const notes = new Notebook({
-      entry: reviewerFinding,
-      holds: "one finding you suspect, with the fields the instructions describe for a finding",
-      label: (finding) => `${finding.file}:${finding.start_line}-${finding.end_line} ${finding.title}`,
-    });
+    const notes = this.notebook();
 
     const { filesRead, ...rest } = options;
     const session = { ...rest, nonce: options.nonce ?? crypto.randomUUID() };
@@ -128,12 +128,34 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     };
   }
 
+  private notebook(): Notebook<ReviewerFinding> {
+    return new Notebook({
+      entry: reviewerFinding,
+      holds: "one finding you suspect, with the fields the instructions describe for a finding",
+      label: (finding) => `${finding.file}:${finding.start_line}-${finding.end_line} ${finding.title}`,
+    });
+  }
+
+  private toolChars(): number {
+    if (this.cachedToolChars !== undefined) return this.cachedToolChars;
+
+    const specs = [...this.spec.tools.map((tool) => toolSpec(tool)), ...this.notebook().tools];
+
+    this.cachedToolChars = specs.reduce(
+      (sum, spec) =>
+        sum + spec.name.length + spec.description.length + JSON.stringify(z.toJSONSchema(spec.input)).length,
+      0,
+    );
+
+    return this.cachedToolChars;
+  }
+
   private split(request: ReviewerSessionRequest): ChangeSplit {
     const first = request.parts[0]?.part;
 
     return {
       parts: first?.count ?? request.parts.length,
-      oneSession: request.parts.length > 1,
+      oneSession: request.oneSession ?? request.parts.length > 1,
       ...(first === undefined ? {} : { from: first.number }),
     };
   }

@@ -1,4 +1,4 @@
-import type { HarnessLogger, PartialReason } from "@kerpetensh/harness-kit";
+import type { Assignment, HarnessLogger, PartialReason } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { ChangeHead, ChangeInput, ChangeSplit, ReviewerFinding } from "../../review/types/review.ts";
 import type { Deadlines, ProviderLlm, UsageEntry } from "../../types/harnesses.ts";
@@ -27,6 +27,18 @@ export interface JudgeSessionRequest {
 export interface JudgeItem {
   readonly finding: ReviewerFinding;
   readonly change: ChangeInput;
+  readonly number?: number;
+}
+
+export interface JudgeEntry {
+  readonly item: JudgeItem;
+  readonly index: number;
+}
+
+export interface BuiltJudgeAssignment {
+  readonly entry: JudgeEntry;
+  readonly key: string;
+  readonly assignment: Assignment;
 }
 
 /**
@@ -60,6 +72,7 @@ export interface JudgeRunCounts {
   readonly toolCalls: number;
   readonly steps: number;
   readonly promptVersion: string;
+  readonly compactions: number;
 }
 
 export interface JudgeLabels {
@@ -74,16 +87,16 @@ export interface JudgeFailure {
 
 export type JudgeRun = JudgeRunCounts & (JudgeLabels | JudgeFailure);
 
-/** What became of one finding of a session; `toolCalls` are those counted while the finding was open. */
+/** What became of one finding of a session; `reached` says whether a session worked on it. */
 export interface JudgedItem {
   readonly outcome: JudgeOutcome;
   readonly partialReason: PartialReason | undefined;
   readonly toolCalls: number;
+  readonly reached: boolean;
 }
 
 /** `items` has an entry for each finding of the request, in its order. */
 export interface JudgeSessionRun extends JudgeRunCounts {
-  readonly compactions: number;
   readonly items: readonly JudgedItem[];
 }
 
@@ -137,6 +150,7 @@ export type JudgeOutcome = JudgeVerdict | JudgeMiss;
 export interface JudgeSlot {
   readonly outcome: JudgeOutcome;
   readonly limit: FlowStepLimitReason | undefined;
+  readonly compactions: number;
 }
 
 export interface JudgeStepState {

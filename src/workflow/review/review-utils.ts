@@ -1,8 +1,11 @@
+import { type CallUsage, UsageTally } from "@kerpetensh/harness-kit";
 import { PlatformChoiceError } from "../../capability/platform/PlatformChoiceError.ts";
 import { PlatformError } from "../../capability/platform/PlatformError.ts";
 import { parseCommentRef } from "../../capability/platform/platform-utils.ts";
+import { usageEntry } from "../../harnesses/harnesses-utils.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
 import type { JudgedFinding } from "../../harnesses/review/types/review.ts";
+import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
 import { readCommentMarker } from "../../layer/comment/comment-utils.ts";
 import type {
   ConfigNotice,
@@ -83,18 +86,19 @@ export function emptyReport(basis: ReportBasis): ReviewResult {
 }
 
 export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): ReviewResult {
-  const { review, candidates, judged, findings, commentWrite, skills } = outcome;
+  const { review, consolidated, judged, findings, commentWrite, skills, judgeClient } = outcome;
   const commentPlan = commentWrite?.plan ?? outcome.commentPlan;
 
   const partialReason = review.partialReason ?? judged?.partialReason;
+  const judgeUsage = combinedJudgeUsage(judged?.usage, consolidated.usage, judgeClient);
 
   return {
     ...reportHead(basis),
     findings: commentPlan?.findings ?? findings,
     ...(commentPlan === undefined ? {} : { commentPlan }),
     ...(commentWrite === undefined ? {} : { unwritten: commentWrite.failures }),
-    dropped: candidates.dropped,
-    clipped: candidates.clipped,
+    dropped: consolidated.candidates.dropped,
+    clipped: consolidated.candidates.clipped,
     partial: partialReason !== undefined || review.notReviewed.length > 0,
     ...(partialReason === undefined ? {} : { partialReason }),
     ...(review.partialReason === undefined ? {} : { reviewerPartialReason: review.partialReason }),
@@ -102,10 +106,38 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
     parts: review.parts,
     notReviewed: review.notReviewed,
     ...(review.completed ? {} : { failure: review.error ?? "no structured result" }),
-    usage: judged === undefined ? [review.usage] : [review.usage, judged.usage],
+    usage: judgeUsage === undefined ? [review.usage] : [review.usage, judgeUsage],
     toolCalls: review.toolCalls,
     judgeToolCalls: judged?.toolCalls ?? 0,
     ...(skills.uses.length === 0 && skills.skipped.length === 0 && skills.unlisted.length === 0 ? {} : { skills }),
+  };
+}
+
+function combinedJudgeUsage(
+  judged: UsageEntry | undefined,
+  consolidation: readonly CallUsage[],
+  client: ReviewOutcome["judgeClient"],
+): UsageEntry | undefined {
+  if (consolidation.length === 0) return judged;
+
+  const added = new UsageTally(consolidation).totals;
+
+  if (judged === undefined) return usageEntry("judge", client.provider, client.model, added);
+
+  const cacheRead = (judged.cache_read_tokens ?? 0) + (added.cacheReadTokens ?? 0);
+  const cacheWrite = (judged.cache_write_tokens ?? 0) + (added.cacheWriteTokens ?? 0);
+
+  return {
+    ...judged,
+    calls: judged.calls + added.calls,
+    input_tokens: judged.input_tokens + added.inputTokens,
+    output_tokens: judged.output_tokens + added.outputTokens,
+    ...(judged.cache_read_tokens !== undefined || added.cacheReadTokens !== undefined
+      ? { cache_read_tokens: cacheRead }
+      : {}),
+    ...(judged.cache_write_tokens !== undefined || added.cacheWriteTokens !== undefined
+      ? { cache_write_tokens: cacheWrite }
+      : {}),
   };
 }
 
