@@ -32,6 +32,7 @@ import { JudgePool } from "../harnesses/judge/JudgePool.ts";
 import { Prompts } from "../harnesses/Prompts.ts";
 import { CandidateFilter } from "../harnesses/review/CandidateFilter.ts";
 import { DuplicateFindings } from "../harnesses/review/DuplicateFindings.ts";
+import { FindingConsolidator } from "../harnesses/review/FindingConsolidator.ts";
 import { ReviewerPool } from "../harnesses/review/ReviewerPool.ts";
 import { RuleFiles } from "../harnesses/review/RuleFiles.ts";
 import { ChangeFilter } from "../layer/change/ChangeFilter.ts";
@@ -60,6 +61,7 @@ import { CandidateStep } from "../workflow/review/step/CandidateStep.ts";
 import { ChangeStep } from "../workflow/review/step/ChangeStep.ts";
 import { CommentPlanStep } from "../workflow/review/step/CommentPlanStep.ts";
 import { CommentWriteStep } from "../workflow/review/step/CommentWriteStep.ts";
+import { ConsolidateStep } from "../workflow/review/step/ConsolidateStep.ts";
 import { JudgeStep } from "../workflow/review/step/JudgeStep.ts";
 import { MergeRequestStep } from "../workflow/review/step/MergeRequestStep.ts";
 import { ReviewerStep } from "../workflow/review/step/ReviewerStep.ts";
@@ -111,6 +113,7 @@ export class KerpetenApp {
     SkillStep,
     ReviewerStep,
     CandidateStep,
+    ConsolidateStep,
     JudgeStep,
     ScoreStep,
     CommentPlanStep,
@@ -125,6 +128,7 @@ export class KerpetenApp {
     ReviewerPool,
     ContextWindows,
     DuplicateFindings,
+    FindingConsolidator,
     ReviewSetup,
     ModelKeys,
     ReviewPrinter,

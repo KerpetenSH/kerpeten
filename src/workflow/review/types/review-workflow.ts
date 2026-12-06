@@ -4,9 +4,9 @@ import type { KerpetenConfig } from "../../../capability/config/types/config.ts"
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
 import type { MergeRequest, PlatformKind } from "../../../capability/platform/types/platform.ts";
 import type { JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
+import type { ConsolidatedCandidates } from "../../../harnesses/review/types/consolidate.ts";
 import type {
   DiscussedFinding,
-  FilteredCandidates,
   JudgedFinding,
   LocalReviewResult,
   ReviewerStage,
@@ -143,12 +143,13 @@ export type ReportHead = Pick<
 
 export interface ReviewOutcome {
   readonly review: ReviewerStage;
-  readonly candidates: FilteredCandidates;
+  readonly consolidated: ConsolidatedCandidates;
   readonly judged: JudgeStepResult | undefined;
   readonly findings: readonly JudgedFinding[];
   readonly commentPlan: CommentPlan | undefined;
   readonly commentWrite: CommentWrite | undefined;
   readonly skills: SkillReport;
+  readonly judgeClient: Pick<ProviderLlm, "provider" | "model">;
 }
 
 /**

@@ -120,7 +120,7 @@ describe("score flow step", () => {
         origin_evidence: "Line 1 divided by y before this change.",
         rationale: "y is never checked",
         priority: "P2",
-        score: 28,
+        score: 18,
         action: "summary",
       },
       {

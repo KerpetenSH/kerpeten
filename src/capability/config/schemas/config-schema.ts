@@ -123,7 +123,10 @@ export const scoringSchema = z
         cosmetic: points.default(15),
       })
       .prefault({}),
-    trigger_penalty: z.strictObject({ unusual: points.default(20), unknown: points.default(5) }).prefault({}),
+    trigger_penalty: z
+      .strictObject({ unusual: points.default(20), extreme: points.default(50), unknown: points.default(5) })
+      .prefault({}),
+    origin_penalty: z.strictObject({ worsened: points.default(10), pre_existing: points.default(20) }).prefault({}),
     hard_fix_penalty: points.default(10),
     convention: points.default(45),
     unverified_multiplier: multiplier.default(0.5),
@@ -166,6 +169,7 @@ export const configSchema = z.strictObject({
   limits: z
     .strictObject({
       max_inline_comments: z.int().min(0).max(100).default(10),
+      max_summary_comments: z.int().min(0).max(100).default(10),
       ...reviewerLimitsSchema.shape,
       ...judgeLimitsSchema.shape,
     })

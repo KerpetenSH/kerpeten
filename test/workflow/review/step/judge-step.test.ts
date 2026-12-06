@@ -65,7 +65,7 @@ describe("judge flow step", () => {
     await runStep(await reviewComponent(JudgeStep), {
       ...state,
       review: { ...state.review, inputs: [part(1), part(2)] },
-      candidates: { ...state.candidates, parts: [2, 1] },
+      consolidated: { ...state.consolidated, candidates: { ...state.candidates, parts: [2, 1] } },
       judgeClient: judge,
     });
 
@@ -102,7 +102,7 @@ describe("judge flow step", () => {
       ...state,
       config: config("limits: { max_judge_parallel: 4 }\n"),
       review: { ...state.review, inputs: [part(1), part(2)] },
-      candidates: { ...state.candidates, parts: [2, 1] },
+      consolidated: { ...state.consolidated, candidates: { ...state.candidates, parts: [2, 1] } },
       judgeClient: judge,
     });
 

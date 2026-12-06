@@ -922,7 +922,11 @@ describe("kerpeten review --dry-run", () => {
     const config = `${CONFIG}limits: { max_judge_parallel: 1 }\n`;
     const reviewer = savedFindings([finding, second]);
 
-    const judge = [{ toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] }, ...submittedVerdict(labels)];
+    const judge = [
+      { text: '{"groups":[]}' },
+      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] },
+      ...submittedVerdict(labels),
+    ];
 
     const env = { ...TRUSTED, KIMI_API_KEY: SECRET };
     const text = await run(repo(config), ["review", "--dry-run", "--base", "main"], env, reviewer, judge);
@@ -939,7 +943,7 @@ describe("kerpeten review --dry-run", () => {
 
     expect(text.out).not.toContain("\u001b");
     expect(text.out).toContain("usage: reviewer anthropic/mock-model: 2 calls");
-    expect(text.out).toMatch(/^usage: judge anthropic\/mock-model: 3 calls, 200 input tokens, 20 output tokens$/m);
+    expect(text.out).toMatch(/^usage: judge anthropic\/mock-model: 4 calls, 300 input tokens, 30 output tokens$/m);
     expect(text.out).toMatch(/^judge tool calls: 1$/m);
 
     const json = await run(repo(config), ["review", "--dry-run", "--base", "main", "--json"], env, reviewer, judge);
@@ -993,9 +997,9 @@ describe("kerpeten review --dry-run", () => {
         role: "judge",
         provider: "anthropic",
         model: "mock-model",
-        calls: 3,
-        input_tokens: 200,
-        output_tokens: 20,
+        calls: 4,
+        input_tokens: 300,
+        output_tokens: 30,
       }),
     ]);
   });
@@ -1024,9 +1028,12 @@ describe("kerpeten review --dry-run", () => {
     const config = `${CONFIG}limits: { max_judge_parallel: 1 }\n`;
     const reviewer = savedFindings(findings);
 
-    const judge = answers.flatMap((answer, index) =>
-      submittedVerdict(index === 0 ? { ...answer, open_question: null, trigger_condition: null } : answer, index + 1),
-    );
+    const judge = [
+      { text: '{"groups":[]}' },
+      ...answers.flatMap((answer, index) =>
+        submittedVerdict(index === 0 ? { ...answer, open_question: null, trigger_condition: null } : answer, index + 1),
+      ),
+    ];
 
     const env = { ...TRUSTED, KIMI_API_KEY: SECRET };
     const text = await run(repo(config), ["review", "--dry-run", "--base", "main"], env, reviewer, judge);
@@ -1043,7 +1050,7 @@ describe("kerpeten review --dry-run", () => {
       "  open_question Can a caller�[2J pass 0 for y?",
       "  verdict unverified, impact broken, trigger unusual, fix_effort easy, origin introduced, priority P2, score 28, action stored",
       "  trigger_condition Only when the cart� is empty.",
-      "  verdict verified, impact broken, trigger normal, fix_effort easy, origin pre_existing, priority P1, score 75, action summary",
+      "  verdict verified, impact broken, trigger normal, fix_effort easy, origin pre_existing, priority P1, score 55, action summary",
       "  origin_evidence Line 1 divided� by y before this change.",
       "  verdict verified, impact cosmetic, trigger n/a, fix_effort n/a, origin introduced, priority P3, score 15, action stored",
       "  verdict refuted, impact data_loss, trigger normal, fix_effort hard, origin introduced, priority P0, score 0, action stored",
@@ -1065,7 +1072,7 @@ describe("kerpeten review --dry-run", () => {
       { priority: "P1", score: 75, action: "inline" },
       { priority: "P2", score: 35, action: "summary" },
       { priority: "P2", score: 28, action: "stored" },
-      { priority: "P1", score: 75, action: "summary" },
+      { priority: "P1", score: 55, action: "summary" },
       { priority: "P3", score: 15, action: "stored" },
       { priority: "P0", score: 0, action: "stored" },
     ];
@@ -1091,7 +1098,12 @@ describe("kerpeten review --dry-run", () => {
 
     const config = `${CONFIG}limits: { max_judge_parallel: 1 }\n`;
     const reviewer = savedFindings(findings);
-    const judge = answers.flatMap((answer, index) => submittedVerdict(answer, index + 1));
+
+    const judge = [
+      { text: '{"groups":[]}' },
+      ...answers.flatMap((answer, index) => submittedVerdict(answer, index + 1)),
+    ];
+
     const env = { ...TRUSTED, KIMI_API_KEY: SECRET };
     const text = await run(repo(config), ["review", "--dry-run", "--base", "main"], env, reviewer, judge);
 
