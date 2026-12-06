@@ -16,7 +16,7 @@ import type { SkillStep } from "./SkillStep.ts";
 @FlowStep({
   name: "reviewer",
   description:
-    "Reads the project's rule files, splits the reviewed part of the change, the whole change or the commits after the last reviewed one, into groups of files that fit the context window of the reviewer model, and runs the reviewer model on them with the tools of the permission group, within the time counted from the start of the review: in one session that gets the groups one after the other, or with max_reviewer_parallel above 1 each group in a session of its own.",
+    "Reads the project's rule files, splits the reviewed part of the change, the whole change or the commits after the last reviewed one, into groups of files that fit the context windows of the reviewer model and the judge model, and runs the reviewer model on them with the tools of the permission group, within the time counted from the start of the review: each group in a session of its own, or with max_reviewer_parallel 1 in one session that gets the groups one after the other.",
 })
 export class ReviewerStep extends FlowStepBase {
   @Inject(Names.NOW)
@@ -35,7 +35,7 @@ export class ReviewerStep extends FlowStepBase {
   private readonly ruleFiles!: RuleFiles;
 
   public async execute(state: After<typeof SkillStep>) {
-    const { config, reviewerClient, log, change, reviewed, plan, skillList } = state;
+    const { config, reviewerClient, judgeClient, log, change, reviewed, plan, skillList } = state;
     const { grant } = this.run;
     const permissions = HarnessWiring.given(ReviewerHarness, grant);
 
@@ -58,8 +58,32 @@ export class ReviewerStep extends FlowStepBase {
       });
     }
 
+    const base = {
+      title: change.title,
+      description: change.description,
+      changedFiles: reviewed.changedFiles,
+      skippedFiles: reviewed.skippedFiles,
+      ...(reviewed.scope.kind === "incremental"
+        ? { since: { sha: reviewed.scope.fromSha, commitMessages: reviewed.commitMessages } }
+        : {}),
+      known: change.known,
+      rules: rules.files,
+      skills: skillList,
+      ...(change.extraContext === undefined ? {} : { extraContext: change.extraContext }),
+      commentLanguage: config.comment_language,
+      promptVersion: change.promptVersion,
+    };
+
     const contextWindow = await this.windows.of("reviewer", config.models.reviewer, reviewerClient, log);
-    const fits = new SessionDiffLimits(contextWindow, contextSpec(ReviewerContext).MAX_PATCH_CHARS);
+    const judgeWindow = await this.windows.of("judge", config.models.judge, judgeClient, log);
+    const startChars = this.reviewers.startChars(base);
+
+    const fits = new SessionDiffLimits(
+      Math.min(contextWindow, judgeWindow),
+      contextSpec(ReviewerContext).MAX_PATCH_CHARS,
+      startChars,
+    );
+
     const oneSession = config.limits.max_reviewer_parallel === 1;
 
     const limits = {
@@ -67,28 +91,16 @@ export class ReviewerStep extends FlowStepBase {
       limitChars: fits.limitChars,
     };
 
+    log.info("diff part size", {
+      start_chars: startChars,
+      part_chars: limits.budgetChars,
+      cut_chars: limits.limitChars,
+    });
+
     const groups = this.grouper.group({ files: reviewed.files, patch: reviewed.patch }, limits);
 
     const review = await this.reviewers.review(
-      {
-        base: {
-          title: change.title,
-          description: change.description,
-          changedFiles: reviewed.changedFiles,
-          skippedFiles: reviewed.skippedFiles,
-          ...(reviewed.scope.kind === "incremental"
-            ? { since: { sha: reviewed.scope.fromSha, commitMessages: reviewed.commitMessages } }
-            : {}),
-          known: change.known,
-          rules: rules.files,
-          skills: skillList,
-          ...(change.extraContext === undefined ? {} : { extraContext: change.extraContext }),
-          commentLanguage: config.comment_language,
-          promptVersion: change.promptVersion,
-        },
-        groups,
-        patchLimit: limits.limitChars,
-      },
+      { base, groups, patchLimit: limits.limitChars },
       {
         llm: reviewerClient,
         limits: {
@@ -116,6 +128,6 @@ export class ReviewerStep extends FlowStepBase {
       not_reviewed: review.notReviewed.length === 0 ? undefined : review.notReviewed.length,
     });
 
-    return { review };
+    return { review, judgeWindow };
   }
 }

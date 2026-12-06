@@ -142,13 +142,13 @@ export const thresholdsSchema = z
 export const scoringConfigSchema = z.strictObject({ scoring: scoringSchema, thresholds: thresholdsSchema });
 
 /**
- * With `max_reviewer_parallel` 1 one session reviews the whole change, part by part, and with a higher number each
- * part gets a session of its own. `max_judge_parallel` does the same for the findings.
+ * `max_reviewer_parallel` parts are reviewed at a time, each in a session of its own; with 1 one session reviews
+ * them all. With `max_judge_parallel` 1 one judge session labels the findings, each from its start.
  */
 export const reviewerLimitsSchema = z.strictObject({
   max_tool_calls: z.int().min(1).max(1000).optional(),
   max_duration_minutes: z.int().min(1).max(360).default(60),
-  max_reviewer_parallel: z.int().min(1).max(16).default(1),
+  max_reviewer_parallel: z.int().min(1).max(16).default(4),
 });
 
 export const judgeLimitsSchema = z.strictObject({

@@ -2,7 +2,10 @@ import { Context, ContextBase } from "@kerpetensh/harness-kit";
 import { ChangeSections } from "./ChangeSections.ts";
 import type { ChangeSplit, ReviewerContextSpec, ReviewerMessage } from "./types/review.ts";
 
-/** One message of a reviewer session: `change` says what the change is, and `diff` gives the diff of one part. */
+/**
+ * One message of a reviewer session: `change` says what the change is, and `diff` gives the diff of one part. The
+ * diff holds no word on what to do with it, so that it stays the same text for every session that gets it.
+ */
 @Context({
   MAX_PATCH_CHARS: 400_000,
   MAX_DISCUSSED_ITEMS: 200,
@@ -21,22 +24,17 @@ export class ReviewerContext extends ContextBase<ReviewerContextSpec, ReviewerMe
 
     if (message.kind === "change") return [...change.head(message.change, split, notes), this.announcement(split)];
 
-    return [...change.diff(message.change, split, notes), this.task(split)];
+    return change.diff(message.change, split, notes);
   }
 
   private announcement(split: ChangeSplit): string {
-    if (split.oneSession && split.parts > 1) {
-      return `The diff of the change comes in ${split.parts} parts by files, one message each. The next part comes when you end the part before it.`;
-    }
+    if (!split.oneSession || split.parts < 2) return "The diff comes in the next message.";
 
-    return "The diff comes in the next message.";
-  }
+    const from =
+      split.from === undefined || split.from < 2
+        ? ""
+        : ` This session starts at part ${split.from}: the parts before it are reviewed already.`;
 
-  private task(split: ChangeSplit): string {
-    if (split.oneSession && split.parts > 1) {
-      return "Review this part now. Write every defect you suspect into the notebook. When you are done with this part, end with a short reply without a tool call, as your instructions describe.";
-    }
-
-    return "Review the change now. Write every defect you suspect into the notebook. When you are done, end with a short reply without a tool call, as your instructions describe.";
+    return `The diff of the change comes in ${split.parts} parts by files, one message each.${from} The next part comes when you end the part before it.`;
   }
 }

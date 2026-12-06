@@ -143,9 +143,7 @@ export class ChangeSections {
 
   private splitNote(part: ReviewerPart, split: ChangeSplit, omitted: number, total: number): string {
     if (split.oneSession) {
-      return this.reader === "reviewer"
-        ? `This is part ${part.number} of ${part.count} of the change: the diff below holds only the files of this part.`
-        : `This is part ${part.number} of ${part.count} of the change: the diff below holds only the files of this part, and the findings that follow it come from this part.`;
+      return `This is part ${part.number} of ${part.count} of the change: the diff below holds only the files of this part.`;
     }
 
     const listed =

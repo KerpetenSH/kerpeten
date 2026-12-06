@@ -338,7 +338,7 @@ describe("kerpeten review --dry-run", () => {
     ]);
 
     expect(result.code).toBe(0);
-    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v13$/m);
+    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v14$/m);
     expect(result.out).toContain("findings: 1");
     expect(result.out).toContain("usage: reviewer anthropic/mock-model: 3 calls, 300 input tokens, 30 output tokens");
     expect(result.out).toContain("tool calls: 5");
@@ -757,7 +757,7 @@ describe("kerpeten review --dry-run", () => {
   });
 
   test("a split review in one session says nothing of the cut changed-file list: the session gets the diff of every part", async () => {
-    const dir = repo();
+    const dir = repo(`${CONFIG}limits: { max_reviewer_parallel: 1 }\n`);
 
     const files = Object.fromEntries(
       Array.from({ length: 2_000 }, (_, i) => [`src/many/f${i}.ts`, `export const f${i} = ${i};\n`]),

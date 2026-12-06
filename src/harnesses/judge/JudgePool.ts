@@ -29,9 +29,8 @@ import type {
 } from "./types/judge.ts";
 
 /**
- * Has the judge label the findings: with `parallel` 1 in one session that gets the findings one after the other, and
- * else each finding in a session of its own, where a call that fails gives its finding a judge error and leaves the
- * others alone.
+ * Has the judge label the findings: with `parallel` 1 in one session, else each in a session of its own, where a
+ * failed call gives its finding a judge error. All sessions of a review share one nonce, so they start alike.
  */
 @Service("kerpeten:judge-pool")
 export class JudgePool {
@@ -53,7 +52,7 @@ export class JudgePool {
 
     const state: JudgeStepState = {
       request,
-      options,
+      options: { ...options, nonce: options.nonce ?? crypto.randomUUID() },
       window: deadlines(now(), limits.durationMinutes),
       toolCalls: 0,
     };

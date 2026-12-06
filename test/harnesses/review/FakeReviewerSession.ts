@@ -3,6 +3,7 @@ import type {
   ClosingAnswer,
   FinalizeOutcome,
   LlmSession,
+  SessionMessage,
   SummaryOutcome,
   ToolPhaseHooks,
   ToolPhaseOutcome,
@@ -13,7 +14,7 @@ import type { FakeReviewerLlm } from "./FakeReviewerLlm.ts";
 
 export class FakeReviewerSession implements LlmSession {
   public static readonly CLOSING_INPUT_TOKENS = 50;
-  public static readonly PART = /This is part \d+ of \d+/;
+  public static readonly PART = /(?:This is|Review) part \d+ of \d+/;
 
   private readonly llm: FakeReviewerLlm;
   private readonly index: number;
@@ -34,13 +35,19 @@ export class FakeReviewerSession implements LlmSession {
   }
 
   /** After a compaction the next answer is the one for the part that the kept messages name last. */
-  public restart(messages: readonly string[]): void {
-    this.llm.restarts.push(messages);
-    this.latest = messages.findLast((message) => FakeReviewerSession.PART.test(message)) ?? this.latest;
+  public restart(messages: readonly SessionMessage[]): void {
+    const texts = messages.map((message) => message.text);
+
+    this.llm.restarts.push(texts);
+    this.latest = texts.findLast((text) => FakeReviewerSession.PART.test(text)) ?? this.latest;
+  }
+
+  public recent(): string {
+    return "";
   }
 
   public async summarize(): Promise<SummaryOutcome> {
-    return { ok: true, summary: "what the session did so far", usage: FakeReviewerSession.usage(10) };
+    return { ok: true, summary: "## Ruled out\nwhat the session did so far", usage: FakeReviewerSession.usage(10) };
   }
 
   public async runTools(hooks: ToolPhaseHooks): Promise<ToolPhaseOutcome> {
@@ -74,7 +81,7 @@ export class FakeReviewerSession implements LlmSession {
 
       hooks.onUsage(FakeReviewerSession.usage(FakeReviewerSession.CLOSING_INPUT_TOKENS));
 
-      if (this.answer.findings === undefined) {
+      if (this.answer.findings === undefined || this.answer.error !== undefined) {
         return { ok: false, kind: "model_error", error: this.answer.error ?? "no answer", steps: 2 };
       }
 

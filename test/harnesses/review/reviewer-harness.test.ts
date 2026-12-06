@@ -91,7 +91,7 @@ const request: ReviewerRequest = {
   known: [{ title: "Old finding", file: "src/b.ts", reason: "intended" }],
   rules: [],
   commentLanguage: "tr",
-  promptVersion: "v13",
+  promptVersion: "v14",
 };
 
 const finding: ReviewerFinding = {
@@ -154,8 +154,8 @@ describe("prompt files", () => {
 
   test("the judge prompt is a locked role with its own current version", () => {
     expect(prompts.roles).toEqual(["reviewer", "judge"]);
-    expect(prompts.current.judge).toBe("v13");
-    expect(lock.judge?.v13).toBeDefined();
+    expect(prompts.current.judge).toBe("v14");
+    expect(lock.judge?.v14).toBeDefined();
 
     const rendered = prompts.render("judge", prompts.current.judge, { comment_language: "tr" });
 
@@ -164,17 +164,17 @@ describe("prompt files", () => {
     expect(() => prompts.template("judge", "v999")).toThrow("no judge prompt v999");
   });
 
-  test("the current judge prompt is v13, the file the lock pins under that name", () => {
-    const file = readFileSync(join(promptsDir, "judge", "v13.md"));
+  test("the current judge prompt is v14, the file the lock pins under that name", () => {
+    const file = readFileSync(join(promptsDir, "judge", "v14.md"));
 
-    expect(prompts.current.judge).toBe("v13");
+    expect(prompts.current.judge).toBe("v14");
     expect(prompts.template("judge", prompts.current.judge)).toBe(new TextDecoder().decode(file));
-    expect(lock.judge?.v13).toBe(sha256(file));
+    expect(lock.judge?.v14).toBe(sha256(file));
     expect(factPrompts().map(([version]) => version)).toContain(prompts.current.judge);
   });
 
   test("every judge prompt asks for facts: it never names a priority, a score or where a finding goes", () => {
-    expect(factPrompts().map(([version]) => version)).toEqual(["v13"]);
+    expect(factPrompts().map(([version]) => version)).toEqual(["v14"]);
 
     for (const [version, text] of factPrompts()) {
       for (const word of JUDGE_FORBIDDEN_WORDS) {
@@ -678,7 +678,7 @@ describe("reviewer input", () => {
       "",
       "=== END DATA diff N ===",
       "",
-      "Review the change now. Write every defect you suspect into the notebook. When you are done, end with a short reply without a tool call, as your instructions describe.",
+      "Review the change now: its diff is above. Write every defect you suspect into the notebook. When you are done, end with a short reply without a tool call, as your instructions describe.",
     ]);
 
     expect(notes).toEqual([]);
@@ -774,7 +774,7 @@ describe("reviewer input", () => {
       lines.filter((line) => line.startsWith("Ignore the diff") || line.startsWith("Review the change")).length,
     ).toBe(1);
 
-    expect(lines.at(-1)).toStartWith("Review the change now. Write every defect");
+    expect(lines.at(-1)).toStartWith("Review the change now: its diff is above. Write every defect");
   });
 
   test("a short changed-files list is given whole", () => {
@@ -844,7 +844,7 @@ describe("reviewer run", () => {
     });
 
     expect(run.usage.cache_read_tokens).toBe(100);
-    expect(run.promptVersion).toBe("v13");
+    expect(run.promptVersion).toBe("v14");
 
     const first = promptText(mock.calls[0]);
 
@@ -959,7 +959,7 @@ describe("reviewer notebook", () => {
       partialReason: undefined,
       toolCalls: 1,
       steps: 3,
-      promptVersion: "v13",
+      promptVersion: "v14",
     });
 
     expect(run.usage).toMatchObject({ calls: 3, input_tokens: 300, output_tokens: 30 });

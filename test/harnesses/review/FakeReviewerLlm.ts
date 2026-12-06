@@ -18,7 +18,7 @@ export class FakeReviewerLlm implements ProviderLlm {
   }
 
   public static partOf(context: string): number {
-    return Number(/This is part (\d+) of \d+/.exec(context)?.[1] ?? "1");
+    return Number(/(?:This is|Review) part (\d+) of \d+/.exec(context)?.[1] ?? "1");
   }
 
   /** `contexts` holds, for each session, its context and every message it was sent after it. */

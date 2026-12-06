@@ -73,15 +73,16 @@ describe("judge flow step", () => {
 
     const context = judge.contexts[0] ?? "";
 
-    const order = ["the diff of part 1", "title: Second", "the diff of part 2", `title: ${good.title}`].map((text) =>
-      context.indexOf(text),
-    );
+    expect(context.indexOf("the diff of part 1")).toBeGreaterThan(-1);
+    expect(context.indexOf("title: Second")).toBeGreaterThan(context.indexOf("the diff of part 1"));
+    expect(context).not.toContain("the diff of part 2");
 
-    expect(order[0]).toBeGreaterThan(-1);
-    expect(order).toEqual([...order].sort((one, other) => one - other));
+    expect(
+      judge.restarts.map((messages) => messages.map((message) => /the diff of part \d|title: .*/.exec(message)?.[0])),
+    ).toEqual([["the diff of part 2", `title: ${good.title}`]]);
 
-    expect(context).toContain(
-      "This is part 2 of 2 of the change: the diff below holds only the files of this part, and the findings that follow it come from this part.",
+    expect(judge.restarts[0]?.[0]).toContain(
+      "The finding comes from part 2 of 2: the diff below holds only the files of this part.",
     );
   });
 

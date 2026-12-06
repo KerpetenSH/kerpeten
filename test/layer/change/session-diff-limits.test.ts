@@ -2,11 +2,23 @@ import { describe, expect, test } from "bun:test";
 import { SessionDiffLimits } from "../../../src/layer/change/SessionDiffLimits.ts";
 
 describe("session diff limits", () => {
-  test("a part takes a quarter of the window and the diff of one file is cut at half of it, at 3 characters a token", () => {
+  test("the start of a session and one part take 45% of the window together, at 3 characters a token, and one file is cut at the size of a part", () => {
     const limits = new SessionDiffLimits(200_000, 400_000);
 
-    expect(limits.budgetChars).toBe(150_000);
-    expect(limits.limitChars).toBe(300_000);
+    expect([SessionDiffLimits.HEAD_SHARE, SessionDiffLimits.CHARS_PER_TOKEN]).toEqual([0.45, 3]);
+    expect(limits.budgetChars).toBe(270_000);
+    expect(limits.limitChars).toBe(270_000);
+
+    const after = new SessionDiffLimits(200_000, 400_000, 70_000);
+
+    expect(after.budgetChars).toBe(200_000);
+    expect(after.limitChars).toBe(200_000);
+  });
+
+  test("a part gets a tenth of the window at least, however long the start of the session is", () => {
+    expect(SessionDiffLimits.LEAST_SHARE).toBe(0.1);
+    expect(new SessionDiffLimits(200_000, 400_000, 250_000).budgetChars).toBe(60_000);
+    expect(new SessionDiffLimits(200_000, 400_000, 5_000_000).budgetChars).toBe(60_000);
   });
 
   test("neither is above the largest diff a message takes", () => {
@@ -19,14 +31,22 @@ describe("session diff limits", () => {
   test("a small window gives small parts", () => {
     const limits = new SessionDiffLimits(16_000, 400_000);
 
-    expect(limits.budgetChars).toBe(12_000);
-    expect(limits.limitChars).toBe(24_000);
+    expect(limits.budgetChars).toBe(21_600);
+    expect(limits.limitChars).toBe(21_600);
   });
 
   test("refuses a window that is no whole number of tokens above 0", () => {
     for (const window of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => new SessionDiffLimits(window, 400_000)).toThrow(
         "the context window must be a whole number of tokens",
+      );
+    }
+  });
+
+  test("refuses a start that is no whole number of characters", () => {
+    for (const start of [-1, 1.5, Number.NaN]) {
+      expect(() => new SessionDiffLimits(200_000, 400_000, start)).toThrow(
+        "the size of the start of a session must be a whole number of characters",
       );
     }
   });

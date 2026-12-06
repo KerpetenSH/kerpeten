@@ -2,12 +2,12 @@ import { Context, ContextBase, contextSpec } from "@kerpetensh/harness-kit";
 import { cut, shortLine } from "../../text/text-utils.ts";
 import { ChangeSections } from "../review/ChangeSections.ts";
 import { ReviewerContext } from "../review/ReviewerContext.ts";
-import type { ChangeSplit, ReviewerFinding } from "../review/types/review.ts";
+import type { ReviewerFinding } from "../review/types/review.ts";
 import type { JudgeContextSpec, JudgeFindingMessage, JudgeMessage } from "./types/judge.ts";
 
 /**
- * One message of a judge session. `change` and `diff` hold the blocks of the change that the reviewer of the
- * finding's part got, and `finding` gives one finding to label.
+ * One message of a judge session: the change, the diff of the finding's part, or the finding. A session sees one
+ * finding at a time, so the messages of a finding are the same with or without a session of its own.
  */
 @Context({
   MAX_TEXT_CHARS: 20_000,
@@ -26,25 +26,17 @@ export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeMessage> {
 
     if (message.kind === "diff") return blocks.diff(message.change, message.split, notes);
 
-    return [...blocks.head(message.change, message.split, notes), this.announcement(message.split, message.findings)];
-  }
-
-  private announcement(split: ChangeSplit, findings: number): string {
-    if (findings === 1) return "The diff and the finding come in the next messages.";
-
-    const parts =
-      split.parts > 1
-        ? " The change is split into parts by files, so the diff of a part comes before the findings of that part."
-        : "";
-
-    return `The diff comes in the next message. After it you get ${findings} findings to label, one message each: the next finding comes when the one before it has its labels.${parts}`;
+    return [
+      ...blocks.head(message.change, message.split, notes),
+      "The diff and the finding come in the next messages.",
+    ];
   }
 
   private findingSections(message: JudgeFindingMessage, notes: string[]): readonly string[] {
-    const { finding, key, number, count } = message;
+    const { finding, key } = message;
 
     return [
-      count > 1 ? `Finding ${number} of ${count} to label:` : "The finding to label:",
+      "The finding to label:",
       this.dataBlock("finding", this.findingText(finding, notes)),
       "",
       ...(message.diffShowsFile

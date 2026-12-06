@@ -73,7 +73,7 @@ function step(
 function judge(options: JudgeStepOptions, names: ReviewerFinding[]) {
   return RunScope.enter(noRun(), () =>
     pool.judge(
-      { findings: names, changes: names.map(() => change), commentLanguage: "en", promptVersion: "v13" },
+      { findings: names, changes: names.map(() => change), commentLanguage: "en", promptVersion: "v14" },
       options,
     ),
   );
@@ -350,7 +350,7 @@ describe("judge flow step", () => {
           findings: findings("A", "B", "C"),
           changes: [change, change, change],
           commentLanguage: "en",
-          promptVersion: "v13",
+          promptVersion: "v14",
         },
         step(llm, { parallel: 1 }),
       ),
@@ -380,7 +380,7 @@ describe("judge flow step", () => {
 });
 
 describe("judge flow step: one session for every finding", () => {
-  test("with a limit of 1 one session gets the change once and each finding in a message of its own", async () => {
+  test("with a limit of 1 one session labels the findings one after the other, each from the start of the session", async () => {
     const llm = fake();
     const captured = capturingLogger();
 
@@ -393,17 +393,27 @@ describe("judge flow step: one session for every finding", () => {
 
     const context = llm.contexts[0] ?? "";
 
-    expect(context).toContain(
-      "After it you get 3 findings to label, one message each: the next finding comes when the one before it has its labels.",
-    );
-
+    expect(context).toContain("The diff and the finding come in the next messages.");
+    expect(context).not.toContain("findings to label");
     expect(context.match(/BEGIN DATA diff/g)?.length).toBe(1);
+    expect(context.match(/The finding to label:/g)?.length).toBe(1);
+    expect(context).toContain("title: A\n");
+    expect(context).toContain('write your labels under the key "finding-1"');
 
-    const messages = [1, 2, 3].map((finding) => context.indexOf(`Finding ${finding} of 3 to label:`));
+    expect(llm.restarts.length).toBe(2);
 
-    expect(messages[0]).toBeGreaterThan(context.indexOf("BEGIN DATA diff"));
-    expect(messages).toEqual([...messages].sort((one, other) => one - other));
-    expect(context).toContain('write your labels under the key "finding-2"');
+    const [second, third] = llm.restarts as [readonly string[], readonly string[]];
+
+    expect([second.length, third.length]).toEqual([2, 2]);
+    expect(second[0]).toContain("BEGIN DATA diff");
+    expect(context).toContain(second[0] ?? "no diff");
+    expect(third[0]).toBe(second[0] ?? "");
+    expect(second[1]).toContain("The finding to label:");
+    expect(second[1]).toContain("title: B\n");
+    expect(second[1]).toContain('write your labels under the key "finding-2"');
+    expect(third[1]).toContain("title: C\n");
+    expect(third[1]).toContain('write your labels under the key "finding-3"');
+    expect([...second, ...third].join("\n")).not.toContain("title: A\n");
 
     expect(rationales(result.outcomes)).toEqual(["A", "B", "C"]);
     expect(result.partialReason).toBeUndefined();
@@ -422,7 +432,22 @@ describe("judge flow step: one session for every finding", () => {
     });
   });
 
-  test("the diff of a part is sent once, before the findings that come from it", async () => {
+  test("a finding gets the same messages in the one session as in a session of its own", async () => {
+    const one = fake();
+    const own = fake();
+    const nonce = "N";
+
+    await judge({ ...step(one, { parallel: 1 }), nonce }, findings("A", "B"));
+    await judge({ ...step(own, { parallel: 2 }), nonce }, findings("A", "B"));
+
+    const ownB = own.contexts.find((context) => context.includes("title: B\n")) ?? "";
+    const head = one.contexts[0]?.slice(0, one.contexts[0].indexOf("The diff and the finding come")) ?? "";
+
+    expect(ownB).toStartWith(head);
+    expect(ownB).toEndWith((one.restarts[0] ?? []).join("\n").replace('"finding-2"', '"finding-1"'));
+  });
+
+  test("the findings are given part by part, each after the diff of the part it comes from", async () => {
     const llm = fake();
     const names = findings("A", "B", "C");
     const part = (number: number, patch: string): ChangeInput => ({ ...change, patch, part: { number, count: 2 } });
@@ -433,7 +458,7 @@ describe("judge flow step: one session for every finding", () => {
           findings: names,
           changes: [part(2, "diff of part two"), part(1, "diff of part one"), part(2, "diff of part two")],
           commentLanguage: "en",
-          promptVersion: "v13",
+          promptVersion: "v14",
         },
         step(llm, { parallel: 1 }),
       ),
@@ -442,8 +467,17 @@ describe("judge flow step: one session for every finding", () => {
     const context = llm.contexts[0] ?? "";
 
     expect(context.match(/diff of part one/g)?.length).toBe(1);
-    expect(context.match(/diff of part two/g)?.length).toBe(1);
-    expect(context.indexOf("diff of part one")).toBeLessThan(context.indexOf("diff of part two"));
+    expect(context).not.toContain("diff of part two");
+    expect(context).toContain("The finding comes from part 1 of 2: the diff below holds only the files of this part.");
+
+    expect(
+      llm.restarts.map((messages) => messages.map((message) => /diff of part \w+|title: \w/.exec(message)?.[0])),
+    ).toEqual([
+      ["diff of part two", "title: A"],
+      ["diff of part two", "title: C"],
+    ]);
+
+    expect(llm.restarts[1]?.[0]).toBe(llm.restarts[0]?.[0] ?? "");
     expect(llm.events).toEqual(["start B", "end B", "start A", "end A", "start C", "end C"]);
     expect(rationales(result.outcomes)).toEqual(["A", "B", "C"]);
   });
@@ -566,7 +600,7 @@ describe("judge flow step: one session for every finding", () => {
 
     await RunScope.enter(noRun(), () =>
       pool.judge(
-        { findings: names, changes: [part(2), part(1), part(2)], commentLanguage: "en", promptVersion: "v13" },
+        { findings: names, changes: [part(2), part(1), part(2)], commentLanguage: "en", promptVersion: "v14" },
         step(llm, { parallel: 1 }, () => 0, captured.log),
       ),
     );
@@ -586,7 +620,7 @@ describe("judge flow step: one session for every finding", () => {
     expect(result.toolCalls).toBe(4);
   });
 
-  test("a session that fills its context window is compacted and goes on with the next finding", async () => {
+  test("a finding that fills the session costs the next one no summary: the next finding starts anew", async () => {
     const llm = fake({ A: { inputTokens: 850 } });
     const captured = capturingLogger();
 
@@ -595,14 +629,40 @@ describe("judge flow step: one session for every finding", () => {
       findings("A", "B", "C"),
     );
 
-    expect(llm.restarts.length).toBe(1);
-
-    const [summary, diff, next] = llm.restarts[0] ?? [];
-
-    expect(summary).toContain("what the session did so far");
-    expect(diff).toContain("BEGIN DATA diff");
-    expect(next).toContain("Finding 2 of 3 to label:");
+    expect(llm.restarts.map((messages) => messages.length)).toEqual([2, 2]);
     expect(rationales(result.outcomes)).toEqual(["A", "B", "C"]);
+    expect(result.usage.calls).toBe(3);
+    expect(captured.lines.find((line) => line.message === "judge stage ended")?.fields.compactions).toBe(0);
+  });
+
+  test("the work on one finding that fills the session is compacted, and the session goes on with that finding", async () => {
+    const asked = { first: 0 };
+    const captured = capturingLogger();
+
+    const llm = new FakeJudgeLlm((context) => {
+      const name = FakeJudgeLlm.titleOf(context);
+
+      return name === "A" && asked.first++ === 0
+        ? { name, labels: labels(name), steps: 2, inputTokens: 850 }
+        : { name, labels: labels(name) };
+    });
+
+    const result = await judge(
+      { ...step(llm, { parallel: 1 }, () => 0, captured.log), contextWindow: 1000 },
+      findings("A", "B"),
+    );
+
+    expect(llm.restarts.map((messages) => messages.length)).toEqual([4, 2]);
+
+    const [diff, finding, checkpoint, goOn] = llm.restarts[0] ?? [];
+
+    expect(diff).toContain("BEGIN DATA diff");
+    expect(finding).toContain("title: A\n");
+    expect(checkpoint).toContain("This is the summary you wrote of the part that was taken out:\n\n## Checked\n");
+    expect(checkpoint).not.toContain("Your notebook holds");
+    expect(goOn).toBe("Go on from where the checkpoint ends.");
+    expect(llm.restarts[1]?.join("\n")).not.toContain("## Checked");
+    expect(rationales(result.outcomes)).toEqual(["A", "B"]);
     expect(result.usage.calls).toBe(4);
     expect(captured.lines.find((line) => line.message === "judge stage ended")?.fields.compactions).toBe(1);
   });

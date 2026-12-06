@@ -14,7 +14,10 @@ export interface JudgeRequest {
   readonly promptVersion: string;
 }
 
-/** What one judge session gets: findings to label one after the other, each with the input about its part. */
+/**
+ * What one judge session gets: findings to label one after the other, each with the input about its part. Every
+ * finding starts from the start of the session, so the model sees one finding at a time and nothing of the others.
+ */
 export interface JudgeSessionRequest {
   readonly items: readonly JudgeItem[];
   readonly commentLanguage: string;
@@ -34,14 +37,12 @@ export interface JudgeFindingMessage {
   readonly kind: "finding";
   readonly finding: ReviewerFinding;
   readonly key: string;
-  readonly number: number;
-  readonly count: number;
   readonly diffShowsFile: boolean;
 }
 
 /** One message of a judge session: the change, the diff of one part of it, or one finding to label. */
 export type JudgeMessage =
-  | { readonly kind: "change"; readonly change: ChangeHead; readonly split: ChangeSplit; readonly findings: number }
+  | { readonly kind: "change"; readonly change: ChangeHead; readonly split: ChangeSplit }
   | { readonly kind: "diff"; readonly change: ChangeInput; readonly split: ChangeSplit }
   | JudgeFindingMessage;
 

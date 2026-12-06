@@ -1,5 +1,6 @@
 import { Inject } from "@asenajs/ioc";
 import {
+  type Compaction,
   contextSpec,
   Harness,
   HarnessBase,
@@ -51,6 +52,20 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
 
   private static readonly NO_VERDICT = "the judge ended without a verdict in its notebook";
 
+  /**
+   * What a judge session keeps when the work on one finding fills it. The diff and the finding stay in the session
+   * as they are, and the labels of earlier findings are no business of the open one, so the checkpoint holds no list
+   * of the notebook.
+   */
+  private static readonly CHECKPOINT: Compaction = {
+    headings: ["## Checked", "## Open"],
+    instructions: [
+      "## Checked\nWhat you looked up for the finding and what each place showed: the file, the lines, and what they settle about the claim.",
+      "## Open\nThe fact that still decides a label, and where you meant to look for it.",
+    ].join("\n\n"),
+    facts: () => undefined,
+  };
+
   protected override readonly skippedToolCall = JudgeHarness.SKIPPED_CALL_NOTICES;
 
   @Inject(Prompts)
@@ -65,11 +80,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
 
     if (first === undefined) throw new JudgeInputError("a judge session got no finding");
 
-    return this.message(
-      { kind: "change", change: first.change, split: this.split(request), findings: request.items.length },
-      options,
-      first.finding,
-    );
+    return this.message({ kind: "change", change: first.change, split: this.split(request) }, options, first.finding);
   }
 
   /** A run that ends without a verdict gives a judge error; labels written before a budget ran out are kept. */
@@ -97,8 +108,8 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
   }
 
   /**
-   * Labels the findings in one session, each given when the one before it has its labels. A finding the session never
-   * reached or left without labels gets a judge error; labels written before a budget ran out are kept.
+   * Labels the findings in one session. Each starts from the start of the session, so the model sees the change, the
+   * diff and one finding, and reads the first two from the prompt cache. A finding without labels gets a judge error.
    */
   public async judgeAll(request: JudgeSessionRequest, options: RoleHarnessOptions): Promise<JudgeSessionRun> {
     this.prompts.template("judge", request.promptVersion);
@@ -137,7 +148,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
         session,
       );
 
-      result = await this.runWithNotes(asked, { ...session, assignments }, notes);
+      result = await this.runWithNotes(asked, { ...session, assignments, compaction: JudgeHarness.CHECKPOINT }, notes);
     } catch (error) {
       if (!(error instanceof JudgeInputError)) throw error;
 
@@ -204,6 +215,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
   ) {
     const split = this.split(request);
     const spec = contextSpec(ReviewerContext);
+    const several = request.items.length > 1;
 
     return request.items.map((item, position) => {
       const { finding, change } = item;
@@ -216,15 +228,14 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
             kind: "finding",
             finding,
             key: keys[position] as string,
-            number: position + 1,
-            count: request.items.length,
             diffShowsFile: this.diffShowsFile(change.patch.slice(0, limit), finding.file),
           },
           options,
           finding,
         ),
         key: keys[position] as string,
-        ...(split.oneSession ? { log: { finding: numbers[position] as number } } : {}),
+        fresh: true,
+        ...(several ? { log: { finding: numbers[position] as number } } : {}),
       };
     });
   }
@@ -253,8 +264,9 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     return other === undefined ? undefined : notes.get(other);
   }
 
+  /** A judge session sees one part of the change at a time, as the session of one finding does. */
   private split(request: JudgeSessionRequest): ChangeSplit {
-    return { parts: request.items[0]?.change.part?.count ?? 1, oneSession: request.items.length > 1 };
+    return { parts: request.items[0]?.change.part?.count ?? 1, oneSession: false };
   }
 
   private message(message: JudgeMessage, options: RoleHarnessOptions, finding: ReviewerFinding): string {

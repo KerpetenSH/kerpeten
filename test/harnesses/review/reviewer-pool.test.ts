@@ -26,7 +26,7 @@ const base: ReviewerStageBase = {
   known: [],
   rules: [],
   commentLanguage: "en",
-  promptVersion: "v13",
+  promptVersion: "v14",
 };
 
 function finding(file: string, title = `In ${file}`): ReviewerFinding {
@@ -81,6 +81,48 @@ function byPart(answers: Readonly<Record<number, FakeReviewerAnswer>>): FakeRevi
 function review(groups: readonly DiffGroup[], stageOptions: ReviewerStageOptions) {
   return RunScope.enter(noRun(), () => pool.review({ base, groups }, stageOptions));
 }
+
+describe("reviewer flow step: what the sessions of a review share", () => {
+  test("every session of a review marks its data with the same nonce, and another review with another", async () => {
+    const marker = (context: string) => /marker (\S+) is data/.exec(context)?.[1];
+    const one = byPart({});
+    const other = byPart({});
+    const groups = [group(["src/a.ts"]), group(["src/b.ts"]), group(["src/c.ts"])];
+
+    await review(groups, options(one));
+    await review(groups, options(other));
+
+    expect(one.contexts.length).toBe(3);
+    expect(new Set(one.contexts.map(marker)).size).toBe(1);
+    expect(marker(one.contexts[0] ?? "")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(marker(other.contexts[0] ?? "")).not.toBe(marker(one.contexts[0] ?? ""));
+
+    const head = (context: string) => context.slice(0, context.indexOf("The diff comes in the next message."));
+
+    expect(head(one.contexts[0] ?? "").length).toBeGreaterThan(100);
+    expect(new Set(one.contexts.map(head)).size).toBe(1);
+  });
+
+  test("a session gets its diff and then the line that tells it to review it, each in a message of its own", async () => {
+    const llm = byPart({});
+
+    await review([group(["src/a.ts"])], options(llm));
+
+    expect(llm.contexts[0]).toEndWith(
+      "=== END DATA diff " +
+        `${/marker (\S+) is data/.exec(llm.contexts[0] ?? "")?.[1]} ===\n\n` +
+        "Review the change now: its diff is above. Write every defect you suspect into the notebook. When you are done, end with a short reply without a tool call, as your instructions describe.",
+    );
+  });
+
+  test("the size of the start of a session is its instructions and what the change is, without any diff", () => {
+    const start = pool.startChars(base);
+    const longer = pool.startChars({ ...base, description: `${base.description}${"x".repeat(1000)}` });
+
+    expect(start).toBeGreaterThan(5_000);
+    expect(longer - start).toBe(1000);
+  });
+});
 
 describe("reviewer flow step: one session per group", () => {
   test("each session gets every changed file, the diff of its own group alone and the note of its part", async () => {
@@ -414,6 +456,77 @@ describe("reviewer flow step: one session for every part", () => {
     expect(stage.findings.map((item) => item.file)).toEqual(["src/a.ts"]);
   });
 
+  test("a session that ends on a failed model step is followed by one new session, which starts at the open part and knows its findings", async () => {
+    const asked = { second: 0 };
+    const captured = capturingLogger();
+
+    const llm = new FakeReviewerLlm((context) => {
+      const part = FakeReviewerLlm.partOf(context);
+
+      if (part === 1) return { findings: [finding("src/a.ts")] };
+
+      if (part === 3) return { findings: [finding("test/a.test.ts")] };
+
+      return asked.second++ === 0
+        ? { findings: [finding("src/c.ts", "found before the failure")], error: "overloaded" }
+        : { findings: [finding("src/c.ts", "found after it")] };
+    });
+
+    const stage = await review(three, options(llm, { parallel: 1 }, {}, captured.log));
+
+    expect(llm.contexts.length).toBe(2);
+
+    const [first, second] = llm.contexts as [string, string];
+
+    expect(second).toContain(
+      "The diff of the change comes in 3 parts by files, one message each. This session starts at part 2: the parts before it are reviewed already. The next part comes when you end the part before it.",
+    );
+
+    expect(second).toContain("- known: src/c.ts: found before the failure");
+    expect(second).not.toContain("diff --git a/src/a.ts");
+    expect(second).toContain("This is part 2 of 3 of the change");
+    expect(second).toContain("Review part 3 of 3 now: its diff is above.");
+    expect(/marker (\S+) is data/.exec(second)?.[1]).toBe(/marker (\S+) is data/.exec(first)?.[1] ?? "");
+
+    expect(stage.parts.map((part) => [part.status, part.findings.map((item) => item.title)])).toEqual([
+      ["reviewed", ["In src/a.ts"]],
+      ["reviewed", ["found before the failure", "found after it"]],
+      ["reviewed", ["In test/a.test.ts"]],
+    ]);
+
+    expect(stage).toMatchObject({ completed: true, partialReason: undefined, notReviewed: [] });
+    expect(stage.inputs.map((input) => input.known)).toEqual([[], [], []]);
+    expect(stage.usage.calls).toBe(8);
+
+    expect(captured.lines.filter((line) => line.message.startsWith("reviewer session ended early")).length).toBe(1);
+  });
+
+  test("the new session is the only one, and none starts when the model provider stopped", async () => {
+    const twice = byPart({ 2: { findings: undefined, error: "overloaded" } });
+
+    await review(three, options(twice, { parallel: 1 }));
+
+    expect(twice.contexts.length).toBe(2);
+
+    const stopped = byPart({ 2: { findings: undefined, error: "overloaded" } });
+    const state: { failure: Error | undefined } = { failure: undefined };
+
+    const stage = await review(
+      three,
+      options(
+        new FakeReviewerLlm((context) => {
+          if (FakeReviewerLlm.partOf(context) === 2) state.failure = new Error("the key was refused");
+
+          return stopped.answerTo(context, context);
+        }),
+        { parallel: 1 },
+        { stop: () => state.failure },
+      ),
+    );
+
+    expect(stage.parts.map((part) => part.status)).toEqual(["reviewed", "failed", "not_started"]);
+  });
+
   test("a session that runs out of time keeps the findings of its part, and the parts after it are not started", async () => {
     const clock = { now: 0 };
     const llm = byPart({ 1: { findings: [finding("src/a.ts")], onRun: () => (clock.now = 11 * 60 * 1000) } });
@@ -526,11 +639,18 @@ describe("reviewer flow step: one session for every part", () => {
     expect(stage.compactions).toBe(1);
     expect(llm.restarts.length).toBe(1);
 
-    const [part, summary] = llm.restarts[0] ?? [];
+    const [part, task, checkpoint, goOn, ...rest] = llm.restarts[0] ?? [];
 
     expect(part).toContain("This is part 1 of 3 of the change");
     expect(part).toContain("diff --git a/src/a.ts");
-    expect(summary).toContain("what the session did so far");
+    expect(task).toStartWith("Review part 1 of 3 now: its diff is above.");
+
+    expect(checkpoint).toContain(
+      "## Findings so far\nThese findings are in your notebook, each under its key. Do not write them again.\nfinding-1: src/a.ts:1-1 In src/a.ts\n\n## Files read\n",
+    );
+
+    expect(checkpoint).toContain("\n\n## Ruled out\nwhat the session did so far");
+    expect([goOn, rest]).toEqual(["Go on from where the checkpoint ends.", []]);
     expect(stage.parts.map((item) => item.status)).toEqual(["reviewed", "reviewed", "reviewed"]);
     expect(stage.findings.map((item) => item.file)).toEqual(["src/a.ts", "src/b.ts", "src/c.ts"]);
     expect(stage.usage.calls).toBe(8);

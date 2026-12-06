@@ -9,12 +9,15 @@ import { ReadSkillTool } from "../../tools/read-skill/ReadSkillTool.ts";
 import { usageEntry } from "../harnesses-utils.ts";
 import { Prompts } from "../Prompts.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
+import { ReviewerCheckpoint } from "./ReviewerCheckpoint.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
 import { reviewerDiffCutAt } from "./review-utils.ts";
 import { reviewerFinding } from "./schemas/reviewer-output-schema.ts";
 import type {
   ChangeSplit,
+  ReviewerHarnessOptions,
   ReviewerMessage,
+  ReviewerPart,
   ReviewerRequest,
   ReviewerRun,
   ReviewerSessionRequest,
@@ -26,7 +29,7 @@ import type {
   tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool, ReadSkillTool],
   permissions: [Permission.REPO_READ, Permission.REPO_SEARCH, Permission.SKILLS_READ],
 })
-export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, RoleHarnessOptions> {
+export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, ReviewerHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {
     tool_call_budget: "not run: the tool call budget is used up; report your findings now",
     time_budget: "not run: the time budget is used up; report your findings now",
@@ -46,8 +49,21 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     return this.message({ kind: "change", change: request, split: this.split(request) }, options);
   }
 
+  /**
+   * The size in characters of what a session of `request` starts with before any diff: its instructions and the
+   * message that says what the change is. The parts of a diff are sized by what this leaves of the context window.
+   */
+  public startChars(request: ReviewerSessionRequest): number {
+    const head = new ReviewerContext(
+      { kind: "change", change: request, split: this.split(request) },
+      crypto.randomUUID(),
+    );
+
+    return this.instructions(request).length + head.text.length;
+  }
+
   /** Reviews a change whose diff is one message: the whole diff, or the one part this session is given. */
-  public async review(request: ReviewerRequest, options: RoleHarnessOptions): Promise<ReviewerRun> {
+  public async review(request: ReviewerRequest, options: ReviewerHarnessOptions): Promise<ReviewerRun> {
     const { patch, part, ...base } = request;
     const session = { ...base, parts: [part === undefined ? { patch } : { patch, part }] };
     const { parts: _parts, ...run } = await this.reviewParts(session, options);
@@ -59,7 +75,10 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
    * Reviews a change in one session that gets the parts of its diff one after the other. `parts` of the run says how
    * each part that was given ended. A notebook that a failed model step left empty gives no result, not an empty one.
    */
-  public async reviewParts(request: ReviewerSessionRequest, options: RoleHarnessOptions): Promise<ReviewerSessionRun> {
+  public async reviewParts(
+    request: ReviewerSessionRequest,
+    options: ReviewerHarnessOptions,
+  ): Promise<ReviewerSessionRun> {
     if (request.parts.length === 0) throw new Error("a reviewer session got no part of the diff");
 
     const notes = new Notebook({
@@ -68,16 +87,19 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
       label: (finding) => `${finding.file}:${finding.start_line}-${finding.end_line} ${finding.title}`,
     });
 
-    const session = { ...options, nonce: options.nonce ?? crypto.randomUUID() };
+    const { filesRead, ...rest } = options;
+    const session = { ...rest, nonce: options.nonce ?? crypto.randomUUID() };
     const split = this.split(request);
     const { parts, commentLanguage: _language, promptVersion: _version, ...change } = request;
 
     const assignments = parts.map((part, index) => ({
-      text: this.message({ kind: "diff", change: { ...change, ...part }, split }, session),
-      ...(split.oneSession ? { log: { part: `${index + 1}/${parts.length}` } } : {}),
+      background: this.message({ kind: "diff", change: { ...change, ...part }, split }, session),
+      text: this.task(split, part.part),
+      ...(split.oneSession ? { log: { part: `${part.part?.number ?? index + 1}/${split.parts}` } } : {}),
     }));
 
-    const result = await this.runWithNotes(request, { ...session, assignments }, notes);
+    const compaction = new ReviewerCheckpoint(split.oneSession, () => notes.list(), filesRead);
+    const result = await this.runWithNotes(request, { ...session, assignments, compaction }, notes);
     const findings = result.value ?? [];
     const unanswered = result.partialReason === "model_error" && findings.length === 0;
     const usage = usageEntry("reviewer", options.llm.provider, options.llm.model, result.totals);
@@ -107,9 +129,22 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
   }
 
   private split(request: ReviewerSessionRequest): ChangeSplit {
-    const several = request.parts.length > 1;
+    const first = request.parts[0]?.part;
 
-    return { parts: several ? request.parts.length : (request.parts[0]?.part?.count ?? 1), oneSession: several };
+    return {
+      parts: first?.count ?? request.parts.length,
+      oneSession: request.parts.length > 1,
+      ...(first === undefined ? {} : { from: first.number }),
+    };
+  }
+
+  /** The line that tells the session to review the diff it was just given. */
+  private task(split: ChangeSplit, part: ReviewerPart | undefined): string {
+    if (split.oneSession && part !== undefined) {
+      return `Review part ${part.number} of ${part.count} now: its diff is above. Write every defect you suspect into the notebook. When you are done with this part, end with a short reply without a tool call, as your instructions describe.`;
+    }
+
+    return "Review the change now: its diff is above. Write every defect you suspect into the notebook. When you are done, end with a short reply without a tool call, as your instructions describe.";
   }
 
   private message(message: ReviewerMessage, options: RoleHarnessOptions): string {

@@ -172,6 +172,7 @@ export async function candidates(repo: string, kept: readonly ReviewerFinding[])
   return {
     ...(await skilled(repo)),
     review: reviewerRun(kept),
+    judgeWindow: 200_000,
     candidates: { kept, parts: kept.map(() => 1), dropped: {}, clipped: 0 },
   };
 }

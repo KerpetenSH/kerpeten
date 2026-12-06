@@ -61,7 +61,7 @@ describe("config", () => {
     expect(config.limits).toEqual({
       max_inline_comments: 10,
       max_duration_minutes: 60,
-      max_reviewer_parallel: 1,
+      max_reviewer_parallel: 4,
       max_judge_parallel: 1,
       max_judge_duration_minutes: 60,
     });

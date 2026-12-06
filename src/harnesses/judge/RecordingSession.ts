@@ -4,6 +4,8 @@ import {
   type FinalizeOutcome,
   type LlmSession,
   type LlmToolResult,
+  type SessionMessage,
+  type SummaryOptions,
   type SummaryOutcome,
   type ToolPhaseHooks,
   type ToolPhaseOutcome,
@@ -61,16 +63,20 @@ export class RecordingSession implements LlmSession {
     );
   }
 
-  public send(message: string): void {
-    this.forwarded("send")(message);
+  public send(message: string, stable?: boolean): void {
+    this.forwarded("send")(message, stable);
   }
 
-  public restart(messages: readonly string[]): void {
+  public restart(messages: readonly SessionMessage[]): void {
     this.forwarded("restart")(messages);
   }
 
-  public async summarize(request: string, signal: AbortSignal): Promise<SummaryOutcome> {
-    const outcome = await this.forwarded("summarize")(request, signal);
+  public recent(maxChars: number): string {
+    return this.forwarded("recent")(maxChars);
+  }
+
+  public async summarize(request: string, signal: AbortSignal, options?: SummaryOptions): Promise<SummaryOutcome> {
+    const outcome = await this.forwarded("summarize")(request, signal, options);
 
     this.record([outcome.usage]);
 
@@ -89,7 +95,9 @@ export class RecordingSession implements LlmSession {
     return outcome;
   }
 
-  private forwarded<Method extends "send" | "restart" | "summarize">(method: Method): Required<LlmSession>[Method] {
+  private forwarded<Method extends "send" | "restart" | "summarize" | "recent">(
+    method: Method,
+  ): Required<LlmSession>[Method] {
     const forward = this.inner[method];
 
     if (forward === undefined) {

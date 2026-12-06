@@ -11,7 +11,7 @@ import type {
   ScoredAction,
 } from "../../../layer/scoring/types/scoring.ts";
 import type { FlowStepLimitReason, JudgeOutput } from "../../judge/types/judge.ts";
-import type { ProviderLlm, UsageEntry } from "../../types/harnesses.ts";
+import type { ProviderLlm, RoleHarnessOptions, UsageEntry } from "../../types/harnesses.ts";
 import type { reviewerFinding } from "../schemas/reviewer-output-schema.ts";
 
 export type ReviewerFinding = z.infer<typeof reviewerFinding>;
@@ -111,12 +111,13 @@ export type ChangeReader = "reviewer" | "judge";
 export type ChangeHead = Omit<ChangeInput, "patch" | "part">;
 
 /**
- * How the diff of the change reaches a session: in `parts` messages, and with `oneSession` all of them go to the
- * same session, one after the other. Without it each part has a session of its own.
+ * How the diff reaches a session: the change has `parts` parts, and with `oneSession` the session gets several, one
+ * after the other. `from` is the first part it gets, when an earlier session reviewed those before it.
  */
 export interface ChangeSplit {
   readonly parts: number;
   readonly oneSession: boolean;
+  readonly from?: number;
 }
 
 /** One message that gives a session the diff of the change, or of one part of it. */
@@ -134,6 +135,24 @@ export interface ReviewerSessionRequest extends ReviewerStageBase {
 export type ReviewerMessage =
   | { readonly kind: "change"; readonly change: ChangeHead; readonly split: ChangeSplit }
   | { readonly kind: "diff"; readonly change: ChangeInput; readonly split: ChangeSplit };
+
+/** `filesRead` lists the files the session has read so far, for the checkpoint of a compaction. */
+export interface ReviewerHarnessOptions extends RoleHarnessOptions {
+  readonly filesRead?: () => string;
+}
+
+/**
+ * The parts a new session goes on with after a session ended early: `jobs` begin with the part that was open, whose
+ * run so far is `open`, and `count` is the number of parts of the whole change.
+ */
+export interface RestOfParts {
+  readonly jobs: readonly ReviewerJob[];
+  readonly count: number;
+  readonly open: ReviewedPart | undefined;
+}
+
+/** What the pool reads of a session that got several parts, also of two sessions that shared them. */
+export type SessionParts = Pick<ReviewerSessionRun, "parts" | "partialReason" | "error" | "compactions">;
 
 export type DataBlock = (name: string, body: string) => string;
 
