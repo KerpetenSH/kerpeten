@@ -691,7 +691,7 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
     const head = sh(dir, ["rev-parse", "HEAD"]);
     const findings = [finding, { ...finding, title: "Never judged" }];
     const script = savedFindings(findings);
-    const judgeScript = submittedVerdict({ ...labels, verdict: "refuted" });
+    const judgeScript = [{ text: '{"groups":[]}' }, ...submittedVerdict({ ...labels, verdict: "refuted" })];
     const result = await run(dir, ["review", "--mr", "12"], { head, base, script, judgeScript });
 
     expect(result.code).toBe(ExitCode.OK);

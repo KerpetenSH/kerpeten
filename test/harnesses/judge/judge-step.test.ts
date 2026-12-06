@@ -74,7 +74,7 @@ function step(
 function judge(options: JudgeStepOptions, names: ReviewerFinding[]) {
   return RunScope.enter(noRun(), () =>
     pool.judge(
-      { findings: names, changes: names.map(() => change), commentLanguage: "en", promptVersion: "v14" },
+      { findings: names, changes: names.map(() => change), commentLanguage: "en", promptVersion: "v15" },
       options,
     ),
   );
@@ -351,7 +351,7 @@ describe("judge flow step", () => {
           findings: findings("A", "B", "C"),
           changes: [change, change, change],
           commentLanguage: "en",
-          promptVersion: "v14",
+          promptVersion: "v15",
         },
         step(llm, { parallel: 1 }),
       ),
@@ -459,7 +459,7 @@ describe("judge flow step: one session for every finding", () => {
           findings: names,
           changes: [part(2, "diff of part two"), part(1, "diff of part one"), part(2, "diff of part two")],
           commentLanguage: "en",
-          promptVersion: "v14",
+          promptVersion: "v15",
         },
         step(llm, { parallel: 1 }),
       ),
@@ -589,7 +589,7 @@ describe("judge flow step: one session for every finding", () => {
           findings: findings("A", "B", "C"),
           changes: [change, badChange, change],
           commentLanguage: "en",
-          promptVersion: "v14",
+          promptVersion: "v15",
         },
         step(llm, { parallel: 1 }),
       ),
@@ -680,7 +680,7 @@ describe("judge flow step: one session for every finding", () => {
 
     await RunScope.enter(noRun(), () =>
       pool.judge(
-        { findings: names, changes: [part(2), part(1), part(2)], commentLanguage: "en", promptVersion: "v14" },
+        { findings: names, changes: [part(2), part(1), part(2)], commentLanguage: "en", promptVersion: "v15" },
         step(llm, { parallel: 1 }, () => 0, captured.log),
       ),
     );

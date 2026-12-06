@@ -4,7 +4,7 @@ import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { JudgePool } from "../../../harnesses/judge/JudgePool.ts";
 import type { ChangeInput, ReviewerStage } from "../../../harnesses/review/types/review.ts";
-import type { CandidateStep } from "./CandidateStep.ts";
+import type { ConsolidateStep } from "./ConsolidateStep.ts";
 
 /** With no kept finding `judged` is undefined. */
 @FlowStep({
@@ -19,8 +19,9 @@ export class JudgeStep extends FlowStepBase {
   @Inject(JudgePool)
   private readonly judges!: JudgePool;
 
-  public async execute(state: After<typeof CandidateStep>) {
-    const { config, judgeClient, log, candidates, change, plan, review, judgeWindow } = state;
+  public async execute(state: After<typeof ConsolidateStep>) {
+    const { config, judgeClient, log, consolidated, change, plan, review, judgeWindow } = state;
+    const { candidates } = consolidated;
 
     if (candidates.kept.length === 0) return { judged: undefined };
 

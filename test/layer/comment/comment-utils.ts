@@ -127,6 +127,7 @@ export function planInput(
     headSha: HEAD,
     reviewed: WHOLE_CHANGE,
     maxInlineComments: 10,
+    maxSummaryComments: 10,
     ...fields,
   };
 }

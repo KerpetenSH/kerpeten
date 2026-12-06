@@ -17,9 +17,11 @@ export class ScoreStep extends FlowStepBase {
   private readonly scorer!: Scorer;
 
   public execute(state: After<typeof JudgeStep>) {
-    const { candidates, judged, config } = state;
+    const { consolidated, judged, config } = state;
 
-    const findings = candidates.kept.map((finding, index) => this.scored(finding, judged?.outcomes[index], config));
+    const findings = consolidated.candidates.kept.map((finding, index) =>
+      this.scored(finding, judged?.outcomes[index], config),
+    );
 
     return { findings };
   }

@@ -1,4 +1,5 @@
 import type { JudgeOutput } from "../../../src/harnesses/judge/types/judge.ts";
+import type { ConsolidateOutput } from "../../../src/harnesses/review/types/consolidate.ts";
 import type { ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
 import type { LogFields } from "../../../src/log/types/log.ts";
 
@@ -23,6 +24,8 @@ export interface FakeJudgeAnswer {
   readonly key?: string;
   readonly onRun?: () => void;
 }
+
+export type ConsolidateHandler = (context: string) => ConsolidateOutput;
 
 export interface FakeReviewerAnswer {
   readonly findings?: readonly ReviewerFinding[] | undefined;

@@ -50,7 +50,8 @@ describe("config", () => {
         degraded: 45,
         cosmetic: 15,
       },
-      trigger_penalty: { unusual: 20, unknown: 5 },
+      trigger_penalty: { unusual: 20, extreme: 50, unknown: 5 },
+      origin_penalty: { worsened: 10, pre_existing: 20 },
       hard_fix_penalty: 10,
       convention: 45,
       unverified_multiplier: 0.5,
@@ -60,6 +61,7 @@ describe("config", () => {
 
     expect(config.limits).toEqual({
       max_inline_comments: 10,
+      max_summary_comments: 10,
       max_duration_minutes: 60,
       max_reviewer_parallel: 4,
       max_judge_parallel: 1,
@@ -115,7 +117,8 @@ describe("config", () => {
       cosmetic: 15,
     });
 
-    expect(config.scoring.trigger_penalty).toEqual({ unusual: 20, unknown: 8 });
+    expect(config.scoring.trigger_penalty).toEqual({ unusual: 20, extreme: 50, unknown: 8 });
+    expect(config.scoring.origin_penalty).toEqual({ worsened: 10, pre_existing: 20 });
     expect(config.scoring.hard_fix_penalty).toBe(10);
     expect(config.limits.max_tool_calls).toBe(5);
     expect(config.limits.max_judge_tool_calls).toBeUndefined();
@@ -278,6 +281,23 @@ describe("config", () => {
     ["a multiplier above 1", `${MODELS}scoring: { unverified_multiplier: 2 }\n`, "/scoring/unverified_multiplier"],
     ["summary above inline", `${MODELS}thresholds: { inline: 30, summary: 40 }\n`, "summary must not be above inline"],
     ["negative inline comments", `${MODELS}limits: { max_inline_comments: -1 }\n`, "/limits/max_inline_comments"],
+    ["negative summary comments", `${MODELS}limits: { max_summary_comments: -1 }\n`, "/limits/max_summary_comments"],
+    ["too many summary comments", `${MODELS}limits: { max_summary_comments: 101 }\n`, "/limits/max_summary_comments"],
+    [
+      "negative extreme penalty",
+      `${MODELS}scoring: { trigger_penalty: { extreme: -1 } }\n`,
+      "/scoring/trigger_penalty/extreme",
+    ],
+    [
+      "negative worsened origin penalty",
+      `${MODELS}scoring: { origin_penalty: { worsened: -1 } }\n`,
+      "/scoring/origin_penalty/worsened",
+    ],
+    [
+      "negative pre_existing origin penalty",
+      `${MODELS}scoring: { origin_penalty: { pre_existing: -1 } }\n`,
+      "/scoring/origin_penalty/pre_existing",
+    ],
     ["a zero duration", `${MODELS}limits: { max_duration_minutes: 0 }\n`, "/limits/max_duration_minutes"],
     ["zero judge calls at once", `${MODELS}limits: { max_judge_parallel: 0 }\n`, "/limits/max_judge_parallel"],
     ["17 judge calls at once", `${MODELS}limits: { max_judge_parallel: 17 }\n`, "/limits/max_judge_parallel"],
@@ -558,7 +578,7 @@ describe("config", () => {
 
   test("takes every scoring key and both thresholds from the file", () => {
     const config = ok(
-      `${MODELS}scoring:\n  impact: { security_vuln: 95, data_loss: 94, broken_core: 85, broken: 70, security_hardening: 40, degraded: 35, cosmetic: 5 }\n  trigger_penalty: { unusual: 25, unknown: 10 }\n  hard_fix_penalty: 15\n  convention: 50\n  unverified_multiplier: 0.25\nthresholds: { inline: 70, summary: 40 }\n`,
+      `${MODELS}scoring:\n  impact: { security_vuln: 95, data_loss: 94, broken_core: 85, broken: 70, security_hardening: 40, degraded: 35, cosmetic: 5 }\n  trigger_penalty: { unusual: 25, extreme: 60, unknown: 10 }\n  origin_penalty: { worsened: 12, pre_existing: 25 }\n  hard_fix_penalty: 15\n  convention: 50\n  unverified_multiplier: 0.25\nthresholds: { inline: 70, summary: 40 }\n`,
     );
 
     expect(config.scoring).toEqual({
@@ -571,7 +591,8 @@ describe("config", () => {
         degraded: 35,
         cosmetic: 5,
       },
-      trigger_penalty: { unusual: 25, unknown: 10 },
+      trigger_penalty: { unusual: 25, extreme: 60, unknown: 10 },
+      origin_penalty: { worsened: 12, pre_existing: 25 },
       hard_fix_penalty: 15,
       convention: 50,
       unverified_multiplier: 0.25,
@@ -622,6 +643,7 @@ describe("config", () => {
       "convention",
       "hard_fix_penalty",
       "impact",
+      "origin_penalty",
       "trigger_penalty",
       "unverified_multiplier",
     ]);

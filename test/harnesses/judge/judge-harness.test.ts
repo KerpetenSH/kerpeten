@@ -67,7 +67,7 @@ const request: JudgeRequest = {
   finding,
   change,
   commentLanguage: "tr",
-  promptVersion: "v14",
+  promptVersion: "v15",
 };
 
 const labels: JudgeOutput = {
@@ -300,7 +300,7 @@ describe("judge run", () => {
       labels,
       partialReason: undefined,
       toolCalls: 1,
-      promptVersion: "v14",
+      promptVersion: "v15",
       compactions: 0,
     });
 
@@ -673,26 +673,34 @@ describe("judge output schema", () => {
     expect(problems({ ...labels, open_question: 7 })).not.toEqual([]);
   });
 
-  test("trigger unusual needs its trigger_condition", () => {
-    const missing = ["/trigger_condition: trigger unusual needs a trigger_condition"];
+  test("trigger unusual and extreme need their trigger_condition", () => {
+    for (const trigger of ["unusual", "extreme"] as const) {
+      const missing = [`/trigger_condition: trigger ${trigger} needs a trigger_condition`];
 
-    expect(problems({ ...labels, trigger: "unusual" })).toEqual(missing);
-    expect(problems({ ...labels, trigger: "unusual", trigger_condition: null })).toEqual(missing);
+      expect(problems({ ...labels, trigger })).toEqual(missing);
+      expect(problems({ ...labels, trigger, trigger_condition: null })).toEqual(missing);
 
-    expect(problems({ ...labels, trigger: "unusual", trigger_condition: "  " })).toEqual([
-      "/trigger_condition: the sentence is empty",
-    ]);
+      expect(problems({ ...labels, trigger, trigger_condition: "  " })).toEqual([
+        "/trigger_condition: the sentence is empty",
+      ]);
 
-    expect(problems({ ...labels, trigger: "unusual", open_question: "Is the cart ever empty?" })).toEqual(missing);
+      expect(problems({ ...labels, trigger, open_question: "Is the cart ever empty?" })).toEqual(missing);
+      expect(problems({ ...labels, trigger, trigger_condition: "Only when rare toggles combine." })).toEqual([]);
+    }
+
     expect(problems(unusual)).toEqual([]);
   });
 
-  test("origin pre_existing needs its origin_evidence", () => {
-    const missing = ["/origin_evidence: origin pre_existing needs an origin_evidence"];
+  test("origin pre_existing and worsened need their origin_evidence", () => {
+    for (const origin of ["pre_existing", "worsened"] as const) {
+      const missing = [`/origin_evidence: origin ${origin} needs an origin_evidence`];
 
-    expect(problems({ ...labels, origin: "pre_existing" })).toEqual(missing);
-    expect(problems({ ...labels, origin: "pre_existing", origin_evidence: null })).toEqual(missing);
-    expect(problems({ ...labels, origin: "pre_existing", trigger_condition: "Only on Sundays." })).toEqual(missing);
+      expect(problems({ ...labels, origin })).toEqual(missing);
+      expect(problems({ ...labels, origin, origin_evidence: null })).toEqual(missing);
+      expect(problems({ ...labels, origin, trigger_condition: "Only on Sundays." })).toEqual(missing);
+      expect(problems({ ...labels, origin, origin_evidence: "Helper already divided without check." })).toEqual([]);
+    }
+
     expect(problems(before)).toEqual([]);
   });
 

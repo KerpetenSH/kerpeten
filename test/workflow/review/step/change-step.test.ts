@@ -41,7 +41,7 @@ describe("change flow step", () => {
       title: "feature",
       description: expect.stringContaining("It divides."),
       known: [],
-      judgePromptVersion: "v14",
+      judgePromptVersion: "v15",
     });
 
     expect(Object.keys(added)).toEqual(["change", "mergeRequest"]);
