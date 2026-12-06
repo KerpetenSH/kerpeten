@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { type HarnessLogger, RunScope } from "@kerpetensh/harness-kit";
+import { type HarnessLogger, type LlmSession, RunScope } from "@kerpetensh/harness-kit";
 import { JudgeHarness } from "../../../src/harnesses/judge/JudgeHarness.ts";
 import { JudgePool } from "../../../src/harnesses/judge/JudgePool.ts";
+import { RecordingSession } from "../../../src/harnesses/judge/RecordingSession.ts";
 import type { JudgeOutput, JudgeStepLimits, JudgeStepOptions } from "../../../src/harnesses/judge/types/judge.ts";
 import type { ChangeInput, ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
 import { noRun } from "../../test-utils.ts";
@@ -482,11 +483,15 @@ describe("judge flow step: one session for every finding", () => {
     expect(rationales(result.outcomes)).toEqual(["A", "B", "C"]);
   });
 
-  test("labels written under another key still count for the finding that was open", async () => {
+  test("labels written under another key are refused and cannot overwrite or fulfill the open finding", async () => {
     const llm = fake({ A: { key: "verdict" } });
     const result = await judge(step(llm, { parallel: 1 }), findings("A", "B"));
 
-    expect(rationales(result.outcomes)).toEqual(["A", "B"]);
+    expect(result.outcomes[0]).toEqual({
+      judgeError: { reason: "model_error", message: "the judge ended without a verdict in its notebook" },
+    });
+
+    expect(result.outcomes[1]).toEqual({ labels: labels("B") });
   });
 
   test("a finding the session ends without labels gets a judge error, and the next one is judged", async () => {
@@ -501,23 +506,98 @@ describe("judge flow step: one session for every finding", () => {
     expect(result.partialReason).toBeUndefined();
   });
 
-  test("a model step that fails ends the session: the findings after it get a model error", async () => {
-    const llm = fake({ B: { stepError: "service_unavailable_error" } });
-    const result = await judge(step(llm, { parallel: 1 }), findings("A", "B", "C"));
+  test("a model step that fails only fails its finding, and a new session continues the rest with the same nonce", async () => {
+    const llm = fake({ B: { stepError: "service_unavailable_error" }, C: { toolCalls: 1 } });
+    const captured = capturingLogger();
+
+    const result = await judge(
+      step(llm, { parallel: 1 }, () => 0, captured.log),
+      findings("A", "B", "C"),
+    );
 
     expect(result.outcomes).toEqual([
       { labels: labels("A") },
       { judgeError: { reason: "model_error", message: "service_unavailable_error" } },
-      {
-        judgeError: {
-          reason: "model_error",
-          message: "the judge stopped before this finding: service_unavailable_error",
-        },
-      },
+      { labels: labels("C") },
     ]);
 
-    expect(llm.events).toEqual(["start A", "end A", "start B", "end B"]);
+    expect(llm.contexts).toHaveLength(2);
+
+    expect(/marker (\S+) is data/.exec(llm.contexts[1] ?? "")?.[1]).toBe(
+      /marker (\S+) is data/.exec(llm.contexts[0] ?? "")?.[1] ?? "",
+    );
+
+    expect(llm.events).toEqual(["start A", "end A", "start B", "end B", "start C", "end C"]);
+
+    expect(captured.lines.filter((line) => line.message === "tool call").map((line) => line.fields.finding)).toEqual([
+      3,
+    ]);
+
     expect(result.partialReason).toBeUndefined();
+  });
+
+  test("continuation after a failed finding stops when stop() or time_budget triggers", async () => {
+    const state: { failure: Error | undefined } = { failure: undefined };
+
+    const stopped = fake({
+      B: { stepError: "service_unavailable_error", onRun: () => (state.failure = new Error("stopped")) },
+    });
+
+    const stoppedResult = await judge(
+      { ...step(stopped, { parallel: 1 }), stop: () => state.failure },
+      findings("A", "B", "C"),
+    );
+
+    expect(stoppedResult.outcomes).toEqual([
+      { labels: labels("A") },
+      { judgeError: { reason: "model_error", message: "service_unavailable_error" } },
+      { judgeError: { reason: "model_error", message: "the judge stopped before this finding: stopped" } },
+    ]);
+
+    expect(stopped.contexts).toHaveLength(1);
+
+    const clock = { now: 0 };
+
+    const timed = fake({
+      A: {
+        onRun: () => {
+          clock.now = 11 * 60 * 1000;
+        },
+      },
+    });
+
+    const timedResult = await judge(
+      step(timed, { parallel: 1 }, () => clock.now),
+      findings("A", "B"),
+    );
+
+    expect(timedResult.outcomes[1]).toEqual({
+      judgeError: { reason: "time_budget", message: "the judge time budget was used up before this finding" },
+    });
+
+    expect(timedResult.partialReason).toBe("time_budget");
+    expect(timed.contexts).toHaveLength(1);
+  });
+
+  test("JudgeInputError on a single finding gives only that finding harness_error without aborting siblings", async () => {
+    const llm = fake();
+    const badChange: ChangeInput = { ...change, patch: "diff --git a/x b/y z\n" };
+
+    const result = await RunScope.enter(noRun(), () =>
+      pool.judge(
+        {
+          findings: findings("A", "B", "C"),
+          changes: [change, badChange, change],
+          commentLanguage: "en",
+          promptVersion: "v14",
+        },
+        step(llm, { parallel: 1 }),
+      ),
+    );
+
+    expect(result.outcomes[0]).toEqual({ labels: labels("A") });
+    expect(result.outcomes[1]).toMatchObject({ judgeError: { reason: "harness_error" } });
+    expect(result.outcomes[2]).toEqual({ labels: labels("C") });
   });
 
   test("a session that throws gives every finding a judge error, and its usage still counts", async () => {
@@ -665,5 +745,38 @@ describe("judge flow step: one session for every finding", () => {
     expect(rationales(result.outcomes)).toEqual(["A", "B"]);
     expect(result.usage.calls).toBe(4);
     expect(captured.lines.find((line) => line.message === "judge stage ended")?.fields.compactions).toBe(1);
+  });
+
+  test("parallel > 1 sums compactions across sessions in judge stage ended", async () => {
+    const asked = { a: 0, b: 0 };
+    const captured = capturingLogger();
+
+    const llm = new FakeJudgeLlm((context) => {
+      const name = FakeJudgeLlm.titleOf(context);
+
+      if (name === "A" && asked.a++ === 0) return { name, labels: labels(name), steps: 2, inputTokens: 850 };
+      if (name === "B" && asked.b++ === 0) return { name, labels: labels(name), steps: 2, inputTokens: 850 };
+
+      return { name, labels: labels(name) };
+    });
+
+    await judge({ ...step(llm, { parallel: 2 }, () => 0, captured.log), contextWindow: 1000 }, findings("A", "B"));
+
+    expect(captured.lines.find((line) => line.message === "judge stage ended")?.fields.compactions).toBe(2);
+  });
+
+  test("RecordingSession leaves optional resumable methods undefined when the wrapped session omits them", () => {
+    const bare: LlmSession = {
+      runTools: async () => ({ ok: true, steps: 1 }),
+      closingAnswer: async () => undefined,
+      finalize: async () => ({ ok: false, kind: "model_error", error: "none", usage: [] }),
+    };
+
+    const recorded = new RecordingSession(bare);
+
+    expect(recorded.send).toBeUndefined();
+    expect(recorded.restart).toBeUndefined();
+    expect(recorded.recent).toBeUndefined();
+    expect(recorded.summarize).toBeUndefined();
   });
 });

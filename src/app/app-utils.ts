@@ -1,11 +1,10 @@
 import type { Class } from "@asenajs/ioc";
 import { cliSpec, ExitCode, HarnessApplication } from "@kerpetensh/harness-kit";
-import { AiSdkAdapter, type AiSdkSettings, type ProviderAdapter } from "@kerpetensh/harness-kit/ai-sdk";
+import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 import { ChatGptOAuth } from "../capability/chatgpt/ChatGptOAuth.ts";
 import { PermissionGroups } from "../capability/PermissionGroups.ts";
 import { Cli } from "../cli/Cli.ts";
 import type { CliOptions } from "../cli/types/cli.ts";
-import type { ProviderLlm } from "../harnesses/types/harnesses.ts";
 import { KerpetenApp } from "./KerpetenApp.ts";
 import { Names } from "./Names.ts";
 import type { Instances, StartedApp } from "./types/app.ts";
@@ -60,20 +59,8 @@ function kerpetenInstances(options: CliOptions): Instances {
     [Names.CWD]: options.cwd ?? process.cwd(),
     [Names.NOW]: options.now ?? Date.now,
     [Names.CHATGPT_ENDPOINTS]: options.chatgpt ?? ChatGptOAuth.PRODUCTION,
-    [Names.MODEL_CLIENTS]: options.createClient ?? modelClient,
+    [Names.MODEL_CLIENTS]: options.createClient ?? AiSdkAdapter.fromSettings,
     [Names.STDIN]: options.stdin ?? (() => Bun.stdin.stream()),
-  };
-}
-
-function modelClient(settings: AiSdkSettings, adapter?: ProviderAdapter): ProviderLlm {
-  const llm = AiSdkAdapter.fromSettings(settings, adapter);
-  const provider = adapter ?? (settings.provider === "chatgpt" ? undefined : AiSdkAdapter.ADAPTERS[settings.provider]);
-
-  return {
-    provider: llm.provider,
-    model: llm.model,
-    start: (input) => llm.start(input),
-    ...(provider === undefined ? {} : { contextWindow: (signal) => provider.contextWindow(settings, signal) }),
   };
 }
 

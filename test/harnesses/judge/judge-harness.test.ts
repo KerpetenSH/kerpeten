@@ -301,13 +301,14 @@ describe("judge run", () => {
       partialReason: undefined,
       toolCalls: 1,
       promptVersion: "v14",
+      compactions: 0,
     });
 
     expect(run.usage).toMatchObject({ role: "judge", provider: "anthropic", model: "mock-model", calls: 2 });
 
     const first = mock.calls[0];
 
-    expect(first?.prompt.map((message) => message.role)).toEqual(["system", "user", "user", "user"]);
+    expect(first?.prompt.map((message) => message.role)).toEqual(["system", "user"]);
 
     const sent = promptText(first);
 

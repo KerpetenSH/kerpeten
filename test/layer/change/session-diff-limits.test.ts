@@ -35,6 +35,15 @@ describe("session diff limits", () => {
     expect(limits.limitChars).toBe(21_600);
   });
 
+  test("a 32K window caps head room by the compaction ceiling so compaction retains headroom", () => {
+    const thirtyTwo = new SessionDiffLimits(32_000, 400_000);
+    const sixtyFour = new SessionDiffLimits(64_000, 400_000);
+
+    expect(thirtyTwo.budgetChars).toBe(Math.floor(16_000 * 3 * 0.6));
+    expect(thirtyTwo.limitChars).toBe(28_800);
+    expect(sixtyFour.budgetChars).toBe(86_400);
+  });
+
   test("refuses a window that is no whole number of tokens above 0", () => {
     for (const window of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => new SessionDiffLimits(window, 400_000)).toThrow(

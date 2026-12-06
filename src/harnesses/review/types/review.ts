@@ -129,6 +129,7 @@ export interface DiffPart {
 /** What one reviewer session gets: the change, and its diff in `parts`, each given when the one before it ended. */
 export interface ReviewerSessionRequest extends ReviewerStageBase {
   readonly parts: readonly DiffPart[];
+  readonly oneSession?: boolean;
 }
 
 /** One message of a reviewer session: what the change is, or the diff of one part of it. */
@@ -142,13 +143,13 @@ export interface ReviewerHarnessOptions extends RoleHarnessOptions {
 }
 
 /**
- * The parts a new session goes on with after a session ended early: `jobs` begin with the part that was open, whose
- * run so far is `open`, and `count` is the number of parts of the whole change.
+ * The parts a new session goes on with after a session ended early: `jobs` begin with the part that was open,
+ * `count` is the total parts of the change, and `priorFindings` holds all findings written in earlier parts.
  */
 export interface RestOfParts {
   readonly jobs: readonly ReviewerJob[];
   readonly count: number;
-  readonly open: ReviewedPart | undefined;
+  readonly priorFindings: readonly ReviewerFinding[];
 }
 
 /** What the pool reads of a session that got several parts, also of two sessions that shared them. */

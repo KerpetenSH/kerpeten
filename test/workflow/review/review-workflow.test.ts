@@ -712,6 +712,7 @@ describe("local review", () => {
           },
           send: (message) => session.send?.(message),
           restart: (messages) => session.restart?.(messages),
+          recent: (maxChars) => session.recent?.(maxChars) ?? "",
           summarize: (request, signal) => {
             if (session.summarize === undefined) throw new Error("the wrapped session has no summarize");
 

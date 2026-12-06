@@ -17,9 +17,12 @@ import { JudgeHarness } from "./JudgeHarness.ts";
 import { RecordingLlm } from "./RecordingLlm.ts";
 import type {
   FlowStepLimitReason,
+  JudgedItem,
+  JudgeEntry,
   JudgeError,
   JudgeOutcome,
   JudgeRun,
+  JudgeSessionRun,
   JudgeSlot,
   JudgeStepLimits,
   JudgeStepOptions,
@@ -84,6 +87,7 @@ export class JudgePool {
     const { results: slots, usage } = await pool.run(request.findings);
 
     const partialReason = slots.find((slot) => slot.limit !== undefined)?.limit;
+    const compactions = slots.reduce((total, slot) => total + slot.compactions, 0);
 
     const totals = usage.totals;
 
@@ -91,6 +95,7 @@ export class JudgePool {
       judged: slots.filter((slot) => "labels" in slot.outcome).length,
       errors: slots.filter((slot) => "judgeError" in slot.outcome).length,
       input_tokens: totals.inputTokens,
+      compactions,
       partial: partialReason,
     });
 
@@ -103,11 +108,10 @@ export class JudgePool {
     };
   }
 
-  /** One session gets every finding, one after the other. A session that throws gives every finding a judge error. */
+  /** One session labels every finding in turn; a failed finding starts a new session for those after it. */
   private async inOneSession(state: JudgeStepState): Promise<JudgeStepResult> {
     const { request, options } = state;
     const { llm, log } = options;
-    const recorder = new RecordingLlm(llm);
     const usage = new UsageTally();
     const stopped = options.stop?.();
 
@@ -115,66 +119,137 @@ export class JudgePool {
 
     if (options.now() >= state.window.stepDeadline) return this.notStarted(state, { kind: "deadline" });
 
-    let outcomes: readonly JudgeOutcome[];
-    let toolCalls: number;
+    const outcomes: (JudgeOutcome | undefined)[] = Array.from({ length: request.findings.length }, () => undefined);
+
+    let remaining: readonly JudgeEntry[] = request.findings.map((finding, index) => ({
+      item: { finding, change: request.changes[index] as ChangeInput, number: index + 1 },
+      index,
+    }));
+
+    let toolCalls = 0;
     let partialReason: FlowStepLimitReason | undefined;
     let compactions = 0;
 
-    try {
-      const run = await this.harness.judgeAll(
-        {
-          items: request.findings.map((finding, index) => ({ finding, change: request.changes[index] as ChangeInput })),
-          commentLanguage: request.commentLanguage,
-          promptVersion: request.promptVersion,
-        },
-        this.sessionOptions(state, recorder, request.findings.length === 1 ? new FindingLog(log, 1) : log),
-      );
+    while (remaining.length > 0) {
+      const recorder = new RecordingLlm(llm);
 
-      for (const [index, item] of run.items.entries()) {
-        this.logOutcome(new FindingLog(log, index + 1), request.findings[index] as ReviewerFinding, item.outcome);
+      let run: JudgeSessionRun;
+
+      try {
+        run = await this.harness.judgeAll(
+          {
+            items: remaining.map((entry) => entry.item),
+            commentLanguage: request.commentLanguage,
+            promptVersion: request.promptVersion,
+          },
+          this.sessionOptions(
+            state,
+            recorder,
+            remaining.length === 1 ? new FindingLog(log, (remaining[0] as JudgeEntry).index + 1) : log,
+          ),
+        );
+      } catch (error) {
+        RunScope.find()?.throwFailure();
+
+        usage.add(recorder.started?.usage.calls ?? []);
+
+        const message = errorMessage(error);
+
+        log.warn("judge session failed", { error: message });
+
+        for (const entry of remaining) outcomes[entry.index] = { judgeError: { reason: "harness_error", message } };
+
+        toolCalls += recorder.started?.toolCalls ?? 0;
+
+        break;
       }
 
-      outcomes = run.items.map((item) => item.outcome);
-      toolCalls = run.toolCalls;
-      compactions = run.compactions;
+      usage.add(recorder.started?.usage.calls ?? []);
+      toolCalls += run.toolCalls;
+      compactions += run.compactions;
 
-      partialReason = run.items
-        .map((item) =>
-          "judgeError" in item.outcome
-            ? (this.flowStepLimit(item.outcome.judgeError.reason) ?? this.flowStepLimit(item.partialReason))
-            : undefined,
-        )
-        .find((limit) => limit !== undefined);
-    } catch (error) {
-      RunScope.find()?.throwFailure();
+      const unreached: JudgeEntry[] = [];
+      let reachedCount = 0;
 
-      const message = errorMessage(error);
+      for (const [position, entry] of remaining.entries()) {
+        const judged = run.items[position] as JudgedItem;
 
-      log.warn("judge session failed", { error: message });
+        if (judged.reached) {
+          reachedCount++;
+          outcomes[entry.index] = judged.outcome;
+          this.logOutcome(new FindingLog(log, entry.index + 1), entry.item.finding, judged.outcome);
+          partialReason ??= this.outcomeLimit(judged);
+        } else {
+          unreached.push(entry);
+        }
+      }
 
-      outcomes = request.findings.map(() => ({ judgeError: { reason: "harness_error", message } }));
-      toolCalls = recorder.started?.toolCalls ?? 0;
+      if (unreached.length === 0) break;
+
+      const stopError = options.stop?.();
+      const timedOut = options.now() >= state.window.stepDeadline;
+
+      if (reachedCount === 0 || run.partialReason === "time_budget" || stopError !== undefined || timedOut) {
+        for (const entry of remaining) {
+          if (outcomes[entry.index] !== undefined) continue;
+
+          const position = remaining.indexOf(entry);
+          const judged = run.items[position] as JudgedItem;
+
+          if (stopError !== undefined) {
+            const slot = this.skipped(state, entry.item.finding, { kind: "stopped", error: stopError }, entry.index);
+
+            outcomes[entry.index] = slot.outcome;
+          } else if (timedOut && run.partialReason !== "time_budget") {
+            const slot = this.skipped(state, entry.item.finding, { kind: "deadline" }, entry.index);
+
+            outcomes[entry.index] = slot.outcome;
+            partialReason ??= slot.limit;
+          } else {
+            outcomes[entry.index] = judged.outcome;
+            this.logOutcome(new FindingLog(log, entry.index + 1), entry.item.finding, judged.outcome);
+            partialReason ??= this.outcomeLimit(judged);
+          }
+        }
+
+        break;
+      }
+
+      log.warn("judge session ended early, a new session goes on", {
+        remaining: unreached.length,
+        error: run.partialReason,
+      });
+
+      remaining = unreached;
     }
 
-    usage.add(recorder.started?.usage.calls ?? []);
+    const finalOutcomes: readonly JudgeOutcome[] = outcomes.map(
+      (outcome) => outcome ?? { judgeError: { reason: "harness_error", message: "the judge session gave no outcome" } },
+    );
 
     const totals = usage.totals;
 
     log.info("judge stage ended", {
-      judged: outcomes.filter((outcome) => "labels" in outcome).length,
-      errors: outcomes.filter((outcome) => "judgeError" in outcome).length,
+      judged: finalOutcomes.filter((outcome) => "labels" in outcome).length,
+      errors: finalOutcomes.filter((outcome) => "judgeError" in outcome).length,
       input_tokens: totals.inputTokens,
       compactions,
       partial: partialReason,
     });
 
     return {
-      outcomes,
+      outcomes: finalOutcomes,
       usage: usageEntry("judge", llm.provider, llm.model, totals),
       toolCalls,
       unknownUsageCalls: totals.unknownCounts,
       partialReason,
     };
+  }
+
+  private outcomeLimit(item: JudgedItem): FlowStepLimitReason | undefined {
+    return "judgeError" in item.outcome
+      ? (this.flowStepLimit(item.outcome.judgeError.reason) ?? this.flowStepLimit(item.partialReason))
+      : undefined;
   }
 
   /** The one session did not start, for the stop probe gave an error or the time was up: no finding is judged. */
@@ -265,22 +340,30 @@ export class JudgePool {
 
       log.warn("judge call failed", { file: finding.file, error: errorMessage(error) });
 
-      return { outcome: { judgeError: { reason: "harness_error", message: errorMessage(error) } }, limit: undefined };
+      return {
+        outcome: { judgeError: { reason: "harness_error", message: errorMessage(error) } },
+        limit: undefined,
+        compactions: 0,
+      };
     }
 
     state.toolCalls += run.toolCalls;
 
-    if (run.completed) return { outcome: { labels: run.labels }, limit: undefined };
+    if (run.completed) return { outcome: { labels: run.labels }, limit: undefined, compactions: run.compactions };
 
     const limit = this.flowStepLimit(run.judgeError.reason) ?? this.flowStepLimit(run.partialReason);
 
-    return { outcome: { judgeError: run.judgeError }, limit };
+    return { outcome: { judgeError: run.judgeError }, limit, compactions: run.compactions };
   }
 
   private failed(state: JudgeStepState, finding: ReviewerFinding, error: unknown, task: PoolTask): JudgeSlot {
     this.findingLog(state, task).warn("judge call failed", { file: finding.file, error: errorMessage(error) });
 
-    return { outcome: { judgeError: { reason: "harness_error", message: errorMessage(error) } }, limit: undefined };
+    return {
+      outcome: { judgeError: { reason: "harness_error", message: errorMessage(error) } },
+      limit: undefined,
+      compactions: 0,
+    };
   }
 
   private skipped(state: JudgeStepState, finding: ReviewerFinding, why: PoolSkip, index: number): JudgeSlot {
@@ -291,7 +374,7 @@ export class JudgePool {
 
       log.warn("finding not judged", { file: finding.file, reason: "model_error", error: errorMessage(why.error) });
 
-      return { outcome: { judgeError: { reason: "model_error", message } }, limit: undefined };
+      return { outcome: { judgeError: { reason: "model_error", message } }, limit: undefined, compactions: 0 };
     }
 
     const reason: FlowStepLimitReason = "time_budget";
@@ -300,7 +383,7 @@ export class JudgePool {
 
     const judgeError: JudgeError = { reason, message: "the judge time budget was used up before this finding" };
 
-    return { outcome: { judgeError }, limit: reason };
+    return { outcome: { judgeError }, limit: reason, compactions: 0 };
   }
 
   private flowStepLimit(reason: string | undefined): FlowStepLimitReason | undefined {

@@ -74,8 +74,14 @@ export class ReviewerStep extends FlowStepBase {
       promptVersion: change.promptVersion,
     };
 
-    const contextWindow = await this.windows.of("reviewer", config.models.reviewer, reviewerClient, log);
-    const judgeWindow = await this.windows.of("judge", config.models.judge, judgeClient, log);
+    const [contextWindow, judgeWindow] = (await this.windows.ofAll(
+      [
+        { role: "reviewer", model: config.models.reviewer, llm: reviewerClient },
+        { role: "judge", model: config.models.judge, llm: judgeClient },
+      ],
+      log,
+    )) as [number, number];
+
     const startChars = this.reviewers.startChars(base);
 
     const fits = new SessionDiffLimits(

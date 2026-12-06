@@ -52,6 +52,9 @@ import type {
 export class ReviewerPool {
   private static readonly STOPPED_EARLY: ReadonlySet<PartialReason> = new Set(["time_budget", "model_error"]);
 
+  private static readonly DETERMINISTIC_ERROR =
+    /\b(401|403|404)\b|unauthorized|authentication|invalid[\s_-]*api[\s_-]*key|permission_error|insufficient_quota|billing|quota|account.*suspended/i;
+
   @Inject(ReviewerHarness)
   private readonly harness!: ReviewerHarness;
 
@@ -205,12 +208,29 @@ export class ReviewerPool {
 
     const open = run.parts.length - 1;
 
-    if (run.partialReason === "model_error" && open >= 0 && this.timeLeft(options, window)) {
+    if (
+      count > 1 &&
+      run.partialReason === "model_error" &&
+      open >= 0 &&
+      !this.isDeterministicError(run.error) &&
+      this.timeLeft(options, window)
+    ) {
       log.warn("reviewer session ended early, a new session goes on", { part: open + 1, error: run.error });
 
-      const again = new RecordingLlm(options.llm, (result) => pages.record(result));
-      const rest = { jobs: jobs.slice(open), count, open: run.parts[open] };
-      const next = await this.goneOn(request, options, window, rest, again, pages);
+      const nextPages = new ReadPages();
+
+      const again = new RecordingLlm(options.llm, (result) => {
+        pages.record(result);
+        nextPages.record(result);
+      });
+
+      const rest: RestOfParts = {
+        jobs: jobs.slice(open),
+        count,
+        priorFindings: run.parts.flatMap((part) => part.findings),
+      };
+
+      const next = await this.goneOn(request, options, window, rest, again, nextPages);
 
       usage.add(again.started?.usage.calls ?? []);
 
@@ -239,7 +259,7 @@ export class ReviewerPool {
           completed: !unanswered,
           findings: part.findings,
           partialReason: part.partialReason,
-          error: part.partialReason === undefined ? undefined : run.error,
+          error: part.partialReason === "model_error" ? run.error : undefined,
           toolCalls: part.toolCalls,
           steps: part.steps,
         },
@@ -258,9 +278,13 @@ export class ReviewerPool {
     return options.stop?.() === undefined && options.now() < window.stepDeadline;
   }
 
+  private isDeterministicError(error: string | undefined): boolean {
+    return error !== undefined && ReviewerPool.DETERMINISTIC_ERROR.test(error);
+  }
+
   /**
-   * A new session from the part that was open when the one before it ended. That part's findings are given as known,
-   * so they are not written again. A session that throws gives nothing.
+   * A new session from the open part. Earlier parts' findings are given as known so they are not written again;
+   * a session that throws gives nothing.
    */
   private async goneOn(
     request: ReviewerStageRequest,
@@ -270,7 +294,7 @@ export class ReviewerPool {
     llm: RecordingLlm,
     pages: ReadPages,
   ): Promise<SessionParts | undefined> {
-    const written = (rest.open?.findings ?? []).map((finding) => ({ title: finding.title, file: finding.file }));
+    const written = rest.priorFindings.map((finding) => ({ title: finding.title, file: finding.file }));
 
     try {
       return await this.harness.reviewParts(
@@ -278,6 +302,7 @@ export class ReviewerPool {
           ...request.base,
           known: [...request.base.known, ...written],
           parts: rest.jobs.map((job) => this.diffPart(job, rest.count)),
+          oneSession: rest.count > 1,
         },
         this.sessionOptions(options, window, llm, options.log, pages),
       );

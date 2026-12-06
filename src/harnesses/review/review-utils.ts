@@ -46,10 +46,11 @@ export function checkCandidate<F extends CandidateLines>(
   return { kind: "keep", finding: last === end ? finding : { ...finding, end_line: last }, clipped: last !== end };
 }
 
-export function reviewerDiffCutAt(patch: string): number | undefined {
-  const max = contextSpec(ReviewerContext).MAX_PATCH_CHARS;
-
-  return cut(patch, max).cut ? max : undefined;
+export function reviewerDiffCutAt(
+  patch: string,
+  limit = contextSpec(ReviewerContext).MAX_PATCH_CHARS,
+): number | undefined {
+  return cut(patch, limit).cut ? limit : undefined;
 }
 
 export function discussedBlock(known: readonly DiscussedFinding[]): ListBlock {

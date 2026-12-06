@@ -2,7 +2,7 @@ import { Service } from "@asenajs/ioc";
 import type { HarnessLogger } from "@kerpetensh/harness-kit";
 import type { ModelConfig } from "../capability/config/types/config.ts";
 import { errorMessage } from "../text/text-utils.ts";
-import type { PromptRole, ProviderLlm } from "./types/harnesses.ts";
+import type { ContextWindowQuery, PromptRole, ProviderLlm } from "./types/harnesses.ts";
 
 /**
  * The size of the context window of a role's model in tokens: `context_window` of the config when it is set, else
@@ -15,29 +15,62 @@ export class ContextWindows {
   private static readonly LOOKUP_MS = 15_000;
 
   public async of(role: PromptRole, model: ModelConfig, llm: ProviderLlm, log: HarnessLogger): Promise<number> {
-    if (model.context_window !== undefined) {
-      log.info("context window", { role, model: model.model, tokens: model.context_window, from: "config" });
+    const [tokens] = await this.ofAll([{ role, model, llm }], log);
 
-      return model.context_window;
-    }
+    return tokens ?? ContextWindows.DEFAULT_TOKENS;
+  }
 
-    const reported = await this.reported(role, model, llm, log);
+  /** Resolves all queried models concurrently, deduplicating identical provider lookups within the batch. */
+  public async ofAll(queries: readonly ContextWindowQuery[], log: HarnessLogger): Promise<readonly number[]> {
+    const pending = new Map<string, Promise<number | undefined>>();
 
-    if (reported !== undefined) {
-      log.info("context window", { role, model: model.model, tokens: reported, from: "provider" });
+    const lookup = (query: ContextWindowQuery): Promise<number | undefined> => {
+      const { role, model, llm } = query;
 
-      return reported;
-    }
+      if (model.context_window !== undefined || llm.contextWindow === undefined) return Promise.resolve(undefined);
 
-    log.info("context window", {
-      role,
-      model: model.model,
-      tokens: ContextWindows.DEFAULT_TOKENS,
-      from: "default",
-      hint: "the provider gave no size; set context_window for the model when its window differs",
-    });
+      const baseUrl = "base_url" in model ? (model.base_url ?? "") : "";
+      const key = `${model.provider}\0${baseUrl}\0${model.model}`;
+      const existing = pending.get(key);
 
-    return ContextWindows.DEFAULT_TOKENS;
+      if (existing !== undefined) return existing;
+
+      const created = this.reported(role, model, llm, log);
+
+      pending.set(key, created);
+
+      return created;
+    };
+
+    return Promise.all(
+      queries.map(async (query) => {
+        const { role, model } = query;
+
+        if (model.context_window !== undefined) {
+          log.info("context window", { role, model: model.model, tokens: model.context_window, from: "config" });
+
+          return model.context_window;
+        }
+
+        const reported = await lookup(query);
+
+        if (reported !== undefined) {
+          log.info("context window", { role, model: model.model, tokens: reported, from: "provider" });
+
+          return reported;
+        }
+
+        log.info("context window", {
+          role,
+          model: model.model,
+          tokens: ContextWindows.DEFAULT_TOKENS,
+          from: "default",
+          hint: "the provider gave no size; set context_window for the model when its window differs",
+        });
+
+        return ContextWindows.DEFAULT_TOKENS;
+      }),
+    );
   }
 
   private async reported(

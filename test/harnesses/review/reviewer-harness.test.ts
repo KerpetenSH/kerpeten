@@ -1138,4 +1138,33 @@ describe("usage summary", () => {
 
     expect(some.unknownCounts).toBe(1);
   });
+
+  test("review sets diffCutAt from part.cut.limit and startChars accounts for tool schemas", async () => {
+    const big = "diff --git a/src/a.ts b/src/a.ts\n+1\n".repeat(20);
+    const mock = mockClient(savedFindings([finding]));
+
+    const run = await review({
+      client: mock.client,
+      request: {
+        ...request,
+        patch: big,
+        part: {
+          number: 1,
+          count: 1,
+          cut: { path: "src/a.ts", limit: 120, lines: { from: 5, to: 20 }, removedLines: false },
+        },
+      },
+      limits: limits(),
+      now: () => 0,
+      log,
+    });
+
+    expect(run.diffCutAt).toBe(120);
+
+    const start = reviewer.startChars({ ...request, parts: [{ patch: request.patch }] });
+
+    expect(start).toBeGreaterThan(
+      prompts.render("reviewer", request.promptVersion, { comment_language: "tr" }).length + 1_000,
+    );
+  });
 });

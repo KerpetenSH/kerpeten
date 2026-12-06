@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { type HarnessLogger, RunScope } from "@kerpetensh/harness-kit";
 import { ReviewerHarness } from "../../../src/harnesses/review/ReviewerHarness.ts";
 import { ReviewerPool } from "../../../src/harnesses/review/ReviewerPool.ts";
@@ -10,11 +10,16 @@ import type {
   ReviewerStageOptions,
 } from "../../../src/harnesses/review/types/review.ts";
 import type { DiffGroup } from "../../../src/layer/change/types/group.ts";
+import { openRun } from "../../app/app-utils.ts";
+import { commit, tempRepo, write } from "../../capability/git/git-utils.ts";
 import { addedSection, textSection } from "../../layer/change/change-utils.ts";
 import { noRun } from "../../test-utils.ts";
+import { cleanDirs, dirs, reviewComponent } from "../../workflow/review/review-utils.ts";
 import { capturingLogger, component, log } from "../harnesses-utils.ts";
 import type { FakeReviewerAnswer } from "../types/harnesses.ts";
 import { FakeReviewerLlm } from "./FakeReviewerLlm.ts";
+
+afterEach(cleanDirs);
 
 const pool = await component(ReviewerPool, [ReviewerHarness, ReviewerPool]);
 
@@ -604,6 +609,103 @@ describe("reviewer flow step: one session for every part", () => {
     ]);
 
     expect(captured.lines.find((line) => line.message === "notebook read")?.fields.part).toBeUndefined();
+  });
+
+  test("goneOn resuming on the final part keeps oneSession framing, logs the part, and sends all prior parts' findings in known", async () => {
+    const asked = { third: 0 };
+    const captured = capturingLogger();
+
+    const llm = new FakeReviewerLlm((context) => {
+      const part = FakeReviewerLlm.partOf(context);
+
+      if (part === 1) return { findings: [finding("src/a.ts", "first part bug")] };
+      if (part === 2) return { findings: [finding("src/c.ts", "second part bug")] };
+
+      return asked.third++ === 0
+        ? { findings: [finding("test/a.test.ts", "before third failure")], error: "overloaded" }
+        : { findings: [finding("test/a.test.ts", "after third failure")], reads: [{ path: "test/a.test.ts" }] };
+    });
+
+    const stage = await review(three, options(llm, { parallel: 1 }, {}, captured.log));
+    const second = llm.contexts[1] ?? "";
+
+    expect(llm.contexts).toHaveLength(2);
+    expect(second).toContain("This session starts at part 3:");
+    expect(second).toContain("Review part 3 of 3 now");
+    expect(second).toContain("- known: src/a.ts: first part bug");
+    expect(second).toContain("- known: src/c.ts: second part bug");
+    expect(second).toContain("- known: test/a.test.ts: before third failure");
+    expect(stage.parts.map((part) => part.status)).toEqual(["reviewed", "reviewed", "reviewed"]);
+
+    expect(captured.lines.filter((line) => line.message === "tool call").map((line) => line.fields.part)).toEqual([
+      "3/3",
+    ]);
+  });
+
+  test("inOneSession does not start a continuation session for a single-part review or deterministic errors", async () => {
+    const single = byPart({ 1: { findings: undefined, error: "overloaded" } });
+
+    await review([group(["src/a.ts"])], options(single, { parallel: 1 }));
+
+    expect(single.contexts).toHaveLength(1);
+
+    for (const error of ["HTTP 401 unauthorized", "insufficient_quota"]) {
+      const deterministic = byPart({ 2: { findings: undefined, error } });
+
+      await review(three, options(deterministic, { parallel: 1 }));
+
+      expect(deterministic.contexts).toHaveLength(1);
+    }
+  });
+
+  test("goneOn gives session 2 fresh ReadPages for compaction checkpoint while keeping cumulative unread coverage", async () => {
+    const repo = tempRepo("kerpeten-pool-");
+
+    dirs.push(repo);
+    write(repo, { "src/a.ts": "export const a = 1;\nexport const b = 2;\n", "src/c.ts": "export const c = 3;\n" });
+    commit(repo, "init");
+
+    const run = await openRun({ repo });
+    const realPool = await reviewComponent(ReviewerPool);
+    const stepTwo = { count: 0 };
+
+    const llm = new FakeReviewerLlm((context) => {
+      const part = FakeReviewerLlm.partOf(context);
+
+      if (part === 1) return { findings: [], reads: [{ path: "src/a.ts", start_line: 1, end_line: 2 }] };
+
+      if (part === 2 && stepTwo.count++ === 0) return { findings: undefined, error: "overloaded" };
+
+      if (part === 2 && stepTwo.count === 2) {
+        return { findings: [], reads: [{ path: "src/c.ts", start_line: 1, end_line: 1 }], inputTokens: 850 };
+      }
+
+      return { findings: [] };
+    });
+
+    const stage = await RunScope.enter(run, () =>
+      realPool.review(
+        { base, groups: [group(["src/a.ts"]), group(["src/c.ts"]), group(["test/a.test.ts"])] },
+        options(llm, { parallel: 1 }, { contextWindow: 1000 }),
+      ),
+    );
+
+    expect(stage.compactions).toBe(1);
+    expect(llm.restarts).toHaveLength(1);
+    expect(llm.restarts[0]?.[2]).toContain("- src/c.ts: lines 1-1");
+    expect(llm.restarts[0]?.[2]).not.toContain("src/a.ts");
+  });
+
+  test("inOneSession attributes run.error only to model_error parts and not to earlier tool_call_budget parts", async () => {
+    const reads = Array.from({ length: 4 }, () => ({ path: "src/a.ts" }));
+    const llm = byPart({ 1: { findings: [], reads }, 2: { findings: undefined, error: "HTTP 401 unauthorized" } });
+    const stage = await review(three, options(llm, { parallel: 1, maxToolCalls: 2 }));
+
+    expect(stage.parts.map((part) => [part.status, part.reason])).toEqual([
+      ["partial", "tool_call_budget"],
+      ["failed", "HTTP 401 unauthorized"],
+      ["not_started", "the reviewer stopped before this part: HTTP 401 unauthorized"],
+    ]);
   });
 
   test("a review of one part in one session labels every line of the session with the part", async () => {
