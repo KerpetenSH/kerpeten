@@ -1,4 +1,4 @@
-import { type CallUsage, UsageTally } from "@kerpetensh/harness-kit";
+import { type CallUsage, flow, fragment, UsageTally } from "@kerpetensh/harness-kit";
 import { PlatformChoiceError } from "../../capability/platform/PlatformChoiceError.ts";
 import { PlatformError } from "../../capability/platform/PlatformError.ts";
 import { parseCommentRef } from "../../capability/platform/platform-utils.ts";
@@ -14,14 +14,69 @@ import type {
   WrittenSummary,
 } from "../../layer/comment/types/comment.ts";
 import { ReviewReport } from "./ReviewReport.ts";
+import { CandidateStep } from "./step/CandidateStep.ts";
+import { ChangeStep } from "./step/ChangeStep.ts";
+import { CommentPlanStep } from "./step/CommentPlanStep.ts";
+import { CommentWriteStep } from "./step/CommentWriteStep.ts";
+import { ConsolidateStep } from "./step/ConsolidateStep.ts";
+import { JudgeStep } from "./step/JudgeStep.ts";
+import { MergeRequestStep } from "./step/MergeRequestStep.ts";
+import { ReviewerStep } from "./step/ReviewerStep.ts";
+import { ReviewScopeStep } from "./step/ReviewScopeStep.ts";
+import { ReviewTargetStep } from "./step/ReviewTargetStep.ts";
+import { ScoreStep } from "./step/ScoreStep.ts";
+import { SkillReportStep } from "./step/SkillReportStep.ts";
+import { SkillStep } from "./step/SkillStep.ts";
+import { WrittenCommentStep } from "./step/WrittenCommentStep.ts";
 import type {
+  CommentPipelineNeeds,
   ConfigSource,
   ReportBasis,
   ReportHead,
   ReviewedChange,
+  ReviewInput,
   ReviewOutcome,
   ReviewResult,
+  ReviewTargetInput,
+  ReviewTargetResult,
 } from "./types/review-workflow.ts";
+
+export function reviewTargetFlow() {
+  return flow<ReviewTargetInput, ReviewTargetResult>()
+    .step(MergeRequestStep)
+    .step(ReviewTargetStep)
+    .finish((state) => ({ target: { mergeRequest: state.mergeRequest, ...state.target } }));
+}
+
+export function commentPipeline() {
+  return fragment<CommentPipelineNeeds, ReviewResult>("comment-pipeline")
+    .step(CommentPlanStep)
+    .when(
+      "publish comments",
+      (state) => !state.dryRun,
+      (branch) => branch.step(CommentWriteStep),
+    );
+}
+
+export function reviewFlow() {
+  return flow<ReviewInput, ReviewResult>()
+    .step(ChangeStep)
+    .whenHas("mergeRequest", (branch) => branch.step(WrittenCommentStep))
+    .step(ReviewScopeStep)
+    .step(SkillStep)
+    .step(ReviewerStep)
+    .step(CandidateStep)
+    .step(ConsolidateStep)
+    .when(
+      "has kept findings",
+      (state) => state.consolidated.candidates.kept.length > 0,
+      (branch) => branch.step(JudgeStep),
+    )
+    .step(ScoreStep)
+    .whenHas(["mergeRequest", "written"], (branch) => branch.use(commentPipeline()))
+    .step(SkillReportStep)
+    .finish((state) => reviewReport(reportBasis(state.change, state.reviewed), state));
+}
 
 export function judgedNothing(findings: readonly JudgedFinding[]): boolean {
   return findings.length > 0 && findings.every((finding) => "judge_error" in finding);

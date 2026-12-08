@@ -1,21 +1,11 @@
-import { type After, Workflow, WorkflowBase } from "@kerpetensh/harness-kit";
-import { MergeRequestStep } from "./step/MergeRequestStep.ts";
-import { ReviewTargetStep } from "./step/ReviewTargetStep.ts";
-import type { ReviewTargetInput, ReviewTargetResult } from "./types/review-workflow.ts";
+import { FlowWorkflowBase, Workflow } from "@kerpetensh/harness-kit";
+import { reviewTargetFlow } from "./review-utils.ts";
 
 /** A wrong input throws `ReviewInputError`. */
 @Workflow({
   name: "review-target",
   description:
     "Reads the merge request of the review when it is of one, and finds the commit of the branch the change goes into and the commit the change left it at.",
-  steps: [MergeRequestStep, ReviewTargetStep],
+  flow: reviewTargetFlow(),
 })
-export class ReviewTargetWorkflow extends WorkflowBase<
-  ReviewTargetInput,
-  After<typeof ReviewTargetStep>,
-  ReviewTargetResult
-> {
-  protected finish(state: After<typeof ReviewTargetStep>): ReviewTargetResult {
-    return { target: { mergeRequest: state.mergeRequest, ...state.target } };
-  }
-}
+export class ReviewTargetWorkflow extends FlowWorkflowBase<ReturnType<typeof reviewTargetFlow>> {}

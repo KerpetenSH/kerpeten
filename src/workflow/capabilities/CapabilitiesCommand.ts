@@ -1,19 +1,15 @@
-import { type After, ExitCode, Workflow, WorkflowBase } from "@kerpetensh/harness-kit";
-import { CapabilityListStep } from "./step/CapabilityListStep.ts";
+import { FlowWorkflowBase, Workflow } from "@kerpetensh/harness-kit";
+import { capabilitiesFlow } from "./capabilities-utils.ts";
 
 @Workflow({
   name: "capabilities",
   description:
     "List the capabilities of this build, the parts that reach git, the file system and other processes, with what each one does and the permission it needs, then the permission groups a review can be given and the permissions each harness lists.",
-  steps: [CapabilityListStep],
+  flow: capabilitiesFlow(),
   command: { name: "capabilities", usage: "", options: {} },
 })
-export class CapabilitiesCommand extends WorkflowBase<object, After<typeof CapabilityListStep>, number> {
+export class CapabilitiesCommand extends FlowWorkflowBase<ReturnType<typeof capabilitiesFlow>> {
   public override commandInput(): object {
     return {};
-  }
-
-  protected finish(): number {
-    return ExitCode.OK;
   }
 }

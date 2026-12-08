@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { Git } from "../../../capability/git/Git.ts";
 import { GitDiff } from "../../../capability/git/GitDiff.ts";
 import { GitError } from "../../../capability/git/GitError.ts";
@@ -18,8 +18,8 @@ import type {
   ReviewedChange,
   ReviewedMergeRequest,
   ReviewScope,
+  ReviewScopeNeeds,
 } from "../types/review-workflow.ts";
-import type { WrittenCommentStep } from "./WrittenCommentStep.ts";
 
 @FlowStep({
   name: "review-scope",
@@ -55,7 +55,7 @@ export class ReviewScopeStep extends FlowStepBase {
     return { kind: "full", fallback: reason, ...(lastReviewedSha === undefined ? {} : { lastReviewedSha }) };
   }
 
-  public async execute(state: After<typeof WrittenCommentStep>) {
+  public async execute(state: ReviewScopeNeeds) {
     const { change, mergeRequest, written, config, log } = state;
     const head = change.headSha;
 

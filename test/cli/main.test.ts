@@ -173,7 +173,7 @@ describe("cli", () => {
       out: "",
       err: [
         "kerpeten: the harness wiring is wrong:",
-        "- workflow review lists JudgeStep, which is not registered in the container",
+        "- workflow review lists JudgeStep, in when has kept findings, which is not registered in the container",
       ].join("\n"),
     });
   });

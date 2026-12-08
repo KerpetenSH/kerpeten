@@ -1,9 +1,9 @@
 import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
+import { FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
 import { CommentableLines } from "../../../layer/comment/CommentableLines.ts";
 import { CommentPlanner } from "../../../layer/comment/CommentPlanner.ts";
 import { configNotice, judgedNothing, reviewedCommits } from "../review-utils.ts";
-import type { ScoreStep } from "./ScoreStep.ts";
+import type { CommentPlanNeeds } from "../types/review-workflow.ts";
 
 @FlowStep({
   name: "comment-plan",
@@ -14,7 +14,7 @@ export class CommentPlanStep extends FlowStepBase {
   @Inject(CommentPlanner)
   private readonly planner!: CommentPlanner;
 
-  public execute(state: After<typeof ScoreStep>) {
+  public execute(state: CommentPlanNeeds) {
     const { written, change, config, review, judged, log } = state;
 
     const stopped = state.plan?.adapter.failure !== undefined;

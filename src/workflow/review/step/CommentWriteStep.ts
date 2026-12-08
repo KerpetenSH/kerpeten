@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../capability/platform/PlatformError.ts";
 import { platformWords } from "../../../capability/platform/platform-utils.ts";
@@ -10,8 +10,7 @@ import type { CommentPlan, LineComment } from "../../../layer/comment/types/comm
 import type { Logger } from "../../../log/Logger.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
 import { configNotice, isOwnComment, judgedNothing, reviewedCommits, summaryComments } from "../review-utils.ts";
-import type { CommentWrite, ReviewedMergeRequest } from "../types/review-workflow.ts";
-import type { CommentPlanStep } from "./CommentPlanStep.ts";
+import type { CommentWrite, CommentWriteNeeds, ReviewedMergeRequest } from "../types/review-workflow.ts";
 
 @FlowStep({
   name: "comment-write",
@@ -71,7 +70,7 @@ export class CommentWriteStep extends FlowStepBase {
       : `the judge could not judge any of the ${count} findings; the output shows them with their judge_error`;
   }
 
-  public async execute(state: After<typeof CommentPlanStep>) {
+  public async execute(state: CommentWriteNeeds) {
     const { commentPlan, mergeRequest, written, change, review, judged, log } = state;
 
     if (state.dryRun || mergeRequest === undefined || written === undefined) return { commentWrite: undefined };

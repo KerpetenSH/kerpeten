@@ -1,9 +1,9 @@
-import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { Git } from "../../../capability/git/Git.ts";
 import { GitError } from "../../../capability/git/GitError.ts";
 import { GitTimeoutError } from "../../../capability/git/GitTimeoutError.ts";
 import { Skills } from "../../../capability/skills/Skills.ts";
-import type { ReviewScopeStep } from "./ReviewScopeStep.ts";
+import type { SkillStepNeeds } from "../types/review-workflow.ts";
 
 @FlowStep({
   name: "skills",
@@ -17,7 +17,7 @@ export class SkillStep extends FlowStepBase {
   @Use(Git)
   private readonly git!: Git;
 
-  public async execute(state: After<typeof ReviewScopeStep>) {
+  public async execute(state: SkillStepNeeds) {
     const { change, config, log } = state;
     const { skills } = this;
     const { paths } = config.skills;

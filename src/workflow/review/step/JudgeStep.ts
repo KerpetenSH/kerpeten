@@ -1,10 +1,10 @@
 import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
+import { FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { JudgePool } from "../../../harnesses/judge/JudgePool.ts";
 import type { ChangeInput, ReviewerStage } from "../../../harnesses/review/types/review.ts";
-import type { ConsolidateStep } from "./ConsolidateStep.ts";
+import type { JudgeStepNeeds } from "../types/review-workflow.ts";
 
 /** With no kept finding `judged` is undefined. */
 @FlowStep({
@@ -19,7 +19,7 @@ export class JudgeStep extends FlowStepBase {
   @Inject(JudgePool)
   private readonly judges!: JudgePool;
 
-  public async execute(state: After<typeof ConsolidateStep>) {
+  public async execute(state: JudgeStepNeeds) {
     const { config, judgeClient, log, consolidated, change, plan, review, judgeWindow } = state;
     const { candidates } = consolidated;
 
