@@ -3,7 +3,7 @@ import type { ConsolidateOutput } from "../../../../src/harnesses/review/types/c
 import { ConsolidateStep } from "../../../../src/workflow/review/step/ConsolidateStep.ts";
 import { runStep } from "../../../app/app-utils.ts";
 import { mockClient } from "../../../test-utils.ts";
-import { cleanDirs, good, repoWithBranch, reviewComponent, reviewerRun, skilled } from "../review-utils.ts";
+import { cleanDirs, good, repoWithBranch, reviewComponent, skilled } from "../review-utils.ts";
 
 afterEach(cleanDirs);
 
@@ -31,8 +31,6 @@ describe("consolidate flow step", () => {
 
     const added = await runStep(await reviewComponent(ConsolidateStep), {
       ...base,
-      review: reviewerRun(kept),
-      judgeWindow: 200_000,
       judgeClient: mock.client,
       candidates: { kept, parts: [1, 1, 2], dropped: {}, clipped: 0 },
     });
@@ -56,8 +54,6 @@ describe("consolidate flow step", () => {
 
     const added = await runStep(await reviewComponent(ConsolidateStep), {
       ...base,
-      review: reviewerRun([good]),
-      judgeWindow: 200_000,
       judgeClient: mock.client,
       candidates: single,
     });

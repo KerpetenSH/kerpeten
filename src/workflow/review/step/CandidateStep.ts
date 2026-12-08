@@ -1,9 +1,9 @@
 import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { CandidateFilter } from "../../../harnesses/review/CandidateFilter.ts";
 import { DuplicateFindings } from "../../../harnesses/review/DuplicateFindings.ts";
 import type { Candidates, DropReason, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
-import type { ReviewerStep } from "./ReviewerStep.ts";
+import type { CandidateStepNeeds } from "../types/review-workflow.ts";
 
 @FlowStep({
   name: "candidates",
@@ -17,7 +17,7 @@ export class CandidateStep extends FlowStepBase {
   @Use(CandidateFilter)
   private readonly filter!: CandidateFilter;
 
-  public async execute(state: After<typeof ReviewerStep>) {
+  public async execute(state: CandidateStepNeeds) {
     const dropped: Partial<Record<DropReason, number>> = {};
     const parts: (readonly ReviewerFinding[])[] = [];
     let clipped = 0;

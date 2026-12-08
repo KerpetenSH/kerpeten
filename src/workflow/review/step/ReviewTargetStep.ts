@@ -1,11 +1,10 @@
-import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { Git } from "../../../capability/git/Git.ts";
 import { HeadCommit } from "../../../capability/git/HeadCommit.ts";
 import { platformWords } from "../../../capability/platform/platform-utils.ts";
 import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
 import { errorMessage } from "../../../text/text-utils.ts";
-import type { ChangeBase, ReviewedMergeRequest } from "../types/review-workflow.ts";
-import type { MergeRequestStep } from "./MergeRequestStep.ts";
+import type { ChangeBase, ReviewedMergeRequest, ReviewTargetStepNeeds } from "../types/review-workflow.ts";
 
 @FlowStep({
   name: "review-target",
@@ -19,7 +18,7 @@ export class ReviewTargetStep extends FlowStepBase {
   @Use(HeadCommit)
   private readonly head!: HeadCommit;
 
-  public async execute(state: After<typeof MergeRequestStep>) {
+  public async execute(state: ReviewTargetStepNeeds) {
     const { mergeRequest } = state;
     const head = this.head.sha;
 

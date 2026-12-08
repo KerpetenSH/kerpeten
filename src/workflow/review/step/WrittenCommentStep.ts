@@ -1,4 +1,4 @@
-import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../capability/platform/PlatformError.ts";
 import { platformWords } from "../../../capability/platform/platform-utils.ts";
@@ -8,8 +8,7 @@ import { readCommentMarker } from "../../../layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../layer/comment/types/comment.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
 import { isOwnComment, mergeRequestReadError } from "../review-utils.ts";
-import type { ReviewedMergeRequest } from "../types/review-workflow.ts";
-import type { ChangeStep } from "./ChangeStep.ts";
+import type { ReviewedMergeRequest, WrittenCommentNeeds } from "../types/review-workflow.ts";
 
 @FlowStep({
   name: "written-comments",
@@ -30,7 +29,7 @@ export class WrittenCommentStep extends FlowStepBase {
     });
   }
 
-  public async execute(state: After<typeof ChangeStep>) {
+  public async execute(state: WrittenCommentNeeds) {
     const { mergeRequest, log } = state;
 
     const written: readonly WrittenComment[] | undefined =

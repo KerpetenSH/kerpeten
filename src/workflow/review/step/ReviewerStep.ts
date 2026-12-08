@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { type After, contextSpec, FlowStep, FlowStepBase, HarnessWiring, Use } from "@kerpetensh/harness-kit";
+import { contextSpec, FlowStep, FlowStepBase, HarnessWiring, Use } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { ContextWindows } from "../../../harnesses/ContextWindows.ts";
@@ -10,7 +10,7 @@ import { RuleFiles } from "../../../harnesses/review/RuleFiles.ts";
 import { ChangeGrouper } from "../../../layer/change/ChangeGrouper.ts";
 import { ChangeGroupLimits } from "../../../layer/change/ChangeGroupLimits.ts";
 import { SessionDiffLimits } from "../../../layer/change/SessionDiffLimits.ts";
-import type { SkillStep } from "./SkillStep.ts";
+import type { ReviewerStepNeeds } from "../types/review-workflow.ts";
 
 /** A `REVIEW.md` longer than the reviewer's input stops the review; it is never cut. */
 @FlowStep({
@@ -34,7 +34,7 @@ export class ReviewerStep extends FlowStepBase {
   @Use(RuleFiles)
   private readonly ruleFiles!: RuleFiles;
 
-  public async execute(state: After<typeof SkillStep>) {
+  public async execute(state: ReviewerStepNeeds) {
     const { config, reviewerClient, judgeClient, log, change, reviewed, plan, skillList } = state;
     const { grant } = this.run;
     const permissions = HarnessWiring.given(ReviewerHarness, grant);

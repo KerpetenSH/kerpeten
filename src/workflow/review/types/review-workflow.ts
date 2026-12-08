@@ -1,4 +1,4 @@
-import type { SkillUse, SkippedSkill, UnlistedSource } from "@kerpetensh/harness-kit";
+import type { SkillCatalog, SkillUse, SkippedSkill, UnlistedSource } from "@kerpetensh/harness-kit";
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
@@ -6,6 +6,7 @@ import type { MergeRequest, PlatformKind } from "../../../capability/platform/ty
 import type { JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
 import type { ConsolidatedCandidates } from "../../../harnesses/review/types/consolidate.ts";
 import type {
+  Candidates,
   DiscussedFinding,
   JudgedFinding,
   LocalReviewResult,
@@ -13,7 +14,7 @@ import type {
 } from "../../../harnesses/review/types/review.ts";
 import type { ProviderLlm } from "../../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
-import type { CommentPlan, PlannedFinding } from "../../../layer/comment/types/comment.ts";
+import type { CommentPlan, PlannedFinding, WrittenComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 
 /** Run components read its `repo`, `pathEnv` and `log` with `@RunValue`. */
@@ -144,12 +145,115 @@ export type ReportHead = Pick<
 export interface ReviewOutcome {
   readonly review: ReviewerStage;
   readonly consolidated: ConsolidatedCandidates;
-  readonly judged: JudgeStepResult | undefined;
+  readonly judged?: JudgeStepResult | undefined;
   readonly findings: readonly JudgedFinding[];
-  readonly commentPlan: CommentPlan | undefined;
-  readonly commentWrite: CommentWrite | undefined;
+  readonly commentPlan?: CommentPlan | undefined;
+  readonly commentWrite?: CommentWrite | undefined;
   readonly skills: SkillReport;
   readonly judgeClient: Pick<ProviderLlm, "provider" | "model">;
+}
+
+export interface ReviewTargetStepNeeds {
+  readonly mergeRequest: ReviewedMergeRequest | undefined;
+  readonly base?: string | undefined;
+}
+
+export interface WrittenCommentNeeds {
+  readonly mergeRequest: ReviewedMergeRequest | undefined;
+  readonly dryRun: boolean;
+  readonly log: Logger;
+}
+
+export interface ReviewScopeNeeds {
+  readonly change: ReviewChange;
+  readonly mergeRequest: ReviewedMergeRequest | undefined;
+  readonly written?: readonly WrittenComment[] | undefined;
+  readonly full?: boolean | undefined;
+  readonly config: KerpetenConfig;
+  readonly log: Logger;
+}
+
+export interface SkillStepNeeds {
+  readonly change: ReviewChange;
+  readonly config: KerpetenConfig;
+  readonly log: Logger;
+}
+
+export interface ReviewerStepNeeds {
+  readonly config: KerpetenConfig;
+  readonly reviewerClient: ProviderLlm;
+  readonly judgeClient: ProviderLlm;
+  readonly log: Logger;
+  readonly change: ReviewChange;
+  readonly reviewed: ReviewedChange;
+  readonly plan?: ChatGptPlan | undefined;
+  readonly skillList: SkillCatalog;
+}
+
+export interface CandidateStepNeeds {
+  readonly review: ReviewerStage;
+  readonly log: Logger;
+}
+
+export interface ConsolidateStepNeeds {
+  readonly change: ReviewChange;
+  readonly candidates: Candidates;
+  readonly config: KerpetenConfig;
+  readonly judgeClient: ProviderLlm;
+  readonly log: Logger;
+  readonly plan?: ChatGptPlan | undefined;
+}
+
+export interface JudgeStepNeeds {
+  readonly config: KerpetenConfig;
+  readonly judgeClient: ProviderLlm;
+  readonly log: Logger;
+  readonly consolidated: ConsolidatedCandidates;
+  readonly change: ReviewChange;
+  readonly plan?: ChatGptPlan | undefined;
+  readonly review: ReviewerStage;
+  readonly judgeWindow: number;
+}
+
+export interface ScoreStepNeeds {
+  readonly consolidated: ConsolidatedCandidates;
+  readonly judged?: JudgeStepResult | undefined;
+  readonly config: KerpetenConfig;
+}
+
+export interface CommentPlanNeeds {
+  readonly written?: readonly WrittenComment[] | undefined;
+  readonly change: ReviewChange;
+  readonly reviewed: ReviewedChange;
+  readonly config: KerpetenConfig;
+  readonly configSource: ConfigSource;
+  readonly review: ReviewerStage;
+  readonly judged?: JudgeStepResult | undefined;
+  readonly findings: readonly JudgedFinding[];
+  readonly dryRun: boolean;
+  readonly plan?: ChatGptPlan | undefined;
+  readonly log: Logger;
+}
+
+export interface CommentWriteNeeds {
+  readonly commentPlan?: CommentPlan | undefined;
+  readonly mergeRequest: ReviewedMergeRequest | undefined;
+  readonly written?: readonly WrittenComment[] | undefined;
+  readonly change: ReviewChange;
+  readonly reviewed: ReviewedChange;
+  readonly review: ReviewerStage;
+  readonly judged?: JudgeStepResult | undefined;
+  readonly findings: readonly JudgedFinding[];
+  readonly dryRun: boolean;
+  readonly config: KerpetenConfig;
+  readonly configSource: ConfigSource;
+  readonly plan?: ChatGptPlan | undefined;
+  readonly log: Logger;
+}
+
+export interface CommentPipelineNeeds extends CommentPlanNeeds {
+  readonly mergeRequest: ReviewedMergeRequest;
+  readonly written: readonly WrittenComment[];
 }
 
 /**

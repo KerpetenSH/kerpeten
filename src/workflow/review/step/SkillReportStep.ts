@@ -1,7 +1,6 @@
-import { type After, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
 import { Skills } from "../../../capability/skills/Skills.ts";
 import type { SkillReport } from "../types/review-workflow.ts";
-import type { CommentWriteStep } from "./CommentWriteStep.ts";
 
 @FlowStep({
   name: "skill-report",
@@ -12,7 +11,7 @@ export class SkillReportStep extends FlowStepBase {
   @Use(Skills)
   private readonly opened!: Skills;
 
-  public execute(_state: After<typeof CommentWriteStep>) {
+  public execute(_state: object) {
     const skills: SkillReport = {
       uses: this.opened.uses(),
       skipped: this.opened.skipped,

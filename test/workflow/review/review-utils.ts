@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import type { Class } from "@asenajs/ioc";
-import { type After, WorkflowEnd } from "@kerpetensh/harness-kit";
+import { WorkflowEnd } from "@kerpetensh/harness-kit";
 import { startKerpeten } from "../../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
@@ -8,15 +8,12 @@ import type { KerpetenConfig } from "../../../src/capability/config/types/config
 import type { JudgeOutput } from "../../../src/harnesses/judge/types/judge.ts";
 import type { ReviewerFinding, ReviewerRequest, ReviewerStage } from "../../../src/harnesses/review/types/review.ts";
 import { ChangeStep } from "../../../src/workflow/review/step/ChangeStep.ts";
-import type { ConsolidateStep } from "../../../src/workflow/review/step/ConsolidateStep.ts";
-import type { ReviewScopeStep } from "../../../src/workflow/review/step/ReviewScopeStep.ts";
-import type { SkillStep } from "../../../src/workflow/review/step/SkillStep.ts";
-import type { WrittenCommentStep } from "../../../src/workflow/review/step/WrittenCommentStep.ts";
 import type { ReviewChange, ReviewedChange, ReviewInput } from "../../../src/workflow/review/types/review-workflow.ts";
 import { runStep } from "../../app/app-utils.ts";
 import { commit, sh, tempRepo, write } from "../../capability/git/git-utils.ts";
 import { log } from "../../harnesses/harnesses-utils.ts";
 import { mockClient } from "../../test-utils.ts";
+import type { ChangedState, ConsolidatedState, ScopedState, SkilledState } from "./types/state.ts";
 
 export const dirs: string[] = [];
 
@@ -87,7 +84,7 @@ export function repoWithBranch(): { repo: string; base: string; head: string } {
   return { repo, base, head };
 }
 
-export async function changed(repo: string): Promise<After<typeof WrittenCommentStep>> {
+export async function changed(repo: string): Promise<ChangedState> {
   const state: ReviewInput = { repo, ...branchReview(repo), pathEnv: process.env.PATH ?? "", ...runValues() };
   const added = await runStep(await reviewComponent(ChangeStep), state);
 
@@ -108,7 +105,7 @@ export function wholeChange(change: ReviewChange): ReviewedChange {
   };
 }
 
-export async function scoped(repo: string): Promise<After<typeof ReviewScopeStep>> {
+export async function scoped(repo: string): Promise<ScopedState> {
   const state = await changed(repo);
 
   return { ...state, reviewed: wholeChange(state.change) };
@@ -164,14 +161,11 @@ export const labels: JudgeOutput = {
   evidence: [{ location: "src/a.ts:2" }],
 };
 
-export async function skilled(repo: string): Promise<After<typeof SkillStep>> {
+export async function skilled(repo: string): Promise<SkilledState> {
   return { ...(await scoped(repo)), skillList: { text: "", listed: [], leftOut: 0 } };
 }
 
-export async function candidates(
-  repo: string,
-  kept: readonly ReviewerFinding[],
-): Promise<After<typeof ConsolidateStep>> {
+export async function candidates(repo: string, kept: readonly ReviewerFinding[]): Promise<ConsolidatedState> {
   const listed = { kept, parts: kept.map(() => 1), dropped: {}, clipped: 0 };
 
   return {

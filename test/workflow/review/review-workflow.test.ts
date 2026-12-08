@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { flowStepSpec, PermissionGroupSet, Run, workflowSpec } from "@kerpetensh/harness-kit";
+import { FlowTree, flowStepSpec, PermissionGroupSet, Run, workflowSpec } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
@@ -845,11 +845,14 @@ describe("local review", () => {
 
   test("the spec gives the workflow's name, description and flow steps in run order, each with its name and description", () => {
     const spec = workflowSpec(ReviewWorkflow);
+    const tree = new FlowTree(ReviewWorkflow);
+    const places = tree.places();
+    const printed = tree.print();
 
     expect(spec.name).toBe("review");
     expect(spec.description).toStartWith("Reviews the change between the base branch and HEAD");
 
-    expect(spec.steps.map((step) => flowStepSpec(step).name)).toEqual([
+    expect(places.map(({ part }) => flowStepSpec(part).name)).toEqual([
       "change",
       "written-comments",
       "review-scope",
@@ -864,7 +867,13 @@ describe("local review", () => {
       "skill-report",
     ]);
 
-    expect(spec.steps.every((step) => flowStepSpec(step).description.endsWith("."))).toBe(true);
+    expect(places.every(({ part }) => flowStepSpec(part).description.endsWith("."))).toBe(true);
+    expect(printed).toContain("when has mergeRequest");
+    expect(printed).toContain("when has kept findings");
+    expect(printed).toContain("when has mergeRequest & written");
+    expect(printed).toContain("use comment-pipeline");
+    expect(printed).toContain("when publish comments");
+    expect(tree.mermaid()).toContain("flowchart TD");
   });
 
   test("the deadlines leave the final call a reserve", () => {

@@ -1,11 +1,11 @@
 import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
+import { FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
 import type { JudgeOutcome } from "../../../harnesses/judge/types/judge.ts";
 import type { JudgedFinding, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
 import { Scorer } from "../../../layer/scoring/Scorer.ts";
 import { countedVerdict } from "../../../layer/scoring/scoring-utils.ts";
 import type { CountedVerdict, FactSentences, JudgeFacts, ScoringConfig } from "../../../layer/scoring/types/scoring.ts";
-import type { JudgeStep } from "./JudgeStep.ts";
+import type { ScoreStepNeeds } from "../types/review-workflow.ts";
 
 @FlowStep({
   name: "score",
@@ -16,7 +16,7 @@ export class ScoreStep extends FlowStepBase {
   @Inject(Scorer)
   private readonly scorer!: Scorer;
 
-  public execute(state: After<typeof JudgeStep>) {
+  public execute(state: ScoreStepNeeds) {
     const { consolidated, judged, config } = state;
 
     const findings = consolidated.candidates.kept.map((finding, index) =>
