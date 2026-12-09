@@ -1,6 +1,5 @@
 import { Inject, Service } from "@asenajs/ioc";
 import {
-  contextSpec,
   type HarnessLogger,
   HarnessPool,
   type PartialReason,
@@ -73,7 +72,7 @@ export class ReviewerPool {
 
     const { limits, llm, log } = options;
     const window = deadlines(limits.start, limits.durationMinutes);
-    const patchLimit = request.patchLimit ?? contextSpec(ReviewerContext).MAX_PATCH_CHARS;
+    const patchLimit = request.patchLimit ?? ReviewerContext.SPEC.MAX_PATCH_CHARS;
     const jobs = request.groups.map((group, index) => this.job(group, index, patchLimit));
     const sessions = limits.parallel === 1 ? 1 : jobs.length;
 

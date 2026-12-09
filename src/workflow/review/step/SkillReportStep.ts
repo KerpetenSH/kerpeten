@@ -1,13 +1,10 @@
-import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { Service } from "@asenajs/ioc";
+import { Use } from "@kerpetensh/harness-kit";
 import { Skills } from "../../../capability/skills/Skills.ts";
 import type { SkillReport } from "../types/review-workflow.ts";
 
-@FlowStep({
-  name: "skill-report",
-  description:
-    "Reads what became of each skill of the run for the result, after the reviewer and the judge ended: whether it was read, why it was closed, which skills were left out and which source could not list.",
-})
-export class SkillReportStep extends FlowStepBase {
+@Service()
+export class SkillReportStep {
   @Use(Skills)
   private readonly opened!: Skills;
 

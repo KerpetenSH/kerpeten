@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { RunScope, WorkflowEnd } from "@kerpetensh/harness-kit";
+import { RunScope, StepContext, WorkflowEnd } from "@kerpetensh/harness-kit";
 import { RepoJail } from "../../../../src/capability/repo/RepoJail.ts";
 import { ChangeStep } from "../../../../src/workflow/review/step/ChangeStep.ts";
 import { openRun, runStep } from "../../../app/app-utils.ts";
@@ -79,7 +79,7 @@ describe("change flow step", () => {
     const changeStep = await step();
 
     await run.prepare(changeStep);
-    await RunScope.enter(run, () => changeStep.execute(input));
+    await RunScope.enter(run, () => changeStep.execute(input, new StepContext("ChangeStep", run)));
 
     expect(built).not.toHaveBeenCalled();
     expect((await run.ready(RepoJail)).files).toEqual(["README.md", "src/a.ts"]);

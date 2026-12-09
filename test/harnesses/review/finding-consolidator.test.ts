@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { contextSpec } from "@kerpetensh/harness-kit";
 import { ConsolidateContext } from "../../../src/harnesses/review/ConsolidateContext.ts";
 import { FindingConsolidator } from "../../../src/harnesses/review/FindingConsolidator.ts";
 import type { ConsolidateOutput } from "../../../src/harnesses/review/types/consolidate.ts";
@@ -9,7 +8,7 @@ import { capturingLogger, component } from "../harnesses-utils.ts";
 
 const consolidator = await component(FindingConsolidator, [FindingConsolidator]);
 
-const spec = contextSpec(ConsolidateContext);
+const spec = ConsolidateContext.SPEC;
 
 const first: ReviewerFinding = {
   file: "src/a.ts",

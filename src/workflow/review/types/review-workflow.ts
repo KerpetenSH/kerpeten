@@ -17,7 +17,7 @@ import type { SkippedFile } from "../../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding, WrittenComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 
-/** Run components read its `repo`, `pathEnv` and `log` with `@RunValue`. */
+/** Run components read its `repo`, `pathEnv` and `log` with `@Use(RunKeys.*)`. */
 export interface ReviewInput {
   readonly repo: string;
   readonly dryRun: boolean;

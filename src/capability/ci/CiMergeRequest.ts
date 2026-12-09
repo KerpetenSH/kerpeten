@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
+import { Capability } from "@kerpetensh/harness-kit";
 import { Names } from "../../app/Names.ts";
 import type { Env, Instances } from "../../app/types/app.ts";
 import { readJson } from "../../files/files-utils.ts";
@@ -13,7 +13,7 @@ import type { CiMergeRequestResult } from "./types/ci.ts";
   description:
     "Reads the number of the pull request or merge request a CI pipeline runs for: from the event file of a GitHub Actions job for a pull request, or from CI_MERGE_REQUEST_IID of a GitLab merge request pipeline.",
 })
-export class CiMergeRequest extends CapabilityBase {
+export class CiMergeRequest {
   public static readonly EVENT_NAME_VARIABLE = "GITHUB_EVENT_NAME";
 
   public static readonly EVENT_PATH_VARIABLE = "GITHUB_EVENT_PATH";

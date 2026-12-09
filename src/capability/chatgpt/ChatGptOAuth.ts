@@ -1,6 +1,6 @@
 import type { webcrypto } from "node:crypto";
 import { Inject } from "@asenajs/ioc";
-import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
+import { Capability } from "@kerpetensh/harness-kit";
 import { Names } from "../../app/Names.ts";
 import type { Instances } from "../../app/types/app.ts";
 import { ChatGptAuthError } from "./ChatGptAuthError.ts";
@@ -31,7 +31,7 @@ import type {
   description:
     "Talks to the ChatGPT sign-in server at auth.openai.com: exchanges the authorization code, refreshes and revokes the tokens, and checks the ID token against the server's published keys.",
 })
-export class ChatGptOAuth extends CapabilityBase {
+export class ChatGptOAuth {
   public static readonly PRODUCTION: ChatGptEndpoints = {
     authorizeUrl: "https://auth.openai.com/api/accounts/authorize",
     tokenUrl: "https://auth.openai.com/api/accounts/oauth/token",

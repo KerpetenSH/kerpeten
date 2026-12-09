@@ -1,4 +1,5 @@
-import { RunService, Use } from "@kerpetensh/harness-kit";
+import { Scope, Service } from "@asenajs/ioc";
+import { Use } from "@kerpetensh/harness-kit";
 import { Git } from "../../capability/git/Git.ts";
 import { HeadCommit } from "../../capability/git/HeadCommit.ts";
 import type { TreeEntry } from "../../capability/git/types/git.ts";
@@ -10,7 +11,7 @@ import type { RuleFile, RuleFileSet, RuleFileText, SkippedRuleFile } from "./typ
 /**
  * Reads `AGENTS.md` and `CLAUDE.md` at HEAD. `REVIEW.md` is read from the commit the change goes into, never from HEAD.
  */
-@RunService("kerpeten:rule-files")
+@Service({ name: "kerpeten:rule-files", scope: Scope.PROTOTYPE })
 export class RuleFiles {
   public static readonly NAMES: readonly string[] = ["AGENTS.md", "CLAUDE.md"];
 

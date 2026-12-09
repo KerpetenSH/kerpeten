@@ -1,6 +1,7 @@
-import { Capability, type ProcessSettings, RunValue } from "@kerpetensh/harness-kit";
+import { Capability, type ProcessSettings, Use } from "@kerpetensh/harness-kit";
 import { GitLabPlatform } from "../../../src/capability/platform/GitLabPlatform.ts";
 import type { PlatformReadLimits } from "../../../src/capability/platform/types/platform.ts";
+import { TestRunKeys } from "../../app/TestRunKeys.ts";
 
 @Capability({
   name: "gitlab-platform",
@@ -8,10 +9,10 @@ import type { PlatformReadLimits } from "../../../src/capability/platform/types/
   scope: "run",
 })
 export class TestGitLabPlatform extends GitLabPlatform {
-  @RunValue("glabCommand")
+  @Use(TestRunKeys.GLAB_COMMAND)
   private readonly glabCommand!: string;
 
-  @RunValue("glabLimits")
+  @Use(TestRunKeys.GLAB_LIMITS)
   private readonly glabLimits!: PlatformReadLimits;
 
   protected override readLimits(): PlatformReadLimits {

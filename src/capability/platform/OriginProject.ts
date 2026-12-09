@@ -1,9 +1,10 @@
-import { RunService, Use } from "@kerpetensh/harness-kit";
+import { Scope, Service } from "@asenajs/ioc";
+import { Use } from "@kerpetensh/harness-kit";
 import { Git } from "../git/Git.ts";
 import { PlatformError } from "./PlatformError.ts";
 import { RemoteProject } from "./RemoteProject.ts";
 
-@RunService("kerpeten:origin-project")
+@Service({ name: "kerpeten:origin-project", scope: Scope.PROTOTYPE })
 export class OriginProject {
   @Use(Git)
   private readonly git!: Git;

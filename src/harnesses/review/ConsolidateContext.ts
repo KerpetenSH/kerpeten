@@ -1,17 +1,29 @@
-import { Context, ContextBase } from "@kerpetensh/harness-kit";
+import { DataFence } from "@kerpetensh/harness-kit";
 import { cut, shortLine } from "../../text/text-utils.ts";
 import type { ConsolidateContextInput, ConsolidateContextSpec } from "./types/consolidate.ts";
 import type { ReviewerFinding } from "./types/review.ts";
 
 /** Formats candidate findings in nonce-marked data blocks before consolidation. */
-@Context({
-  MAX_TEXT_CHARS: 4_000,
-  MAX_EVIDENCE_ITEMS: 20,
-  MAX_LINE_CHARS: 500,
-})
-export class ConsolidateContext extends ContextBase<ConsolidateContextSpec, ConsolidateContextInput> {
-  protected sections(input: ConsolidateContextInput, notes: string[]): readonly string[] {
-    const { spec } = this;
+export class ConsolidateContext {
+  public static readonly SPEC: ConsolidateContextSpec = {
+    MAX_TEXT_CHARS: 4_000,
+    MAX_EVIDENCE_ITEMS: 20,
+    MAX_LINE_CHARS: 500,
+  };
+
+  public readonly text: string;
+  public readonly notes: readonly string[];
+
+  public constructor(input: ConsolidateContextInput, nonce: string) {
+    const notes: string[] = [];
+    const fence = new DataFence(nonce);
+
+    this.text = fence.render(this.sections(input, fence, notes));
+    this.notes = notes;
+  }
+
+  private sections(input: ConsolidateContextInput, fence: DataFence, notes: string[]): readonly string[] {
+    const spec = ConsolidateContext.SPEC;
     const title = cut(input.title, spec.MAX_TEXT_CHARS);
     const description = cut(input.description, spec.MAX_TEXT_CHARS);
 
@@ -21,20 +33,20 @@ export class ConsolidateContext extends ContextBase<ConsolidateContextSpec, Cons
 
     return [
       "Merge request title:",
-      this.dataBlock("title", title.text),
+      fence.block("title", title.text),
       "",
       "Merge request description:",
-      this.dataBlock("description", description.text),
+      fence.block("description", description.text),
       "",
       "Candidate findings (numbered 1 to N):",
-      this.dataBlock("findings", entries.join("\n\n")),
+      fence.block("findings", entries.join("\n\n")),
       "",
       "Group only findings that describe the exact same defect with the same root cause and fix.",
     ];
   }
 
   private entry(number: number, finding: ReviewerFinding, notes: string[]): string {
-    const { spec } = this;
+    const spec = ConsolidateContext.SPEC;
     const title = cut(finding.title, spec.MAX_TEXT_CHARS);
     const body = cut(finding.body, spec.MAX_TEXT_CHARS);
     const fix = cut(finding.fix, spec.MAX_TEXT_CHARS);

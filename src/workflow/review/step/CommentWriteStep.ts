@@ -1,5 +1,5 @@
-import { Inject } from "@asenajs/ioc";
-import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { Use } from "@kerpetensh/harness-kit";
 import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../capability/platform/PlatformError.ts";
 import { platformWords } from "../../../capability/platform/platform-utils.ts";
@@ -12,12 +12,8 @@ import { terminalLine } from "../../../text/text-utils.ts";
 import { configNotice, isOwnComment, judgedNothing, reviewedCommits, summaryComments } from "../review-utils.ts";
 import type { CommentWrite, CommentWriteNeeds, ReviewedMergeRequest } from "../types/review-workflow.ts";
 
-@FlowStep({
-  name: "comment-write",
-  description:
-    "Writes the planned comments to the merge request, after it read the merge request once more and found it at the reviewed commit: the line comments in one write, then the one summary comment, made or updated; a line comment the platform refuses goes to the summary and one that fails leaves its finding stored; with --dry-run, or without a plan, it writes nothing.",
-})
-export class CommentWriteStep extends FlowStepBase {
+@Service()
+export class CommentWriteStep {
   @Inject(CommentPlanner)
   private readonly planner!: CommentPlanner;
 

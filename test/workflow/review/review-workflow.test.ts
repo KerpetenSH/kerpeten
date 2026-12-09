@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FlowTree, flowStepSpec, PermissionGroupSet, Run, workflowSpec } from "@kerpetensh/harness-kit";
+import { FlowTree, PermissionGroupSet, Run, workflowSpec } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
@@ -843,7 +843,7 @@ describe("local review", () => {
     expect(judge.events).toEqual([]);
   });
 
-  test("the spec gives the workflow's name, description and flow steps in run order, each with its name and description", () => {
+  test("the spec gives the workflow's name, description and flow steps in run order", () => {
     const spec = workflowSpec(ReviewWorkflow);
     const tree = new FlowTree(ReviewWorkflow);
     const places = tree.places();
@@ -852,22 +852,21 @@ describe("local review", () => {
     expect(spec.name).toBe("review");
     expect(spec.description).toStartWith("Reviews the change between the base branch and HEAD");
 
-    expect(places.map(({ part }) => flowStepSpec(part).name)).toEqual([
-      "change",
-      "written-comments",
-      "review-scope",
-      "skills",
-      "reviewer",
-      "candidates",
-      "consolidate",
-      "judge",
-      "score",
-      "comment-plan",
-      "comment-write",
-      "skill-report",
+    expect(places.map(({ part }) => part.name)).toEqual([
+      "ChangeStep",
+      "WrittenCommentStep",
+      "ReviewScopeStep",
+      "SkillStep",
+      "ReviewerStep",
+      "CandidateStep",
+      "ConsolidateStep",
+      "JudgeStep",
+      "ScoreStep",
+      "CommentPlanStep",
+      "CommentWriteStep",
+      "SkillReportStep",
     ]);
 
-    expect(places.every(({ part }) => flowStepSpec(part).description.endsWith("."))).toBe(true);
     expect(printed).toContain("when has mergeRequest");
     expect(printed).toContain("when has kept findings");
     expect(printed).toContain("when has mergeRequest & written");

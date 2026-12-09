@@ -38,7 +38,7 @@ describe("the auth command workflow", () => {
     });
 
     expect(flows).toHaveBeenCalledTimes(1);
-    expect(flows).toHaveBeenCalledWith([]);
+    expect(flows).toHaveBeenCalledWith();
     expect(builds).not.toHaveBeenCalled();
   });
 });

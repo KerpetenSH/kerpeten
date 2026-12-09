@@ -1,6 +1,7 @@
-import { Capability, type ProcessSettings, RunValue } from "@kerpetensh/harness-kit";
+import { Capability, type ProcessSettings, Use } from "@kerpetensh/harness-kit";
 import { GitHubPlatform } from "../../../src/capability/platform/GitHubPlatform.ts";
 import type { PlatformReadLimits } from "../../../src/capability/platform/types/platform.ts";
+import { TestRunKeys } from "../../app/TestRunKeys.ts";
 
 @Capability({
   name: "github-platform",
@@ -8,10 +9,10 @@ import type { PlatformReadLimits } from "../../../src/capability/platform/types/
   scope: "run",
 })
 export class TestGitHubPlatform extends GitHubPlatform {
-  @RunValue("ghCommand")
+  @Use(TestRunKeys.GH_COMMAND)
   private readonly ghCommand!: string;
 
-  @RunValue("ghLimits")
+  @Use(TestRunKeys.GH_LIMITS)
   private readonly ghLimits!: PlatformReadLimits;
 
   protected override readLimits(): PlatformReadLimits {

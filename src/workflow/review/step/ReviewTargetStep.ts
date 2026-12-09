@@ -1,4 +1,5 @@
-import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { Service } from "@asenajs/ioc";
+import { Use } from "@kerpetensh/harness-kit";
 import { Git } from "../../../capability/git/Git.ts";
 import { HeadCommit } from "../../../capability/git/HeadCommit.ts";
 import { platformWords } from "../../../capability/platform/platform-utils.ts";
@@ -6,12 +7,8 @@ import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts"
 import { errorMessage } from "../../../text/text-utils.ts";
 import type { ChangeBase, ReviewedMergeRequest, ReviewTargetStepNeeds } from "../types/review-workflow.ts";
 
-@FlowStep({
-  name: "review-target",
-  description:
-    "Finds the commit of the branch the change goes into, the base commit of the merge request or the commit of --base or origin/HEAD, and the merge base of that commit and HEAD; for a merge request it first requires HEAD to be its last commit.",
-})
-export class ReviewTargetStep extends FlowStepBase {
+@Service()
+export class ReviewTargetStep {
   @Use(Git)
   private readonly git!: Git;
 

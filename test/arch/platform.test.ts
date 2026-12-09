@@ -21,7 +21,7 @@ const PLATFORM = "src/capability/platform/";
 const IMPORT =
   /\b(?:import|export)\b[^;]*from\s*["'][^"']*capability\/platform\/[^"']*["']|\bimport\s*\(\s*["'][^"']*capability\/platform\//;
 
-const READERS = ["src/app/KerpetenApp.ts", "src/workflow/review/", "src/workflow/review-command/"];
+const READERS = ["src/app/RunKeys.ts", "src/workflow/review/", "src/workflow/review-command/"];
 
 const PLATFORMS = [
   { capability: GitHubPlatform, file: "GitHubPlatform.ts", reads: ["account", "comments", "mergeRequest"] },
@@ -59,7 +59,7 @@ test("only the review workflows and the composition root import the platform cap
     .filter((path) => IMPORT.test(readFileSync(join(root, path), "utf8")))
     .sort();
 
-  expect(importing).toContain("src/app/KerpetenApp.ts");
+  expect(importing).toContain("src/app/RunKeys.ts");
   expect(importing).toContain("src/workflow/review/step/MergeRequestStep.ts");
   expect(importing).toContain("src/workflow/review/step/WrittenCommentStep.ts");
   expect(importing).toContain("src/workflow/review/step/CommentWriteStep.ts");

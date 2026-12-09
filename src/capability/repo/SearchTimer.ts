@@ -1,4 +1,4 @@
-import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
+import { Capability } from "@kerpetensh/harness-kit";
 import { Permission } from "../Permission.ts";
 import { RepoLimits } from "./RepoLimits.ts";
 
@@ -7,7 +7,7 @@ import { RepoLimits } from "./RepoLimits.ts";
   description: "Gives a search through the repository its time limit and the clock that measures it.",
   permission: Permission.REPO_READ,
 })
-export class SearchTimer extends CapabilityBase {
+export class SearchTimer {
   public get timeoutMs(): number {
     return RepoLimits.SEARCH_TIMEOUT_MS;
   }

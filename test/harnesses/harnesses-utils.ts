@@ -1,5 +1,4 @@
 import { type Class, IocApplication } from "@asenajs/ioc";
-import { contextSpec } from "@kerpetensh/harness-kit";
 import { JudgeContext } from "../../src/harnesses/judge/JudgeContext.ts";
 import { patchChangesFile } from "../../src/harnesses/judge/judge-utils.ts";
 import type { JudgeRequest } from "../../src/harnesses/judge/types/judge.ts";
@@ -50,7 +49,7 @@ export function reviewerInput(change: ChangeInput, nonce: string): SessionInputT
 export function judgeInput(request: JudgeRequest, nonce: string): SessionInputText {
   const { change, finding } = request;
   const split = { parts: change.part?.count ?? 1, oneSession: false };
-  const limit = change.part?.cut?.limit ?? contextSpec(ReviewerContext).MAX_PATCH_CHARS;
+  const limit = change.part?.cut?.limit ?? ReviewerContext.SPEC.MAX_PATCH_CHARS;
 
   const messages = [
     new JudgeContext({ kind: "change", change, split }, nonce),

@@ -1,5 +1,5 @@
-import { Inject } from "@asenajs/ioc";
-import { ExitCode, FlowStep, FlowStepBase, type KitInstances, KitNames } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { ExitCode, type KitInstances, KitNames, type StepContext } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { ChatGptAuthFile } from "../../../capability/chatgpt/ChatGptAuthFile.ts";
@@ -11,11 +11,8 @@ import { terminalLine } from "../../../text/text-utils.ts";
 import { planFailureMessage } from "../../workflow-utils.ts";
 import type { AuthInput } from "../types/auth.ts";
 
-@FlowStep({
-  name: "auth",
-  description: "Signs in to ChatGPT, signs out on this machine or shows the sign-in, as the action of the input says.",
-})
-export class AuthStep extends FlowStepBase {
+@Service()
+export class AuthStep {
   @Inject(KitNames.IO)
   private readonly io!: KitInstances[KitNames.IO];
 
@@ -34,26 +31,26 @@ export class AuthStep extends FlowStepBase {
   @Inject(ChatGptPlan)
   private readonly plan!: ChatGptPlan;
 
-  public async execute(state: AuthInput) {
-    return { code: await this.act(state) };
+  public async execute(state: AuthInput, context: StepContext) {
+    return { code: await this.act(state, context) };
   }
 
-  private async act(state: AuthInput): Promise<number> {
+  private async act(state: AuthInput, context: StepContext): Promise<number> {
     let path: string;
 
     try {
       path = this.file.path;
     } catch (error) {
-      return this.command.fail(ExitCode.USAGE, planFailureMessage(error));
+      return context.command.fail(ExitCode.USAGE, planFailureMessage(error));
     }
 
     try {
       if (state.action === "login") return await this.login(path);
-      if (state.action === "logout") return await this.logout(path);
+      if (state.action === "logout") return await this.logout(path, context);
 
       return await this.status(path, state.models);
     } catch (error) {
-      return this.command.fail(ExitCode.FAILED, terminalLine(planFailureMessage(error)));
+      return context.command.fail(ExitCode.FAILED, terminalLine(planFailureMessage(error)));
     }
   }
 
@@ -76,7 +73,7 @@ export class AuthStep extends FlowStepBase {
     return ExitCode.OK;
   }
 
-  private async logout(path: string): Promise<number> {
+  private async logout(path: string, context: StepContext): Promise<number> {
     const { io } = this;
     const record = this.file.read();
 
@@ -87,7 +84,7 @@ export class AuthStep extends FlowStepBase {
     }
 
     if (!(await this.oauth.revoke(record.client_id, record.tokens.refresh_token))) {
-      return this.command.fail(
+      return context.command.fail(
         ExitCode.FAILED,
         `the ChatGPT server did not confirm the sign-out, so the sign-in is kept on this machine; run \`kerpeten auth logout\` again, or disconnect Kerpeten in ChatGPT settings (${ChatGptPlan.USAGE_SETTINGS_URL}) and remove ${path}`,
       );

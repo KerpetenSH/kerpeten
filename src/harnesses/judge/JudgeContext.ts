@@ -1,4 +1,4 @@
-import { Context, ContextBase, contextSpec } from "@kerpetensh/harness-kit";
+import { DataFence } from "@kerpetensh/harness-kit";
 import { cut, shortLine } from "../../text/text-utils.ts";
 import { ChangeSections } from "../review/ChangeSections.ts";
 import { ReviewerContext } from "../review/ReviewerContext.ts";
@@ -9,20 +9,28 @@ import type { JudgeContextSpec, JudgeFindingMessage, JudgeMessage } from "./type
  * One message of a judge session: the change, the diff of the finding's part, or the finding. A session sees one
  * finding at a time, so the messages of a finding are the same with or without a session of its own.
  */
-@Context({
-  MAX_TEXT_CHARS: 20_000,
-  MAX_EVIDENCE_ITEMS: 50,
-  MAX_LINE_CHARS: 500,
-})
-export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeMessage> {
-  protected sections(message: JudgeMessage, notes: string[]): readonly string[] {
-    if (message.kind === "finding") return this.findingSections(message, notes);
+export class JudgeContext {
+  public static readonly SPEC: JudgeContextSpec = {
+    MAX_TEXT_CHARS: 20_000,
+    MAX_EVIDENCE_ITEMS: 50,
+    MAX_LINE_CHARS: 500,
+  };
 
-    const blocks = new ChangeSections(
-      contextSpec(ReviewerContext),
-      (name, body) => this.dataBlock(name, body),
-      "judge",
-    );
+  public readonly text: string;
+  public readonly notes: readonly string[];
+
+  public constructor(message: JudgeMessage, nonce: string) {
+    const notes: string[] = [];
+    const fence = new DataFence(nonce);
+
+    this.text = fence.render(this.sections(message, fence, notes));
+    this.notes = notes;
+  }
+
+  private sections(message: JudgeMessage, fence: DataFence, notes: string[]): readonly string[] {
+    if (message.kind === "finding") return this.findingSections(message, fence, notes);
+
+    const blocks = new ChangeSections(ReviewerContext.SPEC, (name, body) => fence.block(name, body), "judge");
 
     if (message.kind === "diff") return blocks.diff(message.change, message.split, notes);
 
@@ -32,12 +40,12 @@ export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeMessage> {
     ];
   }
 
-  private findingSections(message: JudgeFindingMessage, notes: string[]): readonly string[] {
+  private findingSections(message: JudgeFindingMessage, fence: DataFence, notes: string[]): readonly string[] {
     const { finding, key } = message;
 
     return [
       "The finding to label:",
-      this.dataBlock("finding", this.findingText(finding, notes)),
+      fence.block("finding", this.findingText(finding, notes)),
       "",
       ...(message.diffShowsFile
         ? []
@@ -47,7 +55,7 @@ export class JudgeContext extends ContextBase<JudgeContextSpec, JudgeMessage> {
   }
 
   private findingText(finding: ReviewerFinding, notes: string[]): string {
-    const { spec } = this;
+    const spec = JudgeContext.SPEC;
     const title = cut(finding.title, spec.MAX_TEXT_CHARS);
     const body = cut(finding.body, spec.MAX_TEXT_CHARS);
     const fix = cut(finding.fix, spec.MAX_TEXT_CHARS);

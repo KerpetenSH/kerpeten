@@ -1,4 +1,6 @@
-import { RunService, RunValue, Use } from "@kerpetensh/harness-kit";
+import { Scope, Service } from "@asenajs/ioc";
+import { Use } from "@kerpetensh/harness-kit";
+import { RunKeys } from "../../app/RunKeys.ts";
 import { Git } from "../../capability/git/Git.ts";
 import { HeadCommit } from "../../capability/git/HeadCommit.ts";
 import { RepoLimits } from "../../capability/repo/RepoLimits.ts";
@@ -7,7 +9,7 @@ import { splitLines } from "../../text/text-utils.ts";
 import { checkCandidate, normalizeFindingPath } from "./review-utils.ts";
 import type { CandidateFile, DropReason, FilteredCandidates, ReviewerFinding } from "./types/review.ts";
 
-@RunService("kerpeten:candidate-filter")
+@Service({ name: "kerpeten:candidate-filter", scope: Scope.PROTOTYPE })
 export class CandidateFilter {
   public static readonly MAX_FINDING_LINES = 50;
 
@@ -17,7 +19,7 @@ export class CandidateFilter {
   @Use(HeadCommit)
   private readonly head!: HeadCommit;
 
-  @RunValue("log")
+  @Use(RunKeys.LOG)
   private readonly log!: Logger;
 
   private readonly files = new Map<string, CandidateFile>();

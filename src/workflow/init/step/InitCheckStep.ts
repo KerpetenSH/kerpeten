@@ -1,5 +1,5 @@
-import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase, type KitInstances, KitNames } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { type After, type KitInstances, KitNames } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { ChatGptAuthFile } from "../../../capability/chatgpt/ChatGptAuthFile.ts";
@@ -14,12 +14,8 @@ import { planFailureMessage } from "../../workflow-utils.ts";
 import type { InitWriteStep } from "./InitWriteStep.ts";
 
 /** Prints the name of a key variable, never its value, and calls no server. */
-@FlowStep({
-  name: "init-check",
-  description:
-    "Checks that ripgrep is on PATH, that the key variable of each model with an API key is set and that a ChatGPT sign-in exists for a chatgpt model, then shows the next command.",
-})
-export class InitCheckStep extends FlowStepBase {
+@Service()
+export class InitCheckStep {
   private static readonly CHATGPT = "chatgpt";
 
   @Inject(KitNames.IO)

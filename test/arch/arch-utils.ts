@@ -16,15 +16,12 @@ import type { StaticsReport } from "./types/arch.ts";
 export const ROOT = join(import.meta.dir, "..", "..");
 
 export const COMPONENT_DECORATORS: readonly string[] = [
-  "CLI",
   "Service",
   "Component",
   "Harness",
   "Tool",
-  "FlowStep",
   "Workflow",
   "Capability",
-  "RunService",
 ];
 
 export function sources(): readonly [string, string][] {

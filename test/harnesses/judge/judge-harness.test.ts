@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { contextSpec, HarnessWiring, harnessSpec } from "@kerpetensh/harness-kit";
+import { HarnessWiring, harnessSpec } from "@kerpetensh/harness-kit";
 import { PermissionGroups } from "../../../src/capability/PermissionGroups.ts";
 import { JudgeContext } from "../../../src/harnesses/judge/JudgeContext.ts";
 import { JudgeHarness } from "../../../src/harnesses/judge/JudgeHarness.ts";
@@ -15,8 +15,8 @@ import { limits, mockClient, noRun, promptText, submittedVerdict, submitVerdict 
 import { capturingLogger, component, judgeInput, log, reviewerInput } from "../harnesses-utils.ts";
 import { FakeToolsJudge } from "./FakeToolsJudge.ts";
 
-const judgeSpec = contextSpec(JudgeContext);
-const changeSpec = contextSpec(ReviewerContext);
+const judgeSpec = JudgeContext.SPEC;
+const changeSpec = ReviewerContext.SPEC;
 
 const judges = await component(FakeToolsJudge, [FakeToolsJudge]);
 

@@ -1,4 +1,4 @@
-import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
+import { Capability } from "@kerpetensh/harness-kit";
 import { readText } from "../../files/files-utils.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { issueMessages } from "../../validation/validation-utils.ts";
@@ -10,7 +10,7 @@ import type { ConfigResult, KerpetenConfig } from "./types/config.ts";
   name: "config-file",
   description: "Reads .kerpeten.yml, checks it against the schema, applies the defaults and hashes the result.",
 })
-export class ConfigLoader extends CapabilityBase {
+export class ConfigLoader {
   public static readonly CONFIG_FILE = ".kerpeten.yml";
 
   public static readonly MAX_CONFIG_BYTES = 1_048_576;

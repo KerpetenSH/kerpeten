@@ -1,4 +1,3 @@
-import { contextSpec } from "@kerpetensh/harness-kit";
 import type { SkippedFile } from "../../layer/change/types/change.ts";
 import { cut, shortLine, terminalLine } from "../../text/text-utils.ts";
 import { DiffCuts } from "./DiffCuts.ts";
@@ -46,15 +45,12 @@ export function checkCandidate<F extends CandidateLines>(
   return { kind: "keep", finding: last === end ? finding : { ...finding, end_line: last }, clipped: last !== end };
 }
 
-export function reviewerDiffCutAt(
-  patch: string,
-  limit = contextSpec(ReviewerContext).MAX_PATCH_CHARS,
-): number | undefined {
+export function reviewerDiffCutAt(patch: string, limit = ReviewerContext.SPEC.MAX_PATCH_CHARS): number | undefined {
   return cut(patch, limit).cut ? limit : undefined;
 }
 
 export function discussedBlock(known: readonly DiscussedFinding[]): ListBlock {
-  const spec = contextSpec(ReviewerContext);
+  const spec = ReviewerContext.SPEC;
   const lines: string[] = [];
   let size = 0;
 
@@ -74,7 +70,7 @@ export function discussedBlock(known: readonly DiscussedFinding[]): ListBlock {
 }
 
 export function changedFilesBlock(files: readonly string[]): ListBlock {
-  const spec = contextSpec(ReviewerContext);
+  const spec = ReviewerContext.SPEC;
   const lines: string[] = [];
   let size = 0;
 
@@ -93,7 +89,7 @@ export function changedFilesBlock(files: readonly string[]): ListBlock {
 }
 
 export function skippedFilesBlock(files: readonly SkippedFile[]): ListBlock {
-  const spec = contextSpec(ReviewerContext);
+  const spec = ReviewerContext.SPEC;
   const lines: string[] = [];
   let size = 0;
 

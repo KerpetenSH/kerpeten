@@ -1,5 +1,6 @@
-import { Capability, RunValue } from "@kerpetensh/harness-kit";
+import { Capability, Use } from "@kerpetensh/harness-kit";
 import { Git } from "../../src/capability/git/Git.ts";
+import { TestRunKeys } from "../app/TestRunKeys.ts";
 
 @Capability({
   name: "git",
@@ -7,7 +8,7 @@ import { Git } from "../../src/capability/git/Git.ts";
   scope: "run",
 })
 export class SandboxGit extends Git {
-  @RunValue("tracked")
+  @Use(TestRunKeys.TRACKED)
   private readonly listed!: readonly string[];
 
   public override trackedFiles(): Promise<string[]> {

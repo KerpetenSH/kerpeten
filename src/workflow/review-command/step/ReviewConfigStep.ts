@@ -1,5 +1,5 @@
-import { Inject } from "@asenajs/ioc";
-import { type After, ExitCode, FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { type After, ExitCode, type StepContext, Use } from "@kerpetensh/harness-kit";
 import { ConfigLoader } from "../../../capability/config/ConfigLoader.ts";
 import type { ConfigResult } from "../../../capability/config/types/config.ts";
 import { Git } from "../../../capability/git/Git.ts";
@@ -10,12 +10,8 @@ import { ReviewSetup } from "../ReviewSetup.ts";
 import type { ChosenConfig } from "../types/review-command.ts";
 import type { ReviewSetupStep } from "./ReviewSetupStep.ts";
 
-@FlowStep({
-  name: "review-config",
-  description:
-    "Reads the configuration from the commit the change goes into, or from the change when that commit has no usable one, warns when the change holds other settings, which are not in force, checks the model keys and builds both model clients; each problem the user can fix ends the review before any model call.",
-})
-export class ReviewConfigStep extends FlowStepBase {
+@Service()
+export class ReviewConfigStep {
   public static readonly LOCAL_BRANCH_MODE = "local-branch";
 
   public static readonly MERGE_REQUEST_MODE = "merge-request";
@@ -29,11 +25,11 @@ export class ReviewConfigStep extends FlowStepBase {
   @Use(Git)
   private readonly git!: Git;
 
-  public async execute(state: After<typeof ReviewSetupStep> & ReviewTargetResult) {
+  public async execute(state: After<typeof ReviewSetupStep> & ReviewTargetResult, context: StepContext) {
     const { log } = state;
     const chosen = await this.chosen(state.changeConfig, state.target.targetSha);
 
-    if (!chosen.ok) return this.stop(chosen.problems);
+    if (!chosen.ok) return this.stop(chosen.problems, context);
 
     const { config, hash, source } = chosen;
 
@@ -41,7 +37,7 @@ export class ReviewConfigStep extends FlowStepBase {
 
     const prepared = await this.setup.models(config);
 
-    if (!prepared.ok) return this.stop(prepared.problems);
+    if (!prepared.ok) return this.stop(prepared.problems, context);
 
     const { reviewer, judge } = config.models;
 
@@ -60,10 +56,10 @@ export class ReviewConfigStep extends FlowStepBase {
     return { config, configHash: hash, configSource: source, ...prepared.models };
   }
 
-  private stop(problems: readonly string[]) {
-    for (const problem of problems) this.command.report(problem);
+  private stop(problems: readonly string[], context: StepContext) {
+    for (const problem of problems) context.command.report(problem);
 
-    return this.end(ExitCode.USAGE);
+    return context.end(ExitCode.USAGE);
   }
 
   private async chosen(change: ConfigResult, targetSha: string): Promise<ChosenConfig> {

@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
+import { Capability } from "@kerpetensh/harness-kit";
 import { Names } from "../../app/Names.ts";
 import type { Instances } from "../../app/types/app.ts";
 import { LineSplitter } from "../../text/LineSplitter.ts";
@@ -13,7 +13,7 @@ import { AnswerInputError } from "./AnswerInputError.ts";
     "Reads the answers to the questions of a command from standard input, one line at a time and only when a line is asked for.",
   scope: "run",
 })
-export class AnswerReader extends CapabilityBase {
+export class AnswerReader {
   public static readonly MAX_CHARS = 1000;
 
   @Inject(Names.STDIN)

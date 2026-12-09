@@ -1,10 +1,5 @@
-import {
-  Capability,
-  ProcessCapability,
-  type ProcessSettings,
-  ProcessTimeoutError,
-  RunValue,
-} from "@kerpetensh/harness-kit";
+import { Capability, ProcessCapability, type ProcessSettings, ProcessTimeoutError, Use } from "@kerpetensh/harness-kit";
+import { RunKeys } from "../../app/RunKeys.ts";
 import { GitError } from "./GitError.ts";
 import { GitTimeoutError } from "./GitTimeoutError.ts";
 import { assertRevision, isSha, treeEntryOf, treeFilesOf } from "./git-utils.ts";
@@ -35,7 +30,7 @@ export class Git extends ProcessCapability {
 
   private static readonly NO_SUCH_REMOTE_EXIT = 2;
 
-  @RunValue("repo")
+  @Use(RunKeys.REPO)
   private readonly repo!: string;
 
   protected processSettings(): ProcessSettings {

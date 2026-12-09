@@ -1,7 +1,7 @@
 import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { Inject } from "@asenajs/ioc";
-import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
+import { Capability } from "@kerpetensh/harness-kit";
 import { Names } from "../../app/Names.ts";
 import type { Instances } from "../../app/types/app.ts";
 import { readJson } from "../../files/files-utils.ts";
@@ -15,7 +15,7 @@ import type { AuthRecord } from "./types/chatgpt.ts";
   description:
     "Reads and writes the ChatGPT sign-in in auth.json under the user's config directory, outside any repository; the directory and the file are readable by the owner only.",
 })
-export class ChatGptAuthFile extends CapabilityBase {
+export class ChatGptAuthFile {
   private static readonly MAX_BYTES = 262_144;
 
   private static readonly DIR_MODE = 0o700;

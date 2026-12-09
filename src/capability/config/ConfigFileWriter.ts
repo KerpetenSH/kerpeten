@@ -1,6 +1,6 @@
 import { closeSync, fsyncSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
+import { Capability } from "@kerpetensh/harness-kit";
 import { exists } from "../../files/files-utils.ts";
 import type { ErrnoLike } from "../../files/types/files.ts";
 import { Permission } from "../Permission.ts";
@@ -12,7 +12,7 @@ import { ConfigLoader } from "./ConfigLoader.ts";
     "Creates .kerpeten.yml in the repository root for kerpeten init; it never overwrites a file and never follows a link at that path.",
   permission: Permission.CONFIG_WRITE,
 })
-export class ConfigFileWriter extends CapabilityBase {
+export class ConfigFileWriter {
   private static readonly FILE_MODE = 0o644;
 
   public path(root: string): string {

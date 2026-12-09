@@ -84,13 +84,13 @@ test("a class is checked whatever it extends, a base from a package or a mixin c
     [
       "src/sample/Sample.ts",
       [
-        'import { CapabilityBase } from "@kerpetensh/harness-kit";',
+        'import { ProcessCapability } from "@kerpetensh/harness-kit";',
         "",
         "function mixed<T>(base: T): T {",
         "  return base;",
         "}",
         "",
-        "export abstract class Root extends CapabilityBase {",
+        "export abstract class Root extends ProcessCapability {",
         "  protected static run(): void {}",
         "}",
         "",
