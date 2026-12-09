@@ -4,4 +4,4 @@ models:
     model: gpt-6.2-sol
   judge:
     provider: chatgpt
-    model: gpt-6-luna
+    model: gpt-6.2-sol
