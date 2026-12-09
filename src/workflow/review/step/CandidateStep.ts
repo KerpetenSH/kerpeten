@@ -1,16 +1,12 @@
-import { Inject } from "@asenajs/ioc";
-import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { Use } from "@kerpetensh/harness-kit";
 import { CandidateFilter } from "../../../harnesses/review/CandidateFilter.ts";
 import { DuplicateFindings } from "../../../harnesses/review/DuplicateFindings.ts";
 import type { Candidates, DropReason, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
 import type { CandidateStepNeeds } from "../types/review-workflow.ts";
 
-@FlowStep({
-  name: "candidates",
-  description:
-    "Keeps the reviewer's findings that point at real lines of the files at HEAD, drops the findings of a split review that repeat one of an earlier part, and counts the dropped ones.",
-})
-export class CandidateStep extends FlowStepBase {
+@Service()
+export class CandidateStep {
   @Inject(DuplicateFindings)
   private readonly duplicates!: DuplicateFindings;
 

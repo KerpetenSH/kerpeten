@@ -1,6 +1,5 @@
 import {
   Capability,
-  CapabilityBase,
   type SkillCatalog,
   type SkillEntry,
   SkillLibrary,
@@ -21,7 +20,7 @@ import { RepoSkillSource } from "./RepoSkillSource.ts";
   permission: Permission.SKILLS_READ,
   scope: "run",
 })
-export class Skills extends CapabilityBase {
+export class Skills {
   @Use(RepoSkillSource)
   private readonly repo!: RepoSkillSource;
 

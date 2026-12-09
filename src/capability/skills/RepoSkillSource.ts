@@ -1,6 +1,6 @@
+import { Scope, Service } from "@asenajs/ioc";
 import {
   type ListedSkill,
-  RunService,
   type SkillEntry,
   type SkillFile,
   SkillLibrary,
@@ -16,7 +16,7 @@ import type { TreeFile } from "../git/types/git.ts";
 import type { RepoListedSkill, RepoSkillPlace, RepoSkillRead } from "./types/skills.ts";
 
 /** Read from the commit of the branch the change goes into, never from HEAD or the working copy. */
-@RunService("kerpeten:repo-skill-source")
+@Service({ name: "kerpeten:repo-skill-source", scope: Scope.PROTOTYPE })
 export class RepoSkillSource implements SkillSource {
   public static readonly ORIGIN = "repo";
 

@@ -1,5 +1,4 @@
-import { Inject } from "@asenajs/ioc";
-import { FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
 import type { JudgeOutcome } from "../../../harnesses/judge/types/judge.ts";
 import type { JudgedFinding, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
 import { Scorer } from "../../../layer/scoring/Scorer.ts";
@@ -7,12 +6,8 @@ import { countedVerdict } from "../../../layer/scoring/scoring-utils.ts";
 import type { CountedVerdict, FactSentences, JudgeFacts, ScoringConfig } from "../../../layer/scoring/types/scoring.ts";
 import type { ScoreStepNeeds } from "../types/review-workflow.ts";
 
-@FlowStep({
-  name: "score",
-  description:
-    "Gives every kept finding the facts the judge marked and derives its score, its priority and the action a posted review would take; a finding the judge did not label is stored with its judge error.",
-})
-export class ScoreStep extends FlowStepBase {
+@Service()
+export class ScoreStep {
   @Inject(Scorer)
   private readonly scorer!: Scorer;
 

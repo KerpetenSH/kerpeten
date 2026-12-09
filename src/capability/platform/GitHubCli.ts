@@ -1,7 +1,8 @@
 import { Inject } from "@asenajs/ioc";
-import { ProcessCapability, type ProcessOutcome, type ProcessSettings, RunValue, Use } from "@kerpetensh/harness-kit";
+import { ProcessCapability, type ProcessOutcome, type ProcessSettings, Use } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import { Names } from "../../app/Names.ts";
+import { RunKeys } from "../../app/RunKeys.ts";
 import type { Instances } from "../../app/types/app.ts";
 import { terminalLine } from "../../text/text-utils.ts";
 import { LimitedOutput } from "./LimitedOutput.ts";
@@ -34,7 +35,7 @@ export abstract class GitHubCli extends ProcessCapability {
   @Inject(Names.ENV)
   protected readonly env!: Instances[Names.ENV];
 
-  @RunValue("repo")
+  @Use(RunKeys.REPO)
   private readonly repo!: string;
 
   protected assertNumber(number: number): void {

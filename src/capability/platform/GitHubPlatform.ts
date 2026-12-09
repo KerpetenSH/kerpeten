@@ -1,4 +1,5 @@
-import { Capability, RunValue } from "@kerpetensh/harness-kit";
+import { Capability, Use } from "@kerpetensh/harness-kit";
+import { RunKeys } from "../../app/RunKeys.ts";
 import type { Logger } from "../../log/Logger.ts";
 import { terminalLine } from "../../text/text-utils.ts";
 import { CommentRef } from "./CommentRef.ts";
@@ -34,7 +35,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
 
   private static readonly FORBIDDEN = "HTTP 403";
 
-  @RunValue("log")
+  @Use(RunKeys.LOG)
   private readonly log!: Logger;
 
   private unreadable(number: number, reason: string): PlatformError {

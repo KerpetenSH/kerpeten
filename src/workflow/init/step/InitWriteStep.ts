@@ -1,17 +1,13 @@
-import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase, type KitInstances, KitNames, Use } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { type After, type KitInstances, KitNames, Use } from "@kerpetensh/harness-kit";
 import { ConfigFileWriter } from "../../../capability/config/ConfigFileWriter.ts";
 import { ConfigLoader } from "../../../capability/config/ConfigLoader.ts";
 import type { KerpetenConfig, ModelConfig } from "../../../capability/config/types/config.ts";
 import type { InitAnswers, InitModel } from "../types/init.ts";
 import type { InitQuestionStep } from "./InitQuestionStep.ts";
 
-@FlowStep({
-  name: "init-write",
-  description:
-    "Builds .kerpeten.yml from the answers, loads it through the configuration loader and creates it in the repository root without overwriting anything.",
-})
-export class InitWriteStep extends FlowStepBase {
+@Service()
+export class InitWriteStep {
   @Inject(KitNames.IO)
   private readonly io!: KitInstances[KitNames.IO];
 

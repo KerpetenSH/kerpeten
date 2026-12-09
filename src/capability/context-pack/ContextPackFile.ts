@@ -1,4 +1,4 @@
-import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
+import { Capability } from "@kerpetensh/harness-kit";
 import { readJson } from "../../files/files-utils.ts";
 import { issueMessages } from "../../validation/validation-utils.ts";
 import { contextPackSchema } from "./schemas/context-pack-schema.ts";
@@ -8,7 +8,7 @@ import type { ContextFileResult } from "./types/context-pack.ts";
   name: "context-pack-file",
   description: "Reads the JSON file of already known findings given with --context-file and checks its shape.",
 })
-export class ContextPackFile extends CapabilityBase {
+export class ContextPackFile {
   public static readonly MAX_CONTEXT_FILE_BYTES = 5_000_000;
 
   private parse(value: unknown): ContextFileResult {

@@ -1,6 +1,7 @@
-import { Capability, type ProcessSettings, RunValue } from "@kerpetensh/harness-kit";
+import { Capability, type ProcessSettings, Use } from "@kerpetensh/harness-kit";
 import { Permission } from "../../src/capability/Permission.ts";
 import { RipgrepSearch } from "../../src/capability/repo/RipgrepSearch.ts";
+import { TestRunKeys } from "../app/TestRunKeys.ts";
 
 @Capability({
   name: "ripgrep",
@@ -11,7 +12,7 @@ import { RipgrepSearch } from "../../src/capability/repo/RipgrepSearch.ts";
 export class TestRipgrep extends RipgrepSearch {
   public static built = 0;
 
-  @RunValue("rgCommand")
+  @Use(TestRunKeys.RG_COMMAND)
   private readonly rgCommand!: string;
 
   public constructor() {

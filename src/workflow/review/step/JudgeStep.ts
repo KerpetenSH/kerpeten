@@ -1,5 +1,4 @@
-import { Inject } from "@asenajs/ioc";
-import { FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { JudgePool } from "../../../harnesses/judge/JudgePool.ts";
@@ -7,12 +6,8 @@ import type { ChangeInput, ReviewerStage } from "../../../harnesses/review/types
 import type { JudgeStepNeeds } from "../types/review-workflow.ts";
 
 /** With no kept finding `judged` is undefined. */
-@FlowStep({
-  name: "judge",
-  description:
-    "Has the judge model label every kept finding, with the input about the change that the reviewer of the finding's part got: in one session that gets the findings one after the other, each from the start of the session, or with max_judge_parallel above 1 each finding in a session of its own; with no kept finding no judge runs.",
-})
-export class JudgeStep extends FlowStepBase {
+@Service()
+export class JudgeStep {
   @Inject(Names.NOW)
   private readonly now!: Instances[Names.NOW];
 

@@ -1,21 +1,18 @@
-import { Inject } from "@asenajs/ioc";
-import { ExitCode, FlowStep, FlowStepBase, type KitInstances, KitNames } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { ExitCode, type KitInstances, KitNames, type StepContext } from "@kerpetensh/harness-kit";
 import { sdkRoundTrip } from "@kerpetensh/harness-kit/ai-sdk";
 import { Prompts } from "../../../harnesses/Prompts.ts";
 import { errorMessage } from "../../../text/text-utils.ts";
 
-@FlowStep({
-  name: "self-check",
-  description: "Prints the embedded prompt versions and runs one scripted model round trip without the network.",
-})
-export class SelfCheckStep extends FlowStepBase {
+@Service()
+export class SelfCheckStep {
   @Inject(KitNames.IO)
   private readonly io!: KitInstances[KitNames.IO];
 
   @Inject(Prompts)
   private readonly prompts!: Prompts;
 
-  public async execute(_state: object) {
+  public async execute(_state: object, context: StepContext) {
     const { io } = this;
 
     for (const line of this.promptLines()) io.out(line);
@@ -25,7 +22,7 @@ export class SelfCheckStep extends FlowStepBase {
     if (problem !== undefined) {
       io.err(`self-check: ${problem}`);
 
-      return this.end(ExitCode.FAILED);
+      return context.end(ExitCode.FAILED);
     }
 
     io.out("self-check: model SDK round trip passed: tool call, tool result and structured output");

@@ -1,9 +1,8 @@
 import type { Class } from "@asenajs/ioc";
-import { cliSpec, ExitCode, HarnessApplication } from "@kerpetensh/harness-kit";
+import { createCli, ExitCode, HarnessApplication } from "@kerpetensh/harness-kit";
 import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 import { ChatGptOAuth } from "../capability/chatgpt/ChatGptOAuth.ts";
 import { PermissionGroups } from "../capability/PermissionGroups.ts";
-import { Cli } from "../cli/Cli.ts";
 import type { CliOptions } from "../cli/types/cli.ts";
 import { KerpetenApp } from "./KerpetenApp.ts";
 import { Names } from "./Names.ts";
@@ -13,7 +12,7 @@ import { WiringLogger } from "./WiringLogger.ts";
 export async function runKerpeten(
   options: CliOptions,
   argv: readonly string[],
-  components: readonly Class[] = KerpetenApp.COMPONENTS,
+  components?: readonly Class[],
 ): Promise<number> {
   let started: StartedApp;
 
@@ -37,16 +36,25 @@ export async function runKerpeten(
 }
 
 /** A start hook that fails throws its own error, not the container's `StartHookError`. */
-export async function startKerpeten(options: CliOptions, components: readonly Class[]): Promise<StartedApp> {
-  const app = await HarnessApplication.create({
-    components,
+export async function startKerpeten(options: CliOptions, components?: readonly Class[]): Promise<StartedApp> {
+  const shared = {
     io: options.io,
     permissionGroups: PermissionGroups.SET,
     instances: { ...kerpetenInstances(options) },
     logger: new WiringLogger(),
-  });
+  };
 
-  const cli = await app.resolve(Cli);
+  const app = await HarnessApplication.create(
+    components === undefined ? { ...shared, entries: KerpetenApp.COMMANDS } : { ...shared, components },
+  );
+
+  const cli = await createCli({
+    name: KerpetenApp.NAME,
+    version: KerpetenApp.VERSION,
+    app,
+    commands: KerpetenApp.COMMANDS,
+    io: options.io,
+  });
 
   await app.start();
 
@@ -65,7 +73,7 @@ function kerpetenInstances(options: CliOptions): Instances {
 }
 
 function reportAppError(options: CliOptions, error: unknown): void {
-  const program = cliSpec(Cli).name;
+  const program = KerpetenApp.NAME;
 
   for (let link: unknown = error; link !== undefined; link = link instanceof Error ? link.cause : undefined) {
     const message = link instanceof Error ? link.message : String(link);

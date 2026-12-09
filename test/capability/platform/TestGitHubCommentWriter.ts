@@ -1,6 +1,7 @@
-import { Capability, type ProcessSettings, RunValue } from "@kerpetensh/harness-kit";
+import { Capability, type ProcessSettings, Use } from "@kerpetensh/harness-kit";
 import { GitHubCommentWriter } from "../../../src/capability/platform/GitHubCommentWriter.ts";
 import type { PlatformReadLimits } from "../../../src/capability/platform/types/platform.ts";
+import { TestRunKeys } from "../../app/TestRunKeys.ts";
 
 @Capability({
   name: "github-comment-writer",
@@ -8,10 +9,10 @@ import type { PlatformReadLimits } from "../../../src/capability/platform/types/
   scope: "run",
 })
 export class TestGitHubCommentWriter extends GitHubCommentWriter {
-  @RunValue("ghCommand")
+  @Use(TestRunKeys.GH_COMMAND)
   private readonly ghCommand!: string;
 
-  @RunValue("ghLimits")
+  @Use(TestRunKeys.GH_LIMITS)
   private readonly ghLimits!: PlatformReadLimits;
 
   protected override readLimits(): PlatformReadLimits {

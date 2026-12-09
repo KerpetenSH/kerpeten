@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
+import { Capability } from "@kerpetensh/harness-kit";
 import { Names } from "../../app/Names.ts";
 import type { Instances } from "../../app/types/app.ts";
 import { ChatGptAuthError } from "./ChatGptAuthError.ts";
@@ -13,7 +13,7 @@ import type { AuthRecord, CallbackOutcome, CallbackResult, SignInOptions, SignIn
   description:
     "Signs in to ChatGPT in the user's browser: listens on 127.0.0.1 for the one sign-in callback, then stops listening.",
 })
-export class ChatGptSignIn extends CapabilityBase {
+export class ChatGptSignIn {
   public static readonly CALLBACK_PATH = "/auth/callback";
 
   private static readonly DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;

@@ -1,17 +1,12 @@
-import { Inject } from "@asenajs/ioc";
-import { FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { deadlines } from "../../../harnesses/harnesses-utils.ts";
 import { FindingConsolidator } from "../../../harnesses/review/FindingConsolidator.ts";
 import type { ConsolidateStepNeeds } from "../types/review-workflow.ts";
 
-@FlowStep({
-  name: "consolidate",
-  description:
-    "Merges kept candidate findings that share the exact same root cause and fix in one tool-free call before the judge checks them, skipping the call when fewer than two findings remain.",
-})
-export class ConsolidateStep extends FlowStepBase {
+@Service()
+export class ConsolidateStep {
   @Inject(Names.NOW)
   private readonly now!: Instances[Names.NOW];
 

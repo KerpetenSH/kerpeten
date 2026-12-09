@@ -1,20 +1,16 @@
-import { Inject } from "@asenajs/ioc";
+import { Inject, Service } from "@asenajs/ioc";
 import {
   CapabilityRegistry,
-  FlowStep,
-  FlowStepBase,
   HarnessRegistry,
+  harnessPermissions,
   harnessSpec,
   type KitInstances,
   KitNames,
   PermissionGroupSet,
 } from "@kerpetensh/harness-kit";
 
-@FlowStep({
-  name: "capability-list",
-  description: "Prints the capabilities of this build, the permission groups and the permissions each harness lists.",
-})
-export class CapabilityListStep extends FlowStepBase {
+@Service()
+export class CapabilityListStep {
   @Inject(KitNames.IO)
   private readonly io!: KitInstances[KitNames.IO];
 
@@ -45,9 +41,9 @@ export class CapabilityListStep extends FlowStepBase {
     io.out("harnesses");
 
     for (const harness of this.registry.harnesses) {
-      const { name, permissions } = harnessSpec(harness);
+      const { name } = harnessSpec(harness);
 
-      io.out(`    ${name}: ${permissions.join(", ")}`);
+      io.out(`    ${name}: ${harnessPermissions(harness).join(", ")}`);
     }
 
     return {};

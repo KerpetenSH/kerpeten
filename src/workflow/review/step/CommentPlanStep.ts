@@ -1,16 +1,11 @@
-import { Inject } from "@asenajs/ioc";
-import { FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
 import { CommentableLines } from "../../../layer/comment/CommentableLines.ts";
 import { CommentPlanner } from "../../../layer/comment/CommentPlanner.ts";
 import { configNotice, judgedNothing, reviewedCommits } from "../review-utils.ts";
 import type { CommentPlanNeeds } from "../types/review-workflow.ts";
 
-@FlowStep({
-  name: "comment-plan",
-  description:
-    "Plans the comments of a review of a merge request: the action of every finding and the texts of the line comments and the summary comment, without writing them; a review without a merge request, one whose reviewer gave no result, one the ChatGPT plan stopped and one that is to write although its judge could not judge any finding have no plan.",
-})
-export class CommentPlanStep extends FlowStepBase {
+@Service()
+export class CommentPlanStep {
   @Inject(CommentPlanner)
   private readonly planner!: CommentPlanner;
 

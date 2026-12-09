@@ -1,7 +1,8 @@
 import { Inject } from "@asenajs/ioc";
-import { ProcessCapability, type ProcessOutcome, type ProcessSettings, RunValue, Use } from "@kerpetensh/harness-kit";
+import { ProcessCapability, type ProcessOutcome, type ProcessSettings, Use } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import { Names } from "../../app/Names.ts";
+import { RunKeys } from "../../app/RunKeys.ts";
 import type { Instances } from "../../app/types/app.ts";
 import { terminalLine } from "../../text/text-utils.ts";
 import { JsonLines } from "./JsonLines.ts";
@@ -40,7 +41,7 @@ export abstract class GitLabCli extends ProcessCapability {
   @Inject(Names.ENV)
   private readonly env!: Instances[Names.ENV];
 
-  @RunValue("repo")
+  @Use(RunKeys.REPO)
   private readonly repo!: string;
 
   protected assertNumber(number: number): void {

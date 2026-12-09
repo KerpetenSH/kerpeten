@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { Capability, CapabilityBase } from "@kerpetensh/harness-kit";
+import { Capability } from "@kerpetensh/harness-kit";
 import { Names } from "../../app/Names.ts";
 import type { Instances } from "../../app/types/app.ts";
 import { readText } from "../../files/files-utils.ts";
@@ -11,7 +11,7 @@ import type { ExtraContextResult } from "./types/extra-context.ts";
   description:
     "Reads the plain text given with --extra-context, from a file or from stdin, and checks that it is text within the size limit.",
 })
-export class ExtraContextFile extends CapabilityBase {
+export class ExtraContextFile {
   public static readonly STDIN = "-";
 
   public static readonly MAX_CHARS = 20_000;

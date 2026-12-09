@@ -1,5 +1,5 @@
-import { Inject } from "@asenajs/ioc";
-import { type KitInstances, KitNames, RunService, Use } from "@kerpetensh/harness-kit";
+import { Inject, Scope, Service } from "@asenajs/ioc";
+import { type KitInstances, KitNames, Use } from "@kerpetensh/harness-kit";
 import { ChatGptAuthFile } from "../../capability/chatgpt/ChatGptAuthFile.ts";
 import { ChatGptPlan } from "../../capability/chatgpt/ChatGptPlan.ts";
 import { configSchema } from "../../capability/config/schemas/config-schema.ts";
@@ -9,7 +9,7 @@ import { terminalLine } from "../../text/text-utils.ts";
 import { planFailureMessage } from "../workflow-utils.ts";
 import type { InitAnswers, InitModel, InitProvider, Parsed, PlanModelList, ProviderChoice } from "./types/init.ts";
 
-@RunService("kerpeten:init-questions")
+@Service({ name: "kerpeten:init-questions", scope: Scope.PROTOTYPE })
 export class InitQuestions {
   public static readonly PROVIDERS: readonly ProviderChoice[] = [
     { provider: "chatgpt", label: "ChatGPT plan (chatgpt)" },

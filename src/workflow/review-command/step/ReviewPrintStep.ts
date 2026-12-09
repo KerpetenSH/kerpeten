@@ -1,10 +1,10 @@
-import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import type { After } from "@kerpetensh/harness-kit";
 import { ReviewPrinter } from "../ReviewPrinter.ts";
 import type { ReviewOutcomeStep } from "./ReviewOutcomeStep.ts";
 
-@FlowStep({ name: "review-print", description: "Prints the result of the review on stdout, as text or as JSON." })
-export class ReviewPrintStep extends FlowStepBase {
+@Service()
+export class ReviewPrintStep {
   @Inject(ReviewPrinter)
   private readonly printer!: ReviewPrinter;
 

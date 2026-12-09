@@ -1,5 +1,5 @@
-import { Inject } from "@asenajs/ioc";
-import { contextSpec, FlowStep, FlowStepBase, HarnessWiring, Use } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { HarnessWiring, type StepContext, Use } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { ContextWindows } from "../../../harnesses/ContextWindows.ts";
@@ -13,12 +13,8 @@ import { SessionDiffLimits } from "../../../layer/change/SessionDiffLimits.ts";
 import type { ReviewerStepNeeds } from "../types/review-workflow.ts";
 
 /** A `REVIEW.md` longer than the reviewer's input stops the review; it is never cut. */
-@FlowStep({
-  name: "reviewer",
-  description:
-    "Reads the project's rule files, splits the reviewed part of the change, the whole change or the commits after the last reviewed one, into groups of files that fit the context windows of the reviewer model and the judge model, and runs the reviewer model on them with the tools of the permission group, within the time counted from the start of the review: each group in a session of its own, or with max_reviewer_parallel 1 in one session that gets the groups one after the other.",
-})
-export class ReviewerStep extends FlowStepBase {
+@Service()
+export class ReviewerStep {
   @Inject(Names.NOW)
   private readonly now!: Instances[Names.NOW];
 
@@ -34,14 +30,14 @@ export class ReviewerStep extends FlowStepBase {
   @Use(RuleFiles)
   private readonly ruleFiles!: RuleFiles;
 
-  public async execute(state: ReviewerStepNeeds) {
+  public async execute(state: ReviewerStepNeeds, context: StepContext) {
     const { config, reviewerClient, judgeClient, log, change, reviewed, plan, skillList } = state;
-    const { grant } = this.run;
+    const { grant } = context.run;
     const permissions = HarnessWiring.given(ReviewerHarness, grant);
 
     log.info("permission group", { group: grant.group, permissions: permissions.join(", ") });
 
-    const rules = await this.ruleFiles.read(change.targetSha, contextSpec(ReviewerContext).MAX_RULE_FILE_CHARS);
+    const rules = await this.ruleFiles.read(change.targetSha, ReviewerContext.SPEC.MAX_RULE_FILE_CHARS);
 
     for (const skipped of rules.skipped) log.warn("rule file not read", { file: skipped.name, reason: skipped.reason });
 
@@ -86,7 +82,7 @@ export class ReviewerStep extends FlowStepBase {
 
     const fits = new SessionDiffLimits(
       Math.min(contextWindow, judgeWindow),
-      contextSpec(ReviewerContext).MAX_PATCH_CHARS,
+      ReviewerContext.SPEC.MAX_PATCH_CHARS,
       startChars,
     );
 

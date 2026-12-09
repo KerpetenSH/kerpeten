@@ -1,4 +1,5 @@
-import { Capability, ProcessCapability, type ProcessSettings, RunValue, Use } from "@kerpetensh/harness-kit";
+import { Capability, ProcessCapability, type ProcessSettings, Use } from "@kerpetensh/harness-kit";
+import { RunKeys } from "../../app/RunKeys.ts";
 import { Permission } from "../Permission.ts";
 import { RepoJail } from "./RepoJail.ts";
 import { RepoLimits } from "./RepoLimits.ts";
@@ -23,7 +24,7 @@ export class RipgrepSearch extends ProcessCapability {
   @Use(SearchTimer)
   private readonly timer!: SearchTimer;
 
-  @RunValue("pathEnv")
+  @Use(RunKeys.PATH_ENV)
   private readonly pathEnv!: string;
 
   private rgArgs(query: RipgrepQuery): string[] {

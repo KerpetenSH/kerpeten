@@ -1,24 +1,20 @@
-import { Inject } from "@asenajs/ioc";
-import { type After, ExitCode, FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { type After, ExitCode, type StepContext } from "@kerpetensh/harness-kit";
 import { ReviewSetup } from "../ReviewSetup.ts";
 import type { ReviewFlagStep } from "./ReviewFlagStep.ts";
 
-@FlowStep({
-  name: "review-setup",
-  description:
-    "Finds the repository and reads the configuration file of the change, which names the platform of the merge request; the configuration in force is read from the commit the change goes into.",
-})
-export class ReviewSetupStep extends FlowStepBase {
+@Service()
+export class ReviewSetupStep {
   @Inject(ReviewSetup)
   private readonly setup!: ReviewSetup;
 
-  public async execute(_state: After<typeof ReviewFlagStep>) {
+  public async execute(_state: After<typeof ReviewFlagStep>, context: StepContext) {
     const located = await this.setup.locate();
 
     if (!located.ok) {
-      for (const problem of located.problems) this.command.report(problem);
+      for (const problem of located.problems) context.command.report(problem);
 
-      return this.end(ExitCode.USAGE);
+      return context.end(ExitCode.USAGE);
     }
 
     const { repo, pathEnv, changeConfig } = located;

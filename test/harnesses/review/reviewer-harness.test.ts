@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type CallUsage, contextSpec, UsageTally } from "@kerpetensh/harness-kit";
+import { type CallUsage, UsageTally } from "@kerpetensh/harness-kit";
 import type { Usage } from "../../../src/api/types/api.generated.ts";
 import { usageEntry } from "../../../src/harnesses/harnesses-utils.ts";
 import { Prompts } from "../../../src/harnesses/Prompts.ts";
@@ -16,7 +16,7 @@ import { capturingLogger, component, log, reviewerInput } from "../harnesses-uti
 import { FakeToolsReviewer } from "./FakeToolsReviewer.ts";
 import { HangingToolsReviewer } from "./HangingToolsReviewer.ts";
 
-const reviewerSpec = contextSpec(ReviewerContext);
+const reviewerSpec = ReviewerContext.SPEC;
 
 const prompts = new Prompts();
 

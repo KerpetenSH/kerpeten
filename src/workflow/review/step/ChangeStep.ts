@@ -1,5 +1,5 @@
-import { Inject } from "@asenajs/ioc";
-import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { type StepContext, Use } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { ContextPackFile } from "../../../capability/context-pack/ContextPackFile.ts";
@@ -15,12 +15,8 @@ import { ChangeFilter } from "../../../layer/change/ChangeFilter.ts";
 import { emptyReport } from "../review-utils.ts";
 import type { ReportBasis, ReviewChange, ReviewInput } from "../types/review-workflow.ts";
 
-@FlowStep({
-  name: "change",
-  description:
-    "Reads the change between the merge base and HEAD without its mechanical files, the known findings of the context file and the extra context; a change with no file left to review ends the review.",
-})
-export class ChangeStep extends FlowStepBase {
+@Service()
+export class ChangeStep {
   private static readonly LISTED_FILES = 10;
 
   @Inject(Names.NOW)
@@ -56,7 +52,7 @@ export class ChangeStep extends FlowStepBase {
     return `${count} uncommitted changes: ${listed}${more}; the tools read the files on disk but the review is of HEAD, so commit or stash the changes and run again`;
   }
 
-  public async execute(state: ReviewInput) {
+  public async execute(state: ReviewInput, context: StepContext) {
     const { config, log } = state;
     const { git } = this;
     const start = this.now();
@@ -66,11 +62,11 @@ export class ChangeStep extends FlowStepBase {
     let known: DiscussedFinding[] = [];
 
     if (state.contextFile !== undefined) {
-      const context = this.contextPacks.read(state.contextFile);
+      const readPack = this.contextPacks.read(state.contextFile);
 
-      if (!context.ok) throw new ReviewInputError(context.error);
+      if (!readPack.ok) throw new ReviewInputError(readPack.error);
 
-      known = context.pack.known.map((item) => ({
+      known = readPack.pack.known.map((item) => ({
         title: item.title,
         file: item.file,
         ...(item.reason === undefined ? {} : { reason: item.reason }),
@@ -107,7 +103,7 @@ export class ChangeStep extends FlowStepBase {
     if (changes.patch.trim() === "") {
       log.info("nothing to review", { base: baseSha, head, skipped_files: changes.skipped.length });
 
-      return this.end(emptyReport(basis));
+      return context.end(emptyReport(basis));
     }
 
     const described = mergeRequest !== undefined && mergeRequest.description.trim() !== "";

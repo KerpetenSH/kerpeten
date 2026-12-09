@@ -1,4 +1,5 @@
-import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { Service } from "@asenajs/ioc";
+import { Use } from "@kerpetensh/harness-kit";
 import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../capability/platform/PlatformError.ts";
 import { platformWords } from "../../../capability/platform/platform-utils.ts";
@@ -10,12 +11,8 @@ import { terminalLine } from "../../../text/text-utils.ts";
 import { isOwnComment, mergeRequestReadError } from "../review-utils.ts";
 import type { ReviewedMergeRequest, WrittenCommentNeeds } from "../types/review-workflow.ts";
 
-@FlowStep({
-  name: "written-comments",
-  description:
-    "Reads the comments already on the merge request and keeps the ones Kerpeten wrote, known by their hidden marker, before any model call; comments that cannot all be read stop the review, and so does anything the writer of the platform says stands in the way of a review that is to write; a review without a merge request reads none.",
-})
-export class WrittenCommentStep extends FlowStepBase {
+@Service()
+export class WrittenCommentStep {
   @Use(PlatformChoice)
   private readonly platforms!: PlatformChoice;
 

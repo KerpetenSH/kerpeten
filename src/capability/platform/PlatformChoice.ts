@@ -1,4 +1,6 @@
-import { RunService, RunValue, Use } from "@kerpetensh/harness-kit";
+import { Scope, Service } from "@asenajs/ioc";
+import { Use } from "@kerpetensh/harness-kit";
+import { RunKeys } from "../../app/RunKeys.ts";
 import { ConfigLoader } from "../config/ConfigLoader.ts";
 import { GitHubCommentWriter } from "./GitHubCommentWriter.ts";
 import { GitHubPlatform } from "./GitHubPlatform.ts";
@@ -8,7 +10,7 @@ import { OriginProject } from "./OriginProject.ts";
 import { PlatformChoiceError } from "./PlatformChoiceError.ts";
 import type { Platform, PlatformKind, PlatformWriter } from "./types/platform.ts";
 
-@RunService("kerpeten:platform-choice")
+@Service({ name: "kerpeten:platform-choice", scope: Scope.PROTOTYPE })
 export class PlatformChoice {
   private static readonly HOSTS: ReadonlyMap<string, PlatformKind> = new Map<string, PlatformKind>([
     ["github.com", "github"],
@@ -32,7 +34,7 @@ export class PlatformChoice {
   @Use(GitLabCommentWriter)
   private readonly gitlabWriter!: GitLabCommentWriter;
 
-  @RunValue("platform")
+  @Use(RunKeys.PLATFORM)
   private readonly configured!: PlatformKind | undefined;
 
   private chosen: Promise<PlatformKind> | undefined;

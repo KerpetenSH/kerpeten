@@ -1,6 +1,8 @@
 import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { Capability, CapabilityBase, OnFlowStart, RunValue, Use } from "@kerpetensh/harness-kit";
+import { OnStart } from "@asenajs/ioc";
+import { Capability, Use } from "@kerpetensh/harness-kit";
+import { RunKeys } from "../../app/RunKeys.ts";
 import { exists, regularFile } from "../../files/files-utils.ts";
 import { Git } from "../git/Git.ts";
 import { HeadCommit } from "../git/HeadCommit.ts";
@@ -15,12 +17,12 @@ import type { Jail, JailIndex, JailResult, TrackedSets } from "./types/repo.ts";
   permission: Permission.REPO_READ,
   scope: "run",
 })
-export class RepoJail extends CapabilityBase implements Jail {
+export class RepoJail implements Jail {
   public static readonly MAX_PATH_LENGTH = 4096;
 
   private static readonly MAX_LINK_HOPS = 40;
 
-  @RunValue("repo")
+  @Use(RunKeys.REPO)
   private readonly repo!: string;
 
   @Use(Git)
@@ -45,7 +47,7 @@ export class RepoJail extends CapabilityBase implements Jail {
     return this.indexed;
   }
 
-  @OnFlowStart({ type: "run" })
+  @OnStart()
   public async build(): Promise<void> {
     const root = realpathSync(this.repo);
 

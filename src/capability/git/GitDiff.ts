@@ -1,4 +1,4 @@
-import { Capability, CapabilityBase, Use } from "@kerpetensh/harness-kit";
+import { Capability, Use } from "@kerpetensh/harness-kit";
 import { Git } from "./Git.ts";
 import { assertRevision, parseNameStatus } from "./git-utils.ts";
 import { Patch } from "./Patch.ts";
@@ -9,7 +9,7 @@ import type { DiffResult } from "./types/git.ts";
   description: "Builds the diff between two commits: the changed files and the whole patch.",
   scope: "run",
 })
-export class GitDiff extends CapabilityBase {
+export class GitDiff {
   private static readonly DIFF_OPTIONS: readonly string[] = [
     "--no-ext-diff",
     "--no-textconv",

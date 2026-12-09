@@ -1,16 +1,13 @@
-import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { Service } from "@asenajs/ioc";
+import { Use } from "@kerpetensh/harness-kit";
 import { Git } from "../../../capability/git/Git.ts";
 import { GitError } from "../../../capability/git/GitError.ts";
 import { GitTimeoutError } from "../../../capability/git/GitTimeoutError.ts";
 import { Skills } from "../../../capability/skills/Skills.ts";
 import type { SkillStepNeeds } from "../types/review-workflow.ts";
 
-@FlowStep({
-  name: "skills",
-  description:
-    "Lists the skills of the configured folders as the commit of the branch the change goes into has them, before any model is called, and makes the list the reviewer and the judge get; logs each skill that is left out with its reason and warns when the change itself holds other skill files, which are not in force; a git error in that comparison is logged and the review goes on.",
-})
-export class SkillStep extends FlowStepBase {
+@Service()
+export class SkillStep {
   @Use(Skills)
   private readonly skills!: Skills;
 

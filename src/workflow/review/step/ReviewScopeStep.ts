@@ -1,5 +1,5 @@
-import { Inject } from "@asenajs/ioc";
-import { FlowStep, FlowStepBase, Use } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { type StepContext, Use } from "@kerpetensh/harness-kit";
 import { Git } from "../../../capability/git/Git.ts";
 import { GitDiff } from "../../../capability/git/GitDiff.ts";
 import { GitError } from "../../../capability/git/GitError.ts";
@@ -21,12 +21,8 @@ import type {
   ReviewScopeNeeds,
 } from "../types/review-workflow.ts";
 
-@FlowStep({
-  name: "review-scope",
-  description:
-    "Chooses what the review covers: the whole change, or for a merge request that was reviewed before only the commits after the last reviewed one, which the summary comment of the run's own account names; when that commit cannot be used the review covers the whole change and says why, and when nothing came after it the review ends before any model call.",
-})
-export class ReviewScopeStep extends FlowStepBase {
+@Service()
+export class ReviewScopeStep {
   @Inject(ChangeFilter)
   private readonly filter!: ChangeFilter;
 
@@ -55,7 +51,7 @@ export class ReviewScopeStep extends FlowStepBase {
     return { kind: "full", fallback: reason, ...(lastReviewedSha === undefined ? {} : { lastReviewedSha }) };
   }
 
-  public async execute(state: ReviewScopeNeeds) {
+  public async execute(state: ReviewScopeNeeds, context: StepContext) {
     const { change, mergeRequest, written, config, log } = state;
     const head = change.headSha;
 
@@ -99,7 +95,7 @@ export class ReviewScopeStep extends FlowStepBase {
         commitMessages: "",
       };
 
-      return this.end(emptyReport(reportBasis(change, nothing)));
+      return context.end(emptyReport(reportBasis(change, nothing)));
     }
 
     const changes = this.filter.apply(await this.diff.between(from, head), config);
@@ -124,7 +120,7 @@ export class ReviewScopeStep extends FlowStepBase {
     if (reviewed.patch.trim() === "") {
       log.info("nothing to review", { from, head, skipped_files: reviewed.skippedFiles.length });
 
-      return this.end(emptyReport(reportBasis(change, reviewed)));
+      return context.end(emptyReport(reportBasis(change, reviewed)));
     }
 
     return { reviewed };

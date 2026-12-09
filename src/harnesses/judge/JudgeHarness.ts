@@ -2,7 +2,6 @@ import { Inject } from "@asenajs/ioc";
 import {
   type Assignment,
   type Compaction,
-  contextSpec,
   Harness,
   HarnessBase,
   type HarnessRun,
@@ -213,7 +212,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     invalid: Map<number, JudgeError>,
   ): BuiltJudgeAssignment[] {
     const split = this.split(request);
-    const spec = contextSpec(ReviewerContext);
+    const spec = ReviewerContext.SPEC;
     const built: BuiltJudgeAssignment[] = [];
 
     for (const entry of order) {
