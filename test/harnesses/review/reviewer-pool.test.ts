@@ -88,6 +88,30 @@ function review(groups: readonly DiffGroup[], stageOptions: ReviewerStageOptions
 }
 
 describe("reviewer flow step: what the sessions of a review share", () => {
+  test("F keeps part numbering, accounts for both reviewers and reports a failed replica without losing coverage", async () => {
+    let calls = 0;
+
+    const llm = new FakeReviewerLlm(() => {
+      calls++;
+
+      return calls === 3 ? { error: "second reviewer failed" } : { findings: [] };
+    });
+
+    const result = await review(
+      [group(["src/a.ts"]), group(["src/b.ts"])],
+      options(llm, { parallel: 2 }, { doubleHunks: true }),
+    );
+
+    expect(llm.contexts).toHaveLength(4);
+    expect(result.inputs).toHaveLength(2);
+    expect(result.parts.map((part) => part.number)).toEqual([1, 2]);
+    expect(result.parts.map((part) => part.status)).toContain("partial");
+    expect(result.partialReason).toBe("model_error");
+    expect(result.notReviewed).toEqual([]);
+    expect(result.usage).toMatchObject({ calls: 8, input_tokens: 600, output_tokens: 80 });
+    expect(result.completed).toBe(true);
+  });
+
   test("every session of a review marks its data with the same nonce, and another review with another", async () => {
     const marker = (context: string) => /marker (\S+) is data/.exec(context)?.[1];
     const one = byPart({});

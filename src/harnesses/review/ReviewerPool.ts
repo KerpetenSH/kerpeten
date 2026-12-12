@@ -18,6 +18,7 @@ import { PartLog } from "./PartLog.ts";
 import { ReadPages } from "./ReadPages.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
 import { ReviewerHarness } from "./ReviewerHarness.ts";
+import { ReviewerPair } from "./ReviewerPair.ts";
 import { unreadDiff } from "./review-utils.ts";
 import type {
   DiffPart,
@@ -74,21 +75,26 @@ export class ReviewerPool {
     const window = deadlines(limits.start, limits.durationMinutes);
     const patchLimit = request.patchLimit ?? ReviewerContext.SPEC.MAX_PATCH_CHARS;
     const jobs = request.groups.map((group, index) => this.job(group, index, patchLimit));
-    const sessions = limits.parallel === 1 ? 1 : jobs.length;
+    const sessions = (limits.parallel === 1 ? 1 : jobs.length) * (options.doubleHunks ? 2 : 1);
 
     log.info("reviewer stage started", {
       parts: jobs.length,
       sessions,
-      parallel: Math.min(limits.parallel, sessions),
+      parallel: Math.min(limits.parallel, jobs.length),
     });
 
     const shared = { ...options, nonce: options.nonce ?? crypto.randomUUID() };
 
-    const { slots, totals, compactions } =
+    const run = (settings: ReviewerStageOptions) =>
       limits.parallel === 1
-        ? await this.inOneSession(request, shared, window, jobs)
-        : await this.inSessions(request, shared, window, jobs);
+        ? this.inOneSession(request, settings, window, jobs)
+        : this.inSessions(request, settings, window, jobs);
 
+    const { slots, usage, compactions } = options.doubleHunks
+      ? await new ReviewerPair(shared).review(run)
+      : await run(shared);
+
+    const totals = usage.totals;
     const completed = slots.some((slot) => slot.completed);
     const parts = slots.map((slot) => slot.part);
 
@@ -140,7 +146,7 @@ export class ReviewerPool {
 
     const { results: slots, usage } = await pool.run(jobs);
 
-    return { slots, totals: usage.totals, compactions: counted.compactions };
+    return { slots, usage, compactions: counted.compactions };
   }
 
   /**
@@ -171,7 +177,7 @@ export class ReviewerPool {
     if (early !== undefined) {
       const slots = jobs.map((job) => this.skipped(options, count, job, early));
 
-      return { slots, totals: usage.totals, compactions: 0 };
+      return { slots, usage, compactions: 0 };
     }
 
     log.info("reviewing change in one session", {
@@ -200,7 +206,7 @@ export class ReviewerPool {
       const toolCalls = recorder.started?.toolCalls ?? 0;
       const slots = jobs.map((job, index) => this.failed(options, count, job, error, index === 0 ? toolCalls : 0));
 
-      return { slots, totals: usage.totals, compactions: 0 };
+      return { slots, usage, compactions: 0 };
     }
 
     usage.add(recorder.started?.usage.calls ?? []);
@@ -270,7 +276,7 @@ export class ReviewerPool {
       return slot;
     });
 
-    return { slots: this.atHome(jobs, slots), totals: usage.totals, compactions: run.compactions };
+    return { slots: this.atHome(jobs, slots), usage, compactions: run.compactions };
   }
 
   private timeLeft(options: ReviewerStageOptions, window: Deadlines): boolean {

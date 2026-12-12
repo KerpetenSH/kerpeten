@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FlowTree, PermissionGroupSet, Run, workflowSpec } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
+import { startKerpeten } from "../../../src/app/app-utils.ts";
+import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
 import { ContextPackFile } from "../../../src/capability/context-pack/ContextPackFile.ts";
@@ -882,6 +884,60 @@ describe("local review", () => {
     });
 
     expect(deadlines(0, 1)).toEqual({ stepDeadline: 45_000, finalizeDeadline: 60_000 });
+  });
+
+  test("F gives each independent reviewer a hunk pass and consolidates their candidates once before judging", async () => {
+    const { repo } = repoWithBranch();
+
+    const { app } = await startKerpeten(
+      { io: { out: () => {}, err: () => {} }, env: { KERPETEN_ASTRA_REVIEW: "f" }, now: () => 0 },
+      KerpetenApp.COMPONENTS,
+    );
+
+    const different = { ...good, title: "Independent defect on the same line", body: "A different cause" };
+    const duplicate = { ...good, title: "Another account of the division defect" };
+
+    const reviewer = mockClient([
+      ...savedFindings([good]),
+      ...savedFindings([different]),
+      ...savedFindings([good, duplicate]),
+      ...savedFindings([]),
+    ]);
+
+    const judge = new FakeJudgeLlm(
+      (context) => ({ name: FakeJudgeLlm.titleOf(context), labels }),
+      "anthropic",
+      "claude-haiku-5-5",
+      () => ({ groups: [{ keep: 1, merge: [3], title: "Merged division", body: good.body, fix: good.fix }] }),
+    );
+
+    const consolidate = spyOn(judge, "consolidate");
+
+    try {
+      const flow = await app.resolve(ReviewWorkflow);
+
+      const result = await flow.run({
+        dryRun: true,
+        config: config(),
+        reviewerClient: reviewer.client,
+        judgeClient: judge,
+        log,
+        repo,
+        ...branchReview(repo),
+        pathEnv: process.env.PATH ?? "",
+      });
+
+      expect(promptText(reviewer.calls[2])).toContain("independent invariant");
+      expect(promptText(reviewer.calls[4])).not.toContain(different.title);
+      expect(promptText(reviewer.calls[6])).toContain("independent invariant");
+      expect(result.usage[0]).toMatchObject({ calls: 7, input_tokens: 700, output_tokens: 70 });
+      expect(result.parts).toHaveLength(1);
+      expect(consolidate).toHaveBeenCalledTimes(1);
+      expect(judge.contexts).toHaveLength(1);
+      expect(result.findings.map((finding) => finding.title)).toEqual(["Merged division", different.title]);
+    } finally {
+      await app.stop();
+    }
   });
 
   test("consolidates duplicate findings before judging and folds consolidation usage into judge usage", async () => {

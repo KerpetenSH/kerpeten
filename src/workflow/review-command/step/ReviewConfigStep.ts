@@ -51,6 +51,7 @@ export class ReviewConfigStep {
       config_from: source.from,
       judge_provider: judge.provider,
       judge_model: judge.model,
+      judge_effort: judge.effort,
     });
 
     return { config, configHash: hash, configSource: source, ...prepared.models };

@@ -104,16 +104,19 @@ export class ReviewerStep {
 
     const groups = this.grouper.group({ files: reviewed.files, patch: reviewed.patch }, limits);
 
-    const followUp = this.env.KERPETEN_ASTRA_REVIEW;
+    const arm = this.env.KERPETEN_ASTRA_REVIEW;
+    const doubleHunks = arm === "f" || arm === "F";
+    const followUp = doubleHunks ? undefined : arm;
 
     if (followUp !== undefined && followUp !== "context" && followUp !== "hunks" && followUp !== "both") {
-      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks or both");
+      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks, both or f");
     }
 
     const review = await this.reviewers.review(
       { base, groups, patchLimit: limits.limitChars },
       {
         llm: reviewerClient,
+        ...(doubleHunks ? { doubleHunks: true } : {}),
         ...(followUp === undefined ? {} : { followUp }),
         limits: {
           parallel: config.limits.max_reviewer_parallel,

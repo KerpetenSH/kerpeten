@@ -4,7 +4,7 @@ import type { Model } from "../../../api/types/api.generated.ts";
 import { noControlCharacters, skillFolderFault } from "../config-utils.ts";
 import { platformSchema } from "./platform-schema.ts";
 
-const PROVIDERS = ["openrouter", "anthropic", "openai"] as const satisfies readonly (Model["provider"] & KeyProvider)[];
+const PROVIDERS = ["openrouter", "openai"] as const satisfies readonly (Model["provider"] & KeyProvider)[];
 
 const EFFORTS = ["low", "medium", "high"] as const satisfies readonly (NonNullable<Model["effort"]> & Effort)[];
 
@@ -87,6 +87,16 @@ const keyModel = z.strictObject({
   effort: z.enum(EFFORTS).optional(),
 });
 
+const anthropicModel = keyModel
+  .extend({
+    provider: z.literal("anthropic"),
+    effort: z.enum([...EFFORTS, "max"]).optional(),
+  })
+  .refine((value) => value.effort !== "max" || /^claude-haiku-5-5(?:-\d{8})?$/.test(value.model), {
+    path: ["effort"],
+    message: "Anthropic max effort is enabled only for claude-haiku-5-5",
+  });
+
 const chatgptModel = z.strictObject({
   provider: z.literal("chatgpt"),
   model: modelId,
@@ -94,7 +104,7 @@ const chatgptModel = z.strictObject({
   effort: z.enum(CHATGPT_EFFORTS).optional(),
 });
 
-const model = z.discriminatedUnion("provider", [keyModel, chatgptModel]);
+const model = z.discriminatedUnion("provider", [keyModel, anthropicModel, chatgptModel]);
 
 const retired = z
   .never({

@@ -1,4 +1,4 @@
-import type { HarnessLogger, LlmSession, PartialReason, SkillCatalog, UsageTotals } from "@kerpetensh/harness-kit";
+import type { HarnessLogger, LlmSession, PartialReason, SkillCatalog, UsageTally } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { Finding } from "../../../api/types/api.generated.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
@@ -192,6 +192,7 @@ export interface ReviewerStageLimits {
 }
 
 export interface ReviewerStageOptions {
+  readonly doubleHunks?: boolean;
   readonly followUp?: FollowUpMode;
   readonly llm: ProviderLlm;
   readonly limits: ReviewerStageLimits;
@@ -267,7 +268,7 @@ export interface SessionSlot {
 /** The slots of all parts, in their order, with what the sessions used together. */
 export interface ReviewedParts {
   readonly slots: readonly ReviewerSlot[];
-  readonly totals: UsageTotals;
+  readonly usage: UsageTally;
   readonly compactions: number;
 }
 

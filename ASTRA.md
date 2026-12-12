@@ -7,6 +7,7 @@ Run the usual review command from this checkout with the variables below. Unset 
 | `KERPETEN_ASTRA_REVIEW=context` | Ask for a consumer check when a grep hit outside the changed files has not been read, or no external file has been read at all. |
 | `KERPETEN_ASTRA_REVIEW=hunks` | Revisit up to twelve finding locations for independent defects, without repository calls. Skip an empty notebook. |
 | `KERPETEN_ASTRA_REVIEW=both` | Combine eligible checks into one extra assignment per successful session. |
+| `KERPETEN_ASTRA_REVIEW=f` | Run two independent `hunks` reviews, then consolidate and judge the pooled candidates once. |
 | `KERPETEN_ASTRA_JUDGE=1` | Omit the proposed fix, ask for narrow expandable reads, and put evidence and rationale before the verdict in the tool schema. Validation and publishing rules still apply. |
 
 Run the reviewer arms separately first, then compare the winning arm with and without the compact judge. For example, prefix the existing command with `KERPETEN_ASTRA_REVIEW=both KERPETEN_ASTRA_JUDGE=1`.
@@ -16,3 +17,24 @@ The extra assignment reuses the live session with a separate notebook. It shares
 Use `astra finding` (round, file, line and SHA-256 of the parsed finding) to compare candidates before consolidation. `astra ended` reports incremental model usage, exact repeats of first-pass findings, and any early stop of the optional pass. These tokens are already included in reviewer totals. A failed optional model step does not invalidate a completed first pass. `astra skipped` marks a session without eligible work.
 
 Compare unique matches gained **and lost**, precision, F2, comments per PR and total cost per match. A new notebook entry is not necessarily a published or correct finding.
+
+## F: two C reviews with Haiku 5.5 max
+
+Put the model settings in the **base commit** of the benchmark repository. The review command prefers the configuration from the base over changes in the reviewed branch.
+
+```yaml
+models:
+  reviewer: { provider: anthropic, model: claude-opus-5-5, effort: medium }
+  judge: { provider: anthropic, model: claude-haiku-5-5, effort: max }
+```
+
+From the benchmark checkout, with `ANTHROPIC_API_KEY` set and `ASTRA` pointing at this worktree:
+
+```sh
+unset KERPETEN_ASTRA_JUDGE
+KERPETEN_ASTRA_REVIEW=f bun "$ASTRA/scripts/kerpeten.ts" review --dry-run --base "$BASE" --json
+```
+
+F uses the configured models. Confirm `judge_effort=max` in `review started`. The two reviews run in sequence under the original reviewer deadline and parallelism limit. Each has its own sessions, notebook and reads. Only the input prefix is shared for caching. The second review does not see the first review's candidates. A failed replica leaves the other review's findings available and marks the result partial.
+
+`reviewer=1` and `reviewer=2` identify each review in the logs. `astra pair ended` counts candidates before filtering and semantic consolidation, after removing exact cross-review repeats within a part. Usage includes both reviews. The judge stage uses the usual `max_judge_parallel` (default 1); each surviving candidate gets one verdict. To isolate the effect of doubling the reviewer, run `hunks` with the same Haiku effort as the control.
