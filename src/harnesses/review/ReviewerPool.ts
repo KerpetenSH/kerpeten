@@ -66,6 +66,30 @@ export class ReviewerPool {
     return this.harness.startChars({ ...base, parts: [] });
   }
 
+  /** The stage of a judge replay: every part with its request and no finding; no reviewer session runs. */
+  public replayed(request: ReviewerStageRequest, llm: ReviewerStageOptions["llm"]): ReviewerStage {
+    const patchLimit = request.patchLimit ?? ReviewerContext.SPEC.MAX_PATCH_CHARS;
+    const jobs = request.groups.map((group, index) => this.job(group, index, patchLimit));
+    const counts = { findings: [], toolCalls: 0, steps: 0 };
+    const outcome: SlotOutcome = { status: "reviewed", reason: undefined, partialReason: undefined, completed: true };
+
+    return {
+      completed: true,
+      findings: [],
+      partialReason: undefined,
+      error: undefined,
+      usage: usageEntry("reviewer", llm.provider, llm.model, new UsageTally([]).totals),
+      unknownUsageCalls: 0,
+      toolCalls: 0,
+      steps: 0,
+      promptVersion: request.base.promptVersion,
+      parts: jobs.map((job) => this.slot(job, counts, outcome).part),
+      inputs: jobs.map((job) => this.request(request.base, job, jobs.length)),
+      notReviewed: [],
+      compactions: 0,
+    };
+  }
+
   public async review(request: ReviewerStageRequest, options: ReviewerStageOptions): Promise<ReviewerStage> {
     this.checkLimits(options.limits);
 

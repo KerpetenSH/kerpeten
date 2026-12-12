@@ -3,6 +3,7 @@ import { HarnessWiring, type StepContext, Use } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { ContextWindows } from "../../../harnesses/ContextWindows.ts";
+import { ReplayCandidates } from "../../../harnesses/review/ReplayCandidates.ts";
 import { ReviewerContext } from "../../../harnesses/review/ReviewerContext.ts";
 import { ReviewerHarness } from "../../../harnesses/review/ReviewerHarness.ts";
 import { ReviewerPool } from "../../../harnesses/review/ReviewerPool.ts";
@@ -26,6 +27,9 @@ export class ReviewerStep {
 
   @Inject(ChangeGrouper)
   private readonly grouper!: ChangeGrouper;
+
+  @Inject(ReplayCandidates)
+  private readonly replay!: ReplayCandidates;
 
   @Inject(ContextWindows)
   private readonly windows!: ContextWindows;
@@ -103,6 +107,15 @@ export class ReviewerStep {
     });
 
     const groups = this.grouper.group({ files: reviewed.files, patch: reviewed.patch }, limits);
+
+    if (this.replay.on) {
+      log.info("astra replay", { parts: groups.length });
+
+      return {
+        review: this.reviewers.replayed({ base, groups, patchLimit: limits.limitChars }, reviewerClient),
+        judgeWindow,
+      };
+    }
 
     const arm = this.env.KERPETEN_ASTRA_REVIEW;
     const doubleHunks = arm === "f" || arm === "F";

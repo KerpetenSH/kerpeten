@@ -2,6 +2,7 @@ import { Inject, Service } from "@asenajs/ioc";
 import { Use } from "@kerpetensh/harness-kit";
 import { CandidateFilter } from "../../../harnesses/review/CandidateFilter.ts";
 import { DuplicateFindings } from "../../../harnesses/review/DuplicateFindings.ts";
+import { ReplayCandidates } from "../../../harnesses/review/ReplayCandidates.ts";
 import type { Candidates, DropReason, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
 import type { CandidateStepNeeds } from "../types/review-workflow.ts";
 
@@ -13,7 +14,18 @@ export class CandidateStep {
   @Use(CandidateFilter)
   private readonly filter!: CandidateFilter;
 
+  @Inject(ReplayCandidates)
+  private readonly replay!: ReplayCandidates;
+
   public async execute(state: CandidateStepNeeds) {
+    if (this.replay.on) {
+      const replayed = this.replay.read(state.review.parts.length);
+
+      state.log.info("astra replay candidates", { findings: replayed.kept.length });
+
+      return { candidates: replayed };
+    }
+
     const dropped: Partial<Record<DropReason, number>> = {};
     const parts: (readonly ReviewerFinding[])[] = [];
     let clipped = 0;

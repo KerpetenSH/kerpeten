@@ -61,4 +61,24 @@ describe("consolidate flow step", () => {
     expect(added.consolidated).toEqual({ candidates: single, usage: [], merged: 0 });
     expect(mock.calls).toHaveLength(0);
   });
+
+  test("with KERPETEN_ASTRA_REPLAY leaves the candidates as they are and calls no model", async () => {
+    const { repo } = repoWithBranch();
+    const mock = mockClient([]);
+    const base = await skilled(repo);
+
+    const replayed = {
+      kept: [good, { ...good, title: "Duplicate divisor bug" }],
+      parts: [1, 1],
+      dropped: {},
+      clipped: 0,
+    };
+
+    const step = await reviewComponent(ConsolidateStep, () => 0, { KERPETEN_ASTRA_REPLAY: "replay.json" });
+
+    const added = await runStep(step, { ...base, judgeClient: mock.client, candidates: replayed });
+
+    expect(added.consolidated).toEqual({ candidates: replayed, usage: [], merged: 0 });
+    expect(mock.calls).toHaveLength(0);
+  });
 });
