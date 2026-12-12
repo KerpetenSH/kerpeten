@@ -9,6 +9,7 @@ Run the usual review command from this checkout with the variables below. Unset 
 | `KERPETEN_ASTRA_REVIEW=both` | Combine eligible checks into one extra assignment per successful session. |
 | `KERPETEN_ASTRA_REVIEW=f` | Run two independent `hunks` reviews, then consolidate and judge the pooled candidates once. |
 | `KERPETEN_ASTRA_REVIEW=g` | Use reviewer v15 once with `both` follow-up and compact judge v18 by default. |
+| `KERPETEN_ASTRA_REVIEW=h` | Use reviewer v16 (v14 discovery with examples) once with `both` and compact judge v18 by default. |
 | `KERPETEN_ASTRA_JUDGE=1` | Omit the proposed fix, ask for narrow expandable reads, and put evidence and rationale before the verdict in the tool schema. Validation and publishing rules still apply. |
 | `KERPETEN_ASTRA_JUDGE=v16` | Compact judge: check reachability, execution and failure in order. |
 | `KERPETEN_ASTRA_JUDGE=v17` | Compact judge: compare expected and actual behavior for the same input, separating compound claims. |
@@ -21,6 +22,14 @@ The extra assignment reuses the live session with a separate notebook. It shares
 Use `astra finding` (round, file, line and SHA-256 of the parsed finding) to compare candidates before consolidation. `astra ended` reports incremental model usage, exact repeats of first-pass findings, and any early stop of the optional pass. These tokens are already included in reviewer totals. A failed optional model step does not invalidate a completed first pass. `astra skipped` marks a session without eligible work.
 
 Compare unique matches gained **and lost**, precision, F2, comments per PR and total cost per match. A new notebook entry is not necessarily a published or correct finding.
+
+## H: discovery before verification
+
+Use the G command below with `KERPETEN_ASTRA_REVIEW=h`. Hold models, effort, diff limits and judge fixed. Compare with `both` plus `v18` and G. Compare unique matches before and after judging, precision, recall, F2 and total cost. The first successful reviewer `write_note` step is a diagnostic, not a quality metric.
+
+H keeps v14's discovery role. It replaces the prose suspicion list with direct notebook calls, illustrates independent repairs, fallback contracts, stale state and false-passing tests, and defines when a text-only turn is appropriate. The examples are synthetic. No automatic retries or extra sessions were added.
+
+Design references: [Opus 5.5 unattended runs](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#unattended-agentic-runs), [Anthropic on examples](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents), [OpenAI on completeness](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.4#prompting-best-practices).
 
 ## G: combined reviewer
 

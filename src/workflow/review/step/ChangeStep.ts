@@ -93,13 +93,14 @@ export class ChangeStep {
     const changes = this.filter.apply(await this.diff.between(baseSha, head), config);
     const changedFiles = changedPaths(changes.files);
     const prompts = this.prompts.current;
+    const arm = this.env.KERPETEN_ASTRA_REVIEW;
 
     const basis: ReportBasis = {
       baseSha,
       headSha: head,
       changedFiles,
       skippedFiles: changes.skipped,
-      promptVersion: this.env.KERPETEN_ASTRA_REVIEW === "g" ? "v15" : prompts.reviewer,
+      promptVersion: arm === "h" ? "v16" : arm === "g" ? "v15" : prompts.reviewer,
       ...(mergeRequest === undefined ? {} : { mergeRequest }),
     };
 

@@ -886,11 +886,11 @@ describe("local review", () => {
     expect(deadlines(0, 1)).toEqual({ stepDeadline: 45_000, finalizeDeadline: 60_000 });
   });
 
-  test("G runs the combined reviewer, both follow-up checks and compact v18 by default", async () => {
+  test.each(["g", "h"])("%s runs both follow-up checks and compact v18 by default", async (arm) => {
     const { repo } = repoWithBranch();
 
     const { app } = await startKerpeten(
-      { io: { out: () => {}, err: () => {} }, env: { KERPETEN_ASTRA_REVIEW: "g" }, now: () => 0 },
+      { io: { out: () => {}, err: () => {} }, env: { KERPETEN_ASTRA_REVIEW: arm }, now: () => 0 },
       KerpetenApp.COMPONENTS,
     );
 
@@ -912,7 +912,7 @@ describe("local review", () => {
         pathEnv: process.env.PATH ?? "",
       });
 
-      expect(result.promptVersion).toBe("v15");
+      expect(result.promptVersion).toBe(arm === "g" ? "v15" : "v16");
       expect(promptText(reviewer.calls[2])).toContain("Trace one changed contract");
       expect(promptText(reviewer.calls[2])).toContain("independent invariant");
       expect(JSON.stringify(start.mock.calls)).toContain("Does a concrete example survive?");

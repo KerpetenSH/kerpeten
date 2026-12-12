@@ -119,10 +119,10 @@ export class ReviewerStep {
 
     const arm = this.env.KERPETEN_ASTRA_REVIEW;
     const doubleHunks = arm === "f" || arm === "F";
-    const followUp = doubleHunks ? undefined : arm === "g" ? "both" : arm;
+    const followUp = doubleHunks ? undefined : arm === "g" || arm === "h" ? "both" : arm;
 
     if (followUp !== undefined && followUp !== "context" && followUp !== "hunks" && followUp !== "both") {
-      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks, both, f or g");
+      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks, both, f, g or h");
     }
 
     const review = await this.reviewers.review(
