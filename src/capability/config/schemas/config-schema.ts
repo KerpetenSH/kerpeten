@@ -90,12 +90,16 @@ const keyModel = z.strictObject({
 const anthropicModel = keyModel
   .extend({
     provider: z.literal("anthropic"),
-    effort: z.enum([...EFFORTS, "max"]).optional(),
+    effort: z.enum(CHATGPT_EFFORTS).optional(),
   })
-  .refine((value) => value.effort !== "max" || /^claude-haiku-5-5(?:-\d{8})?$/.test(value.model), {
-    path: ["effort"],
-    message: "Anthropic max effort is enabled only for claude-haiku-5-5",
-  });
+  .refine(
+    (value) =>
+      (value.effort !== "xhigh" && value.effort !== "max") || /^claude-haiku-5-5(?:-\d{8})?$/.test(value.model),
+    {
+      path: ["effort"],
+      message: "Anthropic xhigh and max effort are enabled only for claude-haiku-5-5",
+    },
+  );
 
 const chatgptModel = z.strictObject({
   provider: z.literal("chatgpt"),
