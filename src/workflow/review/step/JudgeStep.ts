@@ -23,9 +23,12 @@ export class JudgeStep {
 
     if (candidates.kept.length === 0) return { judged: undefined };
 
-    const compact = this.env.KERPETEN_ASTRA_JUDGE === "1";
+    const variant = this.env.KERPETEN_ASTRA_JUDGE;
+    const experimental = variant === "v16" || variant === "v17" || variant === "v18";
+    const compact = variant === "1" || experimental;
+    const promptVersion = experimental ? variant : change.judgePromptVersion;
 
-    if (compact) log.info("astra compact judge", { findings: candidates.kept.length });
+    if (compact) log.info("astra compact judge", { findings: candidates.kept.length, prompt: promptVersion });
 
     const judged = await this.judges.judge(
       {
@@ -33,7 +36,7 @@ export class JudgeStep {
         ...(compact ? { compact } : {}),
         changes: candidates.parts.map((part) => this.input(review, part)),
         commentLanguage: config.comment_language,
-        promptVersion: change.judgePromptVersion,
+        promptVersion,
       },
       {
         llm: judgeClient,

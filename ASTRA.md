@@ -9,6 +9,9 @@ Run the usual review command from this checkout with the variables below. Unset 
 | `KERPETEN_ASTRA_REVIEW=both` | Combine eligible checks into one extra assignment per successful session. |
 | `KERPETEN_ASTRA_REVIEW=f` | Run two independent `hunks` reviews, then consolidate and judge the pooled candidates once. |
 | `KERPETEN_ASTRA_JUDGE=1` | Omit the proposed fix, ask for narrow expandable reads, and put evidence and rationale before the verdict in the tool schema. Validation and publishing rules still apply. |
+| `KERPETEN_ASTRA_JUDGE=v16` | Compact judge: check reachability, execution and failure in order. |
+| `KERPETEN_ASTRA_JUDGE=v17` | Compact judge: compare expected and actual behavior for the same input, separating compound claims. |
+| `KERPETEN_ASTRA_JUDGE=v18` | Compact judge: test a concrete failing example against the strongest guard or fallback. |
 
 Run the reviewer arms separately first, then compare the winning arm with and without the compact judge. For example, prefix the existing command with `KERPETEN_ASTRA_REVIEW=both KERPETEN_ASTRA_JUDGE=1`.
 
@@ -17,6 +20,14 @@ The extra assignment reuses the live session with a separate notebook. It shares
 Use `astra finding` (round, file, line and SHA-256 of the parsed finding) to compare candidates before consolidation. `astra ended` reports incremental model usage, exact repeats of first-pass findings, and any early stop of the optional pass. These tokens are already included in reviewer totals. A failed optional model step does not invalidate a completed first pass. `astra skipped` marks a session without eligible work.
 
 Compare unique matches gained **and lost**, precision, F2, comments per PR and total cost per match. A new notebook entry is not necessarily a published or correct finding.
+
+## Judge comparison on E
+
+`1` is the compact v15 control. Select exactly one value above. For a fresh E review combine it with `KERPETEN_ASTRA_REVIEW=both`. Check `astra compact judge` for the prompt version. Fresh reviews regenerate candidates and cannot isolate a prompt change.
+
+For a paired comparison, replay the same 89 post-consolidation candidates with their original diff parts, order, checkout, Haiku effort and limits. Pass `compact: true` and `promptVersion: "v15"` through `"v18"` directly to the judge pool for replay. Supply only original finding fields, never previous decisions or reference matches. Keep the scorer and thresholds fixed. Compare gained and lost matches, precision, recall, F2, cost, refused calls and verified findings below threshold.
+
+The short prompts simplify the decision, not the wire format: verdict answers whether the failure exists, impact describes its direct effect, trigger counts exceptional prerequisites, origin compares before and after, and effort describes repair scope. Missing traffic counts do not imply a rare trigger. `verified` with `trigger: unknown` counts as unverified. The original finding text is retained, so inspect any partially supported comments for misleading wording.
 
 ## F: two C reviews with Haiku 5.5 max
 

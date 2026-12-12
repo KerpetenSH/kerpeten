@@ -176,7 +176,7 @@ describe("prompt files", () => {
   });
 
   test("every judge prompt asks for facts: it never names a priority, a score or where a finding goes", () => {
-    expect(factPrompts().map(([version]) => version)).toEqual(["v15"]);
+    expect(factPrompts().map(([version]) => version)).toEqual(["v15", "v16", "v17", "v18"]);
 
     for (const [version, text] of factPrompts()) {
       for (const word of JUDGE_FORBIDDEN_WORDS) {
