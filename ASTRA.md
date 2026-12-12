@@ -8,6 +8,7 @@ Run the usual review command from this checkout with the variables below. Unset 
 | `KERPETEN_ASTRA_REVIEW=hunks` | Revisit up to twelve finding locations for independent defects, without repository calls. Skip an empty notebook. |
 | `KERPETEN_ASTRA_REVIEW=both` | Combine eligible checks into one extra assignment per successful session. |
 | `KERPETEN_ASTRA_REVIEW=f` | Run two independent `hunks` reviews, then consolidate and judge the pooled candidates once. |
+| `KERPETEN_ASTRA_REVIEW=g` | Use reviewer v15 once with `both` follow-up and compact judge v18 by default. |
 | `KERPETEN_ASTRA_JUDGE=1` | Omit the proposed fix, ask for narrow expandable reads, and put evidence and rationale before the verdict in the tool schema. Validation and publishing rules still apply. |
 | `KERPETEN_ASTRA_JUDGE=v16` | Compact judge: check reachability, execution and failure in order. |
 | `KERPETEN_ASTRA_JUDGE=v17` | Compact judge: compare expected and actual behavior for the same input, separating compound claims. |
@@ -20,6 +21,16 @@ The extra assignment reuses the live session with a separate notebook. It shares
 Use `astra finding` (round, file, line and SHA-256 of the parsed finding) to compare candidates before consolidation. `astra ended` reports incremental model usage, exact repeats of first-pass findings, and any early stop of the optional pass. These tokens are already included in reviewer totals. A failed optional model step does not invalidate a completed first pass. `astra skipped` marks a session without eligible work.
 
 Compare unique matches gained **and lost**, precision, F2, comments per PR and total cost per match. A new notebook entry is not necessarily a published or correct finding.
+
+## G: combined reviewer
+
+Set `KERPETEN_ASTRA_REVIEW=g` with `KERPETEN_ASTRA_JUDGE` and `KERPETEN_ASTRA_REPLAY` unset. An explicit judge selection overrides the default. Use the same base configuration as E (Opus 5.5 medium and Haiku 5.5 medium). From the benchmark checkout:
+
+```sh
+env -u KERPETEN_ASTRA_JUDGE -u KERPETEN_ASTRA_REPLAY KERPETEN_ASTRA_REVIEW=g bun "$ASTRA/scripts/kerpeten.ts" review --dry-run --base "$BASE" --json
+```
+
+Reviewer v15 separates independently fixable issues, traces consumers and later reads, checks state transitions and boundaries, and mentally changes behavior to detect tests that falsely pass. These checks share the initial review. The optional final assignment uses E's existing context and hunk checks. Compare against `KERPETEN_ASTRA_REVIEW=both KERPETEN_ASTRA_JUDGE=v18` to hold the judge constant.
 
 ## Judge comparison on E
 

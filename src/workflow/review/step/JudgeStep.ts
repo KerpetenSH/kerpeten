@@ -23,7 +23,7 @@ export class JudgeStep {
 
     if (candidates.kept.length === 0) return { judged: undefined };
 
-    const variant = this.env.KERPETEN_ASTRA_JUDGE;
+    const variant = this.env.KERPETEN_ASTRA_JUDGE ?? (this.env.KERPETEN_ASTRA_REVIEW === "g" ? "v18" : undefined);
     const experimental = variant === "v16" || variant === "v17" || variant === "v18";
     const compact = variant === "1" || experimental;
     const promptVersion = experimental ? variant : change.judgePromptVersion;

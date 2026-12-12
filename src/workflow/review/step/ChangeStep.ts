@@ -19,6 +19,9 @@ import type { ReportBasis, ReviewChange, ReviewInput } from "../types/review-wor
 export class ChangeStep {
   private static readonly LISTED_FILES = 10;
 
+  @Inject(Names.ENV)
+  private readonly env!: Instances[Names.ENV];
+
   @Inject(Names.NOW)
   private readonly now!: Instances[Names.NOW];
 
@@ -96,7 +99,7 @@ export class ChangeStep {
       headSha: head,
       changedFiles,
       skippedFiles: changes.skipped,
-      promptVersion: prompts.reviewer,
+      promptVersion: this.env.KERPETEN_ASTRA_REVIEW === "g" ? "v15" : prompts.reviewer,
       ...(mergeRequest === undefined ? {} : { mergeRequest }),
     };
 

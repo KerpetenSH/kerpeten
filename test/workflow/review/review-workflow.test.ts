@@ -886,6 +886,43 @@ describe("local review", () => {
     expect(deadlines(0, 1)).toEqual({ stepDeadline: 45_000, finalizeDeadline: 60_000 });
   });
 
+  test("G runs the combined reviewer, both follow-up checks and compact v18 by default", async () => {
+    const { repo } = repoWithBranch();
+
+    const { app } = await startKerpeten(
+      { io: { out: () => {}, err: () => {} }, env: { KERPETEN_ASTRA_REVIEW: "g" }, now: () => 0 },
+      KerpetenApp.COMPONENTS,
+    );
+
+    const reviewer = mockClient([...savedFindings([good]), ...savedFindings([])]);
+    const judge = new FakeJudgeLlm((context) => ({ name: FakeJudgeLlm.titleOf(context), labels }));
+    const start = spyOn(judge, "start");
+
+    try {
+      const flow = await app.resolve(ReviewWorkflow);
+
+      const result = await flow.run({
+        dryRun: true,
+        config: config(),
+        reviewerClient: reviewer.client,
+        judgeClient: judge,
+        log,
+        repo,
+        ...branchReview(repo),
+        pathEnv: process.env.PATH ?? "",
+      });
+
+      expect(result.promptVersion).toBe("v15");
+      expect(promptText(reviewer.calls[2])).toContain("Trace one changed contract");
+      expect(promptText(reviewer.calls[2])).toContain("independent invariant");
+      expect(JSON.stringify(start.mock.calls)).toContain("Does a concrete example survive?");
+      expect(judge.contexts[0]).not.toContain(good.fix);
+      expect(result.findings).toHaveLength(1);
+    } finally {
+      await app.stop();
+    }
+  });
+
   test("F gives each independent reviewer a hunk pass and consolidates their candidates once before judging", async () => {
     const { repo } = repoWithBranch();
 
