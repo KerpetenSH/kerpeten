@@ -15,6 +15,9 @@ import type { ReviewerStepNeeds } from "../types/review-workflow.ts";
 /** A `REVIEW.md` longer than the reviewer's input stops the review; it is never cut. */
 @Service()
 export class ReviewerStep {
+  @Inject(Names.ENV)
+  private readonly env!: Instances[Names.ENV];
+
   @Inject(Names.NOW)
   private readonly now!: Instances[Names.NOW];
 
@@ -101,10 +104,17 @@ export class ReviewerStep {
 
     const groups = this.grouper.group({ files: reviewed.files, patch: reviewed.patch }, limits);
 
+    const followUp = this.env.KERPETEN_ASTRA_REVIEW;
+
+    if (followUp !== undefined && followUp !== "context" && followUp !== "hunks" && followUp !== "both") {
+      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks or both");
+    }
+
     const review = await this.reviewers.review(
       { base, groups, patchLimit: limits.limitChars },
       {
         llm: reviewerClient,
+        ...(followUp === undefined ? {} : { followUp }),
         limits: {
           parallel: config.limits.max_reviewer_parallel,
           ...(config.limits.max_tool_calls === undefined ? {} : { maxToolCalls: config.limits.max_tool_calls }),

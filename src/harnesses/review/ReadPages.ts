@@ -1,5 +1,5 @@
 import type { LlmToolResult } from "@kerpetensh/harness-kit";
-import type { LineSpan } from "./types/review.ts";
+import type { FollowUpMode, LineSpan } from "./types/review.ts";
 
 export class ReadPages {
   /** The most files `list` names. */
@@ -7,8 +7,15 @@ export class ReadPages {
 
   private readonly read = new Map<string, LineSpan[]>();
   private readonly cut = new Map<string, Set<number>>();
+  private readonly hits: Map<string, Set<number>> | undefined;
+
+  public constructor(mode?: FollowUpMode) {
+    if (mode === "context" || mode === "both") this.hits = new Map();
+  }
 
   public record(result: LlmToolResult): void {
+    if (this.hits && result.name === "grep" && !result.isError) this.recordHits(result.output, this.hits);
+
     if (result.name !== "read_file" || result.isError) return;
 
     const output: unknown = result.output;
@@ -35,6 +42,52 @@ export class ReadPages {
     for (const line of cutLines as number[]) cut.add(line);
 
     this.cut.set(path, cut);
+  }
+
+  private recordHits(output: unknown, hits: Map<string, Set<number>>): void {
+    if (typeof output !== "object" || output === null || !("matches" in output) || !Array.isArray(output.matches))
+      return;
+
+    const matches: readonly unknown[] = output.matches;
+
+    for (const match of matches) {
+      if (typeof match !== "object" || match === null || !("path" in match) || !("line" in match)) continue;
+
+      const { path, line } = match;
+
+      if (typeof path !== "string" || typeof line !== "number" || !Number.isSafeInteger(line) || line < 1) continue;
+
+      const lines = hits.get(path) ?? new Set<number>();
+
+      lines.add(line);
+      hits.set(path, lines);
+    }
+  }
+
+  public externalTargets(changed: readonly string[]): string[] | undefined {
+    const files = new Set(changed);
+    const targets: string[] = [];
+    let externalHits = false;
+
+    for (const [path, lines] of this.hits ?? []) {
+      if (files.has(path)) continue;
+
+      externalHits = true;
+
+      for (const line of lines) {
+        if (this.covers(path, { from: line, to: line })) continue;
+
+        targets.push(`${path}:${line}`);
+
+        if (targets.length === 6) return targets;
+
+        break;
+      }
+    }
+
+    if (targets.length > 0) return targets;
+
+    return externalHits || [...this.read.keys()].some((path) => !files.has(path)) ? undefined : [];
   }
 
   public covers(path: string, span: LineSpan): boolean {

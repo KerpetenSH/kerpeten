@@ -45,22 +45,24 @@ export class JudgeContext {
 
     return [
       "The finding to label:",
-      fence.block("finding", this.findingText(finding, notes)),
+      fence.block("finding", this.findingText(finding, notes, message.compact)),
       "",
       ...(message.diffShowsFile
         ? []
         : ["The diff above holds no change of the finding's file: read the file with the tools.", ""]),
-      `Put your labels on the finding. Look up every fact that a label needs. When you have decided, write your labels under the key ${JSON.stringify(key)} and end as your instructions describe.`,
+      message.compact
+        ? `Use the diff first. For missing facts start with a 20-line range; widen only as needed. Write decisive evidence and one concise rationale before the labels under key ${JSON.stringify(key)}. Do not repeat the claim.`
+        : `Put your labels on the finding. Look up every fact that a label needs. When you have decided, write your labels under the key ${JSON.stringify(key)} and end as your instructions describe.`,
     ];
   }
 
-  private findingText(finding: ReviewerFinding, notes: string[]): string {
+  private findingText(finding: ReviewerFinding, notes: string[], compact: boolean | undefined): string {
     const spec = JudgeContext.SPEC;
     const title = cut(finding.title, spec.MAX_TEXT_CHARS);
     const body = cut(finding.body, spec.MAX_TEXT_CHARS);
     const fix = cut(finding.fix, spec.MAX_TEXT_CHARS);
 
-    if (title.cut || body.cut || fix.cut) notes.push("finding text cut");
+    if (title.cut || body.cut || (!compact && fix.cut)) notes.push("finding text cut");
 
     const shown = finding.evidence.slice(0, spec.MAX_EVIDENCE_ITEMS);
     const omitted = finding.evidence.length - shown.length;
@@ -80,8 +82,7 @@ export class JudgeContext {
       `title: ${title.text}`,
       "body:",
       body.text,
-      "fix:",
-      fix.text,
+      ...(compact ? [] : ["fix:", fix.text]),
       "evidence:",
       ...evidence,
     ].join("\n");

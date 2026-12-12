@@ -1,4 +1,4 @@
-import type { HarnessLogger, PartialReason, SkillCatalog, UsageTotals } from "@kerpetensh/harness-kit";
+import type { HarnessLogger, LlmSession, PartialReason, SkillCatalog, UsageTotals } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { Finding } from "../../../api/types/api.generated.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
@@ -12,7 +12,21 @@ import type {
 } from "../../../layer/scoring/types/scoring.ts";
 import type { FlowStepLimitReason, JudgeOutput } from "../../judge/types/judge.ts";
 import type { ProviderLlm, RoleHarnessOptions, UsageEntry } from "../../types/harnesses.ts";
+import type { ReadPages } from "../ReadPages.ts";
 import type { reviewerFinding } from "../schemas/reviewer-output-schema.ts";
+
+export type FollowUpMode = "context" | "hunks" | "both";
+
+export interface FollowUpTask {
+  readonly text: string;
+  readonly maxToolCalls: number;
+}
+
+export interface FollowUpOptions {
+  readonly mode: FollowUpMode;
+  readonly pages: ReadPages;
+  readonly session: () => LlmSession | undefined;
+}
 
 export type ReviewerFinding = z.infer<typeof reviewerFinding>;
 
@@ -139,6 +153,7 @@ export type ReviewerMessage =
 
 /** `filesRead` lists the files the session has read so far, for the checkpoint of a compaction. */
 export interface ReviewerHarnessOptions extends RoleHarnessOptions {
+  readonly followUp?: FollowUpOptions;
   readonly filesRead?: () => string;
 }
 
@@ -177,6 +192,7 @@ export interface ReviewerStageLimits {
 }
 
 export interface ReviewerStageOptions {
+  readonly followUp?: FollowUpMode;
   readonly llm: ProviderLlm;
   readonly limits: ReviewerStageLimits;
   readonly now: () => number;

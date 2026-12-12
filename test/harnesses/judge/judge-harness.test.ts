@@ -320,6 +320,21 @@ describe("judge run", () => {
     expect(sent).toContain("BEGIN DATA title N1");
   });
 
+  test("compact judgement omits the proposed fix but keeps evidence and cross-field validation", async () => {
+    const mock = mockClient([
+      { toolCalls: [submitVerdict({ ...labels, trigger: "extreme" })] },
+      { toolCalls: [submitVerdict(labels)] },
+    ]);
+
+    const run = await judge({ client: mock.client, request: { ...request, compact: true } });
+    const sent = promptText(mock.calls[0]);
+
+    expect(sent).not.toContain(finding.fix);
+    expect(sent).toContain("y can be 0");
+    expect(sent).toContain("20-line range");
+    expect(run).toMatchObject({ completed: true, labels, steps: 2 });
+  });
+
   test("the labels come from the notebook, and writing them ends the run: no closing reply, no final call and no answer format on any call", async () => {
     const captured = capturingLogger();
 

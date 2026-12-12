@@ -155,7 +155,7 @@ export class ReviewerPool {
   ): Promise<ReviewedParts> {
     const { log } = options;
     const count = jobs.length;
-    const pages = new ReadPages();
+    const pages = new ReadPages(options.followUp);
     const recorder = new RecordingLlm(options.llm, (result) => pages.record(result));
     const usage = new UsageTally();
     const only = count === 1 ? jobs[0] : undefined;
@@ -216,7 +216,7 @@ export class ReviewerPool {
     ) {
       log.warn("reviewer session ended early, a new session goes on", { part: open + 1, error: run.error });
 
-      const nextPages = new ReadPages();
+      const nextPages = new ReadPages(options.followUp);
 
       const again = new RecordingLlm(options.llm, (result) => {
         pages.record(result);
@@ -375,6 +375,9 @@ export class ReviewerPool {
       ...(options.nonce === undefined ? {} : { nonce: options.nonce }),
       ...(options.contextWindow === undefined ? {} : { contextWindow: options.contextWindow }),
       filesRead: () => pages.list(),
+      ...(options.followUp === undefined
+        ? {}
+        : { followUp: { mode: options.followUp, pages, session: () => llm.started } }),
     };
   }
 
@@ -439,7 +442,7 @@ export class ReviewerPool {
   ): Promise<SessionSlot> {
     const { limits } = options;
     const log = this.partLog(options, count, job);
-    const pages = new ReadPages();
+    const pages = new ReadPages(options.followUp);
     const recorder = new RecordingLlm(options.llm, (result) => pages.record(result));
     const { group } = job;
 

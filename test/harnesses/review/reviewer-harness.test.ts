@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { type CallUsage, UsageTally } from "@kerpetensh/harness-kit";
 import type { Usage } from "../../../src/api/types/api.generated.ts";
 import { usageEntry } from "../../../src/harnesses/harnesses-utils.ts";
+import { RecordingLlm } from "../../../src/harnesses/judge/RecordingLlm.ts";
 import { Prompts } from "../../../src/harnesses/Prompts.ts";
+import { ReadPages } from "../../../src/harnesses/review/ReadPages.ts";
 import { ReviewerContext } from "../../../src/harnesses/review/ReviewerContext.ts";
 import { changedFilesBlock, discussedBlock, skippedFilesBlock } from "../../../src/harnesses/review/review-utils.ts";
 import { reviewerFinding } from "../../../src/harnesses/review/schemas/reviewer-output-schema.ts";
@@ -935,6 +937,96 @@ describe("reviewer run", () => {
 
 describe("reviewer notebook", () => {
   const second: ReviewerFinding = { ...finding, start_line: 1, end_line: 1, title: "Export without a test" };
+
+  test("a hunk pass reuses history and cannot replace first-pass notes even with the same key", async () => {
+    const captured = capturingLogger();
+
+    const mock = mockClient([
+      { toolCalls: [saveFinding(finding, "division")] },
+      { text: "First pass done" },
+      { toolCalls: [saveFinding(second, "division")] },
+      { text: "Done" },
+    ]);
+
+    const llm = new RecordingLlm(mock.client);
+
+    const run = await reviewer.reviewParts(
+      { ...request, parts: [{ patch: request.patch }] },
+      {
+        llm,
+        run: noRun(),
+        limits: limits(),
+        now: () => 0,
+        log: captured.log,
+        followUp: { mode: "hunks", pages: new ReadPages(), session: () => llm.started },
+      },
+    );
+
+    expect(promptText(mock.calls[2])).toContain("First pass done");
+    expect(promptText(mock.calls[2])).toContain("independent invariant");
+    expect(run.findings).toEqual([finding, second]);
+    expect(run.parts).toMatchObject([{ steps: 4, findings: [finding, second] }]);
+    expect(run.usage.calls).toBe(4);
+
+    expect(captured.lines.filter((line) => line.message === "astra finding").map((line) => line.fields?.round)).toEqual(
+      ["first", "extra"],
+    );
+  });
+
+  test("context pass tracks lines, ignores changed files and skips when the external hit was read", async () => {
+    for (const line of [15, 30]) {
+      const pages = new ReadPages("context");
+
+      const matches = [
+        { path: "src/a.ts", line: 1 },
+        { path: "caller.ts", line },
+      ];
+
+      pages.record({ id: "g", name: "grep", isError: false, output: { matches } });
+
+      pages.record({
+        id: "r",
+        name: "read_file",
+        isError: false,
+        output: { path: "caller.ts", start_line: 10, end_line: 20 },
+      });
+
+      const mock = mockClient([{ text: "Done" }, { text: "Done" }]);
+      const llm = new RecordingLlm(mock.client);
+
+      await reviewer.review(request, {
+        llm,
+        run: noRun(),
+        limits: limits(),
+        now: () => 0,
+        log,
+        followUp: { mode: "context", pages, session: () => llm.started },
+      });
+
+      expect(mock.calls.length).toBe(line === 15 ? 1 : 2);
+
+      if (line === 30) expect(promptText(mock.calls[1])).toContain("caller.ts:30");
+    }
+  });
+
+  test("the extra round can only spend the last part's remaining repository budget", async () => {
+    const read = { name: "read_file", input: { path: "src/a.ts" } };
+    const mock = mockClient([{ toolCalls: [read] }, { text: "Done" }, { toolCalls: [read, read] }, { text: "Done" }]);
+    const llm = new RecordingLlm(mock.client);
+
+    const run = await reviewer.review(request, {
+      llm,
+      run: noRun(),
+      limits: limits({ maxToolCalls: 2 }),
+      now: () => 0,
+      log,
+      followUp: { mode: "context", pages: new ReadPages(), session: () => llm.started },
+    });
+
+    expect(run.toolCalls).toBe(2);
+    expect(promptText(mock.calls[3])).toContain("tool call budget is used up");
+    expect(run.usage.calls).toBe(4);
+  });
 
   test("the findings come from the notebook: no final call and no answer format on any call", async () => {
     const captured = capturingLogger();

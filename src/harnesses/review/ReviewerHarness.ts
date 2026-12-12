@@ -12,6 +12,7 @@ import { Prompts } from "../Prompts.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { ReviewerCheckpoint } from "./ReviewerCheckpoint.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
+import { ReviewerFollowUp } from "./ReviewerFollowUp.ts";
 import { reviewerDiffCutAt } from "./review-utils.ts";
 import { reviewerFinding } from "./schemas/reviewer-output-schema.ts";
 import type {
@@ -87,7 +88,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
 
     const notes = this.notebook();
 
-    const { filesRead, ...rest } = options;
+    const { filesRead, followUp, ...rest } = options;
     const session = { ...rest, nonce: options.nonce ?? crypto.randomUUID() };
     const split = this.split(request);
     const { parts, commentLanguage: _language, promptVersion: _version, ...change } = request;
@@ -99,7 +100,41 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     }));
 
     const compaction = new ReviewerCheckpoint(split.oneSession, () => notes.list(), filesRead);
-    const result = await this.runWithNotes(request, { ...session, assignments, compaction }, notes);
+    const first = await this.runWithNotes(request, { ...session, assignments, compaction }, notes);
+    let result = first;
+    const last = first.assignments.at(-1);
+
+    if (followUp && last && first.partialReason === undefined && options.now() < options.limits.stepDeadline) {
+      const pass = new ReviewerFollowUp(followUp, options.log, session.nonce);
+      const remaining = (options.limits.maxToolCalls ?? Number.MAX_SAFE_INTEGER) - last.toolCalls;
+      const task = pass.task(request, notes.values(), remaining);
+      const live = followUp.session();
+
+      if (task && live) {
+        const extra = this.notebook();
+
+        const checkpoint = new ReviewerCheckpoint(
+          split.oneSession,
+          () => `${notes.list()}\n${extra.list()}`,
+          filesRead,
+        );
+
+        const after = await this.runWithNotes(
+          request,
+          {
+            ...session,
+            llm: { provider: session.llm.provider, model: session.llm.model, start: () => live },
+            limits: { ...session.limits, maxToolCalls: task.maxToolCalls },
+            assignments: [{ text: task.text, log: { follow_up: true } }],
+            compaction: checkpoint,
+          },
+          extra,
+        );
+
+        result = pass.combine(first, after);
+      }
+    }
+
     const findings = result.value ?? [];
     const unanswered = result.partialReason === "model_error" && findings.length === 0;
     const usage = usageEntry("reviewer", options.llm.provider, options.llm.model, result.totals);
@@ -119,11 +154,14 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
       steps: result.steps,
       promptVersion: request.promptVersion,
       compactions: result.compactions,
-      parts: result.assignments.map((given) => ({
+      parts: result.assignments.map((given, index) => ({
         partialReason: given.partialReason,
-        findings: given.keys.flatMap((key) => notes.get(key) ?? []),
-        toolCalls: given.toolCalls,
-        steps: given.steps,
+        findings: [
+          ...given.keys.flatMap((key) => notes.get(key) ?? []),
+          ...(index === parts.length - 1 ? findings.slice(notes.size) : []),
+        ],
+        toolCalls: given.toolCalls + (index === parts.length - 1 ? result.toolCalls - first.toolCalls : 0),
+        steps: given.steps + (index === parts.length - 1 ? result.steps - first.steps : 0),
       })),
     };
   }

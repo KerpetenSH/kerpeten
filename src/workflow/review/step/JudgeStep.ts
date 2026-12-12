@@ -8,6 +8,9 @@ import type { JudgeStepNeeds } from "../types/review-workflow.ts";
 /** With no kept finding `judged` is undefined. */
 @Service()
 export class JudgeStep {
+  @Inject(Names.ENV)
+  private readonly env!: Instances[Names.ENV];
+
   @Inject(Names.NOW)
   private readonly now!: Instances[Names.NOW];
 
@@ -20,9 +23,14 @@ export class JudgeStep {
 
     if (candidates.kept.length === 0) return { judged: undefined };
 
+    const compact = this.env.KERPETEN_ASTRA_JUDGE === "1";
+
+    if (compact) log.info("astra compact judge", { findings: candidates.kept.length });
+
     const judged = await this.judges.judge(
       {
         findings: candidates.kept,
+        ...(compact ? { compact } : {}),
         changes: candidates.parts.map((part) => this.input(review, part)),
         commentLanguage: config.comment_language,
         promptVersion: change.judgePromptVersion,
