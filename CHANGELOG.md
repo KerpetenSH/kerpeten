@@ -1,5 +1,11 @@
 # kerpeten
 
+## 0.13.0
+
+### Minor Changes
+
+- 3c27b08: Kerpeten now revisits overlooked changes in the same review session and verifies each finding without showing the judge the proposed fix. A final check can set aside preferences and incidental remarks without changing scores, and the report shows the reason and model usage.
+
 ## 0.12.0
 
 ### Minor Changes
