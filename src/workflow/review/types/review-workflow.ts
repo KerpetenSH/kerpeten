@@ -8,6 +8,7 @@ import type { ConsolidatedCandidates } from "../../../harnesses/review/types/con
 import type {
   Candidates,
   DiscussedFinding,
+  FollowUpMode,
   JudgedFinding,
   LocalReviewResult,
   ReviewerStage,
@@ -16,6 +17,14 @@ import type { ProviderLlm } from "../../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding, WrittenComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
+
+export interface AstraSettings {
+  readonly reviewer?: string;
+  readonly judge?: string;
+  readonly followUp?: FollowUpMode;
+  readonly doubleHunks?: boolean;
+  readonly partChars?: number;
+}
 
 /** Run components read its `repo`, `pathEnv` and `log` with `@Use(RunKeys.*)`. */
 export interface ReviewInput {

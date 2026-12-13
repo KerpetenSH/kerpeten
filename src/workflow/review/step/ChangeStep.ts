@@ -12,7 +12,7 @@ import { Prompts } from "../../../harnesses/Prompts.ts";
 import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
 import type { DiscussedFinding } from "../../../harnesses/review/types/review.ts";
 import { ChangeFilter } from "../../../layer/change/ChangeFilter.ts";
-import { emptyReport } from "../review-utils.ts";
+import { astraSettings, emptyReport } from "../review-utils.ts";
 import type { ReportBasis, ReviewChange, ReviewInput } from "../types/review-workflow.ts";
 
 @Service()
@@ -93,14 +93,14 @@ export class ChangeStep {
     const changes = this.filter.apply(await this.diff.between(baseSha, head), config);
     const changedFiles = changedPaths(changes.files);
     const prompts = this.prompts.current;
-    const arm = this.env.KERPETEN_ASTRA_REVIEW;
+    const experiment = astraSettings(this.env.KERPETEN_ASTRA_REVIEW);
 
     const basis: ReportBasis = {
       baseSha,
       headSha: head,
       changedFiles,
       skippedFiles: changes.skipped,
-      promptVersion: arm === "i" ? "v17" : arm === "h" ? "v16" : arm === "g" ? "v15" : prompts.reviewer,
+      promptVersion: experiment.reviewer ?? prompts.reviewer,
       ...(mergeRequest === undefined ? {} : { mergeRequest }),
     };
 

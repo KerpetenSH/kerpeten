@@ -12,6 +12,8 @@ Run the usual review command from this checkout with the variables below. Unset 
 | `KERPETEN_ASTRA_REVIEW=h` | Use reviewer v16 (v14 discovery with examples) once with `both` and compact judge v18 by default. |
 | `KERPETEN_ASTRA_REVIEW=coverage` | Use the standard reviewer and judge with a final pass over hunks without a note. |
 | `KERPETEN_ASTRA_REVIEW=i` | Run v17 with the coverage pass and compact judge v18. |
+| `KERPETEN_ASTRA_REVIEW=j` | Group files at 40k characters for parallel review, v18 discovery with coverage and compact judge v19. |
+| `KERPETEN_ASTRA_JUDGE=v19` | Check the decisive missing fact with one batch of reads when possible. |
 | `KERPETEN_ASTRA_JUDGE=1` | Omit the proposed fix, ask for narrow expandable reads, and put evidence and rationale before the verdict in the tool schema. Validation and publishing rules still apply. |
 | `KERPETEN_ASTRA_JUDGE=v16` | Compact judge: check reachability, execution and failure in order. |
 | `KERPETEN_ASTRA_JUDGE=v17` | Compact judge: compare expected and actual behavior for the same input, separating compound claims. |
@@ -24,6 +26,10 @@ The extra assignment reuses the live session with a separate notebook. It shares
 Use `astra finding` (round, file, line and SHA-256 of the parsed finding) to compare candidates before consolidation. `astra ended` reports incremental model usage, exact repeats of first-pass findings, and any early stop of the optional pass. These tokens are already included in reviewer totals. A failed optional model step does not invalidate a completed first pass. `astra skipped` marks a session without eligible work.
 
 Compare unique matches gained **and lost**, precision, F2, comments per PR and total cost per match. A new notebook entry is not necessarily a published or correct finding.
+
+## J · Focus on smaller groups
+
+Set `KERPETEN_ASTRA_REVIEW=j`. The parallel reviewer packs whole files into 40,000-character groups, still respecting the model window. A single large file can exceed the group target. The single-session mode keeps its existing grouping. Each session looks for independent failures before investigating external callers. Its final pass covers ranges with no note. The compact judge uses the supplied diff first and asks for a batch of narrow reads when necessary. For the experiment, use three parallel judge sessions and leave the judge tool limit unset. A configured hard limit still applies.
 
 ## I · Revisit hunks without findings
 

@@ -3,6 +3,7 @@ import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { JudgePool } from "../../../harnesses/judge/JudgePool.ts";
 import type { ChangeInput, ReviewerStage } from "../../../harnesses/review/types/review.ts";
+import { astraSettings } from "../review-utils.ts";
 import type { JudgeStepNeeds } from "../types/review-workflow.ts";
 
 /** With no kept finding `judged` is undefined. */
@@ -23,9 +24,8 @@ export class JudgeStep {
 
     if (candidates.kept.length === 0) return { judged: undefined };
 
-    const arm = this.env.KERPETEN_ASTRA_REVIEW;
-    const variant = this.env.KERPETEN_ASTRA_JUDGE ?? (arm === "g" || arm === "h" || arm === "i" ? "v18" : undefined);
-    const experimental = variant === "v16" || variant === "v17" || variant === "v18";
+    const variant = this.env.KERPETEN_ASTRA_JUDGE ?? astraSettings(this.env.KERPETEN_ASTRA_REVIEW).judge;
+    const experimental = variant === "v16" || variant === "v17" || variant === "v18" || variant === "v19";
     const compact = variant === "1" || experimental;
     const promptVersion = experimental ? variant : change.judgePromptVersion;
 

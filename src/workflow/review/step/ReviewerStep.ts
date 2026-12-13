@@ -11,6 +11,7 @@ import { RuleFiles } from "../../../harnesses/review/RuleFiles.ts";
 import { ChangeGrouper } from "../../../layer/change/ChangeGrouper.ts";
 import { ChangeGroupLimits } from "../../../layer/change/ChangeGroupLimits.ts";
 import { SessionDiffLimits } from "../../../layer/change/SessionDiffLimits.ts";
+import { astraSettings } from "../review-utils.ts";
 import type { ReviewerStepNeeds } from "../types/review-workflow.ts";
 
 /** A `REVIEW.md` longer than the reviewer's input stops the review; it is never cut. */
@@ -93,10 +94,13 @@ export class ReviewerStep {
       startChars,
     );
 
+    const { doubleHunks, followUp, partChars } = astraSettings(this.env.KERPETEN_ASTRA_REVIEW);
     const oneSession = config.limits.max_reviewer_parallel === 1;
 
     const limits = {
-      budgetChars: oneSession ? fits.budgetChars : Math.min(ChangeGroupLimits.BUDGET_CHARS, fits.budgetChars),
+      budgetChars: oneSession
+        ? fits.budgetChars
+        : Math.min(partChars ?? ChangeGroupLimits.BUDGET_CHARS, fits.budgetChars),
       limitChars: fits.limitChars,
     };
 
@@ -115,20 +119,6 @@ export class ReviewerStep {
         review: this.reviewers.replayed({ base, groups, patchLimit: limits.limitChars }, reviewerClient),
         judgeWindow,
       };
-    }
-
-    const arm = this.env.KERPETEN_ASTRA_REVIEW;
-    const doubleHunks = arm === "f" || arm === "F";
-    const followUp = doubleHunks ? undefined : arm === "i" ? "coverage" : arm === "g" || arm === "h" ? "both" : arm;
-
-    if (
-      followUp !== undefined &&
-      followUp !== "context" &&
-      followUp !== "hunks" &&
-      followUp !== "both" &&
-      followUp !== "coverage"
-    ) {
-      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks, both, coverage, f, g, h or i");
     }
 
     const review = await this.reviewers.review(
