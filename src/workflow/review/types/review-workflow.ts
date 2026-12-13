@@ -23,7 +23,11 @@ export interface AstraSettings {
   readonly judge?: string;
   readonly followUp?: FollowUpMode;
   readonly doubleHunks?: boolean;
-  readonly secondPrompt?: string;
+  readonly second?: {
+    readonly model: "reviewer" | "judge";
+    readonly prompt: string;
+    readonly includeTitles: boolean;
+  };
   readonly partChars?: number;
 }
 

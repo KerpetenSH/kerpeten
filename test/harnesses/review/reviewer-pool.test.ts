@@ -107,6 +107,26 @@ describe("reviewer flow step: what the sessions of a review share", () => {
     expect(next.contexts[0]).not.toContain("First");
   });
 
+  test("a fresh comparison sees only earlier locations and titles as known findings", async () => {
+    const note = { ...finding("src/a.ts", "Prior defect"), body: "Earlier finding body" };
+    const first = byPart({ 1: { findings: [note] } });
+    const next = byPart({ 1: { findings: [] } });
+
+    const result = await review(
+      [group(["src/a.ts"])],
+      options(
+        first,
+        {},
+        { secondReviewer: { llm: next, contextWindow: 200_000, promptVersion: "v19", includeTitles: true } },
+      ),
+    );
+
+    expect(next.contexts[0]).toContain("known: src/a.ts: Prior defect");
+    expect(next.contexts[0]).not.toContain(note.body);
+    expect(result.inputs[0]?.known).toEqual([]);
+    expect(result.findings).toEqual([note]);
+  });
+
   test("F keeps part numbering, accounts for both reviewers and reports a failed replica without losing coverage", async () => {
     let calls = 0;
 

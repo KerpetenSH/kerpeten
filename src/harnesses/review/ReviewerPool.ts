@@ -22,6 +22,7 @@ import { ReviewerPair } from "./ReviewerPair.ts";
 import { unreadDiff } from "./review-utils.ts";
 import type {
   DiffPart,
+  DiscussedFinding,
   NotReviewedFile,
   NotReviewedReason,
   PartCut,
@@ -110,8 +111,11 @@ export class ReviewerPool {
 
     const shared = { ...options, nonce: options.nonce ?? crypto.randomUUID() };
 
-    const run = (settings: ReviewerStageOptions, promptVersion?: string) => {
-      const input = promptVersion === undefined ? request : { ...request, base: { ...request.base, promptVersion } };
+    const run = (settings: ReviewerStageOptions, promptVersion?: string, titles?: readonly DiscussedFinding[]) => {
+      const known = titles === undefined ? request.base.known : [...request.base.known, ...titles];
+
+      const input =
+        promptVersion === undefined ? request : { ...request, base: { ...request.base, promptVersion, known } };
 
       log.info("reviewer model", { model: settings.llm.model, prompt: input.base.promptVersion });
 

@@ -240,8 +240,20 @@ export function astraSettings(arm: string | undefined): AstraSettings {
     case "k":
       return { reviewer: "v17", judge: "v19", followUp: "contrast" };
     case "l":
-      return { reviewer: "v17", secondPrompt: "v18", judge: "v19", followUp: "contrast" };
+      return {
+        reviewer: "v17",
+        second: { model: "judge", prompt: "v18", includeTitles: false },
+        judge: "v19",
+        followUp: "contrast",
+      };
+    case "m":
+      return {
+        reviewer: "v17",
+        second: { model: "reviewer", prompt: "v19", includeTitles: true },
+        judge: "v19",
+        followUp: "coverage",
+      };
     default:
-      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks, both, coverage, f, g, h, i, j, k or l");
+      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks, both, coverage, f, g, h, i, j, k, l or m");
   }
 }

@@ -15,6 +15,7 @@ Run the usual review command from this checkout with the variables below. Unset 
 | `KERPETEN_ASTRA_REVIEW=j` | Group files at 40k characters for parallel review, v18 discovery with coverage and compact judge v19. |
 | `KERPETEN_ASTRA_REVIEW=k` | Use reviewer v17, first revisit uncovered ranges and then check independent counterexamples. Compact judge v19. |
 | `KERPETEN_ASTRA_REVIEW=l` | Run K, then use the configured judge model for an independent v18 review, consolidate once and judge with v19. |
+| `KERPETEN_ASTRA_REVIEW=m` | Run I discovery, then ask the same model in a new session for additional defects using the diff and prior titles. Compact judge v19. |
 | `KERPETEN_ASTRA_JUDGE=v19` | Check the decisive missing fact with one batch of reads when possible. |
 | `KERPETEN_ASTRA_JUDGE=1` | Omit the proposed fix, ask for narrow expandable reads, and put evidence and rationale before the verdict in the tool schema. Validation and publishing rules still apply. |
 | `KERPETEN_ASTRA_JUDGE=v16` | Compact judge: check reachability, execution and failure in order. |
@@ -28,6 +29,10 @@ The extra assignment reuses the live session with a separate notebook. It shares
 Use `astra finding` (round, file, line and SHA-256 of the parsed finding) to compare candidates before consolidation. `astra ended` reports incremental model usage, exact repeats of first-pass findings, and any early stop of the optional pass. These tokens are already included in reviewer totals. A failed optional model step does not invalidate a completed first pass. `astra skipped` marks a session without eligible work.
 
 Compare unique matches gained **and lost**, precision, F2, comments per PR and total cost per match. A new notebook entry is not necessarily a published or correct finding.
+
+## M · Fresh review with earlier titles
+
+Use `KERPETEN_ASTRA_REVIEW=m`. The primary reviewer uses v17 and the coverage pass. In the second session, v19 asks the same model to work from the diff and skip issues already named. It gets only the first review’s file paths and titles alongside the existing known findings. These items use the normal fenced data format and the same length limits. No earlier findings are added to the judge’s known list. Repository reads are discouraged by the second prompt. Tool availability and permission checks stay unchanged. Include both reviewer usage entries in cost.
 
 ## L · Complementary reviewers
 

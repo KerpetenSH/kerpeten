@@ -9,6 +9,7 @@ import reviewerV15 from "../../prompts/reviewer/v15.md" with { type: "text" };
 import reviewerV16 from "../../prompts/reviewer/v16.md" with { type: "text" };
 import reviewerV17 from "../../prompts/reviewer/v17.md" with { type: "text" };
 import reviewerV18 from "../../prompts/reviewer/v18.md" with { type: "text" };
+import reviewerV19 from "../../prompts/reviewer/v19.md" with { type: "text" };
 import type { PromptRole, PromptVariables } from "./types/harnesses.ts";
 
 @Service("kerpeten:prompts")
@@ -18,7 +19,14 @@ export class Prompts {
   public readonly roles: readonly PromptRole[] = ["reviewer", "judge"];
 
   public readonly embedded: Readonly<Record<PromptRole, Readonly<Record<string, string>>>> = {
-    reviewer: { v14: reviewerV14, v15: reviewerV15, v16: reviewerV16, v17: reviewerV17, v18: reviewerV18 },
+    reviewer: {
+      v14: reviewerV14,
+      v15: reviewerV15,
+      v16: reviewerV16,
+      v17: reviewerV17,
+      v18: reviewerV18,
+      v19: reviewerV19,
+    },
     judge: { v15: judgeV15, v16: judgeV16, v17: judgeV17, v18: judgeV18, v19: judgeV19 },
   };
 

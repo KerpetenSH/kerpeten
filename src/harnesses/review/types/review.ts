@@ -193,6 +193,7 @@ export interface ReviewerStageLimits {
 
 export interface ReviewerStageOptions {
   readonly secondReviewer?: {
+    readonly includeTitles?: boolean;
     readonly llm: ProviderLlm;
     readonly contextWindow: number;
     readonly promptVersion: string;

@@ -1,15 +1,24 @@
 import { UsageTally } from "@kerpetensh/harness-kit";
-import type { ReviewedParts, ReviewerSlot, ReviewerStageOptions } from "./types/review.ts";
+import type { DiscussedFinding, ReviewedParts, ReviewerSlot, ReviewerStageOptions } from "./types/review.ts";
 
 export class ReviewerPair {
   public constructor(private readonly options: ReviewerStageOptions) {}
 
   public async review(
-    run: (options: ReviewerStageOptions, promptVersion?: string) => Promise<ReviewedParts>,
+    run: (
+      options: ReviewerStageOptions,
+      promptVersion?: string,
+      titles?: readonly DiscussedFinding[],
+    ) => Promise<ReviewedParts>,
   ): Promise<ReviewedParts> {
     const first = await run(this.settings(1));
     const alternate = this.options.secondReviewer;
-    const second = await run(this.settings(2), alternate?.promptVersion);
+
+    const titles = alternate?.includeTitles
+      ? first.slots.flatMap(({ part }) => part.findings.map(({ file, title }) => ({ file, title })))
+      : undefined;
+
+    const second = await run(this.settings(2), alternate?.promptVersion, titles);
 
     const slots = first.slots.map((slot, index) => {
       const other = second.slots[index];
