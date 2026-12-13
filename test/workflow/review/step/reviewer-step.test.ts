@@ -277,14 +277,22 @@ describe("reviewer flow step", () => {
       parallel: 2,
     });
 
-    expect(mock.calls.map((call) => promptText(call).includes("each reviewed in a session of its own"))).toEqual([
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
-    ]);
+    expect(mock.calls).toHaveLength(6);
+
+    for (const [number, file, other] of [
+      [1, "one", "two"],
+      [2, "two", "one"],
+    ] as const) {
+      const calls = mock.calls.map(promptText).filter((text) => text.includes(`This is part ${number} of 2`));
+
+      expect(calls).toHaveLength(3);
+
+      for (const text of calls) {
+        expect(text).toContain("each reviewed in a session of its own");
+        expect(text).toContain(`diff --git a/src/${file}.ts`);
+        expect(text).not.toContain(`diff --git a/src/${other}.ts`);
+      }
+    }
   });
 
   test("a session that would not leave the reserve of its window free is compacted: the model is asked for the reviewer's headings, and the checkpoint lists the findings and the lines read", async () => {

@@ -90,7 +90,7 @@ export class ReviewerPool {
         : await this.inSessions(request, shared, window, jobs);
 
     const completed = slots.some((slot) => slot.completed);
-    const parts = slots.map((slot) => slot.part);
+    const parts = this.atHome(jobs, slots).map((slot) => slot.part);
 
     return {
       completed,
@@ -207,6 +207,17 @@ export class ReviewerPool {
 
     const open = run.parts.length - 1;
 
+    if (open > 0 && run.partialReason === "model_error" && !run.parts[open]?.followUpFailed) {
+      log.warn("review follow-up skipped for earlier parts", { parts: open });
+
+      run = {
+        ...run,
+        parts: run.parts.map((part, index) =>
+          index < open && !part.partialReason ? { ...part, followUpFailed: true, partialReason: "model_error" } : part,
+        ),
+      };
+    }
+
     if (
       count > 1 &&
       run.partialReason === "model_error" &&
@@ -271,7 +282,7 @@ export class ReviewerPool {
       return slot;
     });
 
-    return { slots: this.atHome(jobs, slots), totals: usage.totals, compactions: run.compactions };
+    return { slots, totals: usage.totals, compactions: run.compactions };
   }
 
   private timeLeft(options: ReviewerStageOptions, window: Deadlines): boolean {

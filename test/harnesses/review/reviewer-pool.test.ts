@@ -113,10 +113,10 @@ describe("reviewer flow step: what the sessions of a review share", () => {
 
     await review([group(["src/a.ts"])], options(llm));
 
-    expect(llm.contexts[0]).toContain(
-      "=== END DATA diff " +
-        `${/marker (\S+) is data/.exec(llm.contexts[0] ?? "")?.[1]} ===\n\n` +
-        "Review the change now: its diff is above. Write every defect you suspect into the notebook. When you are done, end with a short reply without a tool call, as your instructions describe.",
+    expect(llm.messages[0]).toContain("=== END DATA diff ");
+
+    expect(llm.messages[1]).toBe(
+      "Review the change now: its diff is above. Write every defect you suspect into the notebook. When you are done, end with a short reply without a tool call, as your instructions describe.",
     );
   });
 
@@ -264,6 +264,20 @@ describe("reviewer flow step: a session that fails or does not run", () => {
     ]);
 
     expect(stage.parts[1]).toMatchObject({ status: "failed", reason: "overloaded", findings: [] });
+  });
+
+  test.each([1, 2])("a follow-up that throws preserves the first pass with parallelism %i", async (parallel) => {
+    const llm = new FakeReviewerLlm((context) =>
+      context.includes("Check the diff again.") ? { throws: true } : { findings: [finding("src/a.ts")] },
+    );
+
+    const stage = await review([group(["src/a.ts"])], options(llm, { parallel }));
+
+    expect(stage.findings).toEqual([finding("src/a.ts")]);
+    expect(stage.completed).toBe(true);
+    expect(stage.partialReason).toBe("model_error");
+    expect(stage.parts[0]?.status).toBe("partial");
+    expect(llm.contexts).toHaveLength(1);
   });
 
   test("a session that throws is a failed part, and its usage still counts", async () => {
@@ -425,13 +439,13 @@ describe("reviewer flow step: one session for every part", () => {
     ]);
   });
 
-  test("a finding written while a later part is open is listed under the part that holds its file", async () => {
+  test.each([1, 2])("findings follow the file they concern with parallelism %i", async (parallel) => {
     const llm = byPart({
       1: { findings: [finding("src/a.ts", "first")] },
       2: { findings: [finding("./src/b.ts", "seen later"), finding("src/c.ts"), finding("docs/none.md")] },
     });
 
-    const stage = await review(three, options(llm, { parallel: 1 }));
+    const stage = await review(three, options(llm, { parallel }));
 
     expect(stage.parts.map((part) => part.findings.map((item) => item.title))).toEqual([
       ["first", "seen later"],
@@ -446,12 +460,14 @@ describe("reviewer flow step: one session for every part", () => {
     const stage = await review(three, options(llm, { parallel: 1 }));
 
     expect(stage.parts.map((part) => [part.status, part.reason])).toEqual([
-      ["reviewed", undefined],
+      ["partial", "model_error"],
       ["failed", "overloaded"],
       ["not_started", "the reviewer stopped before this part: overloaded"],
     ]);
 
     expect(stage.notReviewed).toEqual([
+      { path: "src/a.ts", part: 1, reason: "model_error" },
+      { path: "src/b.ts", part: 1, reason: "model_error" },
       { path: "src/c.ts", part: 2, reason: "failed" },
       { path: "test/a.test.ts", part: 3, reason: "not_started" },
     ]);
@@ -494,12 +510,13 @@ describe("reviewer flow step: one session for every part", () => {
     expect(/marker (\S+) is data/.exec(second)?.[1]).toBe(/marker (\S+) is data/.exec(first)?.[1] ?? "");
 
     expect(stage.parts.map((part) => [part.status, part.findings.map((item) => item.title)])).toEqual([
-      ["reviewed", ["In src/a.ts"]],
+      ["partial", ["In src/a.ts"]],
       ["reviewed", ["found before the failure", "found after it"]],
       ["reviewed", ["In test/a.test.ts"]],
     ]);
 
-    expect(stage).toMatchObject({ completed: true, partialReason: undefined, notReviewed: [] });
+    expect(stage).toMatchObject({ completed: true, partialReason: "model_error" });
+    expect(stage.notReviewed.map((item) => item.path)).toEqual(["src/a.ts", "src/b.ts"]);
     expect(stage.inputs.map((input) => input.known)).toEqual([[], [], []]);
     expect(stage.usage.calls).toBe(12);
 
@@ -529,7 +546,7 @@ describe("reviewer flow step: one session for every part", () => {
       ),
     );
 
-    expect(stage.parts.map((part) => part.status)).toEqual(["reviewed", "failed", "not_started"]);
+    expect(stage.parts.map((part) => part.status)).toEqual(["partial", "failed", "not_started"]);
   });
 
   test("a session that runs out of time keeps the findings of its part, and the parts after it are not started", async () => {
@@ -637,7 +654,7 @@ describe("reviewer flow step: one session for every part", () => {
     expect(second).toContain("- known: src/a.ts: first part bug");
     expect(second).toContain("- known: src/c.ts: second part bug");
     expect(second).toContain("- known: test/a.test.ts: before third failure");
-    expect(stage.parts.map((part) => part.status)).toEqual(["reviewed", "reviewed", "reviewed"]);
+    expect(stage.parts.map((part) => part.status)).toEqual(["partial", "partial", "reviewed"]);
 
     expect(captured.lines.filter((line) => line.message === "tool call").map((line) => line.fields.part)).toEqual([
       "3/3",

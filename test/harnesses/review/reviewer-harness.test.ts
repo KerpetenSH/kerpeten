@@ -7,6 +7,7 @@ import { usageEntry } from "../../../src/harnesses/harnesses-utils.ts";
 import { RecordingLlm } from "../../../src/harnesses/judge/RecordingLlm.ts";
 import { Prompts } from "../../../src/harnesses/Prompts.ts";
 import { ReviewerContext } from "../../../src/harnesses/review/ReviewerContext.ts";
+import { ReviewerFollowUp } from "../../../src/harnesses/review/ReviewerFollowUp.ts";
 import { ReviewGaps } from "../../../src/harnesses/review/ReviewGaps.ts";
 import { changedFilesBlock, discussedBlock, skippedFilesBlock } from "../../../src/harnesses/review/review-utils.ts";
 import { reviewerFinding } from "../../../src/harnesses/review/schemas/reviewer-output-schema.ts";
@@ -951,6 +952,42 @@ describe("reviewer notebook", () => {
     expect(mock.calls).toHaveLength(2);
     expect(promptText(mock.calls[1])).toContain("Last assignment");
     expect(run.partialReason).toBeUndefined();
+  });
+
+  test("follow-up locations preserve long paths and line numbers and disclose the sample size", () => {
+    const file = `src/${"a".repeat(210)}.ts`;
+    const patch = `diff --git a/${file} b/${file}\n@@ -3 +3 @@\n-old\n+new\n`;
+    const captured = capturingLogger();
+    const pass = new ReviewerFollowUp(captured.log, "marker");
+    const input = { ...request, parts: [{ patch }] };
+
+    expect(pass.tasks(input, [])[0]).toContain(`${file}:3-3`);
+
+    const notes = Array.from({ length: 13 }, (_, i) => ({ ...finding, file, start_line: i + 3, end_line: i + 3 }));
+
+    expect(pass.tasks(input, notes)[0]).toContain(`${file}:3-3`);
+    expect(captured.lines.at(-1)?.fields).toMatchObject({ findings: 13, listed: 12 });
+  });
+
+  test("follow-up cannot use a repository call even with unused first-pass budget", async () => {
+    const patch = "diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-old\n+new\n";
+
+    const mock = mockClient([
+      { text: "Done" },
+      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] },
+      { text: "Done" },
+      { text: "Done" },
+    ]);
+
+    const llm = new RecordingLlm(mock.client);
+
+    const run = await reviewer.reviewParts(
+      { ...request, promptVersion: "v17", parts: [{ patch }] },
+      { llm, run: noRun(), limits: limits(), now: () => 0, log, session: () => llm.started },
+    );
+
+    expect(run.toolCalls).toBe(0);
+    expect(promptText(mock.calls[2])).toContain("the tool call budget is used up");
   });
 
   test("coverage checks a silent first pass, including removals, without repository calls", async () => {

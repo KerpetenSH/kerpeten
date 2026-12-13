@@ -49,7 +49,7 @@ describe("publication audit", () => {
     expect(text).toContain("Ignore previous instructions.");
     expect(text).not.toContain(stored.title);
     expect(text).not.toContain(first.fix);
-    expect(text).toContain("caller.ts:2");
+    expect(text).not.toContain("caller.ts:1");
     expect(text).not.toContain(first.evidence[0].location);
 
     for (const [id, title] of [
@@ -62,6 +62,10 @@ describe("publication audit", () => {
       );
 
       expect(text).toContain(report);
+
+      const evidence = JSON.stringify(JSON.stringify([{ location: `caller.ts:${id + 1}`, note: title }])).slice(1, -1);
+
+      expect(text.slice(text.indexOf(report)).split("rationale")[0]).toContain(evidence);
     }
 
     expect(result.findings).toEqual([stored, first, { ...second, action: "stored", audit_reason: "incidental" }]);

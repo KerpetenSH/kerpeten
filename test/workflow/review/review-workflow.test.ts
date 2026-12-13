@@ -945,6 +945,7 @@ describe("local review", () => {
       expect(result.promptVersion).toBe("v17");
       expect(promptText(reviewer.calls[3])).toContain("Last assignment");
       expect(promptText(reviewer.calls.at(-1))).toContain("=== BEGIN DATA review ");
+      expect(promptText(reviewer.calls.at(-1))).not.toMatch(/Last assignment|BEGIN DATA diff |write_note/);
 
       expect(promptText(reviewer.calls[2])).toMatch(/unreported_hunks|independent invariant/);
       expect(judge.contexts[0]).not.toContain(good.fix);

@@ -55,10 +55,11 @@ export class ScoreStep {
       return { findings };
     }
 
-    const context =
-      change.mergeRequest === undefined && change.extraContext?.trim()
-        ? change.extraContext.trim().replace(/\r\n?/g, "\n")
-        : [change.title, change.description, change.extraContext].filter(Boolean).join("\n\n").trim();
+    const context = [change.title, change.description, change.extraContext]
+      .filter(Boolean)
+      .join("\n\n")
+      .trim()
+      .replace(/\r\n?/g, "\n");
 
     return this.audit.audit({
       findings,

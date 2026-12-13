@@ -49,7 +49,18 @@ describe("score flow step", () => {
 
     const step = await reviewComponent(ScoreStep);
     const reviewer = mockClient([{ text: JSON.stringify({ hold: [] }) }]);
-    const input = { ...state, judged, reviewerClient: reviewer.client };
+
+    const input = {
+      ...state,
+      change: {
+        ...state.change,
+        title: "A local branch",
+        description: "Preserve ordering",
+        extraContext: "Also check retries",
+      },
+      judged,
+      reviewerClient: reviewer.client,
+    };
 
     expect((await step.execute(input)).findings.map((f) => f.action)).toEqual(["stored", "stored"]);
     expect(reviewer.calls).toHaveLength(0);
@@ -70,6 +81,10 @@ describe("score flow step", () => {
 
     expect(reviewer.calls).toHaveLength(1);
     expect(promptText(reviewer.calls[0])).toContain(good.title);
+
+    for (const text of ["A local branch", "Preserve ordering", "Also check retries"])
+      expect(promptText(reviewer.calls[0])).toContain(text);
+
     expect(promptText(reviewer.calls[0])).not.toContain(other.title);
   });
 

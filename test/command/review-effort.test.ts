@@ -125,9 +125,9 @@ describe("models.<role>.effort", () => {
     }
   });
 
-  test("the max exception does not extend to other Anthropic models", () => {
+  test.each(["claude-haiku-4-5", "claude-opus-5-5"])("the max exception does not extend to %s", (model) => {
     const parsed = new ConfigLoader().parse(
-      "models:\n  reviewer: { provider: anthropic, model: claude-opus-5-5 }\n  judge: { provider: anthropic, model: claude-haiku-4-5, effort: max }\n",
+      `models:\n  reviewer: { provider: anthropic, model: claude-opus-5-5 }\n  judge: { provider: anthropic, model: ${model}, effort: max }\n`,
     );
 
     expect(parsed.ok).toBe(false);

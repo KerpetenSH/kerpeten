@@ -1,7 +1,8 @@
 import { Inject } from "@asenajs/ioc";
-import { Harness, HarnessBase, Notebook, type PartialReason, toolSpec } from "@kerpetensh/harness-kit";
+import { Harness, HarnessBase, Notebook, type PartialReason, RunScope, toolSpec } from "@kerpetensh/harness-kit";
 import { z } from "zod";
 import { Permission } from "../../capability/Permission.ts";
+import { errorMessage } from "../../text/text-utils.ts";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
 import { GrepTool } from "../../tools/grep/GrepTool.ts";
 import { ListDirTool } from "../../tools/list-dir/ListDirTool.ts";
@@ -120,19 +121,28 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
           filesRead,
         );
 
-        const after = await this.runWithNotes(
-          request,
-          {
-            ...session,
-            llm: { provider: session.llm.provider, model: session.llm.model, start: () => live },
-            limits: { ...session.limits, maxToolCalls: 0 },
-            assignments: tasks.map((text) => ({ text, log: { follow_up: true } })),
-            compaction: checkpoint,
-          },
-          extra,
-        );
+        try {
+          const after = await this.runWithNotes(
+            request,
+            {
+              ...session,
+              llm: { provider: session.llm.provider, model: session.llm.model, start: () => live },
+              limits: { ...session.limits, maxToolCalls: 0 },
+              assignments: tasks.map((text) => ({ text, log: { follow_up: true } })),
+              compaction: checkpoint,
+            },
+            extra,
+          );
 
-        result = pass.combine(first, after);
+          result = pass.combine(first, after);
+        } catch (failure) {
+          RunScope.find()?.throwFailure();
+
+          const error = errorMessage(failure);
+
+          options.log.warn("review follow-up failed", { error, unsaved: extra.size });
+          result = { ...first, partialReason: "model_error", error };
+        }
       }
     }
 
