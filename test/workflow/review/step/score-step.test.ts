@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { ConfigLoader } from "../../../../src/capability/config/ConfigLoader.ts";
 import { ScoreStep } from "../../../../src/workflow/review/step/ScoreStep.ts";
+import { mockClient, promptText } from "../../../test-utils.ts";
 import { candidates, cleanDirs, good, labels, repoWithBranch, reviewComponent } from "../review-utils.ts";
 
 afterEach(cleanDirs);
@@ -14,6 +16,46 @@ const USAGE = {
 } as const;
 
 describe("score flow step", () => {
+  test("the Astra O example sends verified 25-point findings to the audit and keeps lower scores stored", async () => {
+    const example = new URL("../../../../examples/astra-o-summary-25.yml", import.meta.url);
+    const parsed = new ConfigLoader().parse(await Bun.file(example).text());
+
+    if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
+
+    const { repo } = repoWithBranch();
+    const other = { ...good, title: "More expensive repair" };
+    const state = await candidates(repo, [good, other]);
+    const unusual = { ...labels, trigger: "unusual", trigger_condition: "Only for empty input." } as const;
+
+    const judged = {
+      outcomes: [{ labels: unusual }, { labels: { ...unusual, fix_effort: "hard" as const } }],
+      usage: USAGE,
+      toolCalls: 0,
+      unknownUsageCalls: 0,
+      partialReason: undefined,
+    };
+
+    const step = await reviewComponent(ScoreStep, () => 0, { KERPETEN_ASTRA_REVIEW: "o" });
+    const reviewer = mockClient([{ text: JSON.stringify({ hold: [] }) }]);
+    const input = { ...state, judged, reviewerClient: reviewer.client };
+
+    expect((await step.execute(input)).findings.map((f) => f.action)).toEqual(["stored", "stored"]);
+    expect(reviewer.calls).toHaveLength(0);
+
+    const result = await step.execute({ ...input, config: parsed.config });
+
+    expect(parsed.config.thresholds).toEqual({ inline: 60, summary: 25 });
+
+    expect(result.findings).toMatchObject([
+      { score: 25, action: "summary", verdict: "verified" },
+      { score: 15, action: "stored", verdict: "verified" },
+    ]);
+
+    expect(reviewer.calls).toHaveLength(1);
+    expect(promptText(reviewer.calls[0])).toContain(good.title);
+    expect(promptText(reviewer.calls[0])).not.toContain(other.title);
+  });
+
   test("the scorer gets the reviewer's category: a broken written rule the judge calls cosmetic goes to the summary", async () => {
     const { repo } = repoWithBranch();
     const rule = { ...good, category: "convention" as const, title: "Not snake_case" };

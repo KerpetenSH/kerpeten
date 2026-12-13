@@ -151,3 +151,16 @@ A deferred comment keeps its score, facts and text. The JSON result marks its ac
 
 
 Use `KERPETEN_ASTRA_REVIEW=o` for the narrower policy. O preserves the source-aware judge’s decision if the last session questions the evidence. It defers only `preference` and `incidental` comments. Both settings use identical inputs, instructions and call budgets. O was devised after reviewing the broader validation results and still needs independent evaluation on new changes.
+
+## O with a 25-point summary threshold
+
+[The G6 experiment configuration](examples/astra-o-summary-25.yml) uses the same models, judge parallelism and prompts as the O control. The only scoring change is `thresholds.summary`, from 30 to 25. The inline threshold stays at 60. To try the scoring change in an existing project, set the summary threshold in the base branch’s `.kerpeten.yml` and keep the other project settings.
+
+```yaml
+thresholds:
+  summary: 25
+```
+
+Use `KERPETEN_ASTRA_REVIEW=o` for the audit. An introduced, verified degradation with an unusual trigger and an easy fix gets 45 − 20 = 25 points. The lower threshold sends it to the final audit for possible inclusion in the summary. The same finding with a hard fix scores 15 and stays stored. The verification labels, the inline threshold and the rules for unverified and refuted findings are unchanged.
+
+For a paired comparison, use the same candidate list for both settings. Recompute the scores before running the final audit, since its input can change. Measure unique matches, missed issues and total comments alongside F2. Local dry runs count eligible comments before platform limits and do not publish them.
