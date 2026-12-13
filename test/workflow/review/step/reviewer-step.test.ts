@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { PermissionGroups } from "../../../../src/capability/PermissionGroups.ts";
 import { deadlines } from "../../../../src/harnesses/harnesses-utils.ts";
+import { RecordingLlm } from "../../../../src/harnesses/judge/RecordingLlm.ts";
 import { ReviewerHarness } from "../../../../src/harnesses/review/ReviewerHarness.ts";
 import { ReviewerStep } from "../../../../src/workflow/review/step/ReviewerStep.ts";
 import { runStep } from "../../../app/app-utils.ts";
 import { commit, write } from "../../../capability/git/git-utils.ts";
 import { capturingLogger, log } from "../../../harnesses/harnesses-utils.ts";
-import { mockClient, promptText, savedFindings } from "../../../test-utils.ts";
+import { mockReviewer, promptText, savedFindings } from "../../../test-utils.ts";
 import type { LanguageModelV4CallOptions } from "../../../types/mock.ts";
 import { cleanDirs, config, good, repoWithBranch, reviewComponent, skilled } from "../review-utils.ts";
 
@@ -28,7 +29,7 @@ describe("reviewer flow step", () => {
   test("adds the reviewer's run on the change, with the tools of the permission group", async () => {
     const { repo } = repoWithBranch();
     const state = await skilled(repo);
-    const mock = mockClient(savedFindings([good]));
+    const mock = mockReviewer(savedFindings([good]));
     const captured = capturingLogger();
 
     const added = await runStep(
@@ -62,8 +63,8 @@ describe("reviewer flow step", () => {
     const { repo } = repoWithBranch();
     const state = await skilled(repo);
     const script = savedFindings([]);
-    const none = mockClient(script);
-    const some = mockClient(script);
+    const none = mockReviewer(script);
+    const some = mockReviewer(script);
     const reviewerStep = await reviewComponent(ReviewerStep);
 
     await runStep(reviewerStep, {
@@ -92,7 +93,7 @@ describe("reviewer flow step", () => {
     const { repo } = repoWithBranch();
     const state = await skilled(repo);
 
-    const mock = mockClient([
+    const mock = mockReviewer([
       {
         toolCalls: [
           { name: "read_file", input: { path: "src/a.ts" } },
@@ -116,8 +117,9 @@ describe("reviewer flow step", () => {
     const { repo } = repoWithBranch();
     const state = await skilled(repo);
     const script = savedFindings([good]);
-    const viaStep = mockClient(script);
-    const direct = mockClient(script);
+    const viaStep = mockReviewer(script);
+    const direct = mockReviewer(script);
+    const recorded = new RecordingLlm(direct.client);
 
     const added = await runStep(await reviewComponent(ReviewerStep), { ...state, reviewerClient: viaStep.client });
     const harness = await reviewComponent(ReviewerHarness);
@@ -139,7 +141,8 @@ describe("reviewer flow step", () => {
               promptVersion: change.promptVersion,
             },
             {
-              llm: direct.client,
+              llm: recorded,
+              session: () => recorded.started,
               limits: deadlines(change.start, state.config.limits.max_duration_minutes),
               now: () => 0,
               log,
@@ -150,7 +153,7 @@ describe("reviewer flow step", () => {
     );
 
     expect(added.review.parts.length).toBe(1);
-    expect(viaStep.calls.length).toBe(2);
+    expect(viaStep.calls.length).toBe(4);
     expect(viaStep.calls.map((call) => sent(call))).toEqual(direct.calls.map((call) => sent(call)));
     expect(promptText(viaStep.calls[0])).not.toContain("This review is split");
   });
@@ -164,7 +167,7 @@ describe("reviewer flow step", () => {
     const state = await skilled(repo);
     const tested = { ...good, file: "test/a.test.ts", start_line: 1, end_line: 1 };
 
-    const mock = mockClient(savedFindings([good, tested]));
+    const mock = mockReviewer(savedFindings([good, tested]));
 
     const captured = capturingLogger();
 
@@ -200,7 +203,7 @@ describe("reviewer flow step", () => {
 
     const state = await skilled(repo);
     const plain = config("limits: { max_reviewer_parallel: 1 }\n");
-    const mock = mockClient([{ text: "done" }, { text: "done" }]);
+    const mock = mockReviewer([{ text: "done" }, { text: "done" }]);
     const captured = capturingLogger();
 
     const added = await runStep(await reviewComponent(ReviewerStep), {
@@ -232,7 +235,7 @@ describe("reviewer flow step", () => {
       ["reviewed", ["src/two.ts"]],
     ]);
 
-    expect(mock.calls.length).toBe(2);
+    expect(mock.calls.length).toBe(4);
     expect(promptText(mock.calls[1])).toContain("This is part 2 of 2 of the change");
     expect(promptText(mock.calls[1])).toContain("Review part 2 of 2 now: its diff is above.");
 
@@ -254,7 +257,7 @@ describe("reviewer flow step", () => {
 
     const state = await skilled(repo);
     const plain = config();
-    const mock = mockClient([{ text: "done" }, { text: "done" }]);
+    const mock = mockReviewer(Array.from({ length: 4 }, () => ({ text: "done" })));
     const captured = capturingLogger();
 
     const added = await runStep(await reviewComponent(ReviewerStep), {
@@ -274,10 +277,22 @@ describe("reviewer flow step", () => {
       parallel: 2,
     });
 
-    expect(mock.calls.map((call) => promptText(call).includes("each reviewed in a session of its own"))).toEqual([
-      true,
-      true,
-    ]);
+    expect(mock.calls).toHaveLength(6);
+
+    for (const [number, file, other] of [
+      [1, "one", "two"],
+      [2, "two", "one"],
+    ] as const) {
+      const calls = mock.calls.map(promptText).filter((text) => text.includes(`This is part ${number} of 2`));
+
+      expect(calls).toHaveLength(3);
+
+      for (const text of calls) {
+        expect(text).toContain("each reviewed in a session of its own");
+        expect(text).toContain(`diff --git a/src/${file}.ts`);
+        expect(text).not.toContain(`diff --git a/src/${other}.ts`);
+      }
+    }
   });
 
   test("a session that would not leave the reserve of its window free is compacted: the model is asked for the reviewer's headings, and the checkpoint lists the findings and the lines read", async () => {
@@ -285,7 +300,7 @@ describe("reviewer flow step", () => {
     const state = await skilled(repo);
     const captured = capturingLogger();
 
-    const mock = mockClient([
+    const mock = mockReviewer([
       [
         {
           toolCalls: [
@@ -305,7 +320,7 @@ describe("reviewer flow step", () => {
       log: captured.log,
     });
 
-    expect(mock.calls.length).toBe(3);
+    expect(mock.calls.length).toBe(5);
     expect(mock.calls[1]?.toolChoice).toEqual({ type: "auto" });
 
     const request = promptText(mock.calls[1]);
@@ -337,7 +352,7 @@ describe("reviewer flow step", () => {
   test("a model client that can ask its provider gives the context window when the config has none", async () => {
     const { repo } = repoWithBranch();
     const state = await skilled(repo);
-    const mock = mockClient(savedFindings([]));
+    const mock = mockReviewer(savedFindings([]));
     const captured = capturingLogger();
 
     await runStep(await reviewComponent(ReviewerStep), {

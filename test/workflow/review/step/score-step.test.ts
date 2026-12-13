@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { ConfigLoader } from "../../../../src/capability/config/ConfigLoader.ts";
 import { ScoreStep } from "../../../../src/workflow/review/step/ScoreStep.ts";
+import { mockClient, promptText } from "../../../test-utils.ts";
 import { candidates, cleanDirs, good, labels, repoWithBranch, reviewComponent } from "../review-utils.ts";
 
 afterEach(cleanDirs);
@@ -14,6 +16,78 @@ const USAGE = {
 } as const;
 
 describe("score flow step", () => {
+  test("the ChatGPT example keeps the default thresholds and selects the two models independently", async () => {
+    const example = new URL("../../../../examples/chatgpt.yml", import.meta.url);
+    const parsed = new ConfigLoader().parse(await Bun.file(example).text());
+
+    if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
+
+    expect(parsed.config.models.reviewer).toMatchObject({ provider: "chatgpt", model: "gpt-6.3-astra" });
+    expect(parsed.config.models.judge).toMatchObject({ provider: "chatgpt", model: "gpt-6-luna", effort: "max" });
+    expect(parsed.config.limits.max_judge_parallel).toBe(3);
+    expect(parsed.config.thresholds).toEqual({ inline: 60, summary: 30 });
+  });
+
+  test("the optional summary threshold example sends verified 25-point findings to the audit and keeps lower scores stored", async () => {
+    const example = new URL("../../../../examples/summary-25.yml", import.meta.url);
+    const parsed = new ConfigLoader().parse(await Bun.file(example).text());
+
+    if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
+
+    const { repo } = repoWithBranch();
+    const other = { ...good, title: "More expensive repair" };
+    const state = await candidates(repo, [good, other]);
+    const unusual = { ...labels, trigger: "unusual", trigger_condition: "Only for empty input." } as const;
+
+    const judged = {
+      outcomes: [{ labels: unusual }, { labels: { ...unusual, fix_effort: "hard" as const } }],
+      usage: USAGE,
+      toolCalls: 0,
+      unknownUsageCalls: 0,
+      partialReason: undefined,
+    };
+
+    const step = await reviewComponent(ScoreStep);
+    const reviewer = mockClient([{ text: JSON.stringify({ hold: [] }) }]);
+
+    const input = {
+      ...state,
+      change: {
+        ...state.change,
+        title: "A local branch",
+        description: "Preserve ordering",
+        extraContext: "Also check retries",
+      },
+      judged,
+      reviewerClient: reviewer.client,
+    };
+
+    expect((await step.execute(input)).findings.map((f) => f.action)).toEqual(["stored", "stored"]);
+    expect(reviewer.calls).toHaveLength(0);
+
+    const expired = await step.execute({ ...input, config: parsed.config, judgeDeadline: 0 });
+
+    expect(expired.findings[0]?.action).toBe("summary");
+    expect(reviewer.calls).toHaveLength(0);
+
+    const result = await step.execute({ ...input, config: parsed.config, judgeDeadline: 60000 });
+
+    expect(parsed.config.thresholds).toEqual({ inline: 60, summary: 25 });
+
+    expect(result.findings).toMatchObject([
+      { score: 25, action: "summary", verdict: "verified" },
+      { score: 15, action: "stored", verdict: "verified" },
+    ]);
+
+    expect(reviewer.calls).toHaveLength(1);
+    expect(promptText(reviewer.calls[0])).toContain(good.title);
+
+    for (const text of ["A local branch", "Preserve ordering", "Also check retries"])
+      expect(promptText(reviewer.calls[0])).toContain(text);
+
+    expect(promptText(reviewer.calls[0])).not.toContain(other.title);
+  });
+
   test("the scorer gets the reviewer's category: a broken written rule the judge calls cosmetic goes to the summary", async () => {
     const { repo } = repoWithBranch();
     const rule = { ...good, category: "convention" as const, title: "Not snake_case" };
@@ -21,7 +95,7 @@ describe("score flow step", () => {
     const cosmetic = { ...labels, impact: "cosmetic", trigger: "n/a", fix_effort: "n/a" } as const;
     const state = await candidates(repo, [rule, style]);
 
-    const added = (await reviewComponent(ScoreStep)).execute({
+    const added = await (await reviewComponent(ScoreStep)).execute({
       ...state,
       judged: {
         outcomes: [{ labels: cosmetic }, { labels: cosmetic }],
@@ -50,7 +124,7 @@ describe("score flow step", () => {
       open_question: "Who calls div?",
     } as const;
 
-    const added = (await reviewComponent(ScoreStep)).execute({
+    const added = await (await reviewComponent(ScoreStep)).execute({
       ...state,
       judged: {
         outcomes: [{ labels: unknown }, { labels }],
@@ -96,7 +170,7 @@ describe("score flow step", () => {
     const empty = { ...labels, trigger_condition: null, open_question: null, origin_evidence: null };
     const unasked = { ...labels, verdict: "unverified", impact: "broken", open_question: null } as const;
 
-    const added = (await reviewComponent(ScoreStep)).execute({
+    const added = await (await reviewComponent(ScoreStep)).execute({
       ...state,
       judged: {
         outcomes: [{ labels: asked }, { labels: empty }, { labels: unasked }],
@@ -156,13 +230,13 @@ describe("score flow step", () => {
     }
   });
 
-  test("scores the labelled findings and stores the rest with their judge error", async () => {
+  test("an incomplete review keeps scores and judge errors without starting the audit", async () => {
     const { repo } = repoWithBranch();
     const second = { ...good, title: "Second" };
     const third = { ...good, title: "Third" };
     const state = await candidates(repo, [good, second, third]);
 
-    const added = (await reviewComponent(ScoreStep)).execute({
+    const added = await (await reviewComponent(ScoreStep)).execute({
       ...state,
       judged: {
         outcomes: [{ labels }, { judgeError: { reason: "model_error", message: "overloaded" } }],

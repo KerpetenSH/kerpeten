@@ -1,4 +1,4 @@
-import type { HarnessLogger, PartialReason, SkillCatalog, UsageTotals } from "@kerpetensh/harness-kit";
+import type { HarnessLogger, LlmSession, PartialReason, SkillCatalog, UsageTotals } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { Finding } from "../../../api/types/api.generated.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
@@ -139,6 +139,7 @@ export type ReviewerMessage =
 
 /** `filesRead` lists the files the session has read so far, for the checkpoint of a compaction. */
 export interface ReviewerHarnessOptions extends RoleHarnessOptions {
+  readonly session?: () => LlmSession | undefined;
   readonly filesRead?: () => string;
 }
 
@@ -276,6 +277,7 @@ export interface ReviewerRun {
 
 /** What became of one part of the diff that a session was given; `findings` were written while it was open. */
 export interface ReviewedPart {
+  readonly followUpFailed?: true;
   readonly partialReason: PartialReason | undefined;
   readonly findings: readonly ReviewerFinding[];
   readonly toolCalls: number;
@@ -359,7 +361,13 @@ export interface LocalReviewResult {
   readonly promptVersion: string;
 }
 
-export type JudgeLabelFields = JudgeFacts & CountedVerdict & FactSentences & Pick<JudgeOutput, "rationale"> & Scored;
+export type JudgeLabelFields = JudgeFacts &
+  CountedVerdict &
+  FactSentences &
+  Pick<JudgeOutput, "rationale"> &
+  Scored & {
+    readonly audit_reason?: "incidental" | "preference";
+  };
 
 export interface JudgeErrorFields {
   readonly judge_error: string;

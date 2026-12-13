@@ -56,6 +56,10 @@ export function mockClient(script: readonly (Scripted | [Scripted, Usage])[]) {
   };
 }
 
+export function mockReviewer(firstPass: Parameters<typeof mockClient>[0]) {
+  return mockClient([...firstPass, { text: "Done" }, { text: "Done" }, { text: JSON.stringify({ hold: [] }) }]);
+}
+
 export function saveFinding(finding: unknown, key?: string): ScriptedCall {
   noteKeys.next++;
 

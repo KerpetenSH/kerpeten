@@ -399,7 +399,7 @@ describe("judge flow step: one session for every finding", () => {
     expect(context.match(/BEGIN DATA diff/g)?.length).toBe(1);
     expect(context.match(/The finding to label:/g)?.length).toBe(1);
     expect(context).toContain("title: A\n");
-    expect(context).toContain('write your labels under the key "finding-1"');
+    expect(context).toContain('before the labels under key "finding-1"');
 
     expect(llm.restarts.length).toBe(2);
 
@@ -411,9 +411,9 @@ describe("judge flow step: one session for every finding", () => {
     expect(third[0]).toBe(second[0] ?? "");
     expect(second[1]).toContain("The finding to label:");
     expect(second[1]).toContain("title: B\n");
-    expect(second[1]).toContain('write your labels under the key "finding-2"');
+    expect(second[1]).toContain('before the labels under key "finding-2"');
     expect(third[1]).toContain("title: C\n");
-    expect(third[1]).toContain('write your labels under the key "finding-3"');
+    expect(third[1]).toContain('before the labels under key "finding-3"');
     expect([...second, ...third].join("\n")).not.toContain("title: A\n");
 
     expect(rationales(result.outcomes)).toEqual(["A", "B", "C"]);

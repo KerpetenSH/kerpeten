@@ -13,6 +13,8 @@ const sentence = z
 /** An answer that breaks a rule between the facts fails and is never repaired. */
 export const judgeOutput = z
   .strictObject({
+    evidence: z.array(evidence).min(1),
+    rationale: z.string().refine((text) => text.trim() !== "", "the rationale is empty"),
     impact: z.enum(FactLabels.IMPACTS),
     trigger: z.enum(FactLabels.TRIGGERS),
     fix_effort: z.enum(FactLabels.FIX_EFFORTS),
@@ -21,8 +23,6 @@ export const judgeOutput = z
     trigger_condition: sentence,
     origin_evidence: sentence,
     open_question: sentence,
-    rationale: z.string().refine((text) => text.trim() !== "", "the rationale is empty"),
-    evidence: z.array(evidence).min(1),
   })
   .superRefine((answer, context) => {
     const cosmetic = answer.impact === "cosmetic";

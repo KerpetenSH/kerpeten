@@ -161,7 +161,11 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
     parts: review.parts,
     notReviewed: review.notReviewed,
     ...(review.completed ? {} : { failure: review.error ?? "no structured result" }),
-    usage: judgeUsage === undefined ? [review.usage] : [review.usage, judgeUsage],
+    usage: [
+      review.usage,
+      ...(judgeUsage === undefined ? [] : [judgeUsage]),
+      ...(outcome.auditUsage === undefined ? [] : [outcome.auditUsage]),
+    ],
     toolCalls: review.toolCalls,
     judgeToolCalls: judged?.toolCalls ?? 0,
     ...(skills.uses.length === 0 && skills.skipped.length === 0 && skills.unlisted.length === 0 ? {} : { skills }),

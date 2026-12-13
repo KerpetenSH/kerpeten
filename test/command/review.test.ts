@@ -13,7 +13,7 @@ import { RepoJail } from "../../src/capability/repo/RepoJail.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
 import { StuckGit } from "../capability/git/StuckGit.ts";
 import { StuckGitRoot } from "../capability/git/StuckGitRoot.ts";
-import { mockClient, promptText, savedFindings, saveFinding, submittedVerdict } from "../test-utils.ts";
+import { mockClient, mockReviewer, promptText, savedFindings, saveFinding, submittedVerdict } from "../test-utils.ts";
 
 const SECRET = "sk-test-secret-value-123";
 
@@ -74,7 +74,7 @@ async function run(
   const out: string[] = [];
   const err: string[] = [];
   const created: AiSdkSettings[] = [];
-  const reviewerMock = mockClient(script);
+  const reviewerMock = mockReviewer(script);
   const judgeMock = mockClient(judgeScript);
 
   const code = await runKerpeten(
@@ -338,9 +338,9 @@ describe("kerpeten review --dry-run", () => {
     ]);
 
     expect(result.code).toBe(0);
-    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v14$/m);
+    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v17$/m);
     expect(result.out).toContain("findings: 1");
-    expect(result.out).toContain("usage: reviewer anthropic/mock-model: 3 calls, 300 input tokens, 30 output tokens");
+    expect(result.out).toContain("usage: reviewer anthropic/mock-model: 5 calls, 500 input tokens, 50 output tokens");
     expect(result.out).toContain("tool calls: 5");
 
     expect(result.err).toContain(
@@ -372,7 +372,10 @@ describe("kerpeten review --dry-run", () => {
       '"model step" command=review part=1/1 harness=reviewer step=2 ms=N input_tokens=100 output_tokens=10',
       '"model step" command=review part=1/1 harness=reviewer step=3 ms=N input_tokens=100 output_tokens=10',
       '"notebook read" command=review part=1/1 harness=reviewer notes=1',
-      '"reviewer ended" command=review completed=true parts=1 findings=1 steps=3 tool_calls=5 compactions=0 ms=N',
+      '"model step" command=review part=1/1 follow_up=true harness=reviewer step=1 ms=N input_tokens=100 output_tokens=10',
+      '"model step" command=review part=1/1 follow_up=true harness=reviewer step=2 ms=N input_tokens=100 output_tokens=10',
+      '"notebook read" command=review part=1/1 harness=reviewer notes=0',
+      '"reviewer ended" command=review completed=true parts=1 findings=1 steps=5 tool_calls=5 compactions=0 ms=N',
     ]);
   });
 
@@ -781,7 +784,7 @@ describe("kerpeten review --dry-run", () => {
     expect(parts.length).toBeGreaterThan(1);
     expect(parts.map((part: { status: string }) => part.status)).toEqual(parts.map(() => "reviewed"));
     expect(result.err.split("\n").filter((line) => line.startsWith("kerpeten review: "))).toEqual([]);
-    expect(result.reviewerCalls.length).toBe(parts.length);
+    expect(result.reviewerCalls.length).toBe(parts.length + 2);
 
     const last = promptText(result.reviewerCalls.at(-1));
 
@@ -942,7 +945,7 @@ describe("kerpeten review --dry-run", () => {
     );
 
     expect(text.out).not.toContain("\u001b");
-    expect(text.out).toContain("usage: reviewer anthropic/mock-model: 2 calls");
+    expect(text.out).toContain("usage: reviewer anthropic/mock-model: 4 calls");
     expect(text.out).toMatch(/^usage: judge anthropic\/mock-model: 4 calls, 300 input tokens, 30 output tokens$/m);
     expect(text.out).toMatch(/^judge tool calls: 1$/m);
 
@@ -992,7 +995,7 @@ describe("kerpeten review --dry-run", () => {
     expect(json.out).not.toContain("nature");
 
     expect(printed.usage).toEqual([
-      expect.objectContaining({ role: "reviewer", provider: "anthropic", model: "mock-model", calls: 2 }),
+      expect.objectContaining({ role: "reviewer", provider: "anthropic", model: "mock-model", calls: 4 }),
       expect.objectContaining({
         role: "judge",
         provider: "anthropic",
@@ -1171,7 +1174,7 @@ describe("kerpeten review --dry-run", () => {
       },
     ]);
 
-    expect(result.reviewerCalls.length).toBe(2);
+    expect(result.reviewerCalls.length).toBe(5);
     expect(result.judgeCalls.length).toBe(1);
     expect(result.err).toContain("judge_provider=openai judge_model=j");
   });
@@ -1531,7 +1534,7 @@ describe("kerpeten review --dry-run", () => {
       '"permission group" command=review group=read permissions="repo:read, repo:search, skills:read"',
     );
 
-    expect(result.calls.length).toBe(1);
+    expect(result.calls.length).toBe(3);
     expect(result.judgeCalls.length).toBe(0);
 
     expect(JSON.parse(result.out)).toEqual({

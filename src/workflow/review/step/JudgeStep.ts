@@ -20,6 +20,8 @@ export class JudgeStep {
 
     if (candidates.kept.length === 0) return { judged: undefined };
 
+    const judgeDeadline = this.now() + config.limits.max_judge_duration_minutes * 60_000;
+
     const judged = await this.judges.judge(
       {
         findings: candidates.kept,
@@ -43,7 +45,7 @@ export class JudgeStep {
       },
     );
 
-    return { judged };
+    return { judged, judgeDeadline };
   }
 
   private input(review: ReviewerStage, part: number): ChangeInput {

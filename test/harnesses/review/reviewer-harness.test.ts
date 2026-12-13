@@ -4,8 +4,11 @@ import { join } from "node:path";
 import { type CallUsage, UsageTally } from "@kerpetensh/harness-kit";
 import type { Usage } from "../../../src/api/types/api.generated.ts";
 import { usageEntry } from "../../../src/harnesses/harnesses-utils.ts";
+import { RecordingLlm } from "../../../src/harnesses/judge/RecordingLlm.ts";
 import { Prompts } from "../../../src/harnesses/Prompts.ts";
 import { ReviewerContext } from "../../../src/harnesses/review/ReviewerContext.ts";
+import { ReviewerFollowUp } from "../../../src/harnesses/review/ReviewerFollowUp.ts";
+import { ReviewGaps } from "../../../src/harnesses/review/ReviewGaps.ts";
 import { changedFilesBlock, discussedBlock, skippedFilesBlock } from "../../../src/harnesses/review/review-utils.ts";
 import { reviewerFinding } from "../../../src/harnesses/review/schemas/reviewer-output-schema.ts";
 import type { ReviewerFinding, ReviewerRequest } from "../../../src/harnesses/review/types/review.ts";
@@ -154,27 +157,27 @@ describe("prompt files", () => {
 
   test("the judge prompt is a locked role with its own current version", () => {
     expect(prompts.roles).toEqual(["reviewer", "judge"]);
-    expect(prompts.current.judge).toBe("v15");
-    expect(lock.judge?.v15).toBeDefined();
+    expect(prompts.current.judge).toBe("v19");
+    expect(lock.judge?.v19).toBeDefined();
 
     const rendered = prompts.render("judge", prompts.current.judge, { comment_language: "tr" });
 
     expect(rendered).not.toContain("{{");
-    expect(rendered).toContain("Its tag is `tr`");
+    expect(rendered).toContain("Write prose only in tr");
     expect(() => prompts.template("judge", "v999")).toThrow("no judge prompt v999");
   });
 
-  test("the current judge prompt is v15, the file the lock pins under that name", () => {
-    const file = readFileSync(join(promptsDir, "judge", "v15.md"));
+  test("the current judge prompt is v19, the file the lock pins under that name", () => {
+    const file = readFileSync(join(promptsDir, "judge", "v19.md"));
 
-    expect(prompts.current.judge).toBe("v15");
+    expect(prompts.current.judge).toBe("v19");
     expect(prompts.template("judge", prompts.current.judge)).toBe(new TextDecoder().decode(file));
-    expect(lock.judge?.v15).toBe(sha256(file));
+    expect(lock.judge?.v19).toBe(sha256(file));
     expect(factPrompts().map(([version]) => version)).toContain(prompts.current.judge);
   });
 
   test("every judge prompt asks for facts: it never names a priority, a score or where a finding goes", () => {
-    expect(factPrompts().map(([version]) => version)).toEqual(["v15"]);
+    expect(factPrompts().map(([version]) => version)).toEqual(["v15", "v19"]);
 
     for (const [version, text] of factPrompts()) {
       for (const word of JUDGE_FORBIDDEN_WORDS) {
@@ -936,6 +939,173 @@ describe("reviewer run", () => {
 describe("reviewer notebook", () => {
   const second: ReviewerFinding = { ...finding, start_line: 1, end_line: 1, title: "Export without a test" };
 
+  test("a mode-only change still gets the independent check after a silent first pass", async () => {
+    const patch = "diff --git a/run b/run\nold mode 100755\nnew mode 100644\n";
+    const mock = mockClient([{ text: "Done" }, { text: "Done" }]);
+    const llm = new RecordingLlm(mock.client);
+
+    const run = await reviewer.reviewParts(
+      { ...request, promptVersion: "v17", parts: [{ patch }] },
+      { llm, run: noRun(), limits: limits(), now: () => 0, log, session: () => llm.started },
+    );
+
+    expect(mock.calls).toHaveLength(2);
+    expect(promptText(mock.calls[1])).toContain("Last assignment");
+    expect(run.partialReason).toBeUndefined();
+  });
+
+  test("follow-up locations preserve long paths and line numbers and disclose the sample size", () => {
+    const file = `src/${"a".repeat(210)}.ts`;
+    const patch = `diff --git a/${file} b/${file}\n@@ -3 +3 @@\n-old\n+new\n`;
+    const captured = capturingLogger();
+    const pass = new ReviewerFollowUp(captured.log, "marker");
+    const input = { ...request, parts: [{ patch }] };
+
+    expect(pass.tasks(input, [])[0]).toContain(`${file}:3-3`);
+
+    const notes = Array.from({ length: 13 }, (_, i) => ({ ...finding, file, start_line: i + 3, end_line: i + 3 }));
+
+    expect(pass.tasks(input, notes)[0]).toContain(`${file}:3-3`);
+    expect(captured.lines.at(-1)?.fields).toMatchObject({ findings: 13, listed: 12 });
+  });
+
+  test("follow-up cannot use a repository call even with unused first-pass budget", async () => {
+    const patch = "diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-old\n+new\n";
+
+    const mock = mockClient([
+      { text: "Done" },
+      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] },
+      { text: "Done" },
+      { text: "Done" },
+    ]);
+
+    const llm = new RecordingLlm(mock.client);
+
+    const run = await reviewer.reviewParts(
+      { ...request, promptVersion: "v17", parts: [{ patch }] },
+      { llm, run: noRun(), limits: limits(), now: () => 0, log, session: () => llm.started },
+    );
+
+    expect(run.toolCalls).toBe(0);
+    expect(promptText(mock.calls[2])).toContain("the tool call budget is used up");
+  });
+
+  test("coverage checks a silent first pass, including removals, without repository calls", async () => {
+    const patch = "diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-previous\n+next\n@@ -8 +7,0 @@\n-removed\n";
+    const mock = mockClient([{ text: "Done" }, ...savedFindings([finding])]);
+    const llm = new RecordingLlm(mock.client);
+
+    const run = await reviewer.reviewParts(
+      { ...request, promptVersion: "v17", parts: [{ patch }] },
+      {
+        llm,
+        run: noRun(),
+        limits: limits(),
+        now: () => 0,
+        log,
+        session: () => llm.started,
+      },
+    );
+
+    expect(promptText(mock.calls[1])).toContain("BEGIN DATA unreported_hunks");
+    expect(promptText(mock.calls[1])).toContain("src/a.ts:1-1");
+    expect(promptText(mock.calls[1])).toContain("src/a.ts:deletion after 7");
+    expect(run.findings).toEqual([finding]);
+    expect(run.toolCalls).toBe(0);
+  });
+
+  test("contrast retains separate notes from both follow-up assignments in one session", async () => {
+    const patch = "diff --git a/src/a.ts b/src/a.ts\n@@ -3 +3 @@\n-old\n+new\n";
+    const last = { ...finding, title: "Wrong unit", start_line: 3, end_line: 3 };
+
+    const mock = mockClient([
+      ...savedFindings([finding]),
+      { toolCalls: [saveFinding(second, "second")] },
+      { text: "Done" },
+      { toolCalls: [saveFinding(last, "third")] },
+      { text: "Done" },
+    ]);
+
+    const llm = new RecordingLlm(mock.client);
+
+    const run = await reviewer.reviewParts(
+      { ...request, promptVersion: "v17", parts: [{ patch }] },
+      {
+        llm,
+        run: noRun(),
+        limits: limits(),
+        now: () => 0,
+        log,
+        session: () => llm.started,
+      },
+    );
+
+    expect(promptText(mock.calls[2])).toContain("unreported_hunks");
+    expect(promptText(mock.calls[4])).toContain("Trace each remaining public behavior");
+    expect(run.findings).toEqual([finding, second, last]);
+    expect(run.parts).toMatchObject([{ findings: run.findings, steps: 6 }]);
+    expect(run.usage.calls).toBe(6);
+  });
+
+  test("the follow-up only targets hunks shown to the session before the diff was cut", () => {
+    const visible = "diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-before\n+after\n";
+    const patch = `${visible}@@ -20 +20 @@\n-old\n+new\n`;
+    const cut = { path: "src/a.ts", limit: visible.length, lines: { from: 20, to: 20 }, removedLines: true };
+    const locations = new ReviewGaps([]).locations([{ patch, part: { number: 1, count: 1, cut } }]);
+
+    expect(locations).toEqual(["src/a.ts:1-1"]);
+
+    const partial = { ...cut, limit: patch.indexOf("+new") };
+
+    expect(new ReviewGaps([]).locations([{ patch, part: { number: 1, count: 1, cut: partial } }])).toEqual(locations);
+  });
+
+  test("coverage distributes twelve locations across files and skips overlapping head ranges", () => {
+    const hunks = Array.from({ length: 20 }, (_, i) => `@@ -${i + 5} +${i + 5} @@\n-old\n+new\n`).join("");
+    const patch = `diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1,2 @@\n-old\n+a\n+b\n${hunks}`;
+    const other = "diff --git a/b b/b\n@@ -1 +1 @@\n-old\n+new\n";
+    const gaps = new ReviewGaps([{ ...finding, file: "./src/a.ts", start_line: 2, end_line: 2 }]);
+
+    expect(gaps.locations([{ patch }, { patch: other }])).toEqual([
+      "b:1-1",
+      ...Array.from({ length: 11 }, (_, i) => `src/a.ts:${i + 5}-${i + 5}`),
+    ]);
+  });
+
+  test("a hunk pass reuses history and cannot replace first-pass notes even with the same key", async () => {
+    const captured = capturingLogger();
+
+    const mock = mockClient([
+      { toolCalls: [saveFinding(finding, "division")] },
+      { text: "First pass done" },
+      { toolCalls: [saveFinding(second, "division")] },
+      { text: "Done" },
+      { text: "Done" },
+    ]);
+
+    const llm = new RecordingLlm(mock.client);
+
+    const run = await reviewer.reviewParts(
+      { ...request, parts: [{ patch: request.patch }] },
+      {
+        llm,
+        run: noRun(),
+        limits: limits(),
+        now: () => 0,
+        log: captured.log,
+        session: () => llm.started,
+      },
+    );
+
+    expect(promptText(mock.calls[2])).toContain("First pass done");
+    expect(promptText(mock.calls[2])).toContain("independent invariant");
+    expect(run.findings).toEqual([finding, second]);
+    expect(run.parts).toMatchObject([{ steps: 5, findings: [finding, second] }]);
+    expect(run.usage.calls).toBe(5);
+
+    expect(captured.lines.some((line) => line.message === "review follow-up ended")).toBe(true);
+  });
+
   test("the findings come from the notebook: no final call and no answer format on any call", async () => {
     const captured = capturingLogger();
 
@@ -959,7 +1129,7 @@ describe("reviewer notebook", () => {
       partialReason: undefined,
       toolCalls: 1,
       steps: 3,
-      promptVersion: "v14",
+      promptVersion: "v17",
     });
 
     expect(run.usage).toMatchObject({ calls: 3, input_tokens: 300, output_tokens: 30 });

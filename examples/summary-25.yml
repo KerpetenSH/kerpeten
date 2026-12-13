@@ -1,0 +1,12 @@
+models:
+  reviewer:
+    provider: chatgpt
+    model: gpt-6.2-sol
+  judge:
+    provider: chatgpt
+    model: gpt-6-luna
+    effort: max
+limits:
+  max_judge_parallel: 3
+thresholds:
+  summary: 25

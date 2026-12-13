@@ -12,7 +12,7 @@ import type {
   LocalReviewResult,
   ReviewerStage,
 } from "../../../harnesses/review/types/review.ts";
-import type { ProviderLlm } from "../../../harnesses/types/harnesses.ts";
+import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding, WrittenComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
@@ -143,6 +143,7 @@ export type ReportHead = Pick<
 >;
 
 export interface ReviewOutcome {
+  readonly auditUsage?: UsageEntry;
   readonly review: ReviewerStage;
   readonly consolidated: ConsolidatedCandidates;
   readonly judged?: JudgeStepResult | undefined;
@@ -215,7 +216,9 @@ export interface JudgeStepNeeds {
   readonly judgeWindow: number;
 }
 
-export interface ScoreStepNeeds {
+export interface ScoreStepNeeds extends Pick<ReviewerStepNeeds, "reviewerClient" | "change" | "plan" | "log"> {
+  readonly judgeDeadline?: number;
+  readonly review: ReviewerStage;
   readonly consolidated: ConsolidatedCandidates;
   readonly judged?: JudgeStepResult | undefined;
   readonly config: KerpetenConfig;

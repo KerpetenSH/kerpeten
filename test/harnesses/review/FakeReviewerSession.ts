@@ -30,6 +30,7 @@ export class FakeReviewerSession implements LlmSession {
 
   /** A message is added to the session's input, and the answer to it is the one for that message. */
   public send(message: string): void {
+    this.llm.messages.push(message);
     this.latest = message;
     this.llm.contexts[this.index] = `${this.llm.contexts[this.index]}\n${message}`;
   }

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FlowTree, PermissionGroupSet, Run, workflowSpec } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
+import { startKerpeten } from "../../../src/app/app-utils.ts";
+import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
 import { ContextPackFile } from "../../../src/capability/context-pack/ContextPackFile.ts";
@@ -19,7 +21,7 @@ import { commit, sh, tempRepo, write } from "../../capability/git/git-utils.ts";
 import { log } from "../../harnesses/harnesses-utils.ts";
 import { FakeJudgeLlm } from "../../harnesses/judge/FakeJudgeLlm.ts";
 import type { FakeJudgeAnswer } from "../../harnesses/types/harnesses.ts";
-import { mockClient, promptText, savedFindings, saveFinding } from "../../test-utils.ts";
+import { mockClient, mockReviewer, promptText, savedFindings, saveFinding } from "../../test-utils.ts";
 import { branchReview, reviewComponent } from "./review-utils.ts";
 
 const workflow = await reviewComponent(ReviewWorkflow);
@@ -142,7 +144,7 @@ describe("local review", () => {
       { ...good, start_line: 5, end_line: 84 },
     ];
 
-    const mock = mockClient(savedFindings(findings));
+    const mock = mockReviewer(savedFindings(findings));
 
     const result = await workflow.run({
       dryRun: true,
@@ -168,8 +170,9 @@ describe("local review", () => {
     expect(result.partial).toBe(false);
 
     expect(result.usage).toEqual([
-      { role: "reviewer", provider: "anthropic", model: "mock-model", input_tokens: 200, output_tokens: 20, calls: 2 },
+      { role: "reviewer", provider: "anthropic", model: "mock-model", input_tokens: 400, output_tokens: 40, calls: 4 },
       { role: "judge", provider: "openai", model: "judge-model", input_tokens: 200, output_tokens: 20, calls: 2 },
+      { role: "judge", provider: "anthropic", model: "mock-model", input_tokens: 100, output_tokens: 10, calls: 1 },
     ]);
 
     const first = promptText(mock.calls[0]);
@@ -195,7 +198,7 @@ describe("local review", () => {
       { ...good, file: "src/nope.ts" },
     ];
 
-    const mock = mockClient(savedFindings(findings));
+    const mock = mockReviewer(savedFindings(findings));
 
     const result = await workflow.run({
       dryRun: true,
@@ -271,7 +274,7 @@ describe("local review", () => {
     const result = await workflow.run({
       dryRun: true,
       config: config(),
-      reviewerClient: mockClient(savedFindings([])).client,
+      reviewerClient: mockReviewer(savedFindings([])).client,
       judgeClient: judgeLlm(),
       log,
       repo,
@@ -292,7 +295,7 @@ describe("local review", () => {
     mkdirSync(join(repo, "aaa-deps"));
     writeFileSync(join(repo, "aaa-deps", "x.ts"), "export const div = 0;\n");
 
-    const mock = mockClient([
+    const mock = mockReviewer([
       {
         toolCalls: [
           { name: "read_file", input: { path: ".env" } },
@@ -329,7 +332,7 @@ describe("local review", () => {
     write(repo, { "yarn.lock": `${pinned}\n` });
     commit(repo, "pin");
 
-    const mock = mockClient([
+    const mock = mockReviewer([
       {
         toolCalls: [
           { name: "read_file", input: { path: "yarn.lock" } },
@@ -391,7 +394,7 @@ describe("local review", () => {
   test("a full tool budget yields a partial review", async () => {
     const { repo } = repoWithBranch();
 
-    const mock = mockClient([
+    const mock = mockReviewer([
       {
         toolCalls: [
           { name: "read_file", input: { path: "src/a.ts" } },
@@ -425,7 +428,7 @@ describe("local review", () => {
 
   test("known findings from a context file reach the reviewer", async () => {
     const { repo } = repoWithBranch();
-    const mock = mockClient(savedFindings([]));
+    const mock = mockReviewer(savedFindings([]));
 
     await workflow.run({
       dryRun: true,
@@ -448,7 +451,7 @@ describe("local review", () => {
     expect(PermissionGroups.SET.names).toEqual(["all", "read"]);
 
     for (const group of [undefined, "all", "read"]) {
-      const mock = mockClient(savedFindings([]));
+      const mock = mockReviewer(savedFindings([]));
 
       await workflow.run({
         dryRun: true,
@@ -531,7 +534,7 @@ describe("local review", () => {
     const second = { ...good, start_line: 5, end_line: 6, title: "Second" };
     const third = { ...good, start_line: 7, end_line: 8, title: "Third" };
     const fourth = { ...good, start_line: 9, end_line: 10, title: "Fourth" };
-    const mock = mockClient(savedFindings([good, second, third, fourth]));
+    const mock = mockReviewer(savedFindings([good, second, third, fourth]));
 
     const judge = judgeLlm((context) => {
       const title = FakeJudgeLlm.titleOf(context);
@@ -578,13 +581,13 @@ describe("local review", () => {
     ]);
 
     expect(result.partial).toBe(false);
-    expect(mock.calls.length).toBe(2);
+    expect(mock.calls.length).toBe(4);
     expect(judge.contexts.length).toBe(1);
   });
 
   test("a judge whose model step failed before it submitted leaves its finding unjudged, stored with its judge error", async () => {
     const { repo } = repoWithBranch();
-    const mock = mockClient(savedFindings([good]));
+    const mock = mockReviewer(savedFindings([good]));
 
     const result = await workflow.run({
       dryRun: true,
@@ -611,7 +614,7 @@ describe("local review", () => {
 
   test("the reviewer and the judge run on their own provider and model and report usage apart", async () => {
     const { repo } = repoWithBranch();
-    const mock = mockClient(savedFindings([good]));
+    const mock = mockReviewer(savedFindings([good]));
 
     const judge = new FakeJudgeLlm(
       (context) => ({ name: FakeJudgeLlm.titleOf(context), labels }),
@@ -631,11 +634,12 @@ describe("local review", () => {
     });
 
     expect(result.usage).toEqual([
-      { role: "reviewer", provider: "anthropic", model: "mock-model", input_tokens: 200, output_tokens: 20, calls: 2 },
+      { role: "reviewer", provider: "anthropic", model: "mock-model", input_tokens: 400, output_tokens: 40, calls: 4 },
       { role: "judge", provider: "openrouter", model: "z-ai/glm-5", input_tokens: 100, output_tokens: 10, calls: 1 },
+      { role: "judge", provider: "anthropic", model: "mock-model", input_tokens: 100, output_tokens: 10, calls: 1 },
     ]);
 
-    expect(mock.calls.length).toBe(2);
+    expect(mock.calls.length).toBe(5);
     expect(judge.contexts.length).toBe(1);
     expect(judge.contexts[0]).toContain("Division by zero");
   });
@@ -643,7 +647,7 @@ describe("local review", () => {
   test("no finding means no judge call and no judge usage", async () => {
     const { repo } = repoWithBranch();
     const judge = judgeLlm();
-    const mock = mockClient(savedFindings([{ ...good, file: "nope.ts" }]));
+    const mock = mockReviewer(savedFindings([{ ...good, file: "nope.ts" }]));
 
     const result = await workflow.run({
       dryRun: true,
@@ -670,7 +674,7 @@ describe("local review", () => {
     const result = await (await reviewComponent(ReviewWorkflow, () => clock.now)).run({
       dryRun: true,
       config: config("limits: { max_judge_parallel: 1, max_judge_duration_minutes: 1 }\n"),
-      reviewerClient: mockClient(savedFindings([good, second])).client,
+      reviewerClient: mockReviewer(savedFindings([good, second])).client,
       judgeClient: judgeLlm(() => ({ onRun: () => (clock.now += 50_000) })),
       log,
       repo,
@@ -694,7 +698,7 @@ describe("local review", () => {
     const { repo } = repoWithBranch();
     const clock = { now: 0 };
     const second = { ...good, start_line: 5, end_line: 6, title: "Second" };
-    const reviewer = mockClient(savedFindings([good, second])).client;
+    const reviewer = mockReviewer(savedFindings([good, second])).client;
 
     const slowReviewer: ProviderLlm = {
       provider: reviewer.provider,
@@ -737,7 +741,8 @@ describe("local review", () => {
     });
 
     expect(clock.now).toBe(30 * 60_000);
-    expect(result.partial).toBe(false);
+    expect(result.partial).toBe(true);
+    expect(result.reviewerPartialReason).toBe("time_budget");
     expect(result.judgePartialReason).toBeUndefined();
     expect(result.findings.map((finding) => finding.action)).toEqual(["summary", "summary"]);
   });
@@ -752,7 +757,7 @@ describe("local review", () => {
       const result = await workflow.run({
         dryRun: true,
         config: config(extra),
-        reviewerClient: mockClient(savedFindings(findings)).client,
+        reviewerClient: mockReviewer(savedFindings(findings)).client,
         judgeClient: judge,
         log,
         repo,
@@ -800,7 +805,8 @@ describe("local review", () => {
     const result = await workflow.run({
       dryRun: true,
       config: config(),
-      reviewerClient: mockClient([{ toolCalls: [{ name: "list_dir", input: {} }] }, ...savedFindings(findings)]).client,
+      reviewerClient: mockReviewer([{ toolCalls: [{ name: "list_dir", input: {} }] }, ...savedFindings(findings)])
+        .client,
       judgeClient: judge,
       log,
       repo,
@@ -821,7 +827,7 @@ describe("local review", () => {
     const broken = new Error("the jail cannot be built");
     const built = spyOn(RepoJail.prototype, "build").mockRejectedValue(broken);
     const findings = [2, 5, 7].map((line) => ({ ...good, start_line: line, end_line: line, title: `L${line}` }));
-    const reviewer = mockClient(savedFindings(findings));
+    const reviewer = mockReviewer(savedFindings(findings));
     const judge = judgeLlm(() => ({ toolCalls: 2 }));
 
     const review = workflow.run({
@@ -884,10 +890,79 @@ describe("local review", () => {
     expect(deadlines(0, 1)).toEqual({ stepDeadline: 45_000, finalizeDeadline: 60_000 });
   });
 
+  test("a failed follow-up keeps first-pass findings, reports partial coverage and skips the audit", async () => {
+    const { repo } = repoWithBranch();
+    const reviewer = mockClient([...savedFindings([good]), { error: new Error("follow-up unavailable") }]);
+
+    const result = await workflow.run({
+      dryRun: true,
+      config: config("limits: { max_reviewer_parallel: 1 }\n"),
+      reviewerClient: reviewer.client,
+      judgeClient: judgeLlm(),
+      log,
+      repo,
+      ...branchReview(repo),
+      pathEnv: "",
+    });
+
+    expect(result.reviewerPartialReason).toBe("model_error");
+    expect(result.partial).toBe(true);
+    expect(result.parts).toMatchObject([{ status: "partial" }]);
+    expect(result.findings).toMatchObject([{ title: good.title, verdict: "verified" }]);
+    expect(reviewer.calls).toHaveLength(3);
+    expect(result.usage).toHaveLength(2);
+  });
+
+  test("the default review runs two follow-ups, a compact judge and a separate audit", async () => {
+    const { repo } = repoWithBranch();
+
+    const { app } = await startKerpeten(
+      { io: { out: () => {}, err: () => {} }, env: {}, now: () => 0 },
+      KerpetenApp.COMPONENTS,
+    );
+
+    const reviewer = mockClient([
+      ...savedFindings([good]),
+      ...savedFindings([]),
+      ...savedFindings([]),
+      { text: JSON.stringify({ hold: [{ id: 1, reason: "unsupported" }] }) },
+    ]);
+
+    const judge = new FakeJudgeLlm((context) => ({ name: FakeJudgeLlm.titleOf(context), labels, key: "finding-1" }));
+
+    try {
+      const result = await (await app.resolve(ReviewWorkflow)).run({
+        dryRun: true,
+        config: config(),
+        reviewerClient: reviewer.client,
+        judgeClient: judge,
+        log,
+        repo,
+        ...branchReview(repo),
+        pathEnv: process.env.PATH ?? "",
+      });
+
+      expect(result.promptVersion).toBe("v17");
+      expect(promptText(reviewer.calls[3])).toContain("Last assignment");
+      expect(promptText(reviewer.calls.at(-1))).toContain("=== BEGIN DATA review ");
+      expect(promptText(reviewer.calls.at(-1))).not.toMatch(/Last assignment|BEGIN DATA diff |write_note/);
+
+      expect(promptText(reviewer.calls[2])).toMatch(/unreported_hunks|independent invariant/);
+      expect(judge.contexts[0]).not.toContain(good.fix);
+      expect(result.findings).toMatchObject([{ title: good.title, action: "summary", verdict: "verified" }]);
+      expect(result.findings[0]).not.toHaveProperty("audit_reason");
+
+      expect(result.usage).toHaveLength(3);
+      expect(result.usage.at(-1)).toMatchObject({ model: "mock-model", role: "judge", calls: 1 });
+    } finally {
+      await app.stop();
+    }
+  });
+
   test("consolidates duplicate findings before judging and folds consolidation usage into judge usage", async () => {
     const { repo } = repoWithBranch();
     const duplicate = { ...good, title: "Duplicate division defect" };
-    const mock = mockClient(savedFindings([good, duplicate]));
+    const mock = mockReviewer(savedFindings([good, duplicate]));
 
     const judge = new FakeJudgeLlm(
       (context) => ({ name: FakeJudgeLlm.titleOf(context), labels }),

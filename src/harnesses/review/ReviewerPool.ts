@@ -18,7 +18,7 @@ import { PartLog } from "./PartLog.ts";
 import { ReadPages } from "./ReadPages.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
 import { ReviewerHarness } from "./ReviewerHarness.ts";
-import { unreadDiff } from "./review-utils.ts";
+import { normalizeFindingPath, unreadDiff } from "./review-utils.ts";
 import type {
   DiffPart,
   NotReviewedFile,
@@ -90,7 +90,7 @@ export class ReviewerPool {
         : await this.inSessions(request, shared, window, jobs);
 
     const completed = slots.some((slot) => slot.completed);
-    const parts = slots.map((slot) => slot.part);
+    const parts = this.atHome(jobs, slots).map((slot) => slot.part);
 
     return {
       completed,
@@ -207,10 +207,22 @@ export class ReviewerPool {
 
     const open = run.parts.length - 1;
 
+    if (open > 0 && run.partialReason === "model_error" && !run.parts[open]?.followUpFailed) {
+      log.warn("review follow-up skipped for earlier parts", { parts: open });
+
+      run = {
+        ...run,
+        parts: run.parts.map((part, index) =>
+          index < open && !part.partialReason ? { ...part, followUpFailed: true, partialReason: "model_error" } : part,
+        ),
+      };
+    }
+
     if (
       count > 1 &&
       run.partialReason === "model_error" &&
       open >= 0 &&
+      !run.parts[open]?.followUpFailed &&
       !this.isDeterministicError(run.error) &&
       this.timeLeft(options, window)
     ) {
@@ -250,7 +262,7 @@ export class ReviewerPool {
         );
       }
 
-      const unanswered = part.partialReason === "model_error" && part.findings.length === 0;
+      const unanswered = !part.followUpFailed && part.partialReason === "model_error" && part.findings.length === 0;
 
       const slot = this.ran(
         job,
@@ -270,7 +282,7 @@ export class ReviewerPool {
       return slot;
     });
 
-    return { slots: this.atHome(jobs, slots), totals: usage.totals, compactions: run.compactions };
+    return { slots, totals: usage.totals, compactions: run.compactions };
   }
 
   private timeLeft(options: ReviewerStageOptions, window: Deadlines): boolean {
@@ -324,7 +336,7 @@ export class ReviewerPool {
         ? [...(before === undefined ? [] : [before])]
         : [
             {
-              partialReason: after.partialReason,
+              ...after,
               findings: [...before.findings, ...after.findings],
               toolCalls: before.toolCalls + after.toolCalls,
               steps: before.steps + after.steps,
@@ -346,7 +358,10 @@ export class ReviewerPool {
     for (const job of jobs) for (const path of this.paths(job.group)) home.set(path, job.number);
 
     const placed = slots.flatMap((slot) =>
-      slot.part.findings.map((finding) => ({ finding, part: home.get(finding.file) ?? slot.part.number })),
+      slot.part.findings.map((finding) => ({
+        finding,
+        part: home.get(normalizeFindingPath(finding.file) ?? finding.file) ?? slot.part.number,
+      })),
     );
 
     return slots.map((slot) => ({
@@ -375,6 +390,7 @@ export class ReviewerPool {
       ...(options.nonce === undefined ? {} : { nonce: options.nonce }),
       ...(options.contextWindow === undefined ? {} : { contextWindow: options.contextWindow }),
       filesRead: () => pages.list(),
+      session: () => llm.started,
     };
   }
 

@@ -6,6 +6,7 @@ import { FakeReviewerSession } from "./FakeReviewerSession.ts";
 export class FakeReviewerLlm implements ProviderLlm {
   public readonly provider: ProviderLlm["provider"] = "openai";
   public readonly model = "reviewer-model";
+  public readonly messages: string[] = [];
   public readonly contexts: string[] = [];
   public readonly restarts: (readonly string[])[] = [];
   public readonly toolOutputs: unknown[] = [];

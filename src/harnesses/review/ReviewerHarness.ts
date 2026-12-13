@@ -1,7 +1,8 @@
 import { Inject } from "@asenajs/ioc";
-import { Harness, HarnessBase, Notebook, type PartialReason, toolSpec } from "@kerpetensh/harness-kit";
+import { Harness, HarnessBase, Notebook, type PartialReason, RunScope, toolSpec } from "@kerpetensh/harness-kit";
 import { z } from "zod";
 import { Permission } from "../../capability/Permission.ts";
+import { errorMessage } from "../../text/text-utils.ts";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
 import { GrepTool } from "../../tools/grep/GrepTool.ts";
 import { ListDirTool } from "../../tools/list-dir/ListDirTool.ts";
@@ -12,6 +13,7 @@ import { Prompts } from "../Prompts.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { ReviewerCheckpoint } from "./ReviewerCheckpoint.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
+import { ReviewerFollowUp } from "./ReviewerFollowUp.ts";
 import { reviewerDiffCutAt } from "./review-utils.ts";
 import { reviewerFinding } from "./schemas/reviewer-output-schema.ts";
 import type {
@@ -87,7 +89,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
 
     const notes = this.notebook();
 
-    const { filesRead, ...rest } = options;
+    const { filesRead, session: current, ...rest } = options;
     const session = { ...rest, nonce: options.nonce ?? crypto.randomUUID() };
     const split = this.split(request);
     const { parts, commentLanguage: _language, promptVersion: _version, ...change } = request;
@@ -99,9 +101,54 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     }));
 
     const compaction = new ReviewerCheckpoint(split.oneSession, () => notes.list(), filesRead);
-    const result = await this.runWithNotes(request, { ...session, assignments, compaction }, notes);
+    const first = await this.runWithNotes(request, { ...session, assignments, compaction }, notes);
+    let result = first;
+    const live = current?.();
+
+    if (live && first.partialReason === undefined) {
+      if (options.now() >= options.limits.stepDeadline) {
+        options.log.warn("review follow-up incomplete", { reason: "time_budget" });
+        result = { ...first, partialReason: "time_budget" };
+      } else {
+        const pass = new ReviewerFollowUp(options.log, session.nonce);
+        const tasks = pass.tasks(request, notes.values());
+
+        const extra = this.notebook();
+
+        const checkpoint = new ReviewerCheckpoint(
+          split.oneSession,
+          () => `${notes.list()}\n${extra.list()}`,
+          filesRead,
+        );
+
+        try {
+          const after = await this.runWithNotes(
+            request,
+            {
+              ...session,
+              llm: { provider: session.llm.provider, model: session.llm.model, start: () => live },
+              limits: { ...session.limits, maxToolCalls: 0 },
+              assignments: tasks.map((text) => ({ text, log: { follow_up: true } })),
+              compaction: checkpoint,
+            },
+            extra,
+          );
+
+          result = pass.combine(first, after);
+        } catch (failure) {
+          RunScope.find()?.throwFailure();
+
+          const error = errorMessage(failure);
+
+          options.log.warn("review follow-up failed", { error, unsaved: extra.size });
+          result = { ...first, partialReason: "model_error", error };
+        }
+      }
+    }
+
     const findings = result.value ?? [];
-    const unanswered = result.partialReason === "model_error" && findings.length === 0;
+    const unanswered = first.partialReason === "model_error" && findings.length === 0;
+    const followUpFailed = first.partialReason === undefined && result.partialReason !== undefined;
     const usage = usageEntry("reviewer", options.llm.provider, options.llm.model, result.totals);
 
     if (result.totals.unknownCounts > 0) {
@@ -119,11 +166,15 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
       steps: result.steps,
       promptVersion: request.promptVersion,
       compactions: result.compactions,
-      parts: result.assignments.map((given) => ({
-        partialReason: given.partialReason,
-        findings: given.keys.flatMap((key) => notes.get(key) ?? []),
-        toolCalls: given.toolCalls,
-        steps: given.steps,
+      parts: result.assignments.map((given, index) => ({
+        partialReason: followUpFailed ? result.partialReason : given.partialReason,
+        ...(followUpFailed ? { followUpFailed: true as const } : {}),
+        findings: [
+          ...given.keys.flatMap((key) => notes.get(key) ?? []),
+          ...(index === parts.length - 1 ? findings.slice(notes.size) : []),
+        ],
+        toolCalls: given.toolCalls + (index === parts.length - 1 ? result.toolCalls - first.toolCalls : 0),
+        steps: given.steps + (index === parts.length - 1 ? result.steps - first.steps : 0),
       })),
     };
   }

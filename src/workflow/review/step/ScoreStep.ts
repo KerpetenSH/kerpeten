@@ -1,4 +1,7 @@
 import { Inject, Service } from "@asenajs/ioc";
+import { Names } from "../../../app/Names.ts";
+import type { Instances } from "../../../app/types/app.ts";
+import { PublicationAudit } from "../../../harnesses/judge/PublicationAudit.ts";
 import type { JudgeOutcome } from "../../../harnesses/judge/types/judge.ts";
 import type { JudgedFinding, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
 import { Scorer } from "../../../layer/scoring/Scorer.ts";
@@ -11,14 +14,61 @@ export class ScoreStep {
   @Inject(Scorer)
   private readonly scorer!: Scorer;
 
-  public execute(state: ScoreStepNeeds) {
+  @Inject(Names.NOW)
+  private readonly now!: Instances[Names.NOW];
+
+  @Inject(PublicationAudit)
+  private readonly audit!: PublicationAudit;
+
+  public async execute(state: ScoreStepNeeds) {
     const { consolidated, judged, config } = state;
 
     const findings = consolidated.candidates.kept.map((finding, index) =>
       this.scored(finding, judged?.outcomes[index], config),
     );
 
-    return { findings };
+    const { review, change, reviewerClient, log, plan } = state;
+
+    if (judged === undefined || findings.every((finding) => finding.action === "stored")) return { findings };
+
+    if (
+      !review.completed ||
+      review.partialReason ||
+      review.notReviewed.length ||
+      judged?.partialReason ||
+      plan?.adapter.failure !== undefined ||
+      findings.some((finding) => "judge_error" in finding)
+    ) {
+      log.warn("publication audit skipped: incomplete review");
+
+      return { findings };
+    }
+
+    const remaining =
+      state.judgeDeadline === undefined
+        ? config.limits.max_judge_duration_minutes * 60_000
+        : state.judgeDeadline - this.now();
+
+    if (remaining <= 0) {
+      log.warn("publication audit skipped: judge deadline reached");
+
+      return { findings };
+    }
+
+    const context = [change.title, change.description, change.extraContext]
+      .filter(Boolean)
+      .join("\n\n")
+      .trim()
+      .replace(/\r\n?/g, "\n");
+
+    return this.audit.audit({
+      findings,
+      change: context,
+      llm: reviewerClient,
+      log,
+      timeoutMs: remaining,
+      outcomes: judged.outcomes,
+    });
   }
 
   private scored(finding: ReviewerFinding, outcome: JudgeOutcome | undefined, config: ScoringConfig): JudgedFinding {
