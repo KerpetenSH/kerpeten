@@ -15,7 +15,7 @@ import type { ProviderLlm, RoleHarnessOptions, UsageEntry } from "../../types/ha
 import type { ReadPages } from "../ReadPages.ts";
 import type { reviewerFinding } from "../schemas/reviewer-output-schema.ts";
 
-export type FollowUpMode = "context" | "hunks" | "both";
+export type FollowUpMode = "context" | "hunks" | "both" | "coverage";
 
 export interface FollowUpTask {
   readonly text: string;

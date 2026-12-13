@@ -100,7 +100,7 @@ export class ChangeStep {
       headSha: head,
       changedFiles,
       skippedFiles: changes.skipped,
-      promptVersion: arm === "h" ? "v16" : arm === "g" ? "v15" : prompts.reviewer,
+      promptVersion: arm === "i" ? "v17" : arm === "h" ? "v16" : arm === "g" ? "v15" : prompts.reviewer,
       ...(mergeRequest === undefined ? {} : { mergeRequest }),
     };
 

@@ -8,6 +8,7 @@ import { RecordingLlm } from "../../../src/harnesses/judge/RecordingLlm.ts";
 import { Prompts } from "../../../src/harnesses/Prompts.ts";
 import { ReadPages } from "../../../src/harnesses/review/ReadPages.ts";
 import { ReviewerContext } from "../../../src/harnesses/review/ReviewerContext.ts";
+import { ReviewGaps } from "../../../src/harnesses/review/ReviewGaps.ts";
 import { changedFilesBlock, discussedBlock, skippedFilesBlock } from "../../../src/harnesses/review/review-utils.ts";
 import { reviewerFinding } from "../../../src/harnesses/review/schemas/reviewer-output-schema.ts";
 import type { ReviewerFinding, ReviewerRequest } from "../../../src/harnesses/review/types/review.ts";
@@ -937,6 +938,42 @@ describe("reviewer run", () => {
 
 describe("reviewer notebook", () => {
   const second: ReviewerFinding = { ...finding, start_line: 1, end_line: 1, title: "Export without a test" };
+
+  test("coverage checks a silent first pass, including removals, without repository calls", async () => {
+    const patch = "diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-previous\n+next\n@@ -8 +7,0 @@\n-removed\n";
+    const mock = mockClient([{ text: "Done" }, ...savedFindings([finding])]);
+    const llm = new RecordingLlm(mock.client);
+
+    const run = await reviewer.reviewParts(
+      { ...request, promptVersion: "v17", parts: [{ patch }] },
+      {
+        llm,
+        run: noRun(),
+        limits: limits(),
+        now: () => 0,
+        log,
+        followUp: { mode: "coverage", pages: new ReadPages(), session: () => llm.started },
+      },
+    );
+
+    expect(promptText(mock.calls[1])).toContain("BEGIN DATA unreported_hunks");
+    expect(promptText(mock.calls[1])).toContain("src/a.ts:1-1");
+    expect(promptText(mock.calls[1])).toContain("src/a.ts:deletion after 7");
+    expect(run.findings).toEqual([finding]);
+    expect(run.toolCalls).toBe(0);
+  });
+
+  test("coverage distributes twelve locations across files and skips overlapping head ranges", () => {
+    const hunks = Array.from({ length: 20 }, (_, i) => `@@ -${i + 5} +${i + 5} @@\n-old\n+new\n`).join("");
+    const patch = `diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1,2 @@\n-old\n+a\n+b\n${hunks}`;
+    const other = "diff --git a/b b/b\n@@ -1 +1 @@\n-old\n+new\n";
+    const gaps = new ReviewGaps([{ ...finding, file: "./src/a.ts", start_line: 2, end_line: 2 }]);
+
+    expect(gaps.locations([{ patch }, { patch: other }])).toEqual([
+      "b:1-1",
+      ...Array.from({ length: 11 }, (_, i) => `src/a.ts:${i + 5}-${i + 5}`),
+    ]);
+  });
 
   test("a hunk pass reuses history and cannot replace first-pass notes even with the same key", async () => {
     const captured = capturingLogger();

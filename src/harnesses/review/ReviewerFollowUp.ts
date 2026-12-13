@@ -1,5 +1,6 @@
 import { DataFence, type HarnessLogger, type HarnessRun, UsageTally } from "@kerpetensh/harness-kit";
 import { shortLine } from "../../text/text-utils.ts";
+import { ReviewGaps } from "./ReviewGaps.ts";
 import type { FollowUpOptions, FollowUpTask, ReviewerFinding, ReviewerSessionRequest } from "./types/review.ts";
 
 export class ReviewerFollowUp {
@@ -19,11 +20,17 @@ export class ReviewerFollowUp {
     remaining: number,
   ): FollowUpTask | undefined {
     const { mode, pages } = this.options;
-    const targets = mode === "hunks" || remaining <= 0 ? undefined : pages.externalTargets(request.changedFiles);
+    const gaps = mode === "coverage" ? new ReviewGaps(findings).locations(request.parts) : [];
+
+    const targets =
+      mode === "hunks" || mode === "coverage" || remaining <= 0
+        ? undefined
+        : pages.externalTargets(request.changedFiles);
+
     const rescan = mode !== "context" && findings.length > 0;
     const maxToolCalls = targets === undefined ? 0 : Math.min(3, remaining);
 
-    if (!rescan && targets === undefined) {
+    if (!rescan && !gaps.length && targets === undefined) {
       this.log.info("astra skipped", { mode, findings: findings.length, remaining });
 
       return undefined;
@@ -42,7 +49,12 @@ export class ReviewerFollowUp {
       );
     }
 
-    if (rescan) {
+    if (gaps.length) {
+      sections.push(
+        this.fence.block("unreported_hunks", JSON.stringify(gaps.map((location) => shortLine(location, 200)))),
+        "These diff ranges have no first-pass note. Trace a normal input and a contrasting case through each in the existing diff. What observable behavior diverges from the contract? Check removed behavior at the surviving caller. Use no repository calls. A range without a note may be correct.",
+      );
+    } else if (rescan) {
       const locations = findings
         .slice(0, 12)
         .map((finding) => shortLine(`${finding.file}:${finding.start_line}-${finding.end_line} ${finding.title}`, 160));
@@ -54,7 +66,15 @@ export class ReviewerFollowUp {
     }
 
     sections.push("Only write new, distinct suspicions under new keys. Earlier findings are sealed. End with Done.");
-    this.log.info("astra follow-up", { mode, max_tool_calls: maxToolCalls, unread_targets: targets?.length, rescan });
+
+    this.log.info("astra follow-up", {
+      mode,
+      max_tool_calls: maxToolCalls,
+      unread_targets: targets?.length,
+      gaps: gaps.length,
+      rescan: rescan && !gaps.length,
+    });
+
     this.record("first", findings);
 
     return { text: this.fence.render(sections), maxToolCalls };

@@ -10,6 +10,8 @@ Run the usual review command from this checkout with the variables below. Unset 
 | `KERPETEN_ASTRA_REVIEW=f` | Run two independent `hunks` reviews, then consolidate and judge the pooled candidates once. |
 | `KERPETEN_ASTRA_REVIEW=g` | Use reviewer v15 once with `both` follow-up and compact judge v18 by default. |
 | `KERPETEN_ASTRA_REVIEW=h` | Use reviewer v16 (v14 discovery with examples) once with `both` and compact judge v18 by default. |
+| `KERPETEN_ASTRA_REVIEW=coverage` | Use the standard reviewer and judge with a final pass over hunks without a note. |
+| `KERPETEN_ASTRA_REVIEW=i` | Run v17 with the coverage pass and compact judge v18. |
 | `KERPETEN_ASTRA_JUDGE=1` | Omit the proposed fix, ask for narrow expandable reads, and put evidence and rationale before the verdict in the tool schema. Validation and publishing rules still apply. |
 | `KERPETEN_ASTRA_JUDGE=v16` | Compact judge: check reachability, execution and failure in order. |
 | `KERPETEN_ASTRA_JUDGE=v17` | Compact judge: compare expected and actual behavior for the same input, separating compound claims. |
@@ -22,6 +24,14 @@ The extra assignment reuses the live session with a separate notebook. It shares
 Use `astra finding` (round, file, line and SHA-256 of the parsed finding) to compare candidates before consolidation. `astra ended` reports incremental model usage, exact repeats of first-pass findings, and any early stop of the optional pass. These tokens are already included in reviewer totals. A failed optional model step does not invalidate a completed first pass. `astra skipped` marks a session without eligible work.
 
 Compare unique matches gained **and lost**, precision, F2, comments per PR and total cost per match. A new notebook entry is not necessarily a published or correct finding.
+
+## I · Revisit hunks without findings
+
+Set `KERPETEN_ASTRA_REVIEW=i` and leave the judge override and replay unset. Reviewer v17 compares normal outcomes to a contrasting case and looks outside the diff for changes in behavior at a handoff. Twelve repository calls per part is a prompt guideline. Existing configuration limits still apply.
+
+The final assignment reuses the session and permits no additional repository calls. It considers up to twelve diff ranges, taking one per file before returning for more and prioritizing files without a finding. This includes deletion locations and can run after an empty notebook. When every range already overlaps a note, the existing hunk check looks for independent repairs. Neither pass changes the publication thresholds.
+
+For the ChatGPT experiment, use Sol 6.2 at its default effort or Luna at max as the reviewer. Both use Luna max as the judge with `limits.max_judge_parallel: 3` and `limits.max_judge_tool_calls: 3`. These limits differ from the control. Compare the two runs as configurations, without attributing an effect to the prompt alone.
 
 ## H: discovery before verification
 
