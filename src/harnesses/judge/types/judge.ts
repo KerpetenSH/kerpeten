@@ -1,8 +1,19 @@
 import type { Assignment, HarnessLogger, PartialReason } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
-import type { ChangeHead, ChangeInput, ChangeSplit, ReviewerFinding } from "../../review/types/review.ts";
+import type {
+  ChangeHead,
+  ChangeInput,
+  ChangeSplit,
+  JudgedFinding,
+  ReviewerFinding,
+} from "../../review/types/review.ts";
 import type { Deadlines, ProviderLlm, UsageEntry } from "../../types/harnesses.ts";
 import type { judgeOutput } from "../schemas/judge-output-schema.ts";
+
+export interface AuditResult {
+  readonly findings: readonly JudgedFinding[];
+  readonly auditUsage?: UsageEntry;
+}
 
 export type JudgeOutput = z.infer<typeof judgeOutput>;
 

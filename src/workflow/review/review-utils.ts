@@ -166,6 +166,7 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
       review.usage,
       ...(review.secondUsage === undefined ? [] : [review.secondUsage]),
       ...(judgeUsage === undefined ? [] : [judgeUsage]),
+      ...(outcome.auditUsage === undefined ? [] : [outcome.auditUsage]),
     ],
     toolCalls: review.toolCalls,
     judgeToolCalls: judged?.toolCalls ?? 0,
@@ -239,6 +240,8 @@ export function astraSettings(arm: string | undefined): AstraSettings {
       return { reviewer: "v18", judge: "v19", followUp: "coverage", partChars: 40_000 };
     case "k":
       return { reviewer: "v17", judge: "v19", followUp: "contrast" };
+    case "n":
+      return { ...astraSettings("k"), audit: true };
     case "l":
       return {
         reviewer: "v17",
@@ -254,6 +257,6 @@ export function astraSettings(arm: string | undefined): AstraSettings {
         followUp: "coverage",
       };
     default:
-      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks, both, coverage, f, g, h, i, j, k, l or m");
+      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks, both, coverage, f, g, h, i, j, k, l, m or n");
   }
 }

@@ -21,7 +21,7 @@ describe("score flow step", () => {
     const cosmetic = { ...labels, impact: "cosmetic", trigger: "n/a", fix_effort: "n/a" } as const;
     const state = await candidates(repo, [rule, style]);
 
-    const added = (await reviewComponent(ScoreStep)).execute({
+    const added = await (await reviewComponent(ScoreStep)).execute({
       ...state,
       judged: {
         outcomes: [{ labels: cosmetic }, { labels: cosmetic }],
@@ -50,7 +50,7 @@ describe("score flow step", () => {
       open_question: "Who calls div?",
     } as const;
 
-    const added = (await reviewComponent(ScoreStep)).execute({
+    const added = await (await reviewComponent(ScoreStep)).execute({
       ...state,
       judged: {
         outcomes: [{ labels: unknown }, { labels }],
@@ -96,7 +96,7 @@ describe("score flow step", () => {
     const empty = { ...labels, trigger_condition: null, open_question: null, origin_evidence: null };
     const unasked = { ...labels, verdict: "unverified", impact: "broken", open_question: null } as const;
 
-    const added = (await reviewComponent(ScoreStep)).execute({
+    const added = await (await reviewComponent(ScoreStep)).execute({
       ...state,
       judged: {
         outcomes: [{ labels: asked }, { labels: empty }, { labels: unasked }],
@@ -156,40 +156,43 @@ describe("score flow step", () => {
     }
   });
 
-  test("scores the labelled findings and stores the rest with their judge error", async () => {
-    const { repo } = repoWithBranch();
-    const second = { ...good, title: "Second" };
-    const third = { ...good, title: "Third" };
-    const state = await candidates(repo, [good, second, third]);
+  test.each([{}, { KERPETEN_ASTRA_REVIEW: "n" }])(
+    "keeps scores and judge errors on an incomplete review with %j",
+    async (env) => {
+      const { repo } = repoWithBranch();
+      const second = { ...good, title: "Second" };
+      const third = { ...good, title: "Third" };
+      const state = await candidates(repo, [good, second, third]);
 
-    const added = (await reviewComponent(ScoreStep)).execute({
-      ...state,
-      judged: {
-        outcomes: [{ labels }, { judgeError: { reason: "model_error", message: "overloaded" } }],
-        usage: { role: "judge", provider: "anthropic", model: "m", input_tokens: 1, output_tokens: 1, calls: 2 },
-        toolCalls: 0,
-        unknownUsageCalls: 0,
-        partialReason: undefined,
-      },
-    });
-
-    expect(added).toEqual({
-      findings: [
-        {
-          ...good,
-          verdict: "verified",
-          impact: "degraded",
-          trigger: "normal",
-          fix_effort: "easy",
-          origin: "introduced",
-          rationale: "y is never checked",
-          priority: "P2",
-          score: 45,
-          action: "summary",
+      const added = await (await reviewComponent(ScoreStep, () => 0, env)).execute({
+        ...state,
+        judged: {
+          outcomes: [{ labels }, { judgeError: { reason: "model_error", message: "overloaded" } }],
+          usage: { role: "judge", provider: "anthropic", model: "m", input_tokens: 1, output_tokens: 1, calls: 2 },
+          toolCalls: 0,
+          unknownUsageCalls: 0,
+          partialReason: undefined,
         },
-        { ...second, judge_error: "model_error: overloaded", action: "stored" },
-        { ...third, judge_error: "harness_error: the finding was not judged", action: "stored" },
-      ],
-    });
-  });
+      });
+
+      expect(added).toEqual({
+        findings: [
+          {
+            ...good,
+            verdict: "verified",
+            impact: "degraded",
+            trigger: "normal",
+            fix_effort: "easy",
+            origin: "introduced",
+            rationale: "y is never checked",
+            priority: "P2",
+            score: 45,
+            action: "summary",
+          },
+          { ...second, judge_error: "model_error: overloaded", action: "stored" },
+          { ...third, judge_error: "harness_error: the finding was not judged", action: "stored" },
+        ],
+      });
+    },
+  );
 });

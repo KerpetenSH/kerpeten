@@ -384,7 +384,13 @@ export interface LocalReviewResult {
   readonly promptVersion: string;
 }
 
-export type JudgeLabelFields = JudgeFacts & CountedVerdict & FactSentences & Pick<JudgeOutput, "rationale"> & Scored;
+export type JudgeLabelFields = JudgeFacts &
+  CountedVerdict &
+  FactSentences &
+  Pick<JudgeOutput, "rationale"> &
+  Scored & {
+    readonly audit_reason?: "incidental" | "unsupported" | "preference";
+  };
 
 export interface JudgeErrorFields {
   readonly judge_error: string;

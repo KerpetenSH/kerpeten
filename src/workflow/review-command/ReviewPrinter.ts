@@ -88,6 +88,7 @@ export class ReviewPrinter {
       ...(trigger_condition === undefined ? {} : { trigger_condition }),
       ...(open_question === undefined ? {} : { open_question }),
       ...(origin_evidence === undefined ? {} : { origin_evidence }),
+      ...(finding.audit_reason === undefined ? {} : { audit_reason: finding.audit_reason }),
       rationale,
       priority,
       score,
@@ -103,6 +104,7 @@ export class ReviewPrinter {
     const { trigger_condition, open_question, origin_evidence } = finding;
 
     return [
+      ...(finding.audit_reason === undefined ? [] : [`audit_reason ${finding.audit_reason}`]),
       ...(trigger_condition === undefined ? [] : [`trigger_condition ${terminalLine(trigger_condition)}`]),
       ...(open_question === undefined ? [] : [`open_question ${terminalLine(open_question)}`]),
       ...(origin_evidence === undefined ? [] : [`origin_evidence ${terminalLine(origin_evidence)}`]),

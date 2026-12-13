@@ -1,9 +1,13 @@
 import { Inject, Service } from "@asenajs/ioc";
+import { Names } from "../../../app/Names.ts";
+import type { Instances } from "../../../app/types/app.ts";
+import { PublicationAudit } from "../../../harnesses/judge/PublicationAudit.ts";
 import type { JudgeOutcome } from "../../../harnesses/judge/types/judge.ts";
 import type { JudgedFinding, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
 import { Scorer } from "../../../layer/scoring/Scorer.ts";
 import { countedVerdict } from "../../../layer/scoring/scoring-utils.ts";
 import type { CountedVerdict, FactSentences, JudgeFacts, ScoringConfig } from "../../../layer/scoring/types/scoring.ts";
+import { astraSettings } from "../review-utils.ts";
 import type { ScoreStepNeeds } from "../types/review-workflow.ts";
 
 @Service()
@@ -11,14 +15,42 @@ export class ScoreStep {
   @Inject(Scorer)
   private readonly scorer!: Scorer;
 
-  public execute(state: ScoreStepNeeds) {
+  @Inject(Names.ENV)
+  private readonly env!: Instances[Names.ENV];
+
+  @Inject(PublicationAudit)
+  private readonly audit!: PublicationAudit;
+
+  public async execute(state: ScoreStepNeeds) {
     const { consolidated, judged, config } = state;
 
     const findings = consolidated.candidates.kept.map((finding, index) =>
       this.scored(finding, judged?.outcomes[index], config),
     );
 
-    return { findings };
+    if (!astraSettings(this.env.KERPETEN_ASTRA_REVIEW).audit) return { findings };
+
+    const { review, change, reviewerClient, log, plan } = state;
+
+    if (
+      !review.completed ||
+      review.partialReason ||
+      review.notReviewed.length ||
+      judged?.partialReason ||
+      plan?.adapter.failure !== undefined ||
+      findings.some((finding) => "judge_error" in finding)
+    ) {
+      log.warn("publication audit skipped: incomplete review");
+
+      return { findings };
+    }
+
+    const context =
+      change.mergeRequest === undefined && change.extraContext?.trim()
+        ? change.extraContext.trim().replace(/\r\n?/g, "\n")
+        : [change.title, change.description, change.extraContext].filter(Boolean).join("\n\n").trim();
+
+    return this.audit.audit(findings, context, reviewerClient, log, config.limits.max_judge_duration_minutes * 60_000);
   }
 
   private scored(finding: ReviewerFinding, outcome: JudgeOutcome | undefined, config: ScoringConfig): JudgedFinding {

@@ -938,6 +938,50 @@ describe("local review", () => {
     }
   });
 
+  test("N runs K and audits the final comments in a fresh session billed as judge", async () => {
+    const { repo } = repoWithBranch();
+
+    const { app } = await startKerpeten(
+      { io: { out: () => {}, err: () => {} }, env: { KERPETEN_ASTRA_REVIEW: "n" }, now: () => 0 },
+      KerpetenApp.COMPONENTS,
+    );
+
+    const reviewer = mockClient([
+      ...savedFindings([good]),
+      ...savedFindings([]),
+      ...savedFindings([]),
+      { text: JSON.stringify({ hold: [{ id: 1, reason: "unsupported" }] }) },
+    ]);
+
+    const judge = new FakeJudgeLlm((context) => ({ name: FakeJudgeLlm.titleOf(context), labels, key: "finding-1" }));
+
+    try {
+      const result = await (await app.resolve(ReviewWorkflow)).run({
+        dryRun: true,
+        config: config(),
+        reviewerClient: reviewer.client,
+        judgeClient: judge,
+        log,
+        repo,
+        ...branchReview(repo),
+        pathEnv: process.env.PATH ?? "",
+      });
+
+      expect(result.promptVersion).toBe("v17");
+      expect(promptText(reviewer.calls[3])).toContain("Last assignment");
+      expect(promptText(reviewer.calls.at(-1))).toContain("=== BEGIN DATA review ");
+
+      expect(result.findings).toMatchObject([
+        { title: good.title, action: "stored", audit_reason: "unsupported", verdict: "verified" },
+      ]);
+
+      expect(result.usage).toHaveLength(3);
+      expect(result.usage.at(-1)).toMatchObject({ model: "mock-model", role: "judge", calls: 1 });
+    } finally {
+      await app.stop();
+    }
+  });
+
   test("L uses the judge model in a separate reviewer session and bills both roles once", async () => {
     const { repo } = repoWithBranch();
 
