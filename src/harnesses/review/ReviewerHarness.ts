@@ -88,7 +88,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
 
     const notes = this.notebook();
 
-    const { filesRead, followUp, ...rest } = options;
+    const { filesRead, session: current, ...rest } = options;
     const session = { ...rest, nonce: options.nonce ?? crypto.randomUUID() };
     const split = this.split(request);
     const { parts, commentLanguage: _language, promptVersion: _version, ...change } = request;
@@ -102,15 +102,16 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     const compaction = new ReviewerCheckpoint(split.oneSession, () => notes.list(), filesRead);
     const first = await this.runWithNotes(request, { ...session, assignments, compaction }, notes);
     let result = first;
-    const last = first.assignments.at(-1);
+    const live = current?.();
 
-    if (followUp && last && first.partialReason === undefined && options.now() < options.limits.stepDeadline) {
-      const pass = new ReviewerFollowUp(followUp, options.log, session.nonce);
-      const remaining = (options.limits.maxToolCalls ?? Number.MAX_SAFE_INTEGER) - last.toolCalls;
-      const task = pass.task(request, notes.values(), remaining);
-      const live = followUp.session();
+    if (live && first.partialReason === undefined) {
+      if (options.now() >= options.limits.stepDeadline) {
+        options.log.warn("review follow-up incomplete", { reason: "time_budget" });
+        result = { ...first, partialReason: "time_budget" };
+      } else {
+        const pass = new ReviewerFollowUp(options.log, session.nonce);
+        const tasks = pass.tasks(request, notes.values());
 
-      if (task && live) {
         const extra = this.notebook();
 
         const checkpoint = new ReviewerCheckpoint(
@@ -124,8 +125,8 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
           {
             ...session,
             llm: { provider: session.llm.provider, model: session.llm.model, start: () => live },
-            limits: { ...session.limits, maxToolCalls: task.maxToolCalls },
-            assignments: task.texts.map((text) => ({ text, log: { follow_up: true } })),
+            limits: { ...session.limits, maxToolCalls: 0 },
+            assignments: tasks.map((text) => ({ text, log: { follow_up: true } })),
             compaction: checkpoint,
           },
           extra,
@@ -136,7 +137,8 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     }
 
     const findings = result.value ?? [];
-    const unanswered = result.partialReason === "model_error" && findings.length === 0;
+    const unanswered = first.partialReason === "model_error" && findings.length === 0;
+    const followUpFailed = first.partialReason === undefined && result.partialReason !== undefined;
     const usage = usageEntry("reviewer", options.llm.provider, options.llm.model, result.totals);
 
     if (result.totals.unknownCounts > 0) {
@@ -155,7 +157,8 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
       promptVersion: request.promptVersion,
       compactions: result.compactions,
       parts: result.assignments.map((given, index) => ({
-        partialReason: given.partialReason,
+        partialReason: followUpFailed ? result.partialReason : given.partialReason,
+        ...(followUpFailed ? { followUpFailed: true as const } : {}),
         findings: [
           ...given.keys.flatMap((key) => notes.get(key) ?? []),
           ...(index === parts.length - 1 ? findings.slice(notes.size) : []),

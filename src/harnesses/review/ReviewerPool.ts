@@ -18,11 +18,9 @@ import { PartLog } from "./PartLog.ts";
 import { ReadPages } from "./ReadPages.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
 import { ReviewerHarness } from "./ReviewerHarness.ts";
-import { ReviewerPair } from "./ReviewerPair.ts";
-import { unreadDiff } from "./review-utils.ts";
+import { normalizeFindingPath, unreadDiff } from "./review-utils.ts";
 import type {
   DiffPart,
-  DiscussedFinding,
   NotReviewedFile,
   NotReviewedReason,
   PartCut,
@@ -67,30 +65,6 @@ export class ReviewerPool {
     return this.harness.startChars({ ...base, parts: [] });
   }
 
-  /** The stage of a judge replay: every part with its request and no finding; no reviewer session runs. */
-  public replayed(request: ReviewerStageRequest, llm: ReviewerStageOptions["llm"]): ReviewerStage {
-    const patchLimit = request.patchLimit ?? ReviewerContext.SPEC.MAX_PATCH_CHARS;
-    const jobs = request.groups.map((group, index) => this.job(group, index, patchLimit));
-    const counts = { findings: [], toolCalls: 0, steps: 0 };
-    const outcome: SlotOutcome = { status: "reviewed", reason: undefined, partialReason: undefined, completed: true };
-
-    return {
-      completed: true,
-      findings: [],
-      partialReason: undefined,
-      error: undefined,
-      usage: usageEntry("reviewer", llm.provider, llm.model, new UsageTally([]).totals),
-      unknownUsageCalls: 0,
-      toolCalls: 0,
-      steps: 0,
-      promptVersion: request.base.promptVersion,
-      parts: jobs.map((job) => this.slot(job, counts, outcome).part),
-      inputs: jobs.map((job) => this.request(request.base, job, jobs.length)),
-      notReviewed: [],
-      compactions: 0,
-    };
-  }
-
   public async review(request: ReviewerStageRequest, options: ReviewerStageOptions): Promise<ReviewerStage> {
     this.checkLimits(options.limits);
 
@@ -100,36 +74,21 @@ export class ReviewerPool {
     const window = deadlines(limits.start, limits.durationMinutes);
     const patchLimit = request.patchLimit ?? ReviewerContext.SPEC.MAX_PATCH_CHARS;
     const jobs = request.groups.map((group, index) => this.job(group, index, patchLimit));
-    const paired = options.doubleHunks || options.secondReviewer !== undefined;
-    const sessions = (limits.parallel === 1 ? 1 : jobs.length) * (paired ? 2 : 1);
+    const sessions = limits.parallel === 1 ? 1 : jobs.length;
 
     log.info("reviewer stage started", {
       parts: jobs.length,
       sessions,
-      parallel: Math.min(limits.parallel, jobs.length),
+      parallel: Math.min(limits.parallel, sessions),
     });
 
     const shared = { ...options, nonce: options.nonce ?? crypto.randomUUID() };
 
-    const run = (settings: ReviewerStageOptions, promptVersion?: string, titles?: readonly DiscussedFinding[]) => {
-      const known = titles === undefined ? request.base.known : [...request.base.known, ...titles];
+    const { slots, totals, compactions } =
+      limits.parallel === 1
+        ? await this.inOneSession(request, shared, window, jobs)
+        : await this.inSessions(request, shared, window, jobs);
 
-      const input =
-        promptVersion === undefined ? request : { ...request, base: { ...request.base, promptVersion, known } };
-
-      log.info("reviewer model", { model: settings.llm.model, prompt: input.base.promptVersion });
-
-      return limits.parallel === 1
-        ? this.inOneSession(input, settings, window, jobs)
-        : this.inSessions(input, settings, window, jobs);
-    };
-
-    const { slots, usage, compactions, secondUsage } = paired
-      ? await new ReviewerPair(shared).review(run)
-      : await run(shared);
-
-    const totals = usage.totals;
-    const other = options.secondReviewer?.llm;
     const completed = slots.some((slot) => slot.completed);
     const parts = slots.map((slot) => slot.part);
 
@@ -139,10 +98,7 @@ export class ReviewerPool {
       partialReason: slots.find((slot) => slot.partialReason !== undefined)?.partialReason,
       error: completed ? undefined : slots.find((slot) => slot.error !== undefined)?.error,
       usage: usageEntry("reviewer", llm.provider, llm.model, totals),
-      ...(other && secondUsage
-        ? { secondUsage: usageEntry("reviewer", other.provider, other.model, secondUsage.totals) }
-        : {}),
-      unknownUsageCalls: totals.unknownCounts + (secondUsage?.totals.unknownCounts ?? 0),
+      unknownUsageCalls: totals.unknownCounts,
       toolCalls: parts.reduce((total, part) => total + part.toolCalls, 0),
       steps: parts.reduce((total, part) => total + part.steps, 0),
       promptVersion: request.base.promptVersion,
@@ -184,7 +140,7 @@ export class ReviewerPool {
 
     const { results: slots, usage } = await pool.run(jobs);
 
-    return { slots, usage, compactions: counted.compactions };
+    return { slots, totals: usage.totals, compactions: counted.compactions };
   }
 
   /**
@@ -199,7 +155,7 @@ export class ReviewerPool {
   ): Promise<ReviewedParts> {
     const { log } = options;
     const count = jobs.length;
-    const pages = new ReadPages(options.followUp);
+    const pages = new ReadPages();
     const recorder = new RecordingLlm(options.llm, (result) => pages.record(result));
     const usage = new UsageTally();
     const only = count === 1 ? jobs[0] : undefined;
@@ -215,7 +171,7 @@ export class ReviewerPool {
     if (early !== undefined) {
       const slots = jobs.map((job) => this.skipped(options, count, job, early));
 
-      return { slots, usage, compactions: 0 };
+      return { slots, totals: usage.totals, compactions: 0 };
     }
 
     log.info("reviewing change in one session", {
@@ -244,7 +200,7 @@ export class ReviewerPool {
       const toolCalls = recorder.started?.toolCalls ?? 0;
       const slots = jobs.map((job, index) => this.failed(options, count, job, error, index === 0 ? toolCalls : 0));
 
-      return { slots, usage, compactions: 0 };
+      return { slots, totals: usage.totals, compactions: 0 };
     }
 
     usage.add(recorder.started?.usage.calls ?? []);
@@ -255,12 +211,13 @@ export class ReviewerPool {
       count > 1 &&
       run.partialReason === "model_error" &&
       open >= 0 &&
+      !run.parts[open]?.followUpFailed &&
       !this.isDeterministicError(run.error) &&
       this.timeLeft(options, window)
     ) {
       log.warn("reviewer session ended early, a new session goes on", { part: open + 1, error: run.error });
 
-      const nextPages = new ReadPages(options.followUp);
+      const nextPages = new ReadPages();
 
       const again = new RecordingLlm(options.llm, (result) => {
         pages.record(result);
@@ -294,7 +251,7 @@ export class ReviewerPool {
         );
       }
 
-      const unanswered = part.partialReason === "model_error" && part.findings.length === 0;
+      const unanswered = !part.followUpFailed && part.partialReason === "model_error" && part.findings.length === 0;
 
       const slot = this.ran(
         job,
@@ -314,7 +271,7 @@ export class ReviewerPool {
       return slot;
     });
 
-    return { slots: this.atHome(jobs, slots), usage, compactions: run.compactions };
+    return { slots: this.atHome(jobs, slots), totals: usage.totals, compactions: run.compactions };
   }
 
   private timeLeft(options: ReviewerStageOptions, window: Deadlines): boolean {
@@ -368,7 +325,7 @@ export class ReviewerPool {
         ? [...(before === undefined ? [] : [before])]
         : [
             {
-              partialReason: after.partialReason,
+              ...after,
               findings: [...before.findings, ...after.findings],
               toolCalls: before.toolCalls + after.toolCalls,
               steps: before.steps + after.steps,
@@ -390,7 +347,10 @@ export class ReviewerPool {
     for (const job of jobs) for (const path of this.paths(job.group)) home.set(path, job.number);
 
     const placed = slots.flatMap((slot) =>
-      slot.part.findings.map((finding) => ({ finding, part: home.get(finding.file) ?? slot.part.number })),
+      slot.part.findings.map((finding) => ({
+        finding,
+        part: home.get(normalizeFindingPath(finding.file) ?? finding.file) ?? slot.part.number,
+      })),
     );
 
     return slots.map((slot) => ({
@@ -419,9 +379,7 @@ export class ReviewerPool {
       ...(options.nonce === undefined ? {} : { nonce: options.nonce }),
       ...(options.contextWindow === undefined ? {} : { contextWindow: options.contextWindow }),
       filesRead: () => pages.list(),
-      ...(options.followUp === undefined
-        ? {}
-        : { followUp: { mode: options.followUp, pages, session: () => llm.started } }),
+      session: () => llm.started,
     };
   }
 
@@ -486,7 +444,7 @@ export class ReviewerPool {
   ): Promise<SessionSlot> {
     const { limits } = options;
     const log = this.partLog(options, count, job);
-    const pages = new ReadPages(options.followUp);
+    const pages = new ReadPages();
     const recorder = new RecordingLlm(options.llm, (result) => pages.record(result));
     const { group } = job;
 

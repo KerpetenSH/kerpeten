@@ -1,11 +1,10 @@
 import { Service } from "@asenajs/ioc";
-import { DataFence, type HarnessLogger, UsageTally } from "@kerpetensh/harness-kit";
+import { DataFence, UsageTally } from "@kerpetensh/harness-kit";
 import { errorMessage } from "../../text/text-utils.ts";
 import { usageEntry } from "../harnesses-utils.ts";
 import type { JudgedFinding } from "../review/types/review.ts";
-import type { ProviderLlm } from "../types/harnesses.ts";
 import { publicationAudit } from "./schemas/publication-audit-schema.ts";
-import type { AuditResult, AuditScope } from "./types/judge.ts";
+import type { AuditRequest, AuditResult } from "./types/judge.ts";
 
 /** A separate, tool-free session can defer a comment but cannot rewrite the verified facts. */
 @Service("kerpeten:publication-audit")
@@ -22,22 +21,29 @@ Set a report aside only for a specific reason:
 Do not discard a real defect because it is inconvenient to fix, concerns a rare case or occurs in a file with many issues. There is no quota. If no reason applies leave the item alone.
 `;
 
-  public async audit(
-    findings: readonly JudgedFinding[],
-    change: string,
-    llm: ProviderLlm,
-    log: HarnessLogger,
-    timeoutMs: number,
-    scope: AuditScope = "relevance_and_support",
-  ): Promise<AuditResult> {
+  public async audit(request: AuditRequest): Promise<AuditResult> {
+    const { findings, change, llm, log, timeoutMs, outcomes } = request;
     const reports = [];
+    const reportIds = new Map<number, number>();
 
-    for (const item of findings) {
-      if (item.action === "stored" || "judge_error" in item) continue;
+    for (const [index, item] of findings.entries()) {
+      if (
+        item.action === "stored" ||
+        "judge_error" in item ||
+        item.verdict !== "verified" ||
+        item.category === "convention"
+      )
+        continue;
 
-      const { file, start_line, end_line, title, body, evidence, rationale } = item;
+      const outcome = outcomes[index];
 
-      reports.push({ id: reports.length + 1, file, start_line, end_line, title, body, evidence, rationale });
+      if (!outcome || "judgeError" in outcome) throw new Error("missing judge evidence for a scored finding");
+
+      const { file, start_line, end_line, title, body, rationale } = item;
+      const id = reportIds.size + 1;
+
+      reportIds.set(index, id);
+      reports.push({ id, file, start_line, end_line, title, body, evidence: outcome.labels.evidence, rationale });
     }
 
     if (reports.length === 0) return { findings };
@@ -85,16 +91,14 @@ Do not discard a real defect because it is inconvenient to fix, concerns a rare 
         return { findings, auditUsage };
       }
 
-      let id = 0;
+      const audited = findings.map((item, index): JudgedFinding => {
+        const id = reportIds.get(index);
 
-      const audited = findings.map((item): JudgedFinding => {
-        if (item.action === "stored" || "judge_error" in item) return item;
+        if (id === undefined || "judge_error" in item) return item;
 
-        const reason = held.get(++id);
+        const reason = held.get(id);
 
-        if (reason === undefined || reason === "existing" || reason === "overlap") return item;
-
-        if (reason === "unsupported" && scope === "relevance") return item;
+        if (reason !== "preference" && reason !== "incidental") return item;
 
         log.info("publication audit deferred a comment", { id, reason });
 

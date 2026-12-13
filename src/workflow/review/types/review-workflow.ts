@@ -3,12 +3,11 @@ import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
 import type { MergeRequest, PlatformKind } from "../../../capability/platform/types/platform.ts";
-import type { AuditScope, JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
+import type { JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
 import type { ConsolidatedCandidates } from "../../../harnesses/review/types/consolidate.ts";
 import type {
   Candidates,
   DiscussedFinding,
-  FollowUpMode,
   JudgedFinding,
   LocalReviewResult,
   ReviewerStage,
@@ -17,20 +16,6 @@ import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding, WrittenComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
-
-export interface AstraSettings {
-  readonly audit?: AuditScope;
-  readonly reviewer?: string;
-  readonly judge?: string;
-  readonly followUp?: FollowUpMode;
-  readonly doubleHunks?: boolean;
-  readonly second?: {
-    readonly model: "reviewer" | "judge";
-    readonly prompt: string;
-    readonly includeTitles: boolean;
-  };
-  readonly partChars?: number;
-}
 
 /** Run components read its `repo`, `pathEnv` and `log` with `@Use(RunKeys.*)`. */
 export interface ReviewInput {
@@ -232,6 +217,7 @@ export interface JudgeStepNeeds {
 }
 
 export interface ScoreStepNeeds extends Pick<ReviewerStepNeeds, "reviewerClient" | "change" | "plan" | "log"> {
+  readonly judgeDeadline?: number;
   readonly review: ReviewerStage;
   readonly consolidated: ConsolidatedCandidates;
   readonly judged?: JudgeStepResult | undefined;

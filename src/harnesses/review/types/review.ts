@@ -1,4 +1,4 @@
-import type { HarnessLogger, LlmSession, PartialReason, SkillCatalog, UsageTally } from "@kerpetensh/harness-kit";
+import type { HarnessLogger, LlmSession, PartialReason, SkillCatalog, UsageTotals } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { Finding } from "../../../api/types/api.generated.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
@@ -12,21 +12,7 @@ import type {
 } from "../../../layer/scoring/types/scoring.ts";
 import type { FlowStepLimitReason, JudgeOutput } from "../../judge/types/judge.ts";
 import type { ProviderLlm, RoleHarnessOptions, UsageEntry } from "../../types/harnesses.ts";
-import type { ReadPages } from "../ReadPages.ts";
 import type { reviewerFinding } from "../schemas/reviewer-output-schema.ts";
-
-export type FollowUpMode = "context" | "hunks" | "both" | "coverage" | "contrast";
-
-export interface FollowUpTask {
-  readonly texts: readonly string[];
-  readonly maxToolCalls: number;
-}
-
-export interface FollowUpOptions {
-  readonly mode: FollowUpMode;
-  readonly pages: ReadPages;
-  readonly session: () => LlmSession | undefined;
-}
 
 export type ReviewerFinding = z.infer<typeof reviewerFinding>;
 
@@ -153,7 +139,7 @@ export type ReviewerMessage =
 
 /** `filesRead` lists the files the session has read so far, for the checkpoint of a compaction. */
 export interface ReviewerHarnessOptions extends RoleHarnessOptions {
-  readonly followUp?: FollowUpOptions;
+  readonly session?: () => LlmSession | undefined;
   readonly filesRead?: () => string;
 }
 
@@ -192,14 +178,6 @@ export interface ReviewerStageLimits {
 }
 
 export interface ReviewerStageOptions {
-  readonly secondReviewer?: {
-    readonly includeTitles?: boolean;
-    readonly llm: ProviderLlm;
-    readonly contextWindow: number;
-    readonly promptVersion: string;
-  };
-  readonly doubleHunks?: boolean;
-  readonly followUp?: FollowUpMode;
   readonly llm: ProviderLlm;
   readonly limits: ReviewerStageLimits;
   readonly now: () => number;
@@ -274,8 +252,7 @@ export interface SessionSlot {
 /** The slots of all parts, in their order, with what the sessions used together. */
 export interface ReviewedParts {
   readonly slots: readonly ReviewerSlot[];
-  readonly usage: UsageTally;
-  readonly secondUsage?: UsageTally;
+  readonly totals: UsageTotals;
   readonly compactions: number;
 }
 
@@ -300,6 +277,7 @@ export interface ReviewerRun {
 
 /** What became of one part of the diff that a session was given; `findings` were written while it was open. */
 export interface ReviewedPart {
+  readonly followUpFailed?: true;
   readonly partialReason: PartialReason | undefined;
   readonly findings: readonly ReviewerFinding[];
   readonly toolCalls: number;
@@ -319,7 +297,6 @@ export interface ReviewerSessionRun extends Omit<ReviewerRun, "diffCutAt"> {
  * of the first session that failed.
  */
 export interface ReviewerStage {
-  readonly secondUsage?: UsageEntry;
   readonly completed: boolean;
   readonly findings: readonly ReviewerFinding[];
   readonly partialReason: PartialReason | undefined;
@@ -389,7 +366,7 @@ export type JudgeLabelFields = JudgeFacts &
   FactSentences &
   Pick<JudgeOutput, "rationale"> &
   Scored & {
-    readonly audit_reason?: "incidental" | "unsupported" | "preference";
+    readonly audit_reason?: "incidental" | "preference";
   };
 
 export interface JudgeErrorFields {

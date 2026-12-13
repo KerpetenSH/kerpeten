@@ -3,7 +3,6 @@ import type { Class } from "@asenajs/ioc";
 import { WorkflowEnd } from "@kerpetensh/harness-kit";
 import { startKerpeten } from "../../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
-import type { Env } from "../../../src/app/types/app.ts";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
 import type { JudgeOutput } from "../../../src/harnesses/judge/types/judge.ts";
@@ -18,8 +17,8 @@ import type { ChangedState, ConsolidatedState, ScopedState, SkilledState } from 
 
 export const dirs: string[] = [];
 
-export async function reviewComponent<T>(target: Class<T>, now: () => number = () => 0, env: Env = {}): Promise<T> {
-  const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env, now }, KerpetenApp.COMPONENTS);
+export async function reviewComponent<T>(target: Class<T>, now: () => number = () => 0): Promise<T> {
+  const { app } = await startKerpeten({ io: { out: () => {}, err: () => {} }, env: {}, now }, KerpetenApp.COMPONENTS);
 
   return app.resolve(target);
 }

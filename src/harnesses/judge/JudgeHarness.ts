@@ -25,7 +25,7 @@ import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { JudgeContext } from "./JudgeContext.ts";
 import { JudgeInputError } from "./JudgeInputError.ts";
 import { patchChangesFile } from "./judge-utils.ts";
-import { evidenceFirstOutput, judgeOutput } from "./schemas/judge-output-schema.ts";
+import { judgeOutput } from "./schemas/judge-output-schema.ts";
 import type {
   BuiltJudgeAssignment,
   JudgedItem,
@@ -135,7 +135,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     const assignments = built.map((entry) => entry.assignment);
 
     const notes = new Notebook({
-      entry: request.compact ? evidenceFirstOutput : judgeOutput,
+      entry: judgeOutput,
       holds: "your labels for one finding, with the fields the instructions describe",
     });
 
@@ -219,15 +219,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
       const key = `finding-${built.length + 1}`;
 
       try {
-        const assignment = this.assignmentFor(
-          entry,
-          key,
-          order.length > 1,
-          split,
-          spec.MAX_PATCH_CHARS,
-          options,
-          request.compact,
-        );
+        const assignment = this.assignmentFor(entry, key, order.length > 1, split, spec.MAX_PATCH_CHARS, options);
 
         built.push({ entry, key, assignment });
       } catch (error) {
@@ -247,7 +239,6 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     split: ChangeSplit,
     defaultLimit: number,
     options: RoleHarnessOptions,
-    compact: boolean | undefined,
   ): Assignment {
     const { finding, change, number } = entry.item;
     const limit = change.part?.cut?.limit ?? defaultLimit;
@@ -258,7 +249,6 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
       text: this.message(
         {
           kind: "finding",
-          ...(compact ? { compact } : {}),
           finding,
           key,
           diffShowsFile: this.diffShowsFile(change.patch.slice(0, limit), finding.file),

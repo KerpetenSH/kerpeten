@@ -4,7 +4,7 @@ import { AiSdkAdapter, type AiSdkSettings } from "@kerpetensh/harness-kit/ai-sdk
 import { runKerpeten } from "../../src/app/app-utils.ts";
 import { ConfigLoader } from "../../src/capability/config/ConfigLoader.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
-import { mockClient, savedFindings } from "../test-utils.ts";
+import { mockReviewer, savedFindings } from "../test-utils.ts";
 import { good } from "../workflow/review/review-utils.ts";
 
 const ANSWER = savedFindings([]);
@@ -42,7 +42,7 @@ async function review(config: string) {
       createClient: (settings) => {
         created.push(settings);
 
-        return mockClient(ANSWER).client;
+        return mockReviewer(ANSWER).client;
       },
     },
     ["review", "--dry-run", "--base", "main", "--json"],
@@ -98,7 +98,7 @@ describe("models.<role>.effort", () => {
       );
 
       const err: string[] = [];
-      const reviewer = mockClient(savedFindings([{ ...good, file: "src/a.ts", start_line: 1, end_line: 1 }]));
+      const reviewer = mockReviewer(savedFindings([{ ...good, file: "src/a.ts", start_line: 1, end_line: 1 }]));
 
       const code = await runKerpeten(
         {

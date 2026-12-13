@@ -7,7 +7,6 @@ import type { JudgedFinding, ReviewerFinding } from "../../../harnesses/review/t
 import { Scorer } from "../../../layer/scoring/Scorer.ts";
 import { countedVerdict } from "../../../layer/scoring/scoring-utils.ts";
 import type { CountedVerdict, FactSentences, JudgeFacts, ScoringConfig } from "../../../layer/scoring/types/scoring.ts";
-import { astraSettings } from "../review-utils.ts";
 import type { ScoreStepNeeds } from "../types/review-workflow.ts";
 
 @Service()
@@ -15,8 +14,8 @@ export class ScoreStep {
   @Inject(Scorer)
   private readonly scorer!: Scorer;
 
-  @Inject(Names.ENV)
-  private readonly env!: Instances[Names.ENV];
+  @Inject(Names.NOW)
+  private readonly now!: Instances[Names.NOW];
 
   @Inject(PublicationAudit)
   private readonly audit!: PublicationAudit;
@@ -28,11 +27,9 @@ export class ScoreStep {
       this.scored(finding, judged?.outcomes[index], config),
     );
 
-    const { audit } = astraSettings(this.env.KERPETEN_ASTRA_REVIEW);
-
-    if (audit === undefined) return { findings };
-
     const { review, change, reviewerClient, log, plan } = state;
+
+    if (judged === undefined || findings.every((finding) => finding.action === "stored")) return { findings };
 
     if (
       !review.completed ||
@@ -47,19 +44,30 @@ export class ScoreStep {
       return { findings };
     }
 
+    const remaining =
+      state.judgeDeadline === undefined
+        ? config.limits.max_judge_duration_minutes * 60_000
+        : state.judgeDeadline - this.now();
+
+    if (remaining <= 0) {
+      log.warn("publication audit skipped: judge deadline reached");
+
+      return { findings };
+    }
+
     const context =
       change.mergeRequest === undefined && change.extraContext?.trim()
         ? change.extraContext.trim().replace(/\r\n?/g, "\n")
         : [change.title, change.description, change.extraContext].filter(Boolean).join("\n\n").trim();
 
-    return this.audit.audit(
+    return this.audit.audit({
       findings,
-      context,
-      reviewerClient,
+      change: context,
+      llm: reviewerClient,
       log,
-      config.limits.max_judge_duration_minutes * 60_000,
-      audit,
-    );
+      timeoutMs: remaining,
+      outcomes: judged.outcomes,
+    });
   }
 
   private scored(finding: ReviewerFinding, outcome: JudgeOutcome | undefined, config: ScoringConfig): JudgedFinding {

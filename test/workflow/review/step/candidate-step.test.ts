@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import type { ReviewerFinding, ReviewerStage } from "../../../../src/harnesses/review/types/review.ts";
 import { CandidateStep } from "../../../../src/workflow/review/step/CandidateStep.ts";
 import { runStep } from "../../../app/app-utils.ts";
@@ -106,32 +104,5 @@ describe("candidate flow step", () => {
         evidence: "src/a.ts:2",
       },
     ]);
-  });
-
-  test("with KERPETEN_ASTRA_REPLAY gives the candidates of the file as they are, in their order", async () => {
-    const { repo } = repoWithBranch();
-    const missing = { ...good, file: "src/missing.ts" };
-    const file = join(repo, "replay.json");
-
-    writeFileSync(file, JSON.stringify({ findings: [missing, good], parts: [2, 1] }));
-
-    const state = { ...(await scoped(repo)), review: split([[], []]) };
-    const step = await reviewComponent(CandidateStep, () => 0, { KERPETEN_ASTRA_REPLAY: file });
-
-    expect(await runStep(step, state)).toEqual({
-      candidates: { kept: [missing, good], parts: [2, 1], dropped: {}, clipped: 0 },
-    });
-  });
-
-  test("a replay file that names a part the change does not have stops the review", async () => {
-    const { repo } = repoWithBranch();
-    const file = join(repo, "replay.json");
-
-    writeFileSync(file, JSON.stringify({ findings: [good], parts: [2] }));
-
-    const state = { ...(await scoped(repo)), review: reviewerRun([]) };
-    const step = await reviewComponent(CandidateStep, () => 0, { KERPETEN_ASTRA_REPLAY: file });
-
-    expect(runStep(step, state)).rejects.toThrow("part 2, but the change has 1 parts");
   });
 });

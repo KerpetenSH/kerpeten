@@ -19,8 +19,15 @@ export class ReviewGaps {
   public locations(parts: readonly DiffPart[]): string[] {
     const byFile = new Map<string, string[]>();
 
-    for (const { patch } of parts) {
-      for (const { path, text } of new Patch(patch).sections()) {
+    for (const { patch, part } of parts) {
+      const clipped = part?.cut;
+
+      const sections =
+        clipped === undefined
+          ? new Patch(patch).sections()
+          : [{ path: clipped.path, text: patch.slice(0, Math.max(0, patch.lastIndexOf("\n@@ ", clipped.limit - 1))) }];
+
+      for (const { path, text } of sections) {
         const notes = this.notes.get(path) ?? [];
 
         for (const header of text.matchAll(ReviewGaps.HUNK)) {

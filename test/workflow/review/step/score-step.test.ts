@@ -16,8 +16,20 @@ const USAGE = {
 } as const;
 
 describe("score flow step", () => {
-  test("the Astra O example sends verified 25-point findings to the audit and keeps lower scores stored", async () => {
-    const example = new URL("../../../../examples/astra-o-summary-25.yml", import.meta.url);
+  test("the ChatGPT example keeps the default thresholds and selects the two models independently", async () => {
+    const example = new URL("../../../../examples/chatgpt.yml", import.meta.url);
+    const parsed = new ConfigLoader().parse(await Bun.file(example).text());
+
+    if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
+
+    expect(parsed.config.models.reviewer).toMatchObject({ provider: "chatgpt", model: "gpt-6.3-astra" });
+    expect(parsed.config.models.judge).toMatchObject({ provider: "chatgpt", model: "gpt-6-luna", effort: "max" });
+    expect(parsed.config.limits.max_judge_parallel).toBe(3);
+    expect(parsed.config.thresholds).toEqual({ inline: 60, summary: 30 });
+  });
+
+  test("the optional summary threshold example sends verified 25-point findings to the audit and keeps lower scores stored", async () => {
+    const example = new URL("../../../../examples/summary-25.yml", import.meta.url);
     const parsed = new ConfigLoader().parse(await Bun.file(example).text());
 
     if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
@@ -35,14 +47,19 @@ describe("score flow step", () => {
       partialReason: undefined,
     };
 
-    const step = await reviewComponent(ScoreStep, () => 0, { KERPETEN_ASTRA_REVIEW: "o" });
+    const step = await reviewComponent(ScoreStep);
     const reviewer = mockClient([{ text: JSON.stringify({ hold: [] }) }]);
     const input = { ...state, judged, reviewerClient: reviewer.client };
 
     expect((await step.execute(input)).findings.map((f) => f.action)).toEqual(["stored", "stored"]);
     expect(reviewer.calls).toHaveLength(0);
 
-    const result = await step.execute({ ...input, config: parsed.config });
+    const expired = await step.execute({ ...input, config: parsed.config, judgeDeadline: 0 });
+
+    expect(expired.findings[0]?.action).toBe("summary");
+    expect(reviewer.calls).toHaveLength(0);
+
+    const result = await step.execute({ ...input, config: parsed.config, judgeDeadline: 60000 });
 
     expect(parsed.config.thresholds).toEqual({ inline: 60, summary: 25 });
 
@@ -198,43 +215,40 @@ describe("score flow step", () => {
     }
   });
 
-  test.each([{}, { KERPETEN_ASTRA_REVIEW: "n" }])(
-    "keeps scores and judge errors on an incomplete review with %j",
-    async (env) => {
-      const { repo } = repoWithBranch();
-      const second = { ...good, title: "Second" };
-      const third = { ...good, title: "Third" };
-      const state = await candidates(repo, [good, second, third]);
+  test("an incomplete review keeps scores and judge errors without starting the audit", async () => {
+    const { repo } = repoWithBranch();
+    const second = { ...good, title: "Second" };
+    const third = { ...good, title: "Third" };
+    const state = await candidates(repo, [good, second, third]);
 
-      const added = await (await reviewComponent(ScoreStep, () => 0, env)).execute({
-        ...state,
-        judged: {
-          outcomes: [{ labels }, { judgeError: { reason: "model_error", message: "overloaded" } }],
-          usage: { role: "judge", provider: "anthropic", model: "m", input_tokens: 1, output_tokens: 1, calls: 2 },
-          toolCalls: 0,
-          unknownUsageCalls: 0,
-          partialReason: undefined,
+    const added = await (await reviewComponent(ScoreStep)).execute({
+      ...state,
+      judged: {
+        outcomes: [{ labels }, { judgeError: { reason: "model_error", message: "overloaded" } }],
+        usage: { role: "judge", provider: "anthropic", model: "m", input_tokens: 1, output_tokens: 1, calls: 2 },
+        toolCalls: 0,
+        unknownUsageCalls: 0,
+        partialReason: undefined,
+      },
+    });
+
+    expect(added).toEqual({
+      findings: [
+        {
+          ...good,
+          verdict: "verified",
+          impact: "degraded",
+          trigger: "normal",
+          fix_effort: "easy",
+          origin: "introduced",
+          rationale: "y is never checked",
+          priority: "P2",
+          score: 45,
+          action: "summary",
         },
-      });
-
-      expect(added).toEqual({
-        findings: [
-          {
-            ...good,
-            verdict: "verified",
-            impact: "degraded",
-            trigger: "normal",
-            fix_effort: "easy",
-            origin: "introduced",
-            rationale: "y is never checked",
-            priority: "P2",
-            score: 45,
-            action: "summary",
-          },
-          { ...second, judge_error: "model_error: overloaded", action: "stored" },
-          { ...third, judge_error: "harness_error: the finding was not judged", action: "stored" },
-        ],
-      });
-    },
-  );
+        { ...second, judge_error: "model_error: overloaded", action: "stored" },
+        { ...third, judge_error: "harness_error: the finding was not judged", action: "stored" },
+      ],
+    });
+  });
 });

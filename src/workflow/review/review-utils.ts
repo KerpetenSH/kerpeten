@@ -29,7 +29,6 @@ import { SkillReportStep } from "./step/SkillReportStep.ts";
 import { SkillStep } from "./step/SkillStep.ts";
 import { WrittenCommentStep } from "./step/WrittenCommentStep.ts";
 import type {
-  AstraSettings,
   CommentPipelineNeeds,
   ConfigSource,
   ReportBasis,
@@ -164,7 +163,6 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
     ...(review.completed ? {} : { failure: review.error ?? "no structured result" }),
     usage: [
       review.usage,
-      ...(review.secondUsage === undefined ? [] : [review.secondUsage]),
       ...(judgeUsage === undefined ? [] : [judgeUsage]),
       ...(outcome.auditUsage === undefined ? [] : [outcome.auditUsage]),
     ],
@@ -216,49 +214,4 @@ function reportHead(basis: ReportBasis): ReportHead {
     scope: basis.scope ?? ReviewReport.WHOLE_CHANGE,
     ...(mergeRequest === undefined ? {} : { mergeRequest }),
   };
-}
-
-export function astraSettings(arm: string | undefined): AstraSettings {
-  switch (arm) {
-    case undefined:
-      return {};
-    case "both":
-    case "context":
-    case "hunks":
-    case "coverage":
-      return { followUp: arm };
-    case "F":
-    case "f":
-      return { doubleHunks: true };
-    case "g":
-      return { reviewer: "v15", judge: "v18", followUp: "both" };
-    case "h":
-      return { reviewer: "v16", judge: "v18", followUp: "both" };
-    case "i":
-      return { reviewer: "v17", judge: "v18", followUp: "coverage" };
-    case "j":
-      return { reviewer: "v18", judge: "v19", followUp: "coverage", partChars: 40_000 };
-    case "k":
-      return { reviewer: "v17", judge: "v19", followUp: "contrast" };
-    case "n":
-      return { ...astraSettings("k"), audit: "relevance_and_support" };
-    case "o":
-      return { ...astraSettings("k"), audit: "relevance" };
-    case "l":
-      return {
-        reviewer: "v17",
-        second: { model: "judge", prompt: "v18", includeTitles: false },
-        judge: "v19",
-        followUp: "contrast",
-      };
-    case "m":
-      return {
-        reviewer: "v17",
-        second: { model: "reviewer", prompt: "v19", includeTitles: true },
-        judge: "v19",
-        followUp: "coverage",
-      };
-    default:
-      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks, both, coverage, f, g, h, i, j, k, l, m, n or o");
-  }
 }

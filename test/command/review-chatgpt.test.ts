@@ -112,6 +112,8 @@ describe("kerpeten review with provider chatgpt", () => {
     fake.responses.push(
       () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
       () => FakeChatGpt.text("done"),
+      () => FakeChatGpt.text("done"),
+      () => FakeChatGpt.text("done"),
       () => FakeChatGpt.limit(),
     );
 
@@ -125,7 +127,7 @@ describe("kerpeten review with provider chatgpt", () => {
 
     const calls = fake.requests("/v1/responses");
 
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(5);
 
     for (const call of calls) {
       expect(call.json).toMatchObject({ store: false, stream: true, model: "gpt-6.1-sol" });
@@ -133,7 +135,7 @@ describe("kerpeten review with provider chatgpt", () => {
       expect(call.headers.authorization).toBe("Bearer fake-access-token-1");
     }
 
-    expect(calls[2]?.json?.reasoning).toMatchObject({ effort: "low" });
+    expect(calls[4]?.json?.reasoning).toMatchObject({ effort: "low" });
     expect(leaks(result.out + result.err)).toEqual([]);
   });
 
@@ -162,6 +164,8 @@ describe("kerpeten review with provider chatgpt", () => {
         ...(stopped === "in the judge"
           ? [
               () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
+              () => FakeChatGpt.text("done"),
+              () => FakeChatGpt.text("done"),
               () => FakeChatGpt.text("done"),
             ]
           : []),
@@ -210,16 +214,24 @@ describe("kerpeten review with provider chatgpt", () => {
     fake.responses.push(
       () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
       () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.toolCall("write_note", { key: "verdict", value: verdict }),
-      () => FakeChatGpt.text("checked"),
+      () => FakeChatGpt.text("done"),
+      () => FakeChatGpt.text("done"),
+      () => FakeChatGpt.toolCall("write_note", { key: "finding-1", value: verdict }),
+      () => FakeChatGpt.text(JSON.stringify({ hold: [] })),
     );
 
     const result = await review(home);
     const printed = JSON.parse(result.out);
 
     expect(result.code).toBe(ExitCode.OK);
-    expect(printed.usage.map((entry: { provider: string }) => entry.provider)).toEqual(["chatgpt", "chatgpt"]);
-    expect(printed.findings).toHaveLength(1);
+
+    expect(printed.usage.map((entry: { provider: string }) => entry.provider)).toEqual([
+      "chatgpt",
+      "chatgpt",
+      "chatgpt",
+    ]);
+
+    expect(printed.findings).toMatchObject([{ verdict: "verified", action: "summary" }]);
     expect(leaks(result.out + result.err)).toEqual([]);
   });
 });

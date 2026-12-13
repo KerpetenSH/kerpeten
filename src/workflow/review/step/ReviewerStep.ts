@@ -3,7 +3,6 @@ import { HarnessWiring, type StepContext, Use } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { ContextWindows } from "../../../harnesses/ContextWindows.ts";
-import { ReplayCandidates } from "../../../harnesses/review/ReplayCandidates.ts";
 import { ReviewerContext } from "../../../harnesses/review/ReviewerContext.ts";
 import { ReviewerHarness } from "../../../harnesses/review/ReviewerHarness.ts";
 import { ReviewerPool } from "../../../harnesses/review/ReviewerPool.ts";
@@ -11,15 +10,11 @@ import { RuleFiles } from "../../../harnesses/review/RuleFiles.ts";
 import { ChangeGrouper } from "../../../layer/change/ChangeGrouper.ts";
 import { ChangeGroupLimits } from "../../../layer/change/ChangeGroupLimits.ts";
 import { SessionDiffLimits } from "../../../layer/change/SessionDiffLimits.ts";
-import { astraSettings } from "../review-utils.ts";
 import type { ReviewerStepNeeds } from "../types/review-workflow.ts";
 
 /** A `REVIEW.md` longer than the reviewer's input stops the review; it is never cut. */
 @Service()
 export class ReviewerStep {
-  @Inject(Names.ENV)
-  private readonly env!: Instances[Names.ENV];
-
   @Inject(Names.NOW)
   private readonly now!: Instances[Names.NOW];
 
@@ -28,9 +23,6 @@ export class ReviewerStep {
 
   @Inject(ChangeGrouper)
   private readonly grouper!: ChangeGrouper;
-
-  @Inject(ReplayCandidates)
-  private readonly replay!: ReplayCandidates;
 
   @Inject(ContextWindows)
   private readonly windows!: ContextWindows;
@@ -86,15 +78,7 @@ export class ReviewerStep {
       log,
     )) as [number, number];
 
-    const { doubleHunks, followUp, partChars, second } = astraSettings(this.env.KERPETEN_ASTRA_REVIEW);
-
-    const startChars = Math.max(
-      this.reviewers.startChars(base),
-      second === undefined
-        ? 0
-        : this.reviewers.startChars({ ...base, promptVersion: second.prompt }) +
-            (second.includeTitles ? ReviewerContext.SPEC.MAX_DISCUSSED_CHARS : 0),
-    );
+    const startChars = this.reviewers.startChars(base);
 
     const fits = new SessionDiffLimits(
       Math.min(contextWindow, judgeWindow),
@@ -105,9 +89,7 @@ export class ReviewerStep {
     const oneSession = config.limits.max_reviewer_parallel === 1;
 
     const limits = {
-      budgetChars: oneSession
-        ? fits.budgetChars
-        : Math.min(partChars ?? ChangeGroupLimits.BUDGET_CHARS, fits.budgetChars),
+      budgetChars: oneSession ? fits.budgetChars : Math.min(ChangeGroupLimits.BUDGET_CHARS, fits.budgetChars),
       limitChars: fits.limitChars,
     };
 
@@ -119,31 +101,10 @@ export class ReviewerStep {
 
     const groups = this.grouper.group({ files: reviewed.files, patch: reviewed.patch }, limits);
 
-    if (this.replay.on) {
-      log.info("astra replay", { parts: groups.length });
-
-      return {
-        review: this.reviewers.replayed({ base, groups, patchLimit: limits.limitChars }, reviewerClient),
-        judgeWindow,
-      };
-    }
-
     const review = await this.reviewers.review(
       { base, groups, patchLimit: limits.limitChars },
       {
         llm: reviewerClient,
-        ...(second === undefined
-          ? {}
-          : {
-              secondReviewer: {
-                llm: second.model === "judge" ? judgeClient : reviewerClient,
-                contextWindow: second.model === "judge" ? judgeWindow : contextWindow,
-                promptVersion: second.prompt,
-                includeTitles: second.includeTitles,
-              },
-            }),
-        ...(doubleHunks ? { doubleHunks: true } : {}),
-        ...(followUp === undefined ? {} : { followUp }),
         limits: {
           parallel: config.limits.max_reviewer_parallel,
           ...(config.limits.max_tool_calls === undefined ? {} : { maxToolCalls: config.limits.max_tool_calls }),

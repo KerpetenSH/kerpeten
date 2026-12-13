@@ -13,11 +13,11 @@
 
 Kerpeten reviews the changes on your branch and tells you what is wrong with them.
 
-1. A **reviewer** model reads your change and looks for bugs.
-2. A **judge** model checks each finding against the code and tries to prove it wrong.
-3. You get only what survives, each with a score and a fix.
+1. The **reviewer** reads the diff and traces the changes through your code. It revisits ranges without a finding and looks for independent failures in the same session.
+2. The **judge** checks each claim against the code without seeing the proposed fix. Kerpeten scores the result.
+3. The reviewer checks the proposed comments together in a separate session without tools. It can set aside preferences and incidental remarks. Verified project rules, open questions, scores and verdicts stay intact.
 
-Fewer false alarms, because every finding is checked twice.
+The extra checks use your existing models and can increase token usage. The final check appears as a separate `judge` usage entry with the reviewer's model. Run `kerpeten review --dry-run --json` to see all findings, including comments kept as `stored` with an `audit_reason` of `preference` or `incidental`.
 
 ## Why Kerpeten?
 
@@ -83,7 +83,9 @@ export LOCAL_API_KEY=local   # the server does not check it, but it must not be 
 export KERPETEN_TRUSTED_ENDPOINTS=LOCAL_API_KEY=http://localhost:11434/v1
 ```
 
-The reviewer and the judge can use different models.
+The reviewer and the judge can use different models. The [ChatGPT example](examples/chatgpt.yml) pairs GPT-6.3 Astra with GPT-6 Luna at max effort. Use it as `.kerpeten.yml` after `kerpeten auth login` if your plan offers both models. Existing configurations keep their models and thresholds.
+
+If the reviewer runs out of time or a follow-up fails, the report marks coverage as partial and keeps earlier findings. The final check skips incomplete reviews. If that check fails or exceeds its budget, Kerpeten logs the reason and keeps the scored findings.
 
 ## Platforms
 

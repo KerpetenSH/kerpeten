@@ -15,7 +15,7 @@ import {
   pullJson,
 } from "../capability/platform/platform-utils.ts";
 import type { FakeGitHubRules, FakeIssueComment } from "../capability/platform/types/fake-github.ts";
-import { mockClient, savedFindings, submittedVerdict } from "../test-utils.ts";
+import { mockClient, mockReviewer, savedFindings, submittedVerdict } from "../test-utils.ts";
 
 const KEY = "sk-test-secret-value-123";
 
@@ -131,7 +131,7 @@ async function run(
   const out: string[] = [];
   const err: string[] = [];
   const bin = options.bin ?? tempDir();
-  const reviewerMock = mockClient(options.script ?? REVIEW);
+  const reviewerMock = mockReviewer(options.script ?? REVIEW);
   const judgeMock = mockClient(options.judgeScript ?? JUDGED_HIGH);
   let created = 0;
 

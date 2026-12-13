@@ -5,7 +5,7 @@ import { runKerpeten } from "../../src/app/app-utils.ts";
 import { PermissionGroups } from "../../src/capability/PermissionGroups.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
 import { skillText } from "../capability/skills/skills-utils.ts";
-import { mockClient, promptText, savedFindings, submitVerdict } from "../test-utils.ts";
+import { mockClient, mockReviewer, promptText, savedFindings, submitVerdict } from "../test-utils.ts";
 
 const CONFIG = `models:
   reviewer: { provider: anthropic, model: m-reviewer }
@@ -79,7 +79,7 @@ async function review(
 ) {
   const out: string[] = [];
   const err: string[] = [];
-  const reviewer = mockClient(script);
+  const reviewer = mockReviewer(script);
   const judge = mockClient(judgeScript);
   let created = 0;
 

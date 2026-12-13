@@ -15,7 +15,7 @@ import type { FakeJudgeLlm } from "./FakeJudgeLlm.ts";
 export class FakeJudgeSession implements LlmSession {
   public static readonly SUBMIT = "write_note";
 
-  private static readonly KEY = /under the key "([^"]+)"/;
+  private static readonly KEY = /under key "([^"]+)"/;
 
   private readonly llm: FakeJudgeLlm;
   private readonly index: number;

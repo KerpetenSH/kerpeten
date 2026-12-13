@@ -10,7 +10,14 @@ import type {
 import type { Deadlines, ProviderLlm, UsageEntry } from "../../types/harnesses.ts";
 import type { judgeOutput } from "../schemas/judge-output-schema.ts";
 
-export type AuditScope = "relevance" | "relevance_and_support";
+export interface AuditRequest {
+  readonly findings: readonly JudgedFinding[];
+  readonly change: string;
+  readonly llm: ProviderLlm;
+  readonly log: HarnessLogger;
+  readonly timeoutMs: number;
+  readonly outcomes: readonly JudgeOutcome[];
+}
 
 export interface AuditResult {
   readonly findings: readonly JudgedFinding[];
@@ -21,7 +28,6 @@ export type JudgeOutput = z.infer<typeof judgeOutput>;
 
 /** `change` is what the reviewer of the finding's part was given about the change. */
 export interface JudgeRequest {
-  readonly compact?: boolean;
   readonly finding: ReviewerFinding;
   readonly change: ChangeInput;
   readonly commentLanguage: string;
@@ -33,7 +39,6 @@ export interface JudgeRequest {
  * finding starts from the start of the session, so the model sees one finding at a time and nothing of the others.
  */
 export interface JudgeSessionRequest {
-  readonly compact?: boolean;
   readonly items: readonly JudgeItem[];
   readonly commentLanguage: string;
   readonly promptVersion: string;
@@ -61,7 +66,6 @@ export interface BuiltJudgeAssignment {
  * changes its file.
  */
 export interface JudgeFindingMessage {
-  readonly compact?: boolean;
   readonly kind: "finding";
   readonly finding: ReviewerFinding;
   readonly key: string;
@@ -144,7 +148,6 @@ export interface JudgeStepOptions {
 }
 
 export interface JudgeStepRequest {
-  readonly compact?: boolean;
   readonly findings: readonly ReviewerFinding[];
   /** One for each finding, in the order of `findings`. */
   readonly changes: readonly ChangeInput[];

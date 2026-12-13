@@ -139,7 +139,6 @@ export class JudgePool {
         run = await this.harness.judgeAll(
           {
             items: remaining.map((entry) => entry.item),
-            ...(request.compact ? { compact: true } : {}),
             commentLanguage: request.commentLanguage,
             promptVersion: request.promptVersion,
           },
@@ -331,7 +330,6 @@ export class JudgePool {
         {
           finding,
           change: request.changes[index] as ChangeInput,
-          ...(request.compact ? { compact: true } : {}),
           commentLanguage: request.commentLanguage,
           promptVersion: request.promptVersion,
         },
