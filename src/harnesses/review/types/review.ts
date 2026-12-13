@@ -15,10 +15,10 @@ import type { ProviderLlm, RoleHarnessOptions, UsageEntry } from "../../types/ha
 import type { ReadPages } from "../ReadPages.ts";
 import type { reviewerFinding } from "../schemas/reviewer-output-schema.ts";
 
-export type FollowUpMode = "context" | "hunks" | "both" | "coverage";
+export type FollowUpMode = "context" | "hunks" | "both" | "coverage" | "contrast";
 
 export interface FollowUpTask {
-  readonly text: string;
+  readonly texts: readonly string[];
   readonly maxToolCalls: number;
 }
 

@@ -13,6 +13,7 @@ Run the usual review command from this checkout with the variables below. Unset 
 | `KERPETEN_ASTRA_REVIEW=coverage` | Use the standard reviewer and judge with a final pass over hunks without a note. |
 | `KERPETEN_ASTRA_REVIEW=i` | Run v17 with the coverage pass and compact judge v18. |
 | `KERPETEN_ASTRA_REVIEW=j` | Group files at 40k characters for parallel review, v18 discovery with coverage and compact judge v19. |
+| `KERPETEN_ASTRA_REVIEW=k` | Use reviewer v17, first revisit uncovered ranges and then check independent counterexamples. Compact judge v19. |
 | `KERPETEN_ASTRA_JUDGE=v19` | Check the decisive missing fact with one batch of reads when possible. |
 | `KERPETEN_ASTRA_JUDGE=1` | Omit the proposed fix, ask for narrow expandable reads, and put evidence and rationale before the verdict in the tool schema. Validation and publishing rules still apply. |
 | `KERPETEN_ASTRA_JUDGE=v16` | Compact judge: check reachability, execution and failure in order. |
@@ -26,6 +27,10 @@ The extra assignment reuses the live session with a separate notebook. It shares
 Use `astra finding` (round, file, line and SHA-256 of the parsed finding) to compare candidates before consolidation. `astra ended` reports incremental model usage, exact repeats of first-pass findings, and any early stop of the optional pass. These tokens are already included in reviewer totals. A failed optional model step does not invalidate a completed first pass. `astra skipped` marks a session without eligible work.
 
 Compare unique matches gained **and lost**, precision, F2, comments per PR and total cost per match. A new notebook entry is not necessarily a published or correct finding.
+
+## K · Contrast behavior after a proposed repair
+
+Use `KERPETEN_ASTRA_REVIEW=k` with normal file grouping. The first follow-up assignment uses the I coverage check. In a second assignment the same reviewer assumes the earlier issues are repaired and traces remaining behavior backward from consumers. Both assignments use the original history, share an extra notebook and have no additional repository calls. Tokens and steps from both count toward the reviewer totals. The experiment uses the J judge settings.
 
 ## J · Focus on smaller groups
 

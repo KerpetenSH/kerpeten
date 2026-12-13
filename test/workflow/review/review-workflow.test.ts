@@ -886,7 +886,7 @@ describe("local review", () => {
     expect(deadlines(0, 1)).toEqual({ stepDeadline: 45_000, finalizeDeadline: 60_000 });
   });
 
-  test.each(["g", "h", "i", "j"])("%s runs a follow-up check and a compact judge by default", async (arm) => {
+  test.each(["g", "h", "i", "j", "k"])("%s runs a follow-up check and a compact judge by default", async (arm) => {
     const { repo } = repoWithBranch();
 
     const { app } = await startKerpeten(
@@ -894,7 +894,12 @@ describe("local review", () => {
       KerpetenApp.COMPONENTS,
     );
 
-    const reviewer = mockClient([...savedFindings([good]), ...savedFindings([])]);
+    const reviewer = mockClient([
+      ...savedFindings([good]),
+      ...savedFindings([]),
+      ...(arm === "k" ? savedFindings([]) : []),
+    ]);
+
     const judge = new FakeJudgeLlm((context) => ({ name: FakeJudgeLlm.titleOf(context), labels }));
     const start = spyOn(judge, "start");
 
@@ -912,9 +917,9 @@ describe("local review", () => {
         pathEnv: process.env.PATH ?? "",
       });
 
-      expect(result.promptVersion).toBe(arm === "g" ? "v15" : arm === "h" ? "v16" : arm === "i" ? "v17" : "v18");
+      expect(result.promptVersion).toBe(arm === "g" ? "v15" : arm === "h" ? "v16" : arm === "j" ? "v18" : "v17");
 
-      if (arm === "i" || arm === "j") {
+      if (arm === "i" || arm === "j" || arm === "k") {
         expect(promptText(reviewer.calls[2])).toMatch(/unreported_hunks|independent invariant/);
       } else {
         expect(promptText(reviewer.calls[2])).toContain("Trace one changed contract");
@@ -922,7 +927,10 @@ describe("local review", () => {
       }
 
       expect(JSON.stringify(start.mock.calls)).toContain("Does a concrete example survive?");
-      expect(JSON.stringify(start.mock.calls).includes("the one missing fact")).toBe(arm === "j");
+      expect(JSON.stringify(start.mock.calls).includes("the one missing fact")).toBe(arm === "j" || arm === "k");
+
+      if (arm === "k") expect(promptText(reviewer.calls[3])).toContain("Last assignment");
+
       expect(judge.contexts[0]).not.toContain(good.fix);
       expect(result.findings).toHaveLength(1);
     } finally {

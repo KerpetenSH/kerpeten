@@ -963,6 +963,39 @@ describe("reviewer notebook", () => {
     expect(run.toolCalls).toBe(0);
   });
 
+  test("contrast retains separate notes from both follow-up assignments in one session", async () => {
+    const patch = "diff --git a/src/a.ts b/src/a.ts\n@@ -3 +3 @@\n-old\n+new\n";
+    const last = { ...finding, title: "Wrong unit", start_line: 3, end_line: 3 };
+
+    const mock = mockClient([
+      ...savedFindings([finding]),
+      { toolCalls: [saveFinding(second, "second")] },
+      { text: "Done" },
+      { toolCalls: [saveFinding(last, "third")] },
+      { text: "Done" },
+    ]);
+
+    const llm = new RecordingLlm(mock.client);
+
+    const run = await reviewer.reviewParts(
+      { ...request, promptVersion: "v17", parts: [{ patch }] },
+      {
+        llm,
+        run: noRun(),
+        limits: limits(),
+        now: () => 0,
+        log,
+        followUp: { mode: "contrast", pages: new ReadPages(), session: () => llm.started },
+      },
+    );
+
+    expect(promptText(mock.calls[2])).toContain("unreported_hunks");
+    expect(promptText(mock.calls[4])).toContain("Trace each remaining public behavior");
+    expect(run.findings).toEqual([finding, second, last]);
+    expect(run.parts).toMatchObject([{ findings: run.findings, steps: 6 }]);
+    expect(run.usage.calls).toBe(6);
+  });
+
   test("coverage distributes twelve locations across files and skips overlapping head ranges", () => {
     const hunks = Array.from({ length: 20 }, (_, i) => `@@ -${i + 5} +${i + 5} @@\n-old\n+new\n`).join("");
     const patch = `diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1,2 @@\n-old\n+a\n+b\n${hunks}`;
