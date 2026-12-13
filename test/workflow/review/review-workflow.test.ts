@@ -938,6 +938,47 @@ describe("local review", () => {
     }
   });
 
+  test("L uses the judge model in a separate reviewer session and bills both roles once", async () => {
+    const { repo } = repoWithBranch();
+
+    const { app } = await startKerpeten(
+      { io: { out: () => {}, err: () => {} }, env: { KERPETEN_ASTRA_REVIEW: "l" }, now: () => 0 },
+      KerpetenApp.COMPONENTS,
+    );
+
+    const reviewer = mockClient([...savedFindings([good]), ...savedFindings([]), ...savedFindings([])]);
+    const second = mockClient(savedFindings([]));
+    const judge = new FakeJudgeLlm((context) => ({ name: FakeJudgeLlm.titleOf(context), labels }));
+    const start = spyOn(judge, "start").mockImplementationOnce((input) => second.client.start(input));
+
+    try {
+      const flow = await app.resolve(ReviewWorkflow);
+
+      const result = await flow.run({
+        dryRun: true,
+        config: config(),
+        reviewerClient: reviewer.client,
+        judgeClient: judge,
+        log,
+        repo,
+        ...branchReview(repo),
+        pathEnv: process.env.PATH ?? "",
+      });
+
+      expect(start.mock.calls[0]?.[0].instructions).toContain("Discover independent ways");
+      expect(promptText(second.calls[0])).not.toContain(good.title);
+      expect(result.findings).toHaveLength(1);
+
+      expect(result.usage).toMatchObject([
+        { role: "reviewer", model: "mock-model", calls: 4 },
+        { role: "reviewer", model: "judge-model", calls: 1 },
+        { role: "judge", model: "judge-model" },
+      ]);
+    } finally {
+      await app.stop();
+    }
+  });
+
   test("F gives each independent reviewer a hunk pass and consolidates their candidates once before judging", async () => {
     const { repo } = repoWithBranch();
 

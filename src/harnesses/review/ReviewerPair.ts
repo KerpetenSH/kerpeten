@@ -4,9 +4,12 @@ import type { ReviewedParts, ReviewerSlot, ReviewerStageOptions } from "./types/
 export class ReviewerPair {
   public constructor(private readonly options: ReviewerStageOptions) {}
 
-  public async review(run: (options: ReviewerStageOptions) => Promise<ReviewedParts>): Promise<ReviewedParts> {
+  public async review(
+    run: (options: ReviewerStageOptions, promptVersion?: string) => Promise<ReviewedParts>,
+  ): Promise<ReviewedParts> {
     const first = await run(this.settings(1));
-    const second = await run(this.settings(2));
+    const alternate = this.options.secondReviewer;
+    const second = await run(this.settings(2), alternate?.promptVersion);
 
     const slots = first.slots.map((slot, index) => {
       const other = second.slots[index];
@@ -24,17 +27,21 @@ export class ReviewerPair {
 
     return {
       slots,
-      usage: new UsageTally([...first.usage.calls, ...second.usage.calls]),
+      ...(alternate === undefined
+        ? { usage: new UsageTally([...first.usage.calls, ...second.usage.calls]) }
+        : { usage: first.usage, secondUsage: second.usage }),
       compactions: first.compactions + second.compactions,
     };
   }
 
   private settings(reviewer: number): ReviewerStageOptions {
-    const { log } = this.options;
+    const { log, secondReviewer } = this.options;
+    const alternate = reviewer === 2 ? secondReviewer : undefined;
 
     return {
       ...this.options,
-      followUp: "hunks",
+      ...(alternate === undefined ? {} : { llm: alternate.llm, contextWindow: alternate.contextWindow }),
+      ...(reviewer === 1 && secondReviewer ? {} : { followUp: "hunks" }),
       log: {
         debug: (message, fields) => log.debug(message, { reviewer, ...fields }),
         info: (message, fields) => log.info(message, { reviewer, ...fields }),

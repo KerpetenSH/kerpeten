@@ -86,7 +86,12 @@ export class ReviewerStep {
       log,
     )) as [number, number];
 
-    const startChars = this.reviewers.startChars(base);
+    const { doubleHunks, followUp, partChars, secondPrompt } = astraSettings(this.env.KERPETEN_ASTRA_REVIEW);
+
+    const startChars = Math.max(
+      this.reviewers.startChars(base),
+      secondPrompt === undefined ? 0 : this.reviewers.startChars({ ...base, promptVersion: secondPrompt }),
+    );
 
     const fits = new SessionDiffLimits(
       Math.min(contextWindow, judgeWindow),
@@ -94,7 +99,6 @@ export class ReviewerStep {
       startChars,
     );
 
-    const { doubleHunks, followUp, partChars } = astraSettings(this.env.KERPETEN_ASTRA_REVIEW);
     const oneSession = config.limits.max_reviewer_parallel === 1;
 
     const limits = {
@@ -125,6 +129,9 @@ export class ReviewerStep {
       { base, groups, patchLimit: limits.limitChars },
       {
         llm: reviewerClient,
+        ...(secondPrompt === undefined
+          ? {}
+          : { secondReviewer: { llm: judgeClient, contextWindow: judgeWindow, promptVersion: secondPrompt } }),
         ...(doubleHunks ? { doubleHunks: true } : {}),
         ...(followUp === undefined ? {} : { followUp }),
         limits: {

@@ -88,6 +88,25 @@ function review(groups: readonly DiffGroup[], stageOptions: ReviewerStageOptions
 }
 
 describe("reviewer flow step: what the sessions of a review share", () => {
+  test("the alternate reviewer has its own usage and a separate notebook for the same parts", async () => {
+    const first = byPart({ 1: { findings: [finding("src/a.ts", "First")] } });
+    const next = byPart({ 1: { findings: [finding("src/a.ts", "Second")] } });
+    const alternate = { provider: next.provider, model: "second-model", start: next.start.bind(next) };
+
+    const result = await review(
+      [group(["src/a.ts"])],
+      options(first, {}, { secondReviewer: { llm: alternate, contextWindow: 200_000, promptVersion: "v18" } }),
+    );
+
+    expect(result.usage).toMatchObject({ model: first.model, role: "reviewer" });
+    expect(result.secondUsage).toMatchObject({ model: "second-model", role: "reviewer" });
+    expect(result.usage.calls).toBeGreaterThan(0);
+    expect(result.secondUsage?.calls).toBeGreaterThan(0);
+    expect(result.parts).toHaveLength(1);
+    expect(result.findings.map((note) => note.title)).toEqual(["First", "Second"]);
+    expect(next.contexts[0]).not.toContain("First");
+  });
+
   test("F keeps part numbering, accounts for both reviewers and reports a failed replica without losing coverage", async () => {
     let calls = 0;
 

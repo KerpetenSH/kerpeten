@@ -14,6 +14,7 @@ Run the usual review command from this checkout with the variables below. Unset 
 | `KERPETEN_ASTRA_REVIEW=i` | Run v17 with the coverage pass and compact judge v18. |
 | `KERPETEN_ASTRA_REVIEW=j` | Group files at 40k characters for parallel review, v18 discovery with coverage and compact judge v19. |
 | `KERPETEN_ASTRA_REVIEW=k` | Use reviewer v17, first revisit uncovered ranges and then check independent counterexamples. Compact judge v19. |
+| `KERPETEN_ASTRA_REVIEW=l` | Run K, then use the configured judge model for an independent v18 review, consolidate once and judge with v19. |
 | `KERPETEN_ASTRA_JUDGE=v19` | Check the decisive missing fact with one batch of reads when possible. |
 | `KERPETEN_ASTRA_JUDGE=1` | Omit the proposed fix, ask for narrow expandable reads, and put evidence and rationale before the verdict in the tool schema. Validation and publishing rules still apply. |
 | `KERPETEN_ASTRA_JUDGE=v16` | Compact judge: check reachability, execution and failure in order. |
@@ -27,6 +28,12 @@ The extra assignment reuses the live session with a separate notebook. It shares
 Use `astra finding` (round, file, line and SHA-256 of the parsed finding) to compare candidates before consolidation. `astra ended` reports incremental model usage, exact repeats of first-pass findings, and any early stop of the optional pass. These tokens are already included in reviewer totals. A failed optional model step does not invalidate a completed first pass. `astra skipped` marks a session without eligible work.
 
 Compare unique matches gained **and lost**, precision, F2, comments per PR and total cost per match. A new notebook entry is not necessarily a published or correct finding.
+
+## L · Complementary reviewers
+
+Use `KERPETEN_ASTRA_REVIEW=l` with Sol 6.2 as reviewer and Luna max as judge. The first reviewer works as in K. A second independent reviewer uses the judge model in a fresh session with v18 and a hunk pass, without seeing earlier notes. Both use the same file groups and reviewer deadline. The larger prompt and the smaller model context determine available space. Exact repeats are removed before consolidation. The judge evaluates the combined candidates in new sessions.
+
+The usage report has two reviewer entries followed by the judge entry when there are findings to verify. Sum both reviewer entries by model. The judge entry includes consolidation.
 
 ## K · Contrast behavior after a proposed repair
 

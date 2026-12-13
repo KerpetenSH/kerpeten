@@ -99,7 +99,8 @@ export class ReviewerPool {
     const window = deadlines(limits.start, limits.durationMinutes);
     const patchLimit = request.patchLimit ?? ReviewerContext.SPEC.MAX_PATCH_CHARS;
     const jobs = request.groups.map((group, index) => this.job(group, index, patchLimit));
-    const sessions = (limits.parallel === 1 ? 1 : jobs.length) * (options.doubleHunks ? 2 : 1);
+    const paired = options.doubleHunks || options.secondReviewer !== undefined;
+    const sessions = (limits.parallel === 1 ? 1 : jobs.length) * (paired ? 2 : 1);
 
     log.info("reviewer stage started", {
       parts: jobs.length,
@@ -109,16 +110,22 @@ export class ReviewerPool {
 
     const shared = { ...options, nonce: options.nonce ?? crypto.randomUUID() };
 
-    const run = (settings: ReviewerStageOptions) =>
-      limits.parallel === 1
-        ? this.inOneSession(request, settings, window, jobs)
-        : this.inSessions(request, settings, window, jobs);
+    const run = (settings: ReviewerStageOptions, promptVersion?: string) => {
+      const input = promptVersion === undefined ? request : { ...request, base: { ...request.base, promptVersion } };
 
-    const { slots, usage, compactions } = options.doubleHunks
+      log.info("reviewer model", { model: settings.llm.model, prompt: input.base.promptVersion });
+
+      return limits.parallel === 1
+        ? this.inOneSession(input, settings, window, jobs)
+        : this.inSessions(input, settings, window, jobs);
+    };
+
+    const { slots, usage, compactions, secondUsage } = paired
       ? await new ReviewerPair(shared).review(run)
       : await run(shared);
 
     const totals = usage.totals;
+    const other = options.secondReviewer?.llm;
     const completed = slots.some((slot) => slot.completed);
     const parts = slots.map((slot) => slot.part);
 
@@ -128,7 +135,10 @@ export class ReviewerPool {
       partialReason: slots.find((slot) => slot.partialReason !== undefined)?.partialReason,
       error: completed ? undefined : slots.find((slot) => slot.error !== undefined)?.error,
       usage: usageEntry("reviewer", llm.provider, llm.model, totals),
-      unknownUsageCalls: totals.unknownCounts,
+      ...(other && secondUsage
+        ? { secondUsage: usageEntry("reviewer", other.provider, other.model, secondUsage.totals) }
+        : {}),
+      unknownUsageCalls: totals.unknownCounts + (secondUsage?.totals.unknownCounts ?? 0),
       toolCalls: parts.reduce((total, part) => total + part.toolCalls, 0),
       steps: parts.reduce((total, part) => total + part.steps, 0),
       promptVersion: request.base.promptVersion,

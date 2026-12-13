@@ -23,6 +23,7 @@ export interface AstraSettings {
   readonly judge?: string;
   readonly followUp?: FollowUpMode;
   readonly doubleHunks?: boolean;
+  readonly secondPrompt?: string;
   readonly partChars?: number;
 }
 

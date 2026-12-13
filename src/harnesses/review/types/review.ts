@@ -192,6 +192,11 @@ export interface ReviewerStageLimits {
 }
 
 export interface ReviewerStageOptions {
+  readonly secondReviewer?: {
+    readonly llm: ProviderLlm;
+    readonly contextWindow: number;
+    readonly promptVersion: string;
+  };
   readonly doubleHunks?: boolean;
   readonly followUp?: FollowUpMode;
   readonly llm: ProviderLlm;
@@ -269,6 +274,7 @@ export interface SessionSlot {
 export interface ReviewedParts {
   readonly slots: readonly ReviewerSlot[];
   readonly usage: UsageTally;
+  readonly secondUsage?: UsageTally;
   readonly compactions: number;
 }
 
@@ -312,6 +318,7 @@ export interface ReviewerSessionRun extends Omit<ReviewerRun, "diffCutAt"> {
  * of the first session that failed.
  */
 export interface ReviewerStage {
+  readonly secondUsage?: UsageEntry;
   readonly completed: boolean;
   readonly findings: readonly ReviewerFinding[];
   readonly partialReason: PartialReason | undefined;
