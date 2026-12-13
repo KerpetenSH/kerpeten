@@ -241,7 +241,9 @@ export function astraSettings(arm: string | undefined): AstraSettings {
     case "k":
       return { reviewer: "v17", judge: "v19", followUp: "contrast" };
     case "n":
-      return { ...astraSettings("k"), audit: true };
+      return { ...astraSettings("k"), audit: "relevance_and_support" };
+    case "o":
+      return { ...astraSettings("k"), audit: "relevance" };
     case "l":
       return {
         reviewer: "v17",
@@ -257,6 +259,6 @@ export function astraSettings(arm: string | undefined): AstraSettings {
         followUp: "coverage",
       };
     default:
-      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks, both, coverage, f, g, h, i, j, k, l, m or n");
+      throw new Error("KERPETEN_ASTRA_REVIEW must be context, hunks, both, coverage, f, g, h, i, j, k, l, m, n or o");
   }
 }

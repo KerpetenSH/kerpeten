@@ -10,6 +10,8 @@ import type {
 import type { Deadlines, ProviderLlm, UsageEntry } from "../../types/harnesses.ts";
 import type { judgeOutput } from "../schemas/judge-output-schema.ts";
 
+export type AuditScope = "relevance" | "relevance_and_support";
+
 export interface AuditResult {
   readonly findings: readonly JudgedFinding[];
   readonly auditUsage?: UsageEntry;

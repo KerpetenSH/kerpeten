@@ -5,7 +5,7 @@ import { usageEntry } from "../harnesses-utils.ts";
 import type { JudgedFinding } from "../review/types/review.ts";
 import type { ProviderLlm } from "../types/harnesses.ts";
 import { publicationAudit } from "./schemas/publication-audit-schema.ts";
-import type { AuditResult } from "./types/judge.ts";
+import type { AuditResult, AuditScope } from "./types/judge.ts";
 
 /** A separate, tool-free session can defer a comment but cannot rewrite the verified facts. */
 @Service("kerpeten:publication-audit")
@@ -28,6 +28,7 @@ Do not discard a real defect because it is inconvenient to fix, concerns a rare 
     llm: ProviderLlm,
     log: HarnessLogger,
     timeoutMs: number,
+    scope: AuditScope = "relevance_and_support",
   ): Promise<AuditResult> {
     const reports = [];
 
@@ -92,6 +93,8 @@ Do not discard a real defect because it is inconvenient to fix, concerns a rare 
         const reason = held.get(++id);
 
         if (reason === undefined || reason === "existing" || reason === "overlap") return item;
+
+        if (reason === "unsupported" && scope === "relevance") return item;
 
         log.info("publication audit deferred a comment", { id, reason });
 

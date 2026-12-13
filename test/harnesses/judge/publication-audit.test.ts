@@ -51,6 +51,25 @@ describe("publication audit", () => {
     });
   });
 
+  test("relevance alone defers preferences and incidental remarks while preserving challenges to evidence", async () => {
+    const hold = [
+      { id: 1, reason: "unsupported" },
+      { id: 2, reason: "preference" },
+      { id: 3, reason: "incidental" },
+    ];
+
+    const mock = mockClient([{ text: JSON.stringify({ hold }) }]);
+    const { log } = capturingLogger();
+    const result = await audit.audit([first, stored, second, first], "", mock.client, log, 10000, "relevance");
+
+    expect(result.findings).toEqual([
+      first,
+      stored,
+      { ...second, action: "stored", audit_reason: "preference" },
+      { ...first, action: "stored", audit_reason: "incidental" },
+    ]);
+  });
+
   test("leaves origin and duplication to the stages with source access", async () => {
     const mock = mockClient([
       {

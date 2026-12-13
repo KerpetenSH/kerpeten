@@ -28,7 +28,9 @@ export class ScoreStep {
       this.scored(finding, judged?.outcomes[index], config),
     );
 
-    if (!astraSettings(this.env.KERPETEN_ASTRA_REVIEW).audit) return { findings };
+    const { audit } = astraSettings(this.env.KERPETEN_ASTRA_REVIEW);
+
+    if (audit === undefined) return { findings };
 
     const { review, change, reviewerClient, log, plan } = state;
 
@@ -50,7 +52,14 @@ export class ScoreStep {
         ? change.extraContext.trim().replace(/\r\n?/g, "\n")
         : [change.title, change.description, change.extraContext].filter(Boolean).join("\n\n").trim();
 
-    return this.audit.audit(findings, context, reviewerClient, log, config.limits.max_judge_duration_minutes * 60_000);
+    return this.audit.audit(
+      findings,
+      context,
+      reviewerClient,
+      log,
+      config.limits.max_judge_duration_minutes * 60_000,
+      audit,
+    );
   }
 
   private scored(finding: ReviewerFinding, outcome: JudgeOutcome | undefined, config: ScoringConfig): JudgedFinding {

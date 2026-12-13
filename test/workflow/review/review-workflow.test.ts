@@ -938,11 +938,11 @@ describe("local review", () => {
     }
   });
 
-  test("N runs K and audits the final comments in a fresh session billed as judge", async () => {
+  test.each(["n", "o"])("%s audits K in a fresh session billed as judge", async (arm) => {
     const { repo } = repoWithBranch();
 
     const { app } = await startKerpeten(
-      { io: { out: () => {}, err: () => {} }, env: { KERPETEN_ASTRA_REVIEW: "n" }, now: () => 0 },
+      { io: { out: () => {}, err: () => {} }, env: { KERPETEN_ASTRA_REVIEW: arm }, now: () => 0 },
       KerpetenApp.COMPONENTS,
     );
 
@@ -971,9 +971,14 @@ describe("local review", () => {
       expect(promptText(reviewer.calls[3])).toContain("Last assignment");
       expect(promptText(reviewer.calls.at(-1))).toContain("=== BEGIN DATA review ");
 
-      expect(result.findings).toMatchObject([
-        { title: good.title, action: "stored", audit_reason: "unsupported", verdict: "verified" },
-      ]);
+      if (arm === "o") {
+        expect(result.findings).toMatchObject([{ title: good.title, action: "summary", verdict: "verified" }]);
+        expect(result.findings[0]).not.toHaveProperty("audit_reason");
+      } else {
+        expect(result.findings).toMatchObject([
+          { title: good.title, action: "stored", audit_reason: "unsupported", verdict: "verified" },
+        ]);
+      }
 
       expect(result.usage).toHaveLength(3);
       expect(result.usage.at(-1)).toMatchObject({ model: "mock-model", role: "judge", calls: 1 });

@@ -3,7 +3,7 @@ import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
 import type { MergeRequest, PlatformKind } from "../../../capability/platform/types/platform.ts";
-import type { JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
+import type { AuditScope, JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
 import type { ConsolidatedCandidates } from "../../../harnesses/review/types/consolidate.ts";
 import type {
   Candidates,
@@ -19,7 +19,7 @@ import type { CommentPlan, PlannedFinding, WrittenComment } from "../../../layer
 import type { Logger } from "../../../log/Logger.ts";
 
 export interface AstraSettings {
-  readonly audit?: boolean;
+  readonly audit?: AuditScope;
   readonly reviewer?: string;
   readonly judge?: string;
   readonly followUp?: FollowUpMode;

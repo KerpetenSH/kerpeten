@@ -17,6 +17,7 @@ Run the usual review command from this checkout with the variables below. Unset 
 | `KERPETEN_ASTRA_REVIEW=l` | Run K, then use the configured judge model for an independent v18 review, consolidate once and judge with v19. |
 | `KERPETEN_ASTRA_REVIEW=m` | Run I discovery, then ask the same model in a new session for additional defects using the diff and prior titles. Compact judge v19. |
 | `KERPETEN_ASTRA_REVIEW=n` | Run K, then audit the proposed comments together in a separate session on the reviewer model. |
+| `KERPETEN_ASTRA_REVIEW=o` | Run the same audit as N, deferring only preferences and incidental remarks. |
 | `KERPETEN_ASTRA_JUDGE=v19` | Check the decisive missing fact with one batch of reads when possible. |
 | `KERPETEN_ASTRA_JUDGE=1` | Omit the proposed fix, ask for narrow expandable reads, and put evidence and rationale before the verdict in the tool schema. Validation and publishing rules still apply. |
 | `KERPETEN_ASTRA_JUDGE=v16` | Compact judge: check reachability, execution and failure in order. |
@@ -140,10 +141,13 @@ F uses the configured models. Confirm `judge_effort=max` in `review started`. Th
 
 `reviewer=1` and `reviewer=2` identify each review in the logs. `astra pair ended` counts candidates before filtering and semantic consolidation, after removing exact cross-review repeats within a part. Usage includes both reviews. The judge stage uses the usual `max_judge_parallel` (default 1); each surviving candidate gets one verdict. To isolate the effect of doubling the reviewer, run `hunks` with the same Haiku effort as the control.
 
-## N · Check comments before publication
+## N and O · Check comments before publication
 
 Run `KERPETEN_ASTRA_REVIEW=n bun scripts/kerpeten.ts review --dry-run --base main --json` from this checkout. For a paired control use `k` with the same models and inputs. The experiment used Sol 6.2 as reviewer and Luna Max for the per-finding judge.
 
 N starts one tool-free session on the reviewer model after scoring. It sees the change description and the proposed inline and summary comments with their evidence and rationale. A local review uses the supplied extra context when present. The session has no repository access. Source-based origin and duplication decisions stay with the earlier stages.
 
 A deferred comment keeps its score, facts and text. The JSON result marks its action as `stored` and records `audit_reason` as `unsupported`, `incidental` or `preference`. The usage report includes a separate judge entry with the model actually called. The audit has its own timeout of up to six minutes, capped by the configured judge duration. It skips incomplete reviews and inputs over 120,000 serialized characters. A failed call or invalid report IDs leave the original actions intact and emit a warning.
+
+
+Use `KERPETEN_ASTRA_REVIEW=o` for the narrower policy. O preserves the source-aware judge’s decision if the last session questions the evidence. It defers only `preference` and `incidental` comments. Both settings use identical inputs, instructions and call budgets. O was devised after reviewing the broader validation results and still needs independent evaluation on new changes.
