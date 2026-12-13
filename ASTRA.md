@@ -30,6 +30,42 @@ Use `astra finding` (round, file, line and SHA-256 of the parsed finding) to com
 
 Compare unique matches gained **and lost**, precision, F2, comments per PR and total cost per match. A new notebook entry is not necessarily a published or correct finding.
 
+## ChatGPT comparison on 13 December 2026
+
+Use this configuration in `.kerpeten.yml` on the base commit for K and L, and for I with judge v19.
+
+```yaml
+models:
+  reviewer: { provider: chatgpt, model: gpt-6.2-sol }
+  judge: { provider: chatgpt, model: gpt-6-luna, effort: max }
+limits:
+  max_judge_parallel: 3
+```
+
+Run from the repository being reviewed. Set `ASTRA` to this checkout, `BASE` to the base commit and `CONTEXT` to a text file containing the PR title and description. Use a separate dry run for each configuration.
+
+```sh
+unset KERPETEN_ASTRA_JUDGE KERPETEN_ASTRA_REPLAY
+KERPETEN_ASTRA_REVIEW=k bun "$ASTRA/scripts/kerpeten.ts" review --dry-run --base "$BASE" --extra-context "$CONTEXT" --json
+```
+
+For L change `k` to `l`. For the lower-cost single-reviewer run set both `KERPETEN_ASTRA_REVIEW=i` and `KERPETEN_ASTRA_JUDGE=v19`. Leave the judge tool limit at its default for these three configurations.
+
+The same five PRs had 89 gold-v7 references. Each published comment could match one reference at most, and each reference counted once per run. Tool-free Sol 6.2 at medium effort matched the comments without seeing the run name. Precision and F2 pool comments across repeats. Cost uses logged usage for both review and verification, with the Sol 6.1 rates as a proxy for Sol 6.2. It excludes the external matcher.
+
+| Run | Matches | Comments | Precision | Recall | F2 | Estimated USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Master 2590e6d ×3 | 57.67 | 159.67 | 36.12% | 64.79% | 55.91 | 3.521 |
+| K dc1965b ×3 | 63.33 | 143.00 | 44.29% | 71.16% | 63.46 | 3.076 |
+| I with judge v19 | 58.00 | 113.00 | 51.33% | 65.17% | 61.83 | 2.365 |
+| L | 63.00 | 176.00 | 35.80% | 70.79% | 59.21 | 3.524 |
+| Open Code Review 1.14.11 with Sol | 55.00 | 182.00 | 30.22% | 61.80% | 51.12 | 8.354 |
+| Open Code Review 1.14.11 with Luna max | 34.00 | 77.00 | 44.16% | 38.20% | 39.26 | 0.604 |
+
+Master matched 57, 59 and 57 references. Four judge timeouts left 28 candidates undecided. Only these candidates went back to the same judge, preserving existing decisions. Master averaged 57.33 matches before completion. Four interrupted calls lack token counts, so estimated master cost is a lower bound.
+
+K matched 62, 64 and 64 references with no missing judge decisions. It stayed within the precision and cost limits. The requested 40% increase would take 81 matches in one run. No configuration reached that target. The remaining rows each cover one run. Open Code Review used its ChatGPT provider with a single model for both stages. Selection and scoring used the same five PRs, so a separate evaluation is needed to establish performance on unseen changes.
+
 ## M · Fresh review with earlier titles
 
 Use `KERPETEN_ASTRA_REVIEW=m`. The primary reviewer uses v17 and the coverage pass. In the second session, v19 asks the same model to work from the diff and skip issues already named. It gets only the first review’s file paths and titles alongside the existing known findings. These items use the normal fenced data format and the same length limits. No earlier findings are added to the judge’s known list. Repository reads are discouraged by the second prompt. Tool availability and permission checks stay unchanged. Include both reviewer usage entries in cost.
