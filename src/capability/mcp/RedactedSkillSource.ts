@@ -2,7 +2,7 @@ import type { SkillEntry, SkillFile, SkillListing, SkillSource } from "@kerpeten
 import { errorMessage } from "../../text/text-utils.ts";
 import { withoutToken } from "./mcp-utils.ts";
 
-/** The skill source of an MCP server whose failures and reasons never hold the server's token, even when it echoes it. */
+/** The skill source of an MCP server whose listing, failures and files never hold the server's token, even when it echoes it. */
 export class RedactedSkillSource implements SkillSource {
   public readonly origin: string;
 
@@ -26,16 +26,32 @@ export class RedactedSkillSource implements SkillSource {
     }
 
     return {
-      skills: listing.skills,
-      skipped: listing.skipped.map((skipped) => ({ ...skipped, reason: withoutToken(skipped.reason, this.token) })),
+      skills: listing.skills.map((skill) => ({
+        ...skill,
+        name: withoutToken(skill.name, this.token),
+        description: withoutToken(skill.description, this.token),
+      })),
+      skipped: listing.skipped.map((skipped) => ({
+        ...skipped,
+        path: withoutToken(skipped.path, this.token),
+        reason: withoutToken(skipped.reason, this.token),
+      })),
     };
   }
 
   public async read(skill: SkillEntry, file: SkillFile): Promise<Uint8Array> {
+    let bytes: Uint8Array;
+
     try {
-      return await this.source.read(skill, file);
+      bytes = await this.source.read(skill, file);
     } catch (error) {
       throw new Error(withoutToken(errorMessage(error), this.token));
     }
+
+    if (this.token !== undefined && Buffer.from(bytes).includes(this.token)) {
+      throw new Error(`the file ${file.path} of the skill ${skill.path} holds the token of the MCP server ${this.origin}`);
+    }
+
+    return bytes;
   }
 }
