@@ -21,11 +21,16 @@ export class SkillReportStep {
       uses: this.opened.uses(),
       skipped: this.opened.skipped,
       unlisted: this.opened.unlisted,
-      servers: this.servers.states.map((server) => ({
-        ...server,
-        skills: this.opened.entries.filter((entry) => entry.origin === server.name).length,
-        ...this.tools.report(server.name),
-      })),
+      servers: this.servers.states.map((server) => {
+        const unlisted = this.opened.unlisted.find((source) => source.origin === server.name);
+
+        return {
+          ...server,
+          skills: this.opened.entries.filter((entry) => entry.origin === server.name).length,
+          ...(unlisted === undefined ? {} : { reason: unlisted.reason }),
+          ...this.tools.report(server.name),
+        };
+      }),
       ...(this.tools.off === undefined ? {} : { toolsOff: this.tools.off }),
     };
 

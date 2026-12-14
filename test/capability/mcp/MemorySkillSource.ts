@@ -3,9 +3,13 @@ import { skillText } from "../skills/skills-utils.ts";
 
 /** A skill source of one skill, `<origin>:guide`, held in memory as the skill source of an MCP server would give it. */
 export class MemorySkillSource implements SkillSource {
+  public static readonly BODY = "Served by the MCP server, not by the repository.";
+
   public readonly origin: string;
 
-  private readonly manifest = new TextEncoder().encode(skillText("guide", "A guide of a server.", "Read me.\n"));
+  private readonly manifest = new TextEncoder().encode(
+    skillText("guide", "A guide of a server.", `${MemorySkillSource.BODY}\n`),
+  );
 
   public constructor(origin: string) {
     this.origin = origin;

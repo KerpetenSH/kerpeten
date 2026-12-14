@@ -3,6 +3,7 @@ import { Names } from "../../app/Names.ts";
 import type { Instances } from "../../app/types/app.ts";
 import { ConfigLoader } from "../../capability/config/ConfigLoader.ts";
 import type { McpServerConfig } from "../../capability/config/types/config.ts";
+import { mcpToken } from "../../capability/mcp/mcp-utils.ts";
 import { ModelKeys } from "./ModelKeys.ts";
 
 /** Checks before any request that each MCP server is trusted and has its token. */
@@ -30,9 +31,7 @@ export class McpTrust {
         continue;
       }
 
-      const token = server.token_env === undefined ? undefined : this.env[server.token_env];
-
-      if (server.token_env !== undefined && (token === undefined || token.trim() === "")) {
+      if (server.token_env !== undefined && mcpToken(this.env, server) === undefined) {
         problems.push(`the token of the MCP server ${server.name} is missing; set ${server.token_env}`);
       }
     }

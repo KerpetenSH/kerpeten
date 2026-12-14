@@ -118,8 +118,8 @@ export interface SkillReport {
 }
 
 /**
- * A configured MCP server: whether it connected, how many skills it gave and, when it was left out, why. `tools` and
- * `toolsLeftOut` are there only when its configuration names `tools`.
+ * A configured MCP server: whether it connected, how many skills it gave and, when it was left out or could not list
+ * its skills, why. `tools` and `toolsLeftOut` are there only when its configuration names `tools`.
  */
 export interface McpServerReport {
   readonly name: string;

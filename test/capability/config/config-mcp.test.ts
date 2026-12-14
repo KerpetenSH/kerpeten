@@ -100,6 +100,12 @@ describe("config: mcp", () => {
       servers('{ name: acme, url: "https://mcp.acme.internal/mcp#key" }'),
       "/mcp/0/url: must have no query and no fragment",
     ],
+    [
+      "a url with a comma",
+      servers('{ name: acme, url: "https://mcp.acme.internal/a,b" }'),
+      "/mcp/0/url: must have no comma; KERPETEN_TRUSTED_ENDPOINTS splits its entries on commas and whitespace, so such a url can never be trusted",
+    ],
+    ["a url with a space", servers('{ name: acme, url: "https://mcp.acme.internal/a b" }'), "/mcp/0/url: "],
     ["a lower-case token_env", servers(ACME.replace("ACME_MCP_TOKEN", "acme_token")), "/mcp/0/token_env: "],
     ["a token_env that is no _TOKEN", servers(ACME.replace("ACME_MCP_TOKEN", "ACME_KEY")), "/mcp/0/token_env: "],
     [

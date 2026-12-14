@@ -217,9 +217,13 @@ describe("kerpeten review --dry-run: MCP servers", () => {
     expect(prompt).toContain("docs:style");
     expect(JSON.stringify(json.reviewerCalls[1]?.prompt)).toContain(ERRORS_BODY.trim());
 
-    expect(withToken.requests.length).toBeGreaterThan(0);
-    expect(withToken.requests.every((request) => request.authorization === `Bearer ${TOKEN}`)).toBe(true);
-    expect(without.requests.every((request) => request.authorization === null)).toBe(true);
+    const requests = [...withToken.requests, ...without.requests];
+
+    expect(withToken.requests.some((request) => request.verb === "GET")).toBe(true);
+    expect(withToken.requests.every((request) => request.headers.authorization === `Bearer ${TOKEN}`)).toBe(true);
+    expect(without.requests.length).toBeGreaterThan(0);
+    expect(without.requests.every((request) => request.headers.authorization === undefined)).toBe(true);
+    expect(requests.some((request) => request.url.includes(TOKEN))).toBe(false);
 
     const printed = JSON.parse(json.out);
 
@@ -289,8 +293,13 @@ describe("kerpeten review --dry-run: MCP servers", () => {
     expect(text.out).toContain("  down (the MCP server down did not start");
   });
 
-  test("a remote skill whose files differ from its listing never reaches the model", async () => {
-    const server = acme("tampered");
+  const mismatches: [FakeMcpMode, string][] = [
+    ["tampered", "its size differs from the listing"],
+    ["swapped", "its digest differs from the listing"],
+  ];
+
+  test.each(mismatches)("a remote skill whose file is %s never reaches the model", async (mode, reason) => {
+    const server = acme(mode);
     const dir = repo(mcpConfig([`{ name: acme, url: "${server.url}" }`]));
     const env = { KERPETEN_TRUSTED_ENDPOINTS: `MCP=${server.url}` };
     const result = await review(dir, env, { flags: ["--json"], script: [READ_ACME, ...savedFindings([finding])] });
@@ -301,7 +310,29 @@ describe("kerpeten review --dry-run: MCP servers", () => {
     const remote = JSON.parse(result.out).skills.find((skill: { id: string }) => skill.id === "acme:review/errors");
 
     expect(remote.read).toBe(false);
-    expect(JSON.stringify(result.reviewerCalls[1]?.prompt)).toContain("its size differs from the listing");
+    expect(JSON.stringify(result.reviewerCalls[1]?.prompt)).toContain(reason);
+  });
+
+  test("a server that connects but cannot list its skills says why in its own entry", async () => {
+    const server = acme("unlisted");
+    const dir = repo(mcpConfig([`{ name: acme, url: "${server.url}" }`]));
+    const env = { KERPETEN_TRUSTED_ENDPOINTS: `MCP=${server.url}` };
+    const json = await review(dir, env, { flags: ["--json"] });
+
+    expect(json.code).toBe(0);
+
+    const [entry] = JSON.parse(json.out).mcp_servers;
+
+    expect(entry).toMatchObject({ name: "acme", connected: true, skills: 0 });
+
+    expect(entry.reason).toBe(
+      "the MCP server acme could not list its skills: the server answered with the error code -32603",
+    );
+
+    const text = await review(dir, env);
+
+    expect(text.out).toContain("mcp servers: acme (skills not listed: ");
+    expect(text.out).toContain("could not list its skills");
   });
 
   test("a server that echoes the token in its error body leaves it in no log line and not in the JSON", async () => {
@@ -322,6 +353,19 @@ describe("kerpeten review --dry-run: MCP servers", () => {
     const text = await review(dir, env);
 
     expect(`${text.out}\n${text.err}`).not.toContain(TOKEN);
+  });
+
+  test("a token with whitespace around it goes trimmed into the header and is kept out of the output all the same", async () => {
+    const server = acme("echo");
+    const dir = repo(mcpConfig([`{ name: acme, url: "${server.url}", token_env: ACME_TOKEN }`]));
+    const env = { ACME_TOKEN: ` ${TOKEN} `, KERPETEN_TRUSTED_ENDPOINTS: `ACME_TOKEN=${server.url}` };
+    const json = await review(dir, env, { flags: ["--json"] });
+
+    expect(json.code).toBe(0);
+    expect(server.requests.length).toBeGreaterThan(0);
+    expect(server.requests.every((request) => request.headers.authorization === `Bearer ${TOKEN}`)).toBe(true);
+    expect(JSON.parse(json.out).mcp_servers[0].reason).toContain("refused: Bearer [token]");
+    expect(`${json.out}\n${json.err}`).not.toContain(TOKEN);
   });
 
   test("the servers are closed after a review that ended well and after one that threw", async () => {
@@ -453,7 +497,12 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
     expect(json.code).toBe(0);
 
     expect(toolCalls(server)).toEqual([
-      { method: "tools/call", authorization: `Bearer ${TOKEN}`, tool: "echo", arguments: { text: "hi" } },
+      expect.objectContaining({
+        method: "tools/call",
+        headers: expect.objectContaining({ authorization: `Bearer ${TOKEN}` }),
+        tool: "echo",
+        arguments: { text: "hi" },
+      }),
     ]);
 
     const result = messageText(json.reviewerCalls[1]);

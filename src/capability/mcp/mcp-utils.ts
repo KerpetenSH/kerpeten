@@ -1,10 +1,19 @@
 import type { ListedMcpTool } from "@kerpetensh/harness-kit/mcp";
+import type { Env } from "../../app/types/app.ts";
 import { cut } from "../../text/text-utils.ts";
+import type { McpServerConfig } from "../config/types/config.ts";
 import type { LeftOutMcpTool, McpToolChoice, OfferedMcpTool } from "./types/mcp.ts";
 
 const MAX_DESCRIPTION_CHARS = 1024;
 
 const MAX_SCHEMA_CHARS = 4096;
+
+/** The token of `server` as its header sends it and redaction looks for it: trimmed, or undefined when it is not set or blank. */
+export function mcpToken(env: Env, server: McpServerConfig): string | undefined {
+  const token = server.token_env === undefined ? undefined : env[server.token_env]?.trim();
+
+  return token === "" ? undefined : token;
+}
 
 export function withoutToken(text: string, token: string | undefined): string {
   return token === undefined ? text : text.replaceAll(token, "[token]");

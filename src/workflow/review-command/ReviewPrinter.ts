@@ -217,7 +217,11 @@ export class ReviewPrinter {
 
   private serverSummary(servers: readonly McpServerReport[]): string {
     const shown = servers.map((server) => {
-      const state = server.connected ? `${server.skills} ${server.skills === 1 ? "skill" : "skills"}` : "left out";
+      const state = !server.connected
+        ? "left out"
+        : server.reason === undefined
+          ? `${server.skills} ${server.skills === 1 ? "skill" : "skills"}`
+          : `skills not listed: ${terminalLine(server.reason)}`;
 
       return `${terminalLine(server.name)} (${state})`;
     });
