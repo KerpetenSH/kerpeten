@@ -114,7 +114,7 @@ export interface SkillReport {
   readonly servers: readonly McpServerReport[];
 }
 
-/** A configured MCP server: whether it connected, how many skills it gave and, when it was left out, why. */
+/** A configured MCP server: whether it connected, how many skills it gave and, when it was left out or could not list its skills, why. */
 export interface McpServerReport {
   readonly name: string;
   readonly connected: boolean;
