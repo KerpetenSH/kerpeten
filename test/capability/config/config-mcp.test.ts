@@ -122,6 +122,51 @@ describe("config: mcp", () => {
     });
   }
 
+  test("takes a list of tool names under a server, and a server without one has none", () => {
+    const config = ok(
+      servers(
+        '{ name: acme, url: "https://a.example", tools: [search_docs, get-api.contract, A1] }',
+        '{ name: docs, url: "https://b.example" }',
+      ),
+    );
+
+    expect(config.mcp[0]?.tools).toEqual(["search_docs", "get-api.contract", "A1"]);
+    expect(config.mcp[1]).not.toHaveProperty("tools");
+  });
+
+  test("takes 16 tools and a tool name of 64 characters", () => {
+    const sixteen = Array.from({ length: 16 }, (_, index) => `t${index}`).join(", ");
+
+    expect(ok(servers(`{ name: acme, url: "https://a.example", tools: [${sixteen}] }`)).mcp[0]?.tools?.length).toBe(
+      16,
+    );
+
+    expect(ok(servers(`{ name: acme, url: "https://a.example", tools: [${"t".repeat(64)}] }`)).mcp[0]?.tools).toEqual([
+      "t".repeat(64),
+    ]);
+  });
+
+  const refusedTools: [string, string, string][] = [
+    ["17 tools", Array.from({ length: 17 }, (_, index) => `t${index}`).join(", "), "/mcp/0/tools: "],
+    ["an empty tool name", '""', "/mcp/0/tools/0: "],
+    ["a tool name of 65 characters", "t".repeat(65), "/mcp/0/tools/0: "],
+    ["a tool name with a space", '"search docs"', "/mcp/0/tools/0: "],
+    ["a tool name with a slash", "a/b", "/mcp/0/tools/0: "],
+    ["a tool name with a colon", '"a:b"', "/mcp/0/tools/0: "],
+    ["a tool name that is no text", "{ name: a }", "/mcp/0/tools/0: "],
+    ["a duplicate tool name", "search, find, search", "/mcp/0/tools/2: the tool search is named twice"],
+  ];
+
+  for (const [name, list, expected] of refusedTools) {
+    test(`refuses ${name}`, () => {
+      expect(errors(servers(`{ name: acme, url: "https://a.example", tools: [${list}] }`))).toContain(expected);
+    });
+  }
+
+  test("refuses tools that are no list", () => {
+    expect(errors(servers('{ name: acme, url: "https://a.example", tools: search }'))).toContain("/mcp/0/tools: ");
+  });
+
   test("changes the hash when a server is added", () => {
     const loader = new ConfigLoader();
     const without = loader.parse(MODELS);

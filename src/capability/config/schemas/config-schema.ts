@@ -65,6 +65,8 @@ const skillsSchema = z
 
 const MCP_SERVER_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
+const MCP_TOOL_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
+
 const mcpServer = z.strictObject({
   name: z
     .string()
@@ -82,6 +84,17 @@ const mcpServer = z.strictObject({
     .max(128)
     .regex(/^[A-Z][A-Z0-9_]*_TOKEN$/, "must be an upper-case variable name that ends in _TOKEN")
     .refine((name) => !RESERVED_KEY_ENV.test(name), "must not name a CI, platform, runner or Kerpeten variable")
+    .optional(),
+  tools: z
+    .array(z.string().regex(MCP_TOOL_NAME, "must be 1 to 64 letters, digits, _, - and ."))
+    .max(16)
+    .superRefine((tools, context) => {
+      for (const [index, tool] of tools.entries()) {
+        if (tools.indexOf(tool) !== index) {
+          context.addIssue({ code: "custom", path: [index], message: `the tool ${tool} is named twice` });
+        }
+      }
+    })
     .optional(),
 });
 
