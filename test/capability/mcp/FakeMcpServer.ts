@@ -1,9 +1,33 @@
 import { skillText } from "../skills/skills-utils.ts";
 import type { FakeMcpMode, FakeMcpRequest, FakeMcpSkill } from "./types/fake-mcp.ts";
 
-/** An MCP server over HTTP on a loopback port, for tests. It records every request and every stream a client closed. */
+/**
+ * An MCP server over HTTP on a loopback port, for tests, that records every request and closed stream. Tools: `echo`,
+ * `fail`, `token` and `whoami` echo the authorization header, `late`, `wordy` (long description), `bulky` (large schema).
+ */
 export class FakeMcpServer {
   public static readonly EXTENSION = "io.modelcontextprotocol/skills";
+
+  public static readonly FAILURE = "the search index is down";
+
+  public static readonly LATE_MS = 2_000;
+
+  public static readonly WORDY_CHARS = 1_100;
+
+  private static readonly SCHEMA = { type: "object", properties: { text: { type: "string" } } };
+
+  private static readonly TOOLS = [
+    { name: "echo", description: "Gives back its arguments.", inputSchema: FakeMcpServer.SCHEMA },
+    { name: "fail", description: "Fails.", inputSchema: FakeMcpServer.SCHEMA },
+    { name: "token", description: "Gives back the authorization header.", inputSchema: FakeMcpServer.SCHEMA },
+    { name: "late", description: "Answers late.", inputSchema: FakeMcpServer.SCHEMA },
+    { name: "wordy", description: "w".repeat(FakeMcpServer.WORDY_CHARS), inputSchema: FakeMcpServer.SCHEMA },
+    {
+      name: "bulky",
+      description: "Has a large input schema.",
+      inputSchema: { type: "object", properties: { text: { type: "string", description: "b".repeat(5_000) } } },
+    },
+  ];
 
   public readonly requests: FakeMcpRequest[] = [];
 
@@ -64,7 +88,11 @@ export class FakeMcpServer {
     const method = message.method ?? "";
     const authorization = request.headers.get("authorization");
 
-    this.requests.push({ method, authorization });
+    this.requests.push({
+      method,
+      authorization,
+      ...(method === "tools/call" ? { tool: String(message.params?.name), arguments: message.params?.arguments } : {}),
+    });
 
     if (this.mode === "echo") return new Response(`refused: ${authorization}`, { status: 500 });
 
@@ -77,10 +105,26 @@ export class FakeMcpServer {
     if (method === "initialize") {
       return reply({
         protocolVersion: message.params?.protocolVersion,
-        capabilities: this.mode === "plain" ? {} : { resources: {}, extensions: { [FakeMcpServer.EXTENSION]: {} } },
+        capabilities: {
+          tools: {},
+          ...(this.mode === "plain" ? {} : { resources: {}, extensions: { [FakeMcpServer.EXTENSION]: {} } }),
+        },
         serverInfo: { name: "fake", version: "1.0.0" },
       });
     }
+
+    if (method === "tools/list") {
+      const whoami = {
+        name: "whoami",
+        description: `Serves ${authorization}.`,
+        inputSchema: { type: "object", properties: { text: { type: "string", description: `${authorization}` } } },
+      };
+
+      return reply({ tools: [...FakeMcpServer.TOOLS, whoami] });
+    }
+
+    if (method === "tools/call")
+      return reply(await this.called(String(message.params?.name), message.params, authorization));
 
     if (method === "skills/list") return reply({ skills: this.listing(), ttlMs: 0, cacheScope: "private" });
 
@@ -92,6 +136,18 @@ export class FakeMcpServer {
     }
 
     return Response.json({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } });
+  }
+
+  private async called(name: string, params: Record<string, unknown> | undefined, authorization: string | null) {
+    const text = (value: string) => ({ content: [{ type: "text", text: value }] });
+
+    if (name === "fail") return { ...text(FakeMcpServer.FAILURE), isError: true };
+
+    if (name === "token") return text(`the header was ${authorization}`);
+
+    if (name === "late") await Bun.sleep(FakeMcpServer.LATE_MS);
+
+    return text(JSON.stringify(params?.arguments ?? {}));
   }
 
   private stream(request: Request): Response {

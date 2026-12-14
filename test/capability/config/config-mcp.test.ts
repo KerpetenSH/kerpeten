@@ -137,9 +137,7 @@ describe("config: mcp", () => {
   test("takes 16 tools and a tool name of 64 characters", () => {
     const sixteen = Array.from({ length: 16 }, (_, index) => `t${index}`).join(", ");
 
-    expect(ok(servers(`{ name: acme, url: "https://a.example", tools: [${sixteen}] }`)).mcp[0]?.tools?.length).toBe(
-      16,
-    );
+    expect(ok(servers(`{ name: acme, url: "https://a.example", tools: [${sixteen}] }`)).mcp[0]?.tools?.length).toBe(16);
 
     expect(ok(servers(`{ name: acme, url: "https://a.example", tools: [${"t".repeat(64)}] }`)).mcp[0]?.tools).toEqual([
       "t".repeat(64),

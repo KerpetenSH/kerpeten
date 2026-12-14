@@ -12,7 +12,10 @@ export interface FakeMcpSkill {
   readonly files?: Readonly<Record<string, string>>;
 }
 
+/** A request a fake MCP server got; a `tools/call` also has the tool and its arguments. */
 export interface FakeMcpRequest {
   readonly method: string;
   readonly authorization: string | null;
+  readonly tool?: string;
+  readonly arguments?: unknown;
 }
