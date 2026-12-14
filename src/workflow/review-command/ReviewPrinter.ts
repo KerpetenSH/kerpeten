@@ -12,6 +12,7 @@ import { safeJson, terminalLine } from "../../text/text-utils.ts";
 import type {
   ConfigSource,
   FullFallbackReason,
+  McpServerReport,
   ReviewedMergeRequest,
   ReviewResult,
   ReviewScope,
@@ -20,6 +21,7 @@ import type {
 import type {
   CommentPlanJson,
   ConfigJson,
+  McpServerJson,
   MergeRequestJson,
   NotReviewedFileJson,
   ReviewJson,
@@ -161,12 +163,33 @@ export class ReviewPrinter {
     return `  ${terminalLine(file.path)} (${rule})`;
   }
 
-  private skillFields(skills: SkillReport): Pick<ReviewJson, "skills" | "skipped_skills" | "unlisted_skill_sources"> {
+  private skillFields(
+    skills: SkillReport,
+  ): Pick<ReviewJson, "skills" | "skipped_skills" | "unlisted_skill_sources" | "mcp_servers"> {
     return {
       skills: skills.uses.map((use) => this.skillUseFields(use)),
       skipped_skills: skills.skipped.map(({ origin, path, reason }) => ({ origin, path, reason })),
       unlisted_skill_sources: skills.unlisted.map(({ origin, reason }) => ({ origin, reason })),
+      ...(skills.servers.length === 0
+        ? {}
+        : { mcp_servers: skills.servers.map((server) => this.serverFields(server)) }),
     };
+  }
+
+  private serverFields(server: McpServerReport): McpServerJson {
+    const { name, connected, skills, reason } = server;
+
+    return { name, connected, skills, ...(reason === undefined ? {} : { reason }) };
+  }
+
+  private serverSummary(servers: readonly McpServerReport[]): string {
+    const shown = servers.map((server) => {
+      const state = server.connected ? `${server.skills} ${server.skills === 1 ? "skill" : "skills"}` : "left out";
+
+      return `${terminalLine(server.name)} (${state})`;
+    });
+
+    return `mcp servers: ${shown.join(", ")}`;
   }
 
   private skillUseFields(use: SkillUse): SkillJson {
@@ -191,6 +214,18 @@ export class ReviewPrinter {
     });
 
     return `skills: ${skills.join(", ")}`;
+  }
+
+  private printServers(servers: readonly McpServerReport[]): void {
+    if (servers.length === 0) return;
+
+    const left = servers.filter((server) => !server.connected);
+
+    this.io.out(this.serverSummary(servers));
+
+    if (left.length > 0) this.io.out(`mcp servers left out: ${left.length}`);
+
+    for (const server of left) this.io.out(`  ${terminalLine(server.name)} (${terminalLine(server.reason ?? "")})`);
   }
 
   private skippedSkillLine(skill: SkippedSkill): string {
@@ -341,6 +376,8 @@ export class ReviewPrinter {
       if (unlisted.length > 0) io.out(`skill sources not listed: ${unlisted.length}`);
 
       for (const source of unlisted) io.out(`  ${terminalLine(source.origin)} (${terminalLine(source.reason)})`);
+
+      this.printServers(result.skills.servers);
     }
 
     const { parts } = result;

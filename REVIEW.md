@@ -53,7 +53,7 @@ How Kerpeten's reviewer reviews a change to Kerpeten itself. Every rule is one l
 
 ## Leave out
 
-- What `bun run check` already refuses: formatting, blank lines, code comments, the file layout, a member without `public`, `protected` or `private`, a `#name`, a static method, `new` of a component, an import of the kit past its two entry points.
+- What `bun run check` already refuses: formatting, blank lines, code comments, the file layout, a member without `public`, `protected` or `private`, a `#name`, a static method, `new` of a component, an import of the kit past its three entry points.
 - `CHANGELOG.md` and `src/api/types/api.generated.ts`: they are generated.
 - The wording of a prompt file or of a changeset, unless it says something the code does not do.
 - A defect that needs two Kerpeten runs at the same time, or several Kerpeten accounts on one project.

@@ -31,7 +31,7 @@ import type {
 @Harness({
   name: "reviewer",
   tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool, ReadSkillTool],
-  permissions: [Permission.REPO_READ, Permission.REPO_SEARCH, Permission.SKILLS_READ],
+  permissions: [Permission.REPO_READ, Permission.REPO_SEARCH, Permission.SKILLS_READ, Permission.MCP_SERVERS_READ],
 })
 export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, ReviewerHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {

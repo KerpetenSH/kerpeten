@@ -39,6 +39,7 @@ import type {
   ReviewResult,
   ReviewTargetInput,
   ReviewTargetResult,
+  SkillReport,
 } from "./types/review-workflow.ts";
 
 export function reviewTargetFlow() {
@@ -168,8 +169,12 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
     ],
     toolCalls: review.toolCalls,
     judgeToolCalls: judged?.toolCalls ?? 0,
-    ...(skills.uses.length === 0 && skills.skipped.length === 0 && skills.unlisted.length === 0 ? {} : { skills }),
+    ...(reportsSkills(skills) ? { skills } : {}),
   };
+}
+
+function reportsSkills(skills: SkillReport): boolean {
+  return [skills.uses, skills.skipped, skills.unlisted, skills.servers].some((list) => list.length > 0);
 }
 
 function combinedJudgeUsage(

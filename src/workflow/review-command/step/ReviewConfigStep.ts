@@ -6,6 +6,7 @@ import { Git } from "../../../capability/git/Git.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { utf8Text } from "../../../text/text-utils.ts";
 import type { ConfigSource, ReviewTargetResult } from "../../review/types/review-workflow.ts";
+import { McpTrust } from "../McpTrust.ts";
 import { ReviewSetup } from "../ReviewSetup.ts";
 import type { ChosenConfig } from "../types/review-command.ts";
 import type { ReviewSetupStep } from "./ReviewSetupStep.ts";
@@ -22,6 +23,9 @@ export class ReviewConfigStep {
   @Inject(ReviewSetup)
   private readonly setup!: ReviewSetup;
 
+  @Inject(McpTrust)
+  private readonly trust!: McpTrust;
+
   @Use(Git)
   private readonly git!: Git;
 
@@ -34,6 +38,10 @@ export class ReviewConfigStep {
     const { config, hash, source } = chosen;
 
     this.logSource(log, source);
+
+    const untrusted = this.trust.problems(config.mcp);
+
+    if (untrusted.length > 0) return this.stop(untrusted, context);
 
     const prepared = await this.setup.models(config);
 

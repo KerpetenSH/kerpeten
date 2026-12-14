@@ -419,7 +419,7 @@ describe("kerpeten review --dry-run: skills", () => {
     expect(result.out.split("\n")[1]).toBe("skills: repo:x (read)");
 
     expect(result.err).toContain(
-      '"permission group" command=review group=read permissions="repo:read, repo:search, skills:read"',
+      '"permission group" command=review group=read permissions="repo:read, repo:search, skills:read, mcp-servers:read"',
     );
   });
 });

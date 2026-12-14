@@ -795,6 +795,7 @@ describe("judge permissions", () => {
         "repo:read",
         "repo:search",
         "skills:read",
+        "mcp-servers:read",
       ]);
     }
   });

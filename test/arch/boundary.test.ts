@@ -6,7 +6,7 @@ import { kitImportProblem } from "./arch-utils.ts";
 const root = join(import.meta.dir, "..", "..");
 const SPECIFIER = /\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']|\bimport\s+["']([^"']+)["']/g;
 
-test("the kit is the package: the repository holds no copy of it and imports it only through its two entry points", () => {
+test("the kit is the package: the repository holds no copy of it and imports it only through its three entry points", () => {
   const problems: string[] = [];
   const files = [...new Bun.Glob("{src,test,scripts}/**/*.ts").scanSync({ cwd: root })].sort();
 
@@ -25,11 +25,12 @@ test("the kit is the package: the repository holds no copy of it and imports it 
   expect(existsSync(join(root, "test", "harness-kit"))).toBe(false);
 });
 
-test("the check takes the two entry points and refuses a folder of the repository and a path into the package", () => {
+test("the check takes the three entry points and refuses a folder of the repository and a path into the package", () => {
   const kit = "@kerpetensh/harness-kit";
 
   expect(kitImportProblem("src/app/A.ts", kit)).toBeUndefined();
   expect(kitImportProblem("src/app/A.ts", `${kit}/ai-sdk`)).toBeUndefined();
+  expect(kitImportProblem("src/app/A.ts", `${kit}/mcp`)).toBeUndefined();
   expect(kitImportProblem("src/app/A.ts", "@asenajs/ioc")).toBeUndefined();
   expect(kitImportProblem("src/app/A.ts", "../capability/git/Git.ts")).toBeUndefined();
 

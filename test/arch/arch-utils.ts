@@ -124,7 +124,7 @@ export function markedHarnesses(source: string): readonly string[] {
 
 const KIT = "@kerpetensh/harness-kit";
 
-const KIT_ENTRIES: readonly string[] = [KIT, `${KIT}/ai-sdk`];
+const KIT_ENTRIES: readonly string[] = [KIT, `${KIT}/ai-sdk`, `${KIT}/mcp`];
 
 const KIT_FOLDERS: readonly string[] = ["src/harness-kit", "test/harness-kit", `node_modules/${KIT}`];
 

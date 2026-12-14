@@ -42,6 +42,7 @@ describe("capabilities", () => {
       "github-platform",
       "gitlab-comment-writer",
       "gitlab-platform",
+      "mcp-servers (permission: mcp-servers:read)",
       "repo-jail (permission: repo:read)",
       "ripgrep (permission: repo:search)",
       "search-timer (permission: repo:read)",
@@ -58,11 +59,11 @@ describe("capabilities", () => {
       "",
       "permission groups",
       "    all: every permission",
-      "    read: repo:read, repo:search, skills:read",
+      "    read: repo:read, repo:search, skills:read, mcp-servers:read",
       "",
       "harnesses",
-      "    judge: repo:read, repo:search, skills:read",
-      "    reviewer: repo:read, repo:search, skills:read",
+      "    judge: repo:read, repo:search, skills:read, mcp-servers:read",
+      "    reviewer: repo:read, repo:search, skills:read, mcp-servers:read",
     ]);
 
     expect(out).toContain(
@@ -70,7 +71,7 @@ describe("capabilities", () => {
     );
   });
 
-  test("the repository capabilities, the skills and the config file writer declare their permissions and the others declare none", async () => {
+  test("the repository capabilities, the skills, the MCP servers and the config file writer declare their permissions and the others declare none", async () => {
     const permissions = Object.fromEntries((await registered()).map((spec) => [spec.name, spec.permission]));
 
     expect(permissions).toEqual({
@@ -90,6 +91,7 @@ describe("capabilities", () => {
       "github-platform": undefined,
       "gitlab-comment-writer": undefined,
       "gitlab-platform": undefined,
+      "mcp-servers": "mcp-servers:read",
       "repo-jail": "repo:read",
       ripgrep: "repo:search",
       "search-timer": "repo:read",
@@ -102,7 +104,7 @@ describe("capabilities", () => {
       /^@Capability\(/m.test(readFileSync(join(root, path), "utf8")),
     );
 
-    expect(marked.length).toBe(20);
+    expect(marked.length).toBe(21);
     expect((await registered()).length).toBe(marked.length);
   });
 });

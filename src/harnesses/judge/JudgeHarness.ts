@@ -43,7 +43,7 @@ import type {
 @Harness({
   name: "judge",
   tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool, ReadSkillTool],
-  permissions: [Permission.REPO_READ, Permission.REPO_SEARCH, Permission.SKILLS_READ],
+  permissions: [Permission.REPO_READ, Permission.REPO_SEARCH, Permission.SKILLS_READ, Permission.MCP_SERVERS_READ],
 })
 export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {

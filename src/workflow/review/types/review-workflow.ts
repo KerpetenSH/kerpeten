@@ -111,6 +111,15 @@ export interface SkillReport {
   readonly uses: readonly SkillUse[];
   readonly skipped: readonly SkippedSkill[];
   readonly unlisted: readonly UnlistedSource[];
+  readonly servers: readonly McpServerReport[];
+}
+
+/** A configured MCP server: whether it connected, how many skills it gave and, when it was left out, why. */
+export interface McpServerReport {
+  readonly name: string;
+  readonly connected: boolean;
+  readonly skills: number;
+  readonly reason?: string;
 }
 
 export interface CommentWrite {

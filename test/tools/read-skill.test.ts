@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { type PermissionGrant, Toolbox, type ToolOutcome, toolSpec } from "@kerpetensh/harness-kit";
+import { type PermissionGrant, type SkillSource, Toolbox, type ToolOutcome, toolSpec } from "@kerpetensh/harness-kit";
 import { Permission } from "../../src/capability/Permission.ts";
 import { Skills } from "../../src/capability/skills/Skills.ts";
 import { ReadSkillTool } from "../../src/tools/read-skill/ReadSkillTool.ts";
 import { ToolLimits } from "../../src/tools/ToolLimits.ts";
 import { openRun } from "../app/app-utils.ts";
+import { MemorySkillSource } from "../capability/mcp/MemorySkillSource.ts";
 import { skillRepo, skillText } from "../capability/skills/skills-utils.ts";
 
 const FOLDER = ".kerpeten/skills";
@@ -41,11 +42,11 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function tool(grant: PermissionGrant = ALL, open = true) {
+async function tool(grant: PermissionGrant = ALL, open = true, servers: readonly SkillSource[] = []) {
   const run = await openRun({ repo: dir }, { grant });
   const skills = await run.ready(Skills);
 
-  if (open) await skills.open(target, [FOLDER]);
+  if (open) await skills.open(target, [FOLDER], servers);
 
   const toolbox = new Toolbox([{ spec: toolSpec(ReadSkillTool), handler: new ReadSkillTool() }], run);
 
@@ -247,6 +248,21 @@ describe("read_skill", () => {
     const given: PermissionGrant = { group: "skills", every: false, permissions: [Permission.SKILLS_READ] };
 
     expect(output(await (await tool(given)).read({ skill: "repo:y" })).total_lines).toBe(5);
+  });
+
+  test("a skill of an MCP server is read only when the permission group gives mcp-servers:read", async () => {
+    const server = [new MemorySkillSource("acme")];
+
+    expect(output(await (await tool(ALL, true, server)).read({ skill: "acme:guide" })).total_lines).toBe(5);
+
+    const skillsOnly: PermissionGrant = { group: "skills", every: false, permissions: [Permission.SKILLS_READ] };
+    const { read } = await tool(skillsOnly, true, server);
+
+    expect(errorOf(await read({ skill: "acme:guide" }))).toBe(
+      "reading a skill of an MCP server needs the permission mcp-servers:read",
+    );
+
+    expect(output(await read({ skill: "repo:y" })).total_lines).toBe(5);
   });
 
   test("states its limits from the constants that enforce them", () => {
