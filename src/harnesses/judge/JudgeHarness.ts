@@ -50,6 +50,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     tool_call_budget: "not run: the tool call budget is used up; decide with what you have",
     time_budget: "not run: the time budget is used up; decide with what you have",
     model_error: "not run: the judgement is ending; decide with what you have",
+    cancelled: "not run: the judgement was cancelled; decide with what you have",
   };
 
   private static readonly NO_VERDICT = "the judge ended without a verdict in its notebook";

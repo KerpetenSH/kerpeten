@@ -59,7 +59,7 @@ export class RecordingSession implements LlmSession {
 
         const outcome = await summarize(request, signal, options);
 
-        this.record([outcome.usage]);
+        this.count([outcome.usage]);
 
         return outcome;
       };
@@ -68,7 +68,7 @@ export class RecordingSession implements LlmSession {
 
   public get usage(): UsageTally {
     if (this.pendingOverflowUsage !== undefined) {
-      this.record([this.pendingOverflowUsage]);
+      this.count([this.pendingOverflowUsage]);
       this.pendingOverflowUsage = undefined;
     }
 
@@ -101,7 +101,7 @@ export class RecordingSession implements LlmSession {
             hooks.onRefusedCall(call, error);
           },
           onUsage: (usage) => {
-            this.record([usage]);
+            this.count([usage]);
 
             hooks.onUsage(usage);
           },
@@ -117,12 +117,12 @@ export class RecordingSession implements LlmSession {
 
       if (!outcome.ok && failedStepUsage !== undefined) {
         if (outcome.kind === "context_overflow") this.pendingOverflowUsage = failedStepUsage;
-        else this.record([failedStepUsage]);
+        else this.count([failedStepUsage]);
       }
 
       return outcome;
     } catch (error) {
-      if (failedStepUsage !== undefined) this.record([failedStepUsage]);
+      if (failedStepUsage !== undefined) this.count([failedStepUsage]);
 
       throw error;
     }
@@ -135,12 +135,12 @@ export class RecordingSession implements LlmSession {
   public async finalize<T>(request: string, output: z.ZodType<T>, signal: AbortSignal): Promise<FinalizeOutcome<T>> {
     const outcome = await this.inner.finalize(request, output, signal);
 
-    this.record(outcome.usage);
+    this.count(outcome.usage);
 
     return outcome;
   }
 
-  private record(calls: readonly CallUsage[]): void {
+  private count(calls: readonly CallUsage[]): void {
     this.tally.add(
       calls.map((call) => ({
         inputTokens: this.known(call.inputTokens),

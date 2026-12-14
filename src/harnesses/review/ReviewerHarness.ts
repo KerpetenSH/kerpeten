@@ -38,6 +38,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     tool_call_budget: "not run: the tool call budget is used up; report your findings now",
     time_budget: "not run: the time budget is used up; report your findings now",
     model_error: "not run: the review is ending; report your findings now",
+    cancelled: "not run: the review was cancelled; report your findings now",
   };
 
   protected override readonly skippedToolCall = ReviewerHarness.SKIPPED_CALL_NOTICES;
