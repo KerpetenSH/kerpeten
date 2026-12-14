@@ -56,17 +56,20 @@ export class FakeMcpServer {
   }
 
   private async answer(request: Request): Promise<Response> {
-    if (request.method === "GET") return this.stream(request);
+    const headers = Object.fromEntries(request.headers.entries());
 
-    if (request.method !== "POST") return new Response(null, { status: 405 });
+    if (request.method !== "POST") {
+      this.requests.push({ verb: request.method, url: request.url, method: "", headers });
+
+      return request.method === "GET" ? this.stream(request) : new Response(null, { status: 405 });
+    }
 
     const message = (await request.json()) as { id?: unknown; method?: string; params?: Record<string, unknown> };
     const method = message.method ?? "";
-    const authorization = request.headers.get("authorization");
 
-    this.requests.push({ method, authorization });
+    this.requests.push({ verb: request.method, url: request.url, method, headers });
 
-    if (this.mode === "echo") return new Response(`refused: ${authorization}`, { status: 500 });
+    if (this.mode === "echo") return new Response(`refused: ${headers.authorization}`, { status: 500 });
 
     if (message.id === undefined) return new Response(null, { status: 202 });
 
@@ -80,6 +83,10 @@ export class FakeMcpServer {
         capabilities: this.mode === "plain" ? {} : { resources: {}, extensions: { [FakeMcpServer.EXTENSION]: {} } },
         serverInfo: { name: "fake", version: "1.0.0" },
       });
+    }
+
+    if (method === "skills/list" && this.mode === "unlisted") {
+      return Response.json({ jsonrpc: "2.0", id: message.id, error: { code: -32603, message: "the index is down" } });
     }
 
     if (method === "skills/list") return reply({ skills: this.listing(), ttlMs: 0, cacheScope: "private" });
@@ -125,13 +132,21 @@ export class FakeMcpServer {
     });
   }
 
+  private listed(served: string): string {
+    if (this.mode === "tampered") return `${served}listed`;
+
+    if (this.mode === "swapped") return `${served.slice(0, -1)}${served.endsWith("x") ? "y" : "x"}`;
+
+    return served;
+  }
+
   private manifest(skill: FakeMcpSkill): string {
     return skillText(skill.path.split("/").at(-1) ?? skill.path, skill.description, skill.body);
   }
 
   private measure(text: string | undefined): { size: number; digest: string } {
     const served = text ?? "";
-    const listed = this.mode === "tampered" ? `${served}listed` : served;
+    const listed = this.listed(served);
     const bytes = this.encoder.encode(listed);
 
     return { size: bytes.byteLength, digest: `sha256:${new Bun.CryptoHasher("sha256").update(bytes).digest("hex")}` };

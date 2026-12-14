@@ -1,8 +1,8 @@
 /**
- * How a fake MCP server behaves: `skills` serves its skills, `plain` has no Skills extension, `slow` answers late,
- * `echo` refuses each request with the authorization header in the error body, `tampered` serves files unlike its listing.
+ * How a fake MCP server behaves: `plain` has no Skills extension, `slow` answers late, `echo` puts the authorization
+ * header in its error, `tampered` and `swapped` list a size or digest unlike the file, `unlisted` fails skills/list.
  */
-export type FakeMcpMode = "skills" | "plain" | "slow" | "echo" | "tampered";
+export type FakeMcpMode = "skills" | "plain" | "slow" | "echo" | "tampered" | "swapped" | "unlisted";
 
 /** A skill of a fake MCP server: its path, its description and its files besides `SKILL.md`. */
 export interface FakeMcpSkill {
@@ -12,7 +12,10 @@ export interface FakeMcpSkill {
   readonly files?: Readonly<Record<string, string>>;
 }
 
+/** A request the fake got: its HTTP verb, its URL, its JSON-RPC method (empty for no POST) and its headers. */
 export interface FakeMcpRequest {
+  readonly verb: string;
+  readonly url: string;
   readonly method: string;
-  readonly authorization: string | null;
+  readonly headers: Readonly<Record<string, string>>;
 }

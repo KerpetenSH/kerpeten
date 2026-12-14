@@ -253,7 +253,9 @@ describe("read_skill", () => {
   test("a skill of an MCP server is read only when the permission group gives mcp-servers:read", async () => {
     const server = [new MemorySkillSource("acme")];
 
-    expect(output(await (await tool(ALL, true, server)).read({ skill: "acme:guide" })).total_lines).toBe(5);
+    expect(output(await (await tool(ALL, true, server)).read({ skill: "acme:guide" })).content).toBe(
+      `1\t---\n2\tname: guide\n3\tdescription: A guide of a server.\n4\t---\n5\t${MemorySkillSource.BODY}`,
+    );
 
     const skillsOnly: PermissionGrant = { group: "skills", every: false, permissions: [Permission.SKILLS_READ] };
     const { read } = await tool(skillsOnly, true, server);
