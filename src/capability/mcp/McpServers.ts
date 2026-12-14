@@ -6,7 +6,7 @@ import type { Instances } from "../../app/types/app.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import type { McpServerConfig } from "../config/types/config.ts";
 import { Permission } from "../Permission.ts";
-import { withoutToken } from "./mcp-utils.ts";
+import { mcpToken, withoutToken } from "./mcp-utils.ts";
 import { RedactedSkillSource } from "./RedactedSkillSource.ts";
 import type { McpServerState } from "./types/mcp.ts";
 
@@ -86,7 +86,7 @@ export class McpServers {
   }
 
   private build(config: McpServerConfig): McpServer {
-    const token = config.token_env === undefined ? undefined : this.env[config.token_env];
+    const token = mcpToken(this.env, config);
     const headers: Record<string, string> = token === undefined ? {} : { Authorization: `Bearer ${token}` };
 
     this.tokens.set(config.name, token);
