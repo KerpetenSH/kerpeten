@@ -43,13 +43,14 @@ import type {
 @Harness({
   name: "judge",
   tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool, ReadSkillTool],
-  permissions: [Permission.REPO_READ, Permission.REPO_SEARCH, Permission.SKILLS_READ],
+  permissions: [Permission.REPO_READ, Permission.REPO_SEARCH, Permission.SKILLS_READ, Permission.MCP_SERVERS_READ],
 })
 export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {
     tool_call_budget: "not run: the tool call budget is used up; decide with what you have",
     time_budget: "not run: the time budget is used up; decide with what you have",
     model_error: "not run: the judgement is ending; decide with what you have",
+    cancelled: "not run: the judgement was cancelled; decide with what you have",
   };
 
   private static readonly NO_VERDICT = "the judge ended without a verdict in its notebook";

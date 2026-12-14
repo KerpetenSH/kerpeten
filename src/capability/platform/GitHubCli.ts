@@ -128,6 +128,8 @@ export abstract class GitHubCli extends ProcessCapability {
       }
       case "timed_out":
         return { kind: "timed_out", stdout: output.bytes, ms: limits.ms };
+      case "cancelled":
+        throw new PlatformError("failed", "gh was cancelled before it finished");
       case "stopped":
         return { kind: "too_large", stdout: output.bytes, bytes: limits.bytes };
       case "exited":

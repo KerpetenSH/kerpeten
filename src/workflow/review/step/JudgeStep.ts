@@ -15,7 +15,7 @@ export class JudgeStep {
   private readonly judges!: JudgePool;
 
   public async execute(state: JudgeStepNeeds) {
-    const { config, judgeClient, log, consolidated, change, plan, review, judgeWindow } = state;
+    const { config, judgeClient, log, consolidated, change, plan, review, judgeWindow, mcpTools } = state;
     const { candidates } = consolidated;
 
     if (candidates.kept.length === 0) return { judged: undefined };
@@ -42,6 +42,7 @@ export class JudgeStep {
         log,
         ...(plan === undefined ? {} : { stop: () => plan.adapter.failure }),
         contextWindow: judgeWindow,
+        ...(mcpTools.length === 0 ? {} : { tools: mcpTools }),
       },
     );
 

@@ -1531,7 +1531,7 @@ describe("kerpeten review --dry-run", () => {
     expect(result.code).toBe(0);
 
     expect(result.err).toContain(
-      '"permission group" command=review group=read permissions="repo:read, repo:search, skills:read"',
+      '"permission group" command=review group=read permissions="repo:read, repo:search, skills:read, mcp-servers:read"',
     );
 
     expect(result.calls.length).toBe(3);
@@ -1554,7 +1554,7 @@ describe("kerpeten review --dry-run", () => {
     expect(result.code).toBe(0);
 
     expect(result.err).toContain(
-      '"permission group" command=review group=all permissions="repo:read, repo:search, skills:read"',
+      '"permission group" command=review group=all permissions="repo:read, repo:search, skills:read, mcp-servers:read"',
     );
   });
 

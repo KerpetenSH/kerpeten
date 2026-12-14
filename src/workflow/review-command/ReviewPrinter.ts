@@ -12,6 +12,7 @@ import { safeJson, terminalLine } from "../../text/text-utils.ts";
 import type {
   ConfigSource,
   FullFallbackReason,
+  McpServerReport,
   ReviewedMergeRequest,
   ReviewResult,
   ReviewScope,
@@ -20,6 +21,7 @@ import type {
 import type {
   CommentPlanJson,
   ConfigJson,
+  McpServerJson,
   MergeRequestJson,
   NotReviewedFileJson,
   ReviewJson,
@@ -161,12 +163,70 @@ export class ReviewPrinter {
     return `  ${terminalLine(file.path)} (${rule})`;
   }
 
-  private skillFields(skills: SkillReport): Pick<ReviewJson, "skills" | "skipped_skills" | "unlisted_skill_sources"> {
+  private skillFields(
+    skills: SkillReport,
+  ): Pick<ReviewJson, "skills" | "skipped_skills" | "unlisted_skill_sources" | "mcp_servers"> {
     return {
       skills: skills.uses.map((use) => this.skillUseFields(use)),
       skipped_skills: skills.skipped.map(({ origin, path, reason }) => ({ origin, path, reason })),
       unlisted_skill_sources: skills.unlisted.map(({ origin, reason }) => ({ origin, reason })),
+      ...(skills.servers.length === 0
+        ? {}
+        : { mcp_servers: skills.servers.map((server) => this.serverFields(server)) }),
     };
+  }
+
+  private serverFields(server: McpServerReport): McpServerJson {
+    const { name, connected, skills, reason, tools, toolsLeftOut } = server;
+
+    return {
+      name,
+      connected,
+      skills,
+      ...(reason === undefined ? {} : { reason }),
+      ...(tools === undefined ? {} : { tools: tools.map((tool) => ({ name: tool.name, calls: tool.calls })) }),
+      ...(toolsLeftOut === undefined
+        ? {}
+        : { tools_left_out: toolsLeftOut.map((tool) => ({ name: tool.name, reason: tool.reason })) }),
+    };
+  }
+
+  /** One line for the tools of the servers whose configuration names `tools`; `undefined` when none does. */
+  private toolSummary(servers: readonly McpServerReport[], off: string | undefined): string | undefined {
+    const named = servers.filter((server) => server.tools !== undefined || server.toolsLeftOut !== undefined);
+
+    if (named.length === 0) return undefined;
+
+    if (off !== undefined) return `mcp tools: off (${terminalLine(off)})`;
+
+    const offered = named.flatMap((server) =>
+      (server.tools ?? []).map(
+        (tool) =>
+          `${terminalLine(server.name)}/${terminalLine(tool.name)} (${tool.calls} ${tool.calls === 1 ? "call" : "calls"})`,
+      ),
+    );
+
+    const left = named.flatMap((server) =>
+      (server.toolsLeftOut ?? []).map(
+        (tool) => `${terminalLine(server.name)}/${terminalLine(tool.name)} (${terminalLine(tool.reason)})`,
+      ),
+    );
+
+    return `mcp tools: ${offered.length === 0 ? "none" : offered.join(", ")}${left.length === 0 ? "" : `; left out: ${left.join(", ")}`}`;
+  }
+
+  private serverSummary(servers: readonly McpServerReport[]): string {
+    const shown = servers.map((server) => {
+      const state = !server.connected
+        ? "left out"
+        : server.reason === undefined
+          ? `${server.skills} ${server.skills === 1 ? "skill" : "skills"}`
+          : `skills not listed: ${terminalLine(server.reason)}`;
+
+      return `${terminalLine(server.name)} (${state})`;
+    });
+
+    return `mcp servers: ${shown.join(", ")}`;
   }
 
   private skillUseFields(use: SkillUse): SkillJson {
@@ -191,6 +251,22 @@ export class ReviewPrinter {
     });
 
     return `skills: ${skills.join(", ")}`;
+  }
+
+  private printServers(servers: readonly McpServerReport[], toolsOff: string | undefined): void {
+    if (servers.length === 0) return;
+
+    const left = servers.filter((server) => !server.connected);
+
+    this.io.out(this.serverSummary(servers));
+
+    if (left.length > 0) this.io.out(`mcp servers left out: ${left.length}`);
+
+    for (const server of left) this.io.out(`  ${terminalLine(server.name)} (${terminalLine(server.reason ?? "")})`);
+
+    const tools = this.toolSummary(servers, toolsOff);
+
+    if (tools !== undefined) this.io.out(tools);
   }
 
   private skippedSkillLine(skill: SkippedSkill): string {
@@ -341,6 +417,8 @@ export class ReviewPrinter {
       if (unlisted.length > 0) io.out(`skill sources not listed: ${unlisted.length}`);
 
       for (const source of unlisted) io.out(`  ${terminalLine(source.origin)} (${terminalLine(source.reason)})`);
+
+      this.printServers(result.skills.servers, result.skills.toolsOff);
     }
 
     const { parts } = result;

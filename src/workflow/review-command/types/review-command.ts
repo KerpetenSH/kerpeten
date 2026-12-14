@@ -90,6 +90,26 @@ export interface UnlistedSkillSourceJson {
   readonly reason: string;
 }
 
+/** `tools` and `tools_left_out` are there only when the server's configuration names `tools`. */
+export interface McpServerJson {
+  readonly name: string;
+  readonly connected: boolean;
+  readonly skills: number;
+  readonly reason?: string;
+  readonly tools?: readonly McpToolJson[];
+  readonly tools_left_out?: readonly McpToolLeftOutJson[];
+}
+
+export interface McpToolJson {
+  readonly name: string;
+  readonly calls: number;
+}
+
+export interface McpToolLeftOutJson {
+  readonly name: string;
+  readonly reason: string;
+}
+
 export interface SkippedSkillJson {
   readonly origin: string;
   readonly path: string;
@@ -104,7 +124,7 @@ export interface ConfigJson {
   readonly reason?: string;
 }
 
-/** `skills`, `skipped_skills` and `unlisted_skill_sources` are there all three or not at all. */
+/** `skills`, `skipped_skills` and `unlisted_skill_sources` are there all three or not at all; `mcp_servers` only with servers. */
 export interface ReviewJson extends ReviewScopeJson {
   readonly merge_request?: MergeRequestJson;
   readonly config: ConfigJson;
@@ -114,6 +134,7 @@ export interface ReviewJson extends ReviewScopeJson {
   readonly skills?: readonly SkillJson[];
   readonly skipped_skills?: readonly SkippedSkillJson[];
   readonly unlisted_skill_sources?: readonly UnlistedSkillSourceJson[];
+  readonly mcp_servers?: readonly McpServerJson[];
   readonly findings: readonly PlannedFinding[];
   readonly comment_plan?: CommentPlanJson;
   readonly usage: readonly UsageEntry[];

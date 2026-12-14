@@ -863,6 +863,7 @@ describe("local review", () => {
       "WrittenCommentStep",
       "ReviewScopeStep",
       "SkillStep",
+      "McpToolStep",
       "ReviewerStep",
       "CandidateStep",
       "ConsolidateStep",

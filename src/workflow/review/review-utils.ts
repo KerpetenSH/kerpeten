@@ -20,6 +20,7 @@ import { CommentPlanStep } from "./step/CommentPlanStep.ts";
 import { CommentWriteStep } from "./step/CommentWriteStep.ts";
 import { ConsolidateStep } from "./step/ConsolidateStep.ts";
 import { JudgeStep } from "./step/JudgeStep.ts";
+import { McpToolStep } from "./step/McpToolStep.ts";
 import { MergeRequestStep } from "./step/MergeRequestStep.ts";
 import { ReviewerStep } from "./step/ReviewerStep.ts";
 import { ReviewScopeStep } from "./step/ReviewScopeStep.ts";
@@ -39,6 +40,7 @@ import type {
   ReviewResult,
   ReviewTargetInput,
   ReviewTargetResult,
+  SkillReport,
 } from "./types/review-workflow.ts";
 
 export function reviewTargetFlow() {
@@ -64,6 +66,7 @@ export function reviewFlow() {
     .whenHas("mergeRequest", (branch) => branch.step(WrittenCommentStep))
     .step(ReviewScopeStep)
     .step(SkillStep)
+    .step(McpToolStep)
     .step(ReviewerStep)
     .step(CandidateStep)
     .step(ConsolidateStep)
@@ -168,8 +171,12 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
     ],
     toolCalls: review.toolCalls,
     judgeToolCalls: judged?.toolCalls ?? 0,
-    ...(skills.uses.length === 0 && skills.skipped.length === 0 && skills.unlisted.length === 0 ? {} : { skills }),
+    ...(reportsSkills(skills) ? { skills } : {}),
   };
+}
+
+function reportsSkills(skills: SkillReport): boolean {
+  return [skills.uses, skills.skipped, skills.unlisted, skills.servers].some((list) => list.length > 0);
 }
 
 function combinedJudgeUsage(

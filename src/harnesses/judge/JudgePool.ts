@@ -276,6 +276,7 @@ export class JudgePool {
       log,
       ...(state.options.nonce === undefined ? {} : { nonce: state.options.nonce }),
       ...(state.options.contextWindow === undefined ? {} : { contextWindow: state.options.contextWindow }),
+      ...(state.options.tools === undefined ? {} : { tools: state.options.tools }),
     };
   }
 

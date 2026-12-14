@@ -5,13 +5,13 @@ import { JudgeHarness } from "../../src/harnesses/judge/JudgeHarness.ts";
 import { ReviewerHarness } from "../../src/harnesses/review/ReviewerHarness.ts";
 
 describe("permission groups", () => {
-  test("the project defines read with both repository permissions and the skills permission next to the built-in all", () => {
+  test("the project defines read with both repository permissions, the skills permission and the MCP servers permission next to the built-in all", () => {
     expect(PermissionGroups.SET.names).toEqual([PermissionGroupSet.ALL, "read"]);
 
     expect(PermissionGroups.SET.grant("read")).toEqual({
       group: "read",
       every: false,
-      permissions: ["repo:read", "repo:search", "skills:read"],
+      permissions: ["repo:read", "repo:search", "skills:read", "mcp-servers:read"],
     });
 
     for (const group of PermissionGroups.SET.names) {
@@ -19,14 +19,15 @@ describe("permission groups", () => {
         "repo:read",
         "repo:search",
         "skills:read",
+        "mcp-servers:read",
       ]);
     }
   });
 
-  test("no harness declares permission groups; both list the repository permissions and the skills permission", () => {
+  test("no harness declares permission groups; both list the repository permissions, the skills permission and the MCP servers permission", () => {
     for (const harness of [ReviewerHarness, JudgeHarness]) {
       expect(Object.keys(harnessSpec(harness)).sort()).toEqual(["name", "permissions", "tools"]);
-      expect(harnessSpec(harness).permissions).toEqual(["repo:read", "repo:search", "skills:read"]);
+      expect(harnessSpec(harness).permissions).toEqual(["repo:read", "repo:search", "skills:read", "mcp-servers:read"]);
     }
   });
 });

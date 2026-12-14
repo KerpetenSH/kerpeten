@@ -55,6 +55,7 @@ describe("review printer: skills", () => {
     ],
     skipped: [{ origin: "repo", path: "twice", reason: "the source lists this path twice" }],
     unlisted: [{ origin: "org", reason: "the server did not answer in 10 s" }],
+    servers: [],
   };
 
   test("the text names each skill with what became of it on one line, and each skill left out with its reason", async () => {
@@ -88,6 +89,31 @@ describe("review printer: skills", () => {
     ]);
 
     expect(output.unlisted_skill_sources).toEqual([{ origin: "org", reason: "the server did not answer in 10 s" }]);
+    expect(output).not.toHaveProperty("mcp_servers");
+  });
+
+  test("the MCP servers come after the skill sources, each with its skills, and each one left out with its reason", async () => {
+    const servers: SkillReport["servers"] = [
+      { name: "acme", connected: true, skills: 1 },
+      { name: "docs", connected: true, skills: 0 },
+      { name: "down", connected: false, skills: 0, reason: "the MCP server down did not start: fetch failed" },
+    ];
+
+    const text = await printed({ ...skills, servers }, false);
+
+    expect(text.slice(6, 9)).toEqual([
+      "mcp servers: acme (1 skill), docs (0 skills), down (left out)",
+      "mcp servers left out: 1",
+      "  down (the MCP server down did not start: fetch failed)",
+    ]);
+
+    const [line] = await printed({ ...skills, servers }, true);
+
+    expect(JSON.parse(line ?? "").mcp_servers).toEqual([
+      { name: "acme", connected: true, skills: 1 },
+      { name: "docs", connected: true, skills: 0 },
+      { name: "down", connected: false, skills: 0, reason: "the MCP server down did not start: fetch failed" },
+    ]);
   });
 
   test("a result without skills prints what it printed before there were skills", async () => {

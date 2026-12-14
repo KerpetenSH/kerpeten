@@ -1,8 +1,9 @@
 import { Inject, Service } from "@asenajs/ioc";
-import { HarnessWiring, type StepContext, Use } from "@kerpetensh/harness-kit";
+import { HarnessWiring, type StepContext, toolSpec, Use } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { ContextWindows } from "../../../harnesses/ContextWindows.ts";
+import { toolChars } from "../../../harnesses/harnesses-utils.ts";
 import { ReviewerContext } from "../../../harnesses/review/ReviewerContext.ts";
 import { ReviewerHarness } from "../../../harnesses/review/ReviewerHarness.ts";
 import { ReviewerPool } from "../../../harnesses/review/ReviewerPool.ts";
@@ -31,7 +32,7 @@ export class ReviewerStep {
   private readonly ruleFiles!: RuleFiles;
 
   public async execute(state: ReviewerStepNeeds, context: StepContext) {
-    const { config, reviewerClient, judgeClient, log, change, reviewed, plan, skillList } = state;
+    const { config, reviewerClient, judgeClient, log, change, reviewed, plan, skillList, mcpTools } = state;
     const { grant } = context.run;
     const permissions = HarnessWiring.given(ReviewerHarness, grant);
 
@@ -78,7 +79,7 @@ export class ReviewerStep {
       log,
     )) as [number, number];
 
-    const startChars = this.reviewers.startChars(base);
+    const startChars = this.reviewers.startChars(base) + toolChars(mcpTools.map((tool) => toolSpec(tool)));
 
     const fits = new SessionDiffLimits(
       Math.min(contextWindow, judgeWindow),
@@ -115,6 +116,7 @@ export class ReviewerStep {
         log,
         ...(plan === undefined ? {} : { stop: () => plan.adapter.failure }),
         contextWindow,
+        ...(mcpTools.length === 0 ? {} : { tools: mcpTools }),
       },
     );
 

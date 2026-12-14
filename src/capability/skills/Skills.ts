@@ -3,6 +3,7 @@ import {
   type SkillCatalog,
   type SkillEntry,
   SkillLibrary,
+  type SkillSource,
   type SkillUse,
   type SkippedSkill,
   ToolError,
@@ -16,7 +17,7 @@ import { RepoSkillSource } from "./RepoSkillSource.ts";
 @Capability({
   name: "skills",
   description:
-    "Lists the skills of the run, which are the folders with a SKILL.md that the repository holds at the commit of the branch the change goes into, and reads their files; a skill is data and nothing in it is run.",
+    "Lists the skills of the run, which are the folders with a SKILL.md that the repository holds at the commit of the branch the change goes into and the skills of the connected MCP servers, and reads their files; a skill is data and nothing in it is run.",
   permission: Permission.SKILLS_READ,
   scope: "run",
 })
@@ -26,11 +27,12 @@ export class Skills {
 
   private library: SkillLibrary | undefined;
 
-  public async open(target: string, paths: readonly string[]): Promise<void> {
+  /** Lists the repository's skills at `target` beside the skills of `servers`, the sources of connected MCP servers. */
+  public async open(target: string, paths: readonly string[], servers: readonly SkillSource[] = []): Promise<void> {
     if (this.library !== undefined) throw new Error("the skills of the run are already open");
 
     this.repo.at(target, paths);
-    this.library = new SkillLibrary({ sources: [this.repo] });
+    this.library = new SkillLibrary({ sources: [this.repo, ...servers] });
 
     await this.library.open();
   }
@@ -56,6 +58,11 @@ export class Skills {
     if (this.library === undefined) throw new ToolError("there are no skills in this run");
 
     return this.library.readText(id, file);
+  }
+
+  /** The origin of the listed skill `id`, or undefined when no skill has that id. */
+  public origin(id: string): string | undefined {
+    return this.library?.entries.find((entry) => entry.id === id)?.origin;
   }
 
   public uses(): SkillUse[] {

@@ -1,5 +1,7 @@
-import type { SkillCatalog, UsageTotals } from "@kerpetensh/harness-kit";
+import type { SkillCatalog, ToolSpec, UsageTotals } from "@kerpetensh/harness-kit";
+import { z } from "zod";
 import type { Usage } from "../api/types/api.generated.ts";
+import { RepoSkillSource } from "../capability/skills/RepoSkillSource.ts";
 import type { Deadlines, RunProvider, UsageEntry } from "./types/harnesses.ts";
 
 const FINALIZE_RESERVE_MS = 5 * 60 * 1000;
@@ -25,9 +27,23 @@ export function usageEntry(role: Usage["role"], provider: RunProvider, model: st
   };
 }
 
+/** The characters the tools of `specs` take in a model request: names, descriptions and input schemas. */
+export function toolChars(specs: readonly ToolSpec[]): number {
+  return specs.reduce(
+    (sum, spec) => sum + spec.name.length + spec.description.length + JSON.stringify(z.toJSONSchema(spec.input)).length,
+    0,
+  );
+}
+
 export function skillListHeading(catalog: SkillCatalog): string {
   const total = catalog.listed.length + catalog.leftOut;
   const shown = catalog.leftOut > 0 ? `first ${catalog.listed.length} of ${total}; ` : "";
 
-  return `Skills of the project (${shown}as on the branch the change goes into; each line is the id of a skill and what it is about; read a skill with read_skill):`;
+  const repoOnly = catalog.listed.every((id) => id.startsWith(`${RepoSkillSource.ORIGIN}:`));
+
+  const from = repoOnly
+    ? "as on the branch the change goes into"
+    : `${RepoSkillSource.ORIGIN}: skills as on the branch the change goes into, the others from the MCP server their id starts with`;
+
+  return `Skills of the project (${shown}${from}; each line is the id of a skill and what it is about; read a skill with read_skill):`;
 }

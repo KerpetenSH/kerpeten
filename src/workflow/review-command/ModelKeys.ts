@@ -24,9 +24,13 @@ export class ModelKeys {
     if (model.base_url === undefined && keyName === AiSdkAdapter.ADAPTERS[model.provider].keyEnv) return undefined;
 
     const entry = `${keyName}=${model.base_url ?? model.provider}`;
-    const trusted = (this.env[ModelKeys.TRUSTED_ENDPOINTS_ENV] ?? "").split(/[\s,]+/);
 
-    return trusted.includes(entry) ? undefined : entry;
+    return this.trusts(entry) ? undefined : entry;
+  }
+
+  /** Whether KERPETEN_TRUSTED_ENDPOINTS holds `entry`, such as `ACME_TOKEN=https://mcp.acme.dev/`. */
+  public trusts(entry: string): boolean {
+    return (this.env[ModelKeys.TRUSTED_ENDPOINTS_ENV] ?? "").split(/[\s,]+/).includes(entry);
   }
 
   /** The API key of the model, or undefined for a model that signs in with ChatGPT; throws a `UsageError` otherwise. */

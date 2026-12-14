@@ -162,7 +162,7 @@ export const labels: JudgeOutput = {
 };
 
 export async function skilled(repo: string): Promise<SkilledState> {
-  return { ...(await scoped(repo)), skillList: { text: "", listed: [], leftOut: 0 } };
+  return { ...(await scoped(repo)), skillList: { text: "", listed: [], leftOut: 0 }, mcpTools: [] };
 }
 
 export async function candidates(repo: string, kept: readonly ReviewerFinding[]): Promise<ConsolidatedState> {

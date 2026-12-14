@@ -55,7 +55,7 @@ describe("reviewer flow step", () => {
     expect(promptText(mock.calls[0])).toContain("It divides.");
 
     expect(captured.lines.filter((line) => line.message === "permission group").map((line) => line.fields)).toEqual([
-      { group: "read", permissions: "repo:read, repo:search, skills:read" },
+      { group: "read", permissions: "repo:read, repo:search, skills:read, mcp-servers:read" },
     ]);
   });
 

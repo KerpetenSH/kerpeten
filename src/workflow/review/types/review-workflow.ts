@@ -1,7 +1,8 @@
-import type { SkillCatalog, SkillUse, SkippedSkill, UnlistedSource } from "@kerpetensh/harness-kit";
+import type { SkillCatalog, SkillUse, SkippedSkill, ToolClass, UnlistedSource } from "@kerpetensh/harness-kit";
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
+import type { LeftOutMcpTool, McpToolUse } from "../../../capability/mcp/types/mcp.ts";
 import type { MergeRequest, PlatformKind } from "../../../capability/platform/types/platform.ts";
 import type { JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
 import type { ConsolidatedCandidates } from "../../../harnesses/review/types/consolidate.ts";
@@ -107,10 +108,26 @@ export interface ReviewResult extends Omit<LocalReviewResult, "findings"> {
   readonly skills?: SkillReport;
 }
 
+/** `toolsOff` says why the run offered no MCP tool, when it turned them off. */
 export interface SkillReport {
   readonly uses: readonly SkillUse[];
   readonly skipped: readonly SkippedSkill[];
   readonly unlisted: readonly UnlistedSource[];
+  readonly servers: readonly McpServerReport[];
+  readonly toolsOff?: string;
+}
+
+/**
+ * A configured MCP server: whether it connected, how many skills it gave and, when it was left out or could not list
+ * its skills, why. `tools` and `toolsLeftOut` are there only when its configuration names `tools`.
+ */
+export interface McpServerReport {
+  readonly name: string;
+  readonly connected: boolean;
+  readonly skills: number;
+  readonly reason?: string;
+  readonly tools?: readonly McpToolUse[];
+  readonly toolsLeftOut?: readonly LeftOutMcpTool[];
 }
 
 export interface CommentWrite {
@@ -180,6 +197,12 @@ export interface SkillStepNeeds {
   readonly log: Logger;
 }
 
+export interface McpToolStepNeeds {
+  readonly config: KerpetenConfig;
+  readonly configSource: ConfigSource;
+  readonly log: Logger;
+}
+
 export interface ReviewerStepNeeds {
   readonly config: KerpetenConfig;
   readonly reviewerClient: ProviderLlm;
@@ -189,6 +212,7 @@ export interface ReviewerStepNeeds {
   readonly reviewed: ReviewedChange;
   readonly plan?: ChatGptPlan | undefined;
   readonly skillList: SkillCatalog;
+  readonly mcpTools: readonly ToolClass[];
 }
 
 export interface CandidateStepNeeds {
@@ -214,6 +238,7 @@ export interface JudgeStepNeeds {
   readonly plan?: ChatGptPlan | undefined;
   readonly review: ReviewerStage;
   readonly judgeWindow: number;
+  readonly mcpTools: readonly ToolClass[];
 }
 
 export interface ScoreStepNeeds extends Pick<ReviewerStepNeeds, "reviewerClient" | "change" | "plan" | "log"> {

@@ -1,6 +1,7 @@
 import type { Effort, KeyProvider } from "@kerpetensh/harness-kit/ai-sdk";
 import { z } from "zod";
 import type { Model } from "../../../api/types/api.generated.ts";
+import { RepoSkillSource } from "../../skills/RepoSkillSource.ts";
 import { noControlCharacters, skillFolderFault } from "../config-utils.ts";
 import { platformSchema } from "./platform-schema.ts";
 
@@ -61,6 +62,62 @@ const skillsSchema = z
       .default(() => [".kerpeten/skills"]),
   })
   .prefault({});
+
+const MCP_SERVER_NAME = /^[a-z][a-z0-9-]{0,31}$/;
+
+const MCP_TOOL_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
+
+const mcpServer = z.strictObject({
+  name: z
+    .string()
+    .regex(
+      MCP_SERVER_NAME,
+      "must be a lowercase word of at most 32 letters, digits and hyphens that starts with a letter",
+    )
+    .refine(
+      (name) => name !== RepoSkillSource.ORIGIN,
+      `${RepoSkillSource.ORIGIN} is the origin of the repository's skills; give the server another name`,
+    ),
+  url: httpUrl,
+  token_env: z
+    .string()
+    .max(128)
+    .regex(/^[A-Z][A-Z0-9_]*_TOKEN$/, "must be an upper-case variable name that ends in _TOKEN")
+    .refine((name) => !RESERVED_KEY_ENV.test(name), "must not name a CI, platform, runner or Kerpeten variable")
+    .optional(),
+  tools: z
+    .array(z.string().regex(MCP_TOOL_NAME, "must be 1 to 64 letters, digits, _, - and ."))
+    .max(16)
+    .superRefine((tools, context) => {
+      for (const [index, tool] of tools.entries()) {
+        if (tools.indexOf(tool) !== index) {
+          context.addIssue({ code: "custom", path: [index], message: `the tool ${tool} is named twice` });
+        }
+      }
+    })
+    .optional(),
+});
+
+/** At most 5 servers, each with a name of its own; an empty list connects to none. */
+const mcpSchema = z
+  .array(mcpServer)
+  .max(5)
+  .superRefine((servers, context) => {
+    const seen = new Set<string>();
+
+    for (const [index, server] of servers.entries()) {
+      if (seen.has(server.name)) {
+        context.addIssue({
+          code: "custom",
+          path: [index, "name"],
+          message: `two servers are named ${server.name}; a name is unique`,
+        });
+      }
+
+      seen.add(server.name);
+    }
+  })
+  .default(() => []);
 
 const modelId = z
   .string()
@@ -192,6 +249,7 @@ export const configSchema = z.strictObject({
   include: globs,
   tests: retiredTests,
   skills: skillsSchema,
+  mcp: mcpSchema,
   comment_language: z
     .string()
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/)

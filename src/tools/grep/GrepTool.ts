@@ -77,6 +77,8 @@ export class GrepTool extends RepoTool {
         throw new ToolError(`ripgrep could not be started: ${outcome.error}`);
       case "timed_out":
         throw new ToolError(`grep timed out after ${outcome.timeoutMs} ms`);
+      case "cancelled":
+        throw new ToolError("grep was cancelled before it finished");
       case "stopped":
         return this.truncated(rows.matches);
       case "exited":

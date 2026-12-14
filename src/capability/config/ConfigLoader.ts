@@ -117,6 +117,24 @@ export class ConfigLoader {
     return [];
   }
 
+  private serverUrlProblems(path: string, value: string): string[] {
+    const problems = this.baseUrlProblems(path, value);
+
+    if (problems.length > 0) return problems;
+
+    if (value.includes("?") || value.includes("#")) {
+      return [`${path}: must have no query and no fragment; a secret goes in the variable token_env names`];
+    }
+
+    if (value.includes(",")) {
+      return [
+        `${path}: must have no comma; KERPETEN_TRUSTED_ENDPOINTS splits its entries on commas and whitespace, so such a url can never be trusted`,
+      ];
+    }
+
+    return [];
+  }
+
   private semanticProblems(config: KerpetenConfig): string[] {
     const problems: string[] = [];
 
@@ -129,6 +147,10 @@ export class ConfigLoader {
     }
 
     problems.push(...this.urlProblems("/backend/url", config.backend?.url, ["https:", "http:"]));
+
+    for (const [index, server] of config.mcp.entries()) {
+      problems.push(...this.serverUrlProblems(`/mcp/${index}/url`, server.url));
+    }
 
     return problems;
   }

@@ -1,4 +1,11 @@
-import type { HarnessLogger, LlmSession, PartialReason, SkillCatalog, UsageTotals } from "@kerpetensh/harness-kit";
+import type {
+  HarnessLogger,
+  LlmSession,
+  PartialReason,
+  SkillCatalog,
+  ToolClass,
+  UsageTotals,
+} from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { Finding } from "../../../api/types/api.generated.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
@@ -187,6 +194,8 @@ export interface ReviewerStageOptions {
   readonly stop?: () => Error | undefined;
   /** The size of the model's context window in tokens; with it a session that comes close to it is compacted. */
   readonly contextWindow?: number;
+  /** Tools for every session of the stage, offered after the reviewer's own. */
+  readonly tools?: readonly ToolClass[];
 }
 
 /** `number` counts from 1. */

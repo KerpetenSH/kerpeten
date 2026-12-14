@@ -3,6 +3,7 @@ import { Use } from "@kerpetensh/harness-kit";
 import { Git } from "../../../capability/git/Git.ts";
 import { GitError } from "../../../capability/git/GitError.ts";
 import { GitTimeoutError } from "../../../capability/git/GitTimeoutError.ts";
+import { McpServers } from "../../../capability/mcp/McpServers.ts";
 import { Skills } from "../../../capability/skills/Skills.ts";
 import type { SkillStepNeeds } from "../types/review-workflow.ts";
 
@@ -10,6 +11,9 @@ import type { SkillStepNeeds } from "../types/review-workflow.ts";
 export class SkillStep {
   @Use(Skills)
   private readonly skills!: Skills;
+
+  @Use(McpServers)
+  private readonly servers!: McpServers;
 
   @Use(Git)
   private readonly git!: Git;
@@ -19,7 +23,14 @@ export class SkillStep {
     const { skills } = this;
     const { paths } = config.skills;
 
-    await skills.open(change.targetSha, paths);
+    await this.servers.connect(config.mcp);
+
+    for (const server of this.servers.states) {
+      if (server.connected) log.info("mcp server connected", { server: server.name });
+      else log.warn("mcp server left out", { server: server.name, reason: server.reason });
+    }
+
+    await skills.open(change.targetSha, paths, this.servers.skillSources());
 
     log.info("skills listed", { skills: skills.entries.length, base: change.targetSha });
 
