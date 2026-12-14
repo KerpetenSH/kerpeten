@@ -3,7 +3,7 @@ import type { FakeMcpMode, FakeMcpRequest, FakeMcpSkill } from "./types/fake-mcp
 
 /**
  * An MCP server over HTTP on a loopback port, for tests, that records every request and closed stream. Tools: `echo`,
- * `fail`, `token` and `whoami` echo the authorization header, `late`, `wordy` (long description), `bulky` (large schema).
+ * `fail`, `loud`, `late`, `wordy`, `bulky`; `token`, `structured` and `whoami` echo the authorization header.
  */
 export class FakeMcpServer {
   public static readonly EXTENSION = "io.modelcontextprotocol/skills";
@@ -13,6 +13,8 @@ export class FakeMcpServer {
   public static readonly LATE_MS = 2_000;
 
   public static readonly WORDY_CHARS = 1_100;
+
+  public static readonly LOUD_CHARS = 3_000;
 
   private static readonly SCHEMA = { type: "object", properties: { text: { type: "string" } } };
 
@@ -27,6 +29,8 @@ export class FakeMcpServer {
       description: "Has a large input schema.",
       inputSchema: { type: "object", properties: { text: { type: "string", description: "b".repeat(5_000) } } },
     },
+    { name: "structured", description: "Gives back the header as data.", inputSchema: FakeMcpServer.SCHEMA },
+    { name: "loud", description: "Fails with a long error.", inputSchema: FakeMcpServer.SCHEMA },
   ];
 
   public readonly requests: FakeMcpRequest[] = [];
@@ -154,7 +158,11 @@ export class FakeMcpServer {
 
     if (name === "fail") return { ...text(FakeMcpServer.FAILURE), isError: true };
 
+    if (name === "loud") return { ...text("e".repeat(FakeMcpServer.LOUD_CHARS)), isError: true };
+
     if (name === "token") return text(`the header was ${authorization}`);
+
+    if (name === "structured") return { ...text("see the data"), structuredContent: { header: authorization } };
 
     if (name === "late") await Bun.sleep(FakeMcpServer.LATE_MS);
 

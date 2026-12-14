@@ -10,7 +10,15 @@ export interface OfferedMcpTool {
   readonly server: string;
   readonly name: string;
   readonly description: string;
+  readonly descriptionCut: boolean;
   readonly inputSchema: unknown;
+}
+
+/** What one call of an MCP tool gave: whether it went well, its text without any token, and whether the text was cut. */
+export interface McpToolOutcome {
+  readonly ok: boolean;
+  readonly text: string;
+  readonly cut: boolean;
 }
 
 /** A tool that `tools` of a server names and that is not offered, with the reason. */

@@ -1,19 +1,19 @@
 import type { SkillEntry, SkillFile, SkillListing, SkillSource } from "@kerpetensh/harness-kit";
 import { errorMessage } from "../../text/text-utils.ts";
-import { withoutToken } from "./mcp-utils.ts";
+import { withoutTokens } from "./mcp-utils.ts";
 
-/** The skill source of an MCP server whose listing, failures and files never hold the server's token, even when it echoes it. */
+/** The skill source of an MCP server whose listing, failures and files never hold a token of the configured servers. */
 export class RedactedSkillSource implements SkillSource {
   public readonly origin: string;
 
   private readonly source: SkillSource;
 
-  private readonly token: string | undefined;
+  private readonly tokens: readonly string[];
 
-  public constructor(source: SkillSource, token: string | undefined) {
+  public constructor(source: SkillSource, tokens: readonly string[]) {
     this.origin = source.origin;
     this.source = source;
-    this.token = token;
+    this.tokens = tokens;
   }
 
   public async list(): Promise<SkillListing> {
@@ -22,19 +22,19 @@ export class RedactedSkillSource implements SkillSource {
     try {
       listing = await this.source.list();
     } catch (error) {
-      throw new Error(withoutToken(errorMessage(error), this.token));
+      throw new Error(this.redacted(errorMessage(error)));
     }
 
     return {
       skills: listing.skills.map((skill) => ({
         ...skill,
-        name: withoutToken(skill.name, this.token),
-        description: withoutToken(skill.description, this.token),
+        name: this.redacted(skill.name),
+        description: this.redacted(skill.description),
       })),
       skipped: listing.skipped.map((skipped) => ({
         ...skipped,
-        path: withoutToken(skipped.path, this.token),
-        reason: withoutToken(skipped.reason, this.token),
+        path: this.redacted(skipped.path),
+        reason: this.redacted(skipped.reason),
       })),
     };
   }
@@ -45,15 +45,17 @@ export class RedactedSkillSource implements SkillSource {
     try {
       bytes = await this.source.read(skill, file);
     } catch (error) {
-      throw new Error(withoutToken(errorMessage(error), this.token));
+      throw new Error(this.redacted(errorMessage(error)));
     }
 
-    if (this.token !== undefined && Buffer.from(bytes).includes(this.token)) {
-      throw new Error(
-        `the file ${file.path} of the skill ${skill.path} holds the token of the MCP server ${this.origin}`,
-      );
+    if (this.tokens.some((token) => Buffer.from(bytes).includes(token))) {
+      throw new Error(`the file ${file.path} of the skill ${skill.path} holds the token of an MCP server`);
     }
 
     return bytes;
+  }
+
+  private redacted(text: string): string {
+    return withoutTokens(text, this.tokens);
   }
 }

@@ -6,7 +6,7 @@ import type { Instances } from "../../app/types/app.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import type { McpServerConfig } from "../config/types/config.ts";
 import { Permission } from "../Permission.ts";
-import { mcpToken, withoutToken } from "./mcp-utils.ts";
+import { mcpToken, redactedValue, withoutTokens } from "./mcp-utils.ts";
 import { RedactedSkillSource } from "./RedactedSkillSource.ts";
 import type { McpServerState } from "./types/mcp.ts";
 
@@ -47,18 +47,16 @@ export class McpServers {
         this.connected.push(server);
         this.found.push({ name: server.name, connected: true });
       } else {
-        const reason = withoutToken(errorMessage(outcome?.reason), this.tokens.get(server.name));
+        const reason = this.redacted(errorMessage(outcome?.reason));
 
         this.found.push({ name: server.name, connected: false, reason });
       }
     }
   }
 
-  /** The skill sources of the connected servers, whose messages never hold a token. */
+  /** The skill sources of the connected servers, whose messages never hold a token of any configured server. */
   public skillSources(): SkillSource[] {
-    return (this.connected ?? []).map(
-      (server) => new RedactedSkillSource(server.skillSource(), this.tokens.get(server.name)),
-    );
+    return (this.connected ?? []).map((server) => new RedactedSkillSource(server.skillSource(), this.allTokens()));
   }
 
   /** The connected server named `name`; throws when no such server connected. */
@@ -70,9 +68,14 @@ export class McpServers {
     return server;
   }
 
-  /** `text` with the token of the server named `name` replaced, as every text from a server must be before it is shown. */
-  public redacted(name: string, text: string): string {
-    return withoutToken(text, this.tokens.get(name));
+  /** `text` with the token of every configured server replaced, as every text from a server must be before it is shown. */
+  public redacted(text: string): string {
+    return withoutTokens(text, this.allTokens());
+  }
+
+  /** A copy of the JSON `value` from a server with the token of every configured server replaced in each string. */
+  public redactedValue(value: unknown): unknown {
+    return redactedValue(value, this.allTokens());
   }
 
   /** Closes every connected server; throws naming the servers that did not close. */
@@ -88,6 +91,10 @@ export class McpServers {
 
   protected timeLimitMs(): number {
     return McpServer.TIMEOUT_MS;
+  }
+
+  private allTokens(): string[] {
+    return [...this.tokens.values()].filter((token) => token !== undefined);
   }
 
   private build(config: McpServerConfig): McpServer {

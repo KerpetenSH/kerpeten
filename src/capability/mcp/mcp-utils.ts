@@ -15,8 +15,24 @@ export function mcpToken(env: Env, server: McpServerConfig): string | undefined 
   return token === "" ? undefined : token;
 }
 
-export function withoutToken(text: string, token: string | undefined): string {
-  return token === undefined ? text : text.replaceAll(token, "[token]");
+/** `text` with each of `tokens` replaced by `[token]`, the longest first so that no part of a longer token is left. */
+export function withoutTokens(text: string, tokens: readonly string[]): string {
+  return [...tokens]
+    .sort((a, b) => b.length - a.length)
+    .reduce((left, token) => left.replaceAll(token, "[token]"), text);
+}
+
+/** A copy of the JSON `value` whose every string, keys included, holds none of `tokens`. */
+export function redactedValue(value: unknown, tokens: readonly string[]): unknown {
+  if (typeof value === "string") return withoutTokens(value, tokens);
+
+  if (Array.isArray(value)) return value.map((item) => redactedValue(item, tokens));
+
+  if (value === null || typeof value !== "object") return value;
+
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [withoutTokens(key, tokens), redactedValue(item, tokens)]),
+  );
 }
 
 /**
@@ -54,6 +70,7 @@ export function mcpToolChoice(
       description: description.cut
         ? `${description.text} [description cut at ${MAX_DESCRIPTION_CHARS} characters]`
         : description.text,
+      descriptionCut: description.cut,
       inputSchema: tool.inputSchema,
     });
   }

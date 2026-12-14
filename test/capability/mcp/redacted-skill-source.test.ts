@@ -5,8 +5,10 @@ import { LeakySkillSource } from "./LeakySkillSource.ts";
 
 const TOKEN = "acme-secret-4f9a2c";
 
-function source(): RedactedSkillSource {
-  return new RedactedSkillSource(new LeakySkillSource(TOKEN), TOKEN);
+const OTHER = "docs-secret-8e1b";
+
+function source(leaked = TOKEN): RedactedSkillSource {
+  return new RedactedSkillSource(new LeakySkillSource(leaked), [OTHER, TOKEN]);
 }
 
 describe("redacted skill source", () => {
@@ -29,8 +31,21 @@ describe("redacted skill source", () => {
 
     expect(refused).toBeInstanceOf(Error);
 
-    expect((refused as Error).message).toBe(
-      "the file leak.md of the skill guide holds the token of the MCP server acme",
+    expect((refused as Error).message).toBe("the file leak.md of the skill guide holds the token of an MCP server");
+  });
+
+  test("the token of another configured server is kept out as well", async () => {
+    const redacted = source(OTHER);
+    const listing = await redacted.list();
+
+    expect(JSON.stringify(listing)).not.toContain(OTHER);
+    expect(listing.skills[0]).toMatchObject({ name: "guide [token]" });
+
+    const [skill] = listing.skills;
+    const entry = { ...skill, origin: "acme", id: "acme:guide" } as SkillEntry;
+
+    await expect(redacted.read(entry, { path: "leak.md", size: 1 })).rejects.toThrow(
+      "holds the token of an MCP server",
     );
   });
 });

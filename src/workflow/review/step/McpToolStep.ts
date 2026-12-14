@@ -29,7 +29,11 @@ export class McpToolStep {
       }
     }
 
-    for (const tool of this.tools.offered) log.info("mcp tool offered", { server: tool.server, tool: tool.name });
+    for (const tool of this.tools.offered) {
+      log.info("mcp tool offered", { server: tool.server, tool: tool.name });
+
+      if (tool.descriptionCut) log.warn("mcp tool description cut", { server: tool.server, tool: tool.name });
+    }
 
     return { mcpToolList: this.tools.offered };
   }

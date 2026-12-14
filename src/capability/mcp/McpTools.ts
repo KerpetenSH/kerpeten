@@ -2,12 +2,12 @@ import { Capability, ToolError, Use } from "@kerpetensh/harness-kit";
 import type { ListedMcpTool } from "@kerpetensh/harness-kit/mcp";
 import { RunKeys } from "../../app/RunKeys.ts";
 import type { Logger } from "../../log/Logger.ts";
-import { errorMessage } from "../../text/text-utils.ts";
+import { cut, errorMessage } from "../../text/text-utils.ts";
 import type { McpServerConfig } from "../config/types/config.ts";
 import { Permission } from "../Permission.ts";
 import { McpServers } from "./McpServers.ts";
 import { mcpResultText, mcpToolChoice } from "./mcp-utils.ts";
-import type { McpToolChoice, McpToolReport, OfferedMcpTool } from "./types/mcp.ts";
+import type { McpToolChoice, McpToolOutcome, McpToolReport, OfferedMcpTool } from "./types/mcp.ts";
 
 /** The tools of the MCP servers that the models are offered, and their calls. Read before `choose`, it throws. */
 @Capability({
@@ -18,6 +18,10 @@ import type { McpToolChoice, McpToolReport, OfferedMcpTool } from "./types/mcp.t
   scope: "run",
 })
 export class McpTools {
+  public static readonly RESULT_MAX_CHARS = 50_000;
+
+  public static readonly ERROR_MAX_CHARS = 2_000;
+
   @Use(McpServers)
   private readonly servers!: McpServers;
 
@@ -27,6 +31,8 @@ export class McpTools {
   private choices: Map<string, McpToolChoice> | undefined;
 
   private reason: string | undefined;
+
+  private readonly configured = new Set<string>();
 
   private readonly counts = new Map<string, number>();
 
@@ -52,6 +58,8 @@ export class McpTools {
     const choices = new Map<string, McpToolChoice>();
 
     for (const config of configs) {
+      this.configured.add(config.name);
+
       if (config.tools === undefined) continue;
 
       choices.set(config.name, this.choice(config.name, config.tools, off));
@@ -76,30 +84,38 @@ export class McpTools {
     };
   }
 
-  /** Calls an offered tool; the text it gives and every error hold no token. What goes wrong is a `ToolError`. */
+  /**
+   * Calls an offered tool and gives its result or its failure as text without any token, cut at `RESULT_MAX_CHARS` or
+   * `ERROR_MAX_CHARS`. A call that may not be made is a `ToolError`.
+   */
   public async call(
     server: string,
     tool: string,
     input: Record<string, unknown>,
     signal: AbortSignal,
-  ): Promise<string> {
+  ): Promise<McpToolOutcome> {
     this.refusal(server, tool);
 
     const key = this.key(server, tool);
 
     this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
 
+    let outcome: McpToolOutcome;
+
     try {
       const output = await this.servers.server(server).call(tool, input, signal);
+      const shown = cut(mcpResultText(this.servers.redactedValue(output)), McpTools.RESULT_MAX_CHARS);
 
-      this.log.info("mcp tool called", { server, tool, ok: true });
-
-      return this.servers.redacted(server, mcpResultText(output));
+      outcome = { ok: true, ...shown };
     } catch (error) {
-      this.log.info("mcp tool called", { server, tool, ok: false });
+      const shown = cut(this.servers.redacted(errorMessage(error)), McpTools.ERROR_MAX_CHARS);
 
-      throw new ToolError(this.servers.redacted(server, errorMessage(error)));
+      outcome = { ok: false, ...shown };
     }
+
+    this.log.info("mcp tool called", { server, tool, ok: outcome.ok, cut: outcome.cut });
+
+    return outcome;
   }
 
   private choice(server: string, names: readonly string[], off: string | undefined): McpToolChoice {
@@ -109,24 +125,29 @@ export class McpTools {
       return { offered: [], leftOut: names.map((name) => ({ name, reason: "the MCP server did not connect" })) };
     }
 
-    const listed = this.servers.server(server).listed.map((tool) => this.redactedTool(server, tool));
+    const named = this.servers
+      .server(server)
+      .listed.filter((tool) => names.includes(tool.name))
+      .map((tool) => this.redactedTool(tool));
 
-    return mcpToolChoice(server, names, listed);
+    return mcpToolChoice(server, names, named);
   }
 
-  private redactedTool(server: string, tool: ListedMcpTool): ListedMcpTool {
-    const schema = JSON.stringify(tool.inputSchema);
-
+  private redactedTool(tool: ListedMcpTool): ListedMcpTool {
     return {
       name: tool.name,
-      description: tool.description === undefined ? undefined : this.servers.redacted(server, tool.description),
-      inputSchema: schema === undefined ? tool.inputSchema : JSON.parse(this.servers.redacted(server, schema)),
+      description: tool.description === undefined ? undefined : this.servers.redacted(tool.description),
+      inputSchema: this.servers.redactedValue(tool.inputSchema),
     };
   }
 
   private refusal(server: string, tool: string): void {
     const choices = this.chosen();
     const choice = choices.get(server);
+
+    if (choice === undefined && this.configured.has(server)) {
+      throw new ToolError(`the MCP server ${server} offers no tools: its configuration names none`);
+    }
 
     if (choice === undefined) {
       const named = [...choices.entries()].filter(([, held]) => held.offered.length > 0).map(([name]) => name);
