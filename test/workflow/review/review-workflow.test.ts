@@ -467,7 +467,17 @@ describe("local review", () => {
 
       expect({ group, tools: mock.calls[0]?.tools?.map((tool) => tool.name) }).toEqual({
         group,
-        tools: ["list_dir", "read_file", "grep", "glob", "read_skill", "write_note", "list_notes", "remove_note"],
+        tools: [
+          "list_dir",
+          "read_file",
+          "grep",
+          "glob",
+          "read_skill",
+          "call_mcp_tool",
+          "write_note",
+          "list_notes",
+          "remove_note",
+        ],
       });
     }
 
@@ -863,6 +873,7 @@ describe("local review", () => {
       "WrittenCommentStep",
       "ReviewScopeStep",
       "SkillStep",
+      "McpToolStep",
       "ReviewerStep",
       "CandidateStep",
       "ConsolidateStep",

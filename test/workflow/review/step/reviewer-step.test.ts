@@ -47,6 +47,7 @@ describe("reviewer flow step", () => {
       "grep",
       "glob",
       "read_skill",
+      "call_mcp_tool",
       "write_note",
       "list_notes",
       "remove_note",

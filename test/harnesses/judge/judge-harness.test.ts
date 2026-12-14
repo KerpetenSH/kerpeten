@@ -782,21 +782,25 @@ describe("judge output schema", () => {
 });
 
 describe("judge permissions", () => {
-  test("the judge has the reviewer's read-only tools, offers all of them, and every permission group gives it all", () => {
+  test("the judge has the reviewer's tools, offers all of them, and the read group gives it all but the MCP tool calls", () => {
     expect(harnessSpec(JudgeHarness).name).toBe("judge");
     expect(harnessSpec(JudgeHarness).tools).toEqual(harnessSpec(ReviewerHarness).tools);
 
     const none = new JudgeHarness().toolbox(noRun());
 
-    expect(none.specs.map((spec) => spec.name).sort()).toEqual(["glob", "grep", "list_dir", "read_file", "read_skill"]);
+    expect(none.specs.map((spec) => spec.name).sort()).toEqual([
+      "call_mcp_tool",
+      "glob",
+      "grep",
+      "list_dir",
+      "read_file",
+      "read_skill",
+    ]);
 
-    for (const group of PermissionGroups.SET.names) {
-      expect(HarnessWiring.given(JudgeHarness, PermissionGroups.SET.grant(group))).toEqual([
-        "repo:read",
-        "repo:search",
-        "skills:read",
-        "mcp-servers:read",
-      ]);
-    }
+    const read = ["repo:read", "repo:search", "skills:read", "mcp-servers:read"];
+
+    expect(HarnessWiring.given(JudgeHarness, PermissionGroups.SET.grant("read"))).toEqual(read);
+
+    expect(HarnessWiring.given(JudgeHarness, PermissionGroups.SET.grant("all"))).toEqual([...read, "mcp-servers:call"]);
   });
 });

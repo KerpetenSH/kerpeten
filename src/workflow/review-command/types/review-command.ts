@@ -90,11 +90,24 @@ export interface UnlistedSkillSourceJson {
   readonly reason: string;
 }
 
+/** `tools` and `tools_left_out` are there only when the server's configuration names `tools`. */
 export interface McpServerJson {
   readonly name: string;
   readonly connected: boolean;
   readonly skills: number;
   readonly reason?: string;
+  readonly tools?: readonly McpToolJson[];
+  readonly tools_left_out?: readonly McpToolLeftOutJson[];
+}
+
+export interface McpToolJson {
+  readonly name: string;
+  readonly calls: number;
+}
+
+export interface McpToolLeftOutJson {
+  readonly name: string;
+  readonly reason: string;
 }
 
 export interface SkippedSkillJson {

@@ -177,9 +177,42 @@ export class ReviewPrinter {
   }
 
   private serverFields(server: McpServerReport): McpServerJson {
-    const { name, connected, skills, reason } = server;
+    const { name, connected, skills, reason, tools, toolsLeftOut } = server;
 
-    return { name, connected, skills, ...(reason === undefined ? {} : { reason }) };
+    return {
+      name,
+      connected,
+      skills,
+      ...(reason === undefined ? {} : { reason }),
+      ...(tools === undefined ? {} : { tools: tools.map((tool) => ({ name: tool.name, calls: tool.calls })) }),
+      ...(toolsLeftOut === undefined
+        ? {}
+        : { tools_left_out: toolsLeftOut.map((tool) => ({ name: tool.name, reason: tool.reason })) }),
+    };
+  }
+
+  /** One line for the tools of the servers whose configuration names `tools`; `undefined` when none does. */
+  private toolSummary(servers: readonly McpServerReport[], off: string | undefined): string | undefined {
+    const named = servers.filter((server) => server.tools !== undefined || server.toolsLeftOut !== undefined);
+
+    if (named.length === 0) return undefined;
+
+    if (off !== undefined) return `mcp tools: off (${terminalLine(off)})`;
+
+    const offered = named.flatMap((server) =>
+      (server.tools ?? []).map(
+        (tool) =>
+          `${terminalLine(server.name)}/${terminalLine(tool.name)} (${tool.calls} ${tool.calls === 1 ? "call" : "calls"})`,
+      ),
+    );
+
+    const left = named.flatMap((server) =>
+      (server.toolsLeftOut ?? []).map(
+        (tool) => `${terminalLine(server.name)}/${terminalLine(tool.name)} (${terminalLine(tool.reason)})`,
+      ),
+    );
+
+    return `mcp tools: ${offered.length === 0 ? "none" : offered.join(", ")}${left.length === 0 ? "" : `; left out: ${left.join(", ")}`}`;
   }
 
   private serverSummary(servers: readonly McpServerReport[]): string {
@@ -216,7 +249,7 @@ export class ReviewPrinter {
     return `skills: ${skills.join(", ")}`;
   }
 
-  private printServers(servers: readonly McpServerReport[]): void {
+  private printServers(servers: readonly McpServerReport[], toolsOff: string | undefined): void {
     if (servers.length === 0) return;
 
     const left = servers.filter((server) => !server.connected);
@@ -226,6 +259,10 @@ export class ReviewPrinter {
     if (left.length > 0) this.io.out(`mcp servers left out: ${left.length}`);
 
     for (const server of left) this.io.out(`  ${terminalLine(server.name)} (${terminalLine(server.reason ?? "")})`);
+
+    const tools = this.toolSummary(servers, toolsOff);
+
+    if (tools !== undefined) this.io.out(tools);
   }
 
   private skippedSkillLine(skill: SkippedSkill): string {
@@ -377,7 +414,7 @@ export class ReviewPrinter {
 
       for (const source of unlisted) io.out(`  ${terminalLine(source.origin)} (${terminalLine(source.reason)})`);
 
-      this.printServers(result.skills.servers);
+      this.printServers(result.skills.servers, result.skills.toolsOff);
     }
 
     const { parts } = result;

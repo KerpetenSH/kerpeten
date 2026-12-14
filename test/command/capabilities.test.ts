@@ -43,6 +43,7 @@ describe("capabilities", () => {
       "gitlab-comment-writer",
       "gitlab-platform",
       "mcp-servers (permission: mcp-servers:read)",
+      "mcp-tools (permission: mcp-servers:call)",
       "repo-jail (permission: repo:read)",
       "ripgrep (permission: repo:search)",
       "search-timer (permission: repo:read)",
@@ -62,16 +63,21 @@ describe("capabilities", () => {
       "    read: repo:read, repo:search, skills:read, mcp-servers:read",
       "",
       "harnesses",
-      "    judge: repo:read, repo:search, skills:read, mcp-servers:read",
-      "    reviewer: repo:read, repo:search, skills:read, mcp-servers:read",
+      "    judge: repo:read, repo:search, skills:read, mcp-servers:read, mcp-servers:call",
+      "    reviewer: repo:read, repo:search, skills:read, mcp-servers:read, mcp-servers:call",
     ]);
+
+    const tools = out[out.indexOf("mcp-tools (permission: mcp-servers:call)") + 1];
+
+    expect(tools).toContain("does whatever the server lets it do");
+    expect(tools).toContain("Kerpeten cannot see whether it reads or writes");
 
     expect(out).toContain(
       "    Reads .kerpeten.yml, checks it against the schema, applies the defaults and hashes the result.",
     );
   });
 
-  test("the repository capabilities, the skills, the MCP servers and the config file writer declare their permissions and the others declare none", async () => {
+  test("the repository capabilities, the skills, the MCP servers, their tools and the config file writer declare their permissions and the others declare none", async () => {
     const permissions = Object.fromEntries((await registered()).map((spec) => [spec.name, spec.permission]));
 
     expect(permissions).toEqual({
@@ -92,6 +98,7 @@ describe("capabilities", () => {
       "gitlab-comment-writer": undefined,
       "gitlab-platform": undefined,
       "mcp-servers": "mcp-servers:read",
+      "mcp-tools": "mcp-servers:call",
       "repo-jail": "repo:read",
       ripgrep: "repo:search",
       "search-timer": "repo:read",
@@ -104,7 +111,7 @@ describe("capabilities", () => {
       /^@Capability\(/m.test(readFileSync(join(root, path), "utf8")),
     );
 
-    expect(marked.length).toBe(21);
+    expect(marked.length).toBe(22);
     expect((await registered()).length).toBe(marked.length);
   });
 });

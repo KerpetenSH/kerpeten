@@ -20,6 +20,7 @@ import { CommentPlanStep } from "./step/CommentPlanStep.ts";
 import { CommentWriteStep } from "./step/CommentWriteStep.ts";
 import { ConsolidateStep } from "./step/ConsolidateStep.ts";
 import { JudgeStep } from "./step/JudgeStep.ts";
+import { McpToolStep } from "./step/McpToolStep.ts";
 import { MergeRequestStep } from "./step/MergeRequestStep.ts";
 import { ReviewerStep } from "./step/ReviewerStep.ts";
 import { ReviewScopeStep } from "./step/ReviewScopeStep.ts";
@@ -65,6 +66,7 @@ export function reviewFlow() {
     .whenHas("mergeRequest", (branch) => branch.step(WrittenCommentStep))
     .step(ReviewScopeStep)
     .step(SkillStep)
+    .step(McpToolStep)
     .step(ReviewerStep)
     .step(CandidateStep)
     .step(ConsolidateStep)

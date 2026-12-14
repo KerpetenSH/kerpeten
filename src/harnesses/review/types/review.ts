@@ -1,6 +1,7 @@
 import type { HarnessLogger, LlmSession, PartialReason, SkillCatalog, UsageTotals } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { Finding } from "../../../api/types/api.generated.ts";
+import type { OfferedMcpTool } from "../../../capability/mcp/types/mcp.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
 import type { DiffGroup, GroupFit } from "../../../layer/change/types/group.ts";
 import type {
@@ -94,6 +95,7 @@ export interface ReviewerRequest {
   readonly known: readonly DiscussedFinding[];
   readonly rules: readonly RuleFile[];
   readonly skills?: SkillCatalog;
+  readonly mcpTools?: readonly OfferedMcpTool[];
   readonly extraContext?: string;
   readonly commentLanguage: string;
   readonly promptVersion: string;

@@ -70,6 +70,11 @@ export class McpServers {
     return server;
   }
 
+  /** `text` with the token of the server named `name` replaced, as every text from a server must be before it is shown. */
+  public redacted(name: string, text: string): string {
+    return withoutToken(text, this.tokens.get(name));
+  }
+
   /** Closes every connected server; throws naming the servers that did not close. */
   public async close(): Promise<void> {
     const servers = this.connected ?? [];
