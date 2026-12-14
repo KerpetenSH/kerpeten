@@ -49,7 +49,9 @@ export class RedactedSkillSource implements SkillSource {
     }
 
     if (this.token !== undefined && Buffer.from(bytes).includes(this.token)) {
-      throw new Error(`the file ${file.path} of the skill ${skill.path} holds the token of the MCP server ${this.origin}`);
+      throw new Error(
+        `the file ${file.path} of the skill ${skill.path} holds the token of the MCP server ${this.origin}`,
+      );
     }
 
     return bytes;

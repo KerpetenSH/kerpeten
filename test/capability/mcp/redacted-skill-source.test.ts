@@ -28,6 +28,9 @@ describe("redacted skill source", () => {
     const refused = await redacted.read(entry, { path: "leak.md", size: 1 }).catch((error: Error) => error);
 
     expect(refused).toBeInstanceOf(Error);
-    expect((refused as Error).message).toBe("the file leak.md of the skill guide holds the token of the MCP server acme");
+
+    expect((refused as Error).message).toBe(
+      "the file leak.md of the skill guide holds the token of the MCP server acme",
+    );
   });
 });
