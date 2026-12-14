@@ -1,15 +1,13 @@
 import { Inject } from "@asenajs/ioc";
 import { Harness, HarnessBase, Notebook, type PartialReason, RunScope, toolSpec } from "@kerpetensh/harness-kit";
-import { z } from "zod";
 import { Permission } from "../../capability/Permission.ts";
 import { errorMessage } from "../../text/text-utils.ts";
-import { CallMcpToolTool } from "../../tools/call-mcp-tool/CallMcpToolTool.ts";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
 import { GrepTool } from "../../tools/grep/GrepTool.ts";
 import { ListDirTool } from "../../tools/list-dir/ListDirTool.ts";
 import { ReadFileTool } from "../../tools/read-file/ReadFileTool.ts";
 import { ReadSkillTool } from "../../tools/read-skill/ReadSkillTool.ts";
-import { usageEntry } from "../harnesses-utils.ts";
+import { toolChars, usageEntry } from "../harnesses-utils.ts";
 import { Prompts } from "../Prompts.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { ReviewerCheckpoint } from "./ReviewerCheckpoint.ts";
@@ -31,14 +29,8 @@ import type {
 
 @Harness({
   name: "reviewer",
-  tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool, ReadSkillTool, CallMcpToolTool],
-  permissions: [
-    Permission.REPO_READ,
-    Permission.REPO_SEARCH,
-    Permission.SKILLS_READ,
-    Permission.MCP_SERVERS_READ,
-    Permission.MCP_SERVERS_CALL,
-  ],
+  tools: [ListDirTool, ReadFileTool, GrepTool, GlobTool, ReadSkillTool],
+  permissions: [Permission.REPO_READ, Permission.REPO_SEARCH, Permission.SKILLS_READ, Permission.MCP_SERVERS_READ],
 })
 export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, ReviewerHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {
@@ -200,11 +192,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
 
     const specs = [...this.spec.tools.map((tool) => toolSpec(tool)), ...this.notebook().tools];
 
-    this.cachedToolChars = specs.reduce(
-      (sum, spec) =>
-        sum + spec.name.length + spec.description.length + JSON.stringify(z.toJSONSchema(spec.input)).length,
-      0,
-    );
+    this.cachedToolChars = toolChars(specs);
 
     return this.cachedToolChars;
   }

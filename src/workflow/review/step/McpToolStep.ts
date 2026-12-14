@@ -1,11 +1,12 @@
 import { Service } from "@asenajs/ioc";
-import { HarnessWiring, type PermissionGrant, type StepContext, Use } from "@kerpetensh/harness-kit";
+import { harnessSpec, Notebook, type PermissionGrant, type StepContext, toolSpec, Use } from "@kerpetensh/harness-kit";
 import { McpTools } from "../../../capability/mcp/McpTools.ts";
 import { Permission } from "../../../capability/Permission.ts";
+import { JudgeHarness } from "../../../harnesses/judge/JudgeHarness.ts";
 import { ReviewerHarness } from "../../../harnesses/review/ReviewerHarness.ts";
 import type { ConfigSource, McpToolStepNeeds } from "../types/review-workflow.ts";
 
-/** Chooses the tools of the connected MCP servers that the reviewer and the judge are offered. */
+/** Chooses the tools of the connected MCP servers that the reviewer and the judge are offered, each as a tool of its own. */
 @Service()
 export class McpToolStep {
   @Use(McpTools)
@@ -15,7 +16,7 @@ export class McpToolStep {
     const { config, configSource, log } = state;
     const off = this.off(configSource, context.run.grant);
 
-    this.tools.choose(config.mcp, off);
+    this.tools.choose(config.mcp, off, this.taken());
 
     const named = config.mcp.filter((server) => server.tools !== undefined);
 
@@ -35,16 +36,26 @@ export class McpToolStep {
       if (tool.descriptionCut) log.warn("mcp tool description cut", { server: tool.server, tool: tool.name });
     }
 
-    return { mcpToolList: this.tools.offered };
+    return { mcpTools: this.tools.toolClasses };
   }
 
   private off(source: ConfigSource, grant: PermissionGrant): string | undefined {
     if (source.from === "change") return "the configuration comes from the change";
 
-    if (!HarnessWiring.given(ReviewerHarness, grant).includes(Permission.MCP_SERVERS_CALL)) {
+    if (!grant.every && !grant.permissions.includes(Permission.MCP_SERVERS_CALL)) {
       return `the permission group ${grant.group} does not give ${Permission.MCP_SERVERS_CALL}`;
     }
 
     return undefined;
+  }
+
+  private taken(): Map<string, string> {
+    const own = [ReviewerHarness, JudgeHarness].flatMap((harness) =>
+      harnessSpec(harness).tools.map((tool) => toolSpec(tool).name),
+    );
+
+    const names = [...own, Notebook.WRITE, Notebook.LIST, Notebook.REMOVE];
+
+    return new Map(names.map((name) => [name, "a tool of Kerpeten"]));
   }
 }

@@ -1,3 +1,5 @@
+import type { ToolClass } from "@kerpetensh/harness-kit";
+
 /** A configured MCP server of the run: whether it connected, and the reason it was left out when it did not. */
 export interface McpServerState {
   readonly name: string;
@@ -5,13 +7,25 @@ export interface McpServerState {
   readonly reason?: string;
 }
 
-/** A tool of an MCP server that the models are offered, as the server lists it; a long description is cut and marked. */
-export interface OfferedMcpTool {
+/** A tool of an MCP server that its configuration names and that fits, as the server lists it; a long description is cut. */
+export interface FittingMcpTool {
   readonly server: string;
   readonly name: string;
   readonly description: string;
   readonly descriptionCut: boolean;
   readonly inputSchema: unknown;
+}
+
+/** A fitting tool that the models are offered as the model tool `toolName`, made by `toolClass`. */
+export interface OfferedMcpTool extends FittingMcpTool {
+  readonly toolName: string;
+  readonly toolClass: ToolClass;
+}
+
+/** What the tools one server names came to before they became model tools: those that fit and those left out. */
+export interface McpToolCandidates {
+  readonly fitting: readonly FittingMcpTool[];
+  readonly leftOut: readonly LeftOutMcpTool[];
 }
 
 /** What one call of an MCP tool gave: whether it went well, its text without any token, and whether the text was cut. */

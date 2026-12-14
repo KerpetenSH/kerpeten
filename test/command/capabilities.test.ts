@@ -63,8 +63,8 @@ describe("capabilities", () => {
       "    read: repo:read, repo:search, skills:read, mcp-servers:read",
       "",
       "harnesses",
-      "    judge: repo:read, repo:search, skills:read, mcp-servers:read, mcp-servers:call",
-      "    reviewer: repo:read, repo:search, skills:read, mcp-servers:read, mcp-servers:call",
+      "    judge: repo:read, repo:search, skills:read, mcp-servers:read",
+      "    reviewer: repo:read, repo:search, skills:read, mcp-servers:read",
     ]);
 
     const tools = out[out.indexOf("mcp-tools (permission: mcp-servers:call)") + 1];

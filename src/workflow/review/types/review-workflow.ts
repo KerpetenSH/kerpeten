@@ -1,8 +1,8 @@
-import type { SkillCatalog, SkillUse, SkippedSkill, UnlistedSource } from "@kerpetensh/harness-kit";
+import type { SkillCatalog, SkillUse, SkippedSkill, ToolClass, UnlistedSource } from "@kerpetensh/harness-kit";
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
-import type { LeftOutMcpTool, McpToolUse, OfferedMcpTool } from "../../../capability/mcp/types/mcp.ts";
+import type { LeftOutMcpTool, McpToolUse } from "../../../capability/mcp/types/mcp.ts";
 import type { MergeRequest, PlatformKind } from "../../../capability/platform/types/platform.ts";
 import type { JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
 import type { ConsolidatedCandidates } from "../../../harnesses/review/types/consolidate.ts";
@@ -212,7 +212,7 @@ export interface ReviewerStepNeeds {
   readonly reviewed: ReviewedChange;
   readonly plan?: ChatGptPlan | undefined;
   readonly skillList: SkillCatalog;
-  readonly mcpToolList: readonly OfferedMcpTool[];
+  readonly mcpTools: readonly ToolClass[];
 }
 
 export interface CandidateStepNeeds {
@@ -238,6 +238,7 @@ export interface JudgeStepNeeds {
   readonly plan?: ChatGptPlan | undefined;
   readonly review: ReviewerStage;
   readonly judgeWindow: number;
+  readonly mcpTools: readonly ToolClass[];
 }
 
 export interface ScoreStepNeeds extends Pick<ReviewerStepNeeds, "reviewerClient" | "change" | "plan" | "log"> {

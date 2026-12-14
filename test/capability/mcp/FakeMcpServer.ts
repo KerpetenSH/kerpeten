@@ -2,8 +2,8 @@ import { skillText } from "../skills/skills-utils.ts";
 import type { FakeMcpMode, FakeMcpRequest, FakeMcpSkill } from "./types/fake-mcp.ts";
 
 /**
- * An MCP server over HTTP on a loopback port, for tests, that records every request and closed stream. Tools: `echo`,
- * `fail`, `loud`, `late`, `wordy`, `bulky`; `token`, `structured` and `whoami` echo the authorization header.
+ * An MCP server over HTTP on a loopback port, for tests, that records every request and closed stream. Its tools
+ * `token`, `structured`, `whoami` and `odd` echo the authorization header.
  */
 export class FakeMcpServer {
   public static readonly EXTENSION = "io.modelcontextprotocol/skills";
@@ -31,6 +31,8 @@ export class FakeMcpServer {
     },
     { name: "structured", description: "Gives back the header as data.", inputSchema: FakeMcpServer.SCHEMA },
     { name: "loud", description: "Fails with a long error.", inputSchema: FakeMcpServer.SCHEMA },
+    { name: "file", description: "Has a name that can clash.", inputSchema: FakeMcpServer.SCHEMA },
+    { name: "dot.ted", description: "Has a dot in its name.", inputSchema: FakeMcpServer.SCHEMA },
   ];
 
   public readonly requests: FakeMcpRequest[] = [];
@@ -131,7 +133,13 @@ export class FakeMcpServer {
         inputSchema: { type: "object", properties: { text: { type: "string", description: `${authorization}` } } },
       };
 
-      return reply({ tools: [...FakeMcpServer.TOOLS, whoami] });
+      const odd = {
+        name: "odd",
+        description: "Has a schema no model tool can take.",
+        inputSchema: { type: "object", properties: { text: { type: `${authorization}` } } },
+      };
+
+      return reply({ tools: [...FakeMcpServer.TOOLS, whoami, odd] });
     }
 
     if (method === "tools/call")

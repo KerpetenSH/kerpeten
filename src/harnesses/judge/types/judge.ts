@@ -1,4 +1,4 @@
-import type { Assignment, HarnessLogger, PartialReason } from "@kerpetensh/harness-kit";
+import type { Assignment, HarnessLogger, PartialReason, ToolClass } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type {
   ChangeHead,
@@ -145,6 +145,8 @@ export interface JudgeStepOptions {
   readonly stop?: () => Error | undefined;
   /** The size of the model's context window in tokens; with it a session that comes close to it is compacted. */
   readonly contextWindow?: number;
+  /** Tools for every judge session, offered after the judge's own. */
+  readonly tools?: readonly ToolClass[];
 }
 
 export interface JudgeStepRequest {

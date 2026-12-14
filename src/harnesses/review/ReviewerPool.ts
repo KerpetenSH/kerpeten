@@ -389,6 +389,7 @@ export class ReviewerPool {
       log,
       ...(options.nonce === undefined ? {} : { nonce: options.nonce }),
       ...(options.contextWindow === undefined ? {} : { contextWindow: options.contextWindow }),
+      ...(options.tools === undefined ? {} : { tools: options.tools }),
       filesRead: () => pages.list(),
       session: () => llm.started,
     };

@@ -2,7 +2,7 @@ import type { ListedMcpTool } from "@kerpetensh/harness-kit/mcp";
 import type { Env } from "../../app/types/app.ts";
 import { cut } from "../../text/text-utils.ts";
 import type { McpServerConfig } from "../config/types/config.ts";
-import type { LeftOutMcpTool, McpToolChoice, OfferedMcpTool } from "./types/mcp.ts";
+import type { FittingMcpTool, LeftOutMcpTool, McpToolCandidates } from "./types/mcp.ts";
 
 const MAX_DESCRIPTION_CHARS = 1024;
 
@@ -35,16 +35,21 @@ export function redactedValue(value: unknown, tokens: readonly string[]): unknow
   );
 }
 
+/** The name of the model tool for the tool `tool` of `server`: every character a tool name cannot hold is `_`, at most 64. */
+export function mcpModelToolName(server: string, tool: string): string {
+  return `${server}_${tool}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
+}
+
 /**
- * The tools of `names` that `server` offers from its `listed` tools, in the order of `names`. A tool it does not list
+ * The tools of `names` that fit from the `listed` tools of `server`, in the order of `names`. A tool it does not list
  * and one whose input schema is too large are left out; a long description is cut and marked.
  */
-export function mcpToolChoice(
+export function mcpToolCandidates(
   server: string,
   names: readonly string[],
   listed: readonly ListedMcpTool[],
-): McpToolChoice {
-  const offered: OfferedMcpTool[] = [];
+): McpToolCandidates {
+  const fitting: FittingMcpTool[] = [];
   const leftOut: LeftOutMcpTool[] = [];
 
   for (const name of names) {
@@ -64,7 +69,7 @@ export function mcpToolChoice(
 
     const description = cut(tool.description ?? "", MAX_DESCRIPTION_CHARS);
 
-    offered.push({
+    fitting.push({
       server,
       name,
       description: description.cut
@@ -75,7 +80,7 @@ export function mcpToolChoice(
     });
   }
 
-  return { offered, leftOut };
+  return { fitting, leftOut };
 }
 
 /** What an MCP tool gave as text: a text as it is, any other value as JSON. */

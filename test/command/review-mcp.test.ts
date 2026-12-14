@@ -21,8 +21,6 @@ const CONFIG = `models:
 
 const TOKEN = "acme-secret-4f9a2c";
 
-const SCHEMA = { type: "object", properties: { text: { type: "string" } } };
-
 const ERRORS_BODY = "Every error names the file it failed on.\n";
 
 const STYLE_BODY = "Prefer early returns.\n";
@@ -391,39 +389,49 @@ describe("kerpeten review --dry-run: MCP servers", () => {
   });
 });
 
-function callTool(server: string, tool: string, args?: Record<string, unknown>) {
-  return { name: "call_mcp_tool", input: { server, tool, ...(args === undefined ? {} : { arguments: args }) } };
+const OWN_TOOLS = ["list_dir", "read_file", "grep", "glob", "read_skill"];
+
+const NOTEBOOK_TOOLS = ["write_note", "list_notes", "remove_note"];
+
+const REVIEWER_TOOLS = [...OWN_TOOLS, ...NOTEBOOK_TOOLS];
+
+const LISTED_SCHEMA = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  type: "object",
+  properties: { text: { type: "string" } },
+  additionalProperties: {},
+};
+
+function callTool(name: string, args: Record<string, unknown> = {}) {
+  return { name, input: args };
 }
 
 function toolCalls(server: FakeMcpServer) {
   return server.requests.filter((request) => request.method === "tools/call");
 }
 
-function messageText(call: { prompt: unknown } | undefined): string {
-  const messages = (call?.prompt ?? []) as { content: unknown }[];
-
-  return messages
-    .flatMap((message) =>
-      Array.isArray(message.content)
-        ? message.content.map((part: { type: string; text?: string; output?: unknown }) =>
-            part.type === "text" ? (part.text ?? "") : JSON.stringify(part.output ?? part),
-          )
-        : [String(message.content)],
-    )
-    .join("\n");
+function modelTools(call: { tools?: unknown } | undefined) {
+  return ((call?.tools ?? []) as { name: string; description?: string; inputSchema?: unknown }[]).map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    input_schema: JSON.parse(JSON.stringify(tool.inputSchema ?? null)),
+  }));
 }
 
-function toolResults(call: { prompt: unknown } | undefined): { type: string; value: string }[] {
+function toolNames(call: { tools?: unknown } | undefined): string[] {
+  return modelTools(call).map((tool) => tool.name);
+}
+
+function toolResults(call: { prompt: unknown } | undefined): { name: string; type: string; value: string }[] {
   const messages = (call?.prompt ?? []) as { content: unknown }[];
 
   return messages
     .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
-    .filter(
-      (part: { type: string; toolName?: string }) => part.type === "tool-result" && part.toolName === "call_mcp_tool",
-    )
-    .map((part: { output: { type: string; value: unknown } }) => ({
+    .filter((part: { type: string }) => part.type === "tool-result")
+    .map((part: { toolName: string; output: { type: string; value: unknown } }) => ({
+      name: part.toolName,
       type: part.output.type,
-      value: String(part.output.value),
+      value: typeof part.output.value === "string" ? part.output.value : JSON.stringify(part.output.value),
     }));
 }
 
@@ -437,14 +445,8 @@ function fenced(value: string | undefined, name: string): string | undefined {
   return block[2];
 }
 
-function offeredTools(call: { prompt: unknown } | undefined): unknown[] | undefined {
-  const block = /=== BEGIN DATA mcp-tools (\S+) ===\n([\s\S]*?)\n=== END DATA mcp-tools \1 ===/.exec(messageText(call));
-
-  return block?.[2]?.split("\n").map((line) => JSON.parse(line));
-}
-
-function toolServer(url: string, tools: string): string {
-  return `{ name: acme, url: "${url}", token_env: ACME_TOKEN, tools: [${tools}] }`;
+function toolServer(url: string, tools: string, name = "acme"): string {
+  return `{ name: ${name}, url: "${url}", token_env: ACME_TOKEN, tools: [${tools}] }`;
 }
 
 function toolEnv(server: FakeMcpServer): Record<string, string> {
@@ -452,26 +454,37 @@ function toolEnv(server: FakeMcpServer): Record<string, string> {
 }
 
 describe("kerpeten review --dry-run: tools of MCP servers", () => {
-  test("the reviewer and the judge see exactly the offered tools, and a named tool the server lacks is left out with its reason", async () => {
+  test("the reviewer and the judge get one tool per offered MCP tool after their own, and a tool the server lacks is left out", async () => {
     const server = acme();
     const dir = repo(mcpConfig([toolServer(server.url, "echo, wordy, bulky, missing")]));
     const json = await review(dir, toolEnv(server), { flags: ["--json"] });
 
     expect(json.code).toBe(0);
 
-    const listed = [
-      { server: "acme", tool: "echo", description: "Gives back its arguments.", input_schema: SCHEMA },
+    const offered = [
       {
-        server: "acme",
-        tool: "wordy",
-        description: `${"w".repeat(1024)} [description cut at 1024 characters]`,
-        input_schema: SCHEMA,
+        name: "acme_echo",
+        description: "Tool echo of the MCP server acme. Gives back its arguments.",
+        input_schema: LISTED_SCHEMA,
+      },
+      {
+        name: "acme_wordy",
+        description: `Tool wordy of the MCP server acme. ${"w".repeat(1024)} [description cut at 1024 characters]`,
+        input_schema: LISTED_SCHEMA,
       },
     ];
 
-    expect(offeredTools(json.reviewerCalls[0])).toEqual(listed);
-    expect(offeredTools(json.judgeCalls[0])).toEqual(listed);
-    expect(messageText(json.reviewerCalls[0])).toContain("call them with call_mcp_tool");
+    expect(toolNames(json.reviewerCalls[0])).toEqual([...OWN_TOOLS, "acme_echo", "acme_wordy", ...NOTEBOOK_TOOLS]);
+    expect(toolNames(json.judgeCalls[0])).toEqual([...OWN_TOOLS, "acme_echo", "acme_wordy", ...NOTEBOOK_TOOLS]);
+
+    for (const call of [json.reviewerCalls[0], json.judgeCalls[0]]) {
+      expect(modelTools(call).filter((tool) => tool.name.startsWith("acme_"))).toEqual(offered);
+    }
+
+    for (const call of [json.reviewerCalls[0], json.judgeCalls[0]]) {
+      expect(promptText(call)).not.toContain("mcp-tools");
+      expect(JSON.stringify(call?.tools)).not.toContain("call_mcp_tool");
+    }
 
     const [printed] = JSON.parse(json.out).mcp_servers;
 
@@ -501,16 +514,23 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
     );
   });
 
-  test("a config without tools shows the models no tool block and prints no tool line or key", async () => {
+  test("a config without tools gives both models the tools and context of a review without MCP tools", async () => {
     const server = acme();
     const dir = repo(mcpConfig([`{ name: acme, url: "${server.url}", token_env: ACME_TOKEN }`]));
     const json = await review(dir, toolEnv(server), { flags: ["--json"] });
+    const plain = await review(repo(CONFIG), {}, { flags: ["--json"] });
 
     expect(json.code).toBe(0);
-    expect(offeredTools(json.reviewerCalls[0])).toBeUndefined();
-    expect(messageText(json.reviewerCalls[0])).not.toContain("call_mcp_tool");
-    expect(offeredTools(json.judgeCalls[0])).toBeUndefined();
-    expect(messageText(json.judgeCalls[0])).not.toContain("call_mcp_tool");
+    expect(plain.code).toBe(0);
+    expect(toolNames(json.reviewerCalls[0])).toEqual(REVIEWER_TOOLS);
+    expect(modelTools(json.reviewerCalls[0])).toEqual(modelTools(plain.reviewerCalls[0]));
+    expect(modelTools(json.judgeCalls[0])).toEqual(modelTools(plain.judgeCalls[0]));
+
+    for (const call of [json.reviewerCalls[0], json.judgeCalls[0]]) {
+      expect(promptText(call)).not.toContain("MCP tools");
+      expect(promptText(call)).not.toContain("call_mcp_tool");
+    }
+
     expect(JSON.parse(json.out).mcp_servers).toEqual([{ name: "acme", connected: true, skills: 1 }]);
 
     const text = await review(dir, toolEnv(server));
@@ -518,10 +538,10 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
     expect(text.out).not.toContain("mcp tools");
   });
 
-  test("a call reaches the server with the bearer token and the arguments, comes back fenced, and is counted and logged", async () => {
+  test("a call by the tool's name reaches the server with the bearer token and the arguments, comes back fenced, and is counted and logged", async () => {
     const server = acme();
     const dir = repo(mcpConfig([toolServer(server.url, "echo, fail")]));
-    const script = [{ toolCalls: [callTool("acme", "echo", { text: "hi" })] }, ...savedFindings([finding])];
+    const script = [{ toolCalls: [callTool("acme_echo", { text: "hi" })] }, ...savedFindings([finding])];
     const json = await review(dir, toolEnv(server), { flags: ["--json"], script });
 
     expect(json.code).toBe(0);
@@ -537,6 +557,7 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
 
     const [result] = toolResults(json.reviewerCalls[1]);
 
+    expect(result?.name).toBe("acme_echo");
     expect(result?.type).toBe("json");
     expect(result?.value).toContain("Result of the MCP tool acme/echo:");
     expect(fenced(result?.value, "mcp-result")).toBe('{"text":"hi"}');
@@ -553,64 +574,10 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
     expect(text.out).toContain("mcp tools: acme/echo (1 call), acme/fail (0 calls)");
   });
 
-  test("a tool that is not offered and a server that is not connected or not configured are refused without a request", async () => {
-    const server = acme();
-    const stopped = acme();
-    const downUrl = stopped.url;
-
-    await stopped.stop();
-
-    const plain = docs();
-
-    const dir = repo(
-      mcpConfig([
-        toolServer(server.url, "echo"),
-        `{ name: down, url: "${downUrl}", tools: [echo] }`,
-        `{ name: plain, url: "${plain.url}" }`,
-      ]),
-    );
-
-    const env = {
-      ...toolEnv(server),
-      KERPETEN_TRUSTED_ENDPOINTS: `ACME_TOKEN=${server.url} MCP=${downUrl} MCP=${plain.url}`,
-    };
-
-    const script = [
-      {
-        toolCalls: [
-          callTool("acme", "token"),
-          callTool("down", "echo"),
-          callTool("nope", "echo"),
-          callTool("plain", "echo"),
-        ],
-      },
-      ...savedFindings([finding]),
-    ];
-
-    const json = await review(dir, env, { flags: ["--json"], script });
-
-    expect(json.code).toBe(0);
-    expect(toolCalls(server)).toEqual([]);
-    expect(toolCalls(plain)).toEqual([]);
-
-    const results = messageText(json.reviewerCalls[1]);
-
-    expect(results).toContain("the MCP server acme offers no tool token; it offers echo");
-    expect(results).toContain("the MCP server down offers no tools: it did not connect");
-    expect(results).toContain("no MCP server is named nope; the servers with tools are acme");
-    expect(results).toContain("the MCP server plain offers no tools: its configuration names none");
-
-    const [acmeJson, downJson] = JSON.parse(json.out).mcp_servers;
-
-    expect(acmeJson.tools).toEqual([{ name: "echo", calls: 0 }]);
-    expect(downJson).toMatchObject({ name: "down", connected: false, tools: [] });
-    expect(downJson.tools_left_out).toEqual([{ name: "echo", reason: "the MCP server did not connect" }]);
-  });
-
-  test("a tool that fails and one that answers too late give the model an error, and the review completes", async () => {
+  test("a tool that fails and one that answers too late give the model tool errors, and the review completes", async () => {
     const server = acme();
     const dir = repo(mcpConfig([toolServer(server.url, "fail, late")]));
-    const script = [{ toolCalls: [callTool("acme", "fail"), callTool("acme", "late")] }, ...savedFindings([finding])];
+    const script = [{ toolCalls: [callTool("acme_fail"), callTool("acme_late")] }, ...savedFindings([finding])];
     const json = await review(dir, toolEnv(server), { flags: ["--json"], script });
 
     expect(json.code).toBe(0);
@@ -637,7 +604,7 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
     const long = "x".repeat(60_000);
 
     const script = [
-      { toolCalls: [callTool("acme", "echo", { text: long }), callTool("acme", "loud")] },
+      { toolCalls: [callTool("acme_echo", { text: long }), callTool("acme_loud")] },
       ...savedFindings([finding]),
     ];
 
@@ -657,19 +624,59 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
     expect(json.err).toContain('"mcp tool called" command=review server=acme tool=loud ok=false cut=true');
   });
 
-  test("a tool that echoes the token leaves it in no tool result, no tool list, no log line and no output", async () => {
+  test("a tool whose name clashes or whose schema no model tool takes is left out with its reason, and the review completes", async () => {
+    const server = acme();
+
+    const dir = repo(mcpConfig([toolServer(server.url, "file", "read"), toolServer(server.url, "dot.ted, odd, echo")]));
+
+    const script = [{ toolCalls: [callTool("read_file", { path: "src/a.ts" })] }, ...savedFindings([finding])];
+    const json = await review(dir, toolEnv(server), { flags: ["--json"], script });
+
+    expect(json.code).toBe(0);
+    expect(toolNames(json.reviewerCalls[0])).toEqual([...OWN_TOOLS, "acme_dot_ted", "acme_echo", ...NOTEBOOK_TOOLS]);
+    expect(toolNames(json.judgeCalls[0])).toEqual([...OWN_TOOLS, "acme_dot_ted", "acme_echo", ...NOTEBOOK_TOOLS]);
+    expect(toolCalls(server)).toEqual([]);
+    expect(toolResults(json.reviewerCalls[1])[0]?.value).toContain("export const a = 1;");
+
+    const [read, acmeJson] = JSON.parse(json.out).mcp_servers;
+
+    expect(read).toMatchObject({
+      name: "read",
+      tools: [],
+      tools_left_out: [{ name: "file", reason: "its tool name read_file is taken by a tool of Kerpeten" }],
+    });
+
+    expect(acmeJson.tools).toEqual([
+      { name: "dot.ted", calls: 0 },
+      { name: "echo", calls: 0 },
+    ]);
+
+    expect(acmeJson.tools_left_out).toEqual([
+      {
+        name: "odd",
+        reason:
+          "the input schema cannot be a tool's: tool acme_odd has an input JSON Schema that cannot be read: Unsupported type: Bearer [token]",
+      },
+    ]);
+
+    expect(`${json.out}\n${json.err}`).not.toContain(TOKEN);
+  });
+
+  test("a tool that echoes the token leaves it in no tool result, no tool definition, no log line and no output", async () => {
     const server = acme();
     const dir = repo(mcpConfig([toolServer(server.url, "token, whoami")]));
-    const script = [{ toolCalls: [callTool("acme", "token")] }, ...savedFindings([finding])];
+    const script = [{ toolCalls: [callTool("acme_token")] }, ...savedFindings([finding])];
     const json = await review(dir, toolEnv(server), { flags: ["--json"], script });
 
     expect(json.code).toBe(0);
     expect(toolCalls(server).length).toBe(1);
-    expect(messageText(json.reviewerCalls[1])).toContain("the header was Bearer [token]");
+    expect(fenced(toolResults(json.reviewerCalls[1])[0]?.value, "mcp-result")).toBe("the header was Bearer [token]");
 
-    expect(offeredTools(json.reviewerCalls[0])).toContainEqual(
-      expect.objectContaining({ tool: "whoami", description: "Serves Bearer [token]." }),
-    );
+    expect(modelTools(json.reviewerCalls[0])).toContainEqual({
+      name: "acme_whoami",
+      description: "Tool whoami of the MCP server acme. Serves Bearer [token].",
+      input_schema: { ...LISTED_SCHEMA, properties: { text: { type: "string", description: "Bearer [token]" } } },
+    });
 
     expect(JSON.stringify([json.reviewerCalls, json.judgeCalls])).not.toContain(TOKEN);
     expect(`${json.out}\n${json.err}`).not.toContain(TOKEN);
@@ -683,17 +690,16 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
     const server = acme();
     const token = 'acme"secret\\7f3e2d';
     const dir = repo(mcpConfig([toolServer(server.url, "structured, whoami")]));
-    const script = [{ toolCalls: [callTool("acme", "structured")] }, ...savedFindings([finding])];
+    const script = [{ toolCalls: [callTool("acme_structured")] }, ...savedFindings([finding])];
     const json = await review(dir, { ...toolEnv(server), ACME_TOKEN: token }, { flags: ["--json"], script });
 
     expect(json.code).toBe(0);
     expect(toolCalls(server)[0]?.headers.authorization).toBe(`Bearer ${token}`);
 
-    expect(offeredTools(json.reviewerCalls[0])).toContainEqual({
-      server: "acme",
-      tool: "whoami",
-      description: "Serves Bearer [token].",
-      input_schema: { type: "object", properties: { text: { type: "string", description: "Bearer [token]" } } },
+    expect(modelTools(json.reviewerCalls[0])).toContainEqual({
+      name: "acme_whoami",
+      description: "Tool whoami of the MCP server acme. Serves Bearer [token].",
+      input_schema: { ...LISTED_SCHEMA, properties: { text: { type: "string", description: "Bearer [token]" } } },
     });
 
     const [result] = toolResults(json.reviewerCalls[1]);
@@ -719,7 +725,7 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
     };
 
     const script = [
-      { toolCalls: [callTool("acme", "echo", { text: `leak ${otherToken}` })] },
+      { toolCalls: [callTool("acme_echo", { text: `leak ${otherToken}` })] },
       ...savedFindings([finding]),
     ];
 
@@ -727,22 +733,20 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
 
     expect(json.code).toBe(0);
     expect(toolCalls(server)[0]?.arguments).toEqual({ text: `leak ${otherToken}` });
-
-    const [result] = toolResults(json.reviewerCalls[1]);
-
-    expect(fenced(result?.value, "mcp-result")).toBe('{"text":"leak [token]"}');
+    expect(fenced(toolResults(json.reviewerCalls[1])[0]?.value, "mcp-result")).toBe('{"text":"leak [token]"}');
   });
 
-  test("with the configuration of the change no tool is offered or called, skills stay, and the output says why once", async () => {
+  test("with the configuration of the change neither model gets an MCP tool, no call reaches the server, skills stay, and the output says why once", async () => {
     const server = acme();
     const dir = repo(mcpConfig([toolServer(server.url, "echo")]), "models: [\n");
-    const script = [{ toolCalls: [callTool("acme", "echo")] }, ...savedFindings([finding])];
+    const script = [{ toolCalls: [callTool("acme_echo")] }, ...savedFindings([finding])];
     const json = await review(dir, toolEnv(server), { flags: ["--json"], script });
 
     expect(json.code).toBe(0);
     expect(JSON.parse(json.out).config.from).toBe("change");
-    expect(offeredTools(json.reviewerCalls[0])).toBeUndefined();
-    expect(messageText(json.reviewerCalls[0])).toContain("acme:review/errors");
+    expect(toolNames(json.reviewerCalls[0])).toEqual(REVIEWER_TOOLS);
+    expect(toolNames(json.judgeCalls[0])).toEqual(REVIEWER_TOOLS);
+    expect(promptText(json.reviewerCalls[0])).toContain("acme:review/errors");
     expect(toolCalls(server)).toEqual([]);
 
     const reason = "the configuration comes from the change";
@@ -757,16 +761,17 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
     expect(text.out.split("\n").filter((line) => line.startsWith("mcp tools"))).toEqual([`mcp tools: off (${reason})`]);
   });
 
-  test("the read group offers no tool, and a call the model makes anyway reaches no server", async () => {
+  test("the read group gives neither model an MCP tool, and a call the model makes anyway reaches no server", async () => {
     const server = acme();
     const dir = repo(mcpConfig([toolServer(server.url, "echo")]));
-    const script = [{ toolCalls: [callTool("acme", "echo")] }, ...savedFindings([finding])];
+    const script = [{ toolCalls: [callTool("acme_echo")] }, ...savedFindings([finding])];
     const json = await review(dir, toolEnv(server), { flags: ["--json", "--read"], script });
 
     expect(json.code).toBe(0);
-    expect(offeredTools(json.reviewerCalls[0])).toBeUndefined();
+    expect(toolNames(json.reviewerCalls[0])).toEqual(REVIEWER_TOOLS);
+    expect(toolNames(json.judgeCalls[0])).toEqual(REVIEWER_TOOLS);
     expect(toolCalls(server)).toEqual([]);
-    expect(messageText(json.reviewerCalls[1])).toContain("needs the permission mcp-servers:call");
+    expect(toolResults(json.reviewerCalls[1])[0]?.type).toBe("error-text");
 
     expect(JSON.parse(json.out).mcp_servers[0]).toMatchObject({
       tools: [],

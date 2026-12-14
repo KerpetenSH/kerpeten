@@ -1,4 +1,5 @@
-import type { SkillCatalog, UsageTotals } from "@kerpetensh/harness-kit";
+import type { SkillCatalog, ToolSpec, UsageTotals } from "@kerpetensh/harness-kit";
+import { z } from "zod";
 import type { Usage } from "../api/types/api.generated.ts";
 import { RepoSkillSource } from "../capability/skills/RepoSkillSource.ts";
 import type { Deadlines, RunProvider, UsageEntry } from "./types/harnesses.ts";
@@ -24,6 +25,14 @@ export function usageEntry(role: Usage["role"], provider: RunProvider, model: st
     ...(totals.cacheWriteTokens === undefined ? {} : { cache_write_tokens: totals.cacheWriteTokens }),
     calls: totals.calls,
   };
+}
+
+/** The characters the tools of `specs` take in a model request: names, descriptions and input schemas. */
+export function toolChars(specs: readonly ToolSpec[]): number {
+  return specs.reduce(
+    (sum, spec) => sum + spec.name.length + spec.description.length + JSON.stringify(z.toJSONSchema(spec.input)).length,
+    0,
+  );
 }
 
 export function skillListHeading(catalog: SkillCatalog): string {
