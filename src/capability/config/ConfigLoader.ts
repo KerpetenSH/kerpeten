@@ -126,6 +126,12 @@ export class ConfigLoader {
       return [`${path}: must have no query and no fragment; a secret goes in the variable token_env names`];
     }
 
+    if (value.includes(",")) {
+      return [
+        `${path}: must have no comma; KERPETEN_TRUSTED_ENDPOINTS splits its entries on commas and whitespace, so such a url can never be trusted`,
+      ];
+    }
+
     return [];
   }
 
