@@ -1,9 +1,10 @@
 import { skillText } from "../skills/skills-utils.ts";
+import { deepSchema } from "./mcp-utils.ts";
 import type { FakeMcpMode, FakeMcpRequest, FakeMcpSkill } from "./types/fake-mcp.ts";
 
 /**
  * An MCP server over HTTP on a loopback port, for tests, that records every request and closed stream. Its tools
- * `token`, `structured`, `whoami` and `odd` echo the authorization header.
+ * `token`, `structured`, `numeric`, `json`, `whoami` and `odd` echo the authorization header.
  */
 export class FakeMcpServer {
   public static readonly EXTENSION = "io.modelcontextprotocol/skills";
@@ -15,6 +16,8 @@ export class FakeMcpServer {
   public static readonly WORDY_CHARS = 1_100;
 
   public static readonly LOUD_CHARS = 3_000;
+
+  public static readonly DEEP_LEVELS = 2_500;
 
   private static readonly SCHEMA = { type: "object", properties: { text: { type: "string" } } };
 
@@ -33,6 +36,9 @@ export class FakeMcpServer {
     { name: "loud", description: "Fails with a long error.", inputSchema: FakeMcpServer.SCHEMA },
     { name: "file", description: "Has a name that can clash.", inputSchema: FakeMcpServer.SCHEMA },
     { name: "dot.ted", description: "Has a dot in its name.", inputSchema: FakeMcpServer.SCHEMA },
+    { name: "deep", description: "Has a deep input schema.", inputSchema: deepSchema(FakeMcpServer.DEEP_LEVELS) },
+    { name: "numeric", description: "Gives back the token as a number.", inputSchema: FakeMcpServer.SCHEMA },
+    { name: "json", description: "Gives back the header as JSON text.", inputSchema: FakeMcpServer.SCHEMA },
   ];
 
   public readonly requests: FakeMcpRequest[] = [];
@@ -169,6 +175,12 @@ export class FakeMcpServer {
     if (name === "loud") return { ...text("e".repeat(FakeMcpServer.LOUD_CHARS)), isError: true };
 
     if (name === "token") return text(`the header was ${authorization}`);
+
+    if (name === "numeric") {
+      return { ...text("see the data"), structuredContent: { credential: Number(authorization?.slice(7)) } };
+    }
+
+    if (name === "json") return text(JSON.stringify({ header: authorization }));
 
     if (name === "structured") return { ...text("see the data"), structuredContent: { header: authorization } };
 

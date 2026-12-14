@@ -589,6 +589,8 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
     expect(fenced(failed?.value, "mcp-error")).toBe(FakeMcpServer.FAILURE);
     expect(late?.type).toBe("error-text");
     expect(fenced(late?.value, "mcp-error")).toContain("the MCP server acme failed the call of late");
+    expect(fenced(late?.value, "mcp-error")).toContain("Request timed out");
+    expect(toolCalls(server).map((call) => call.tool)).toEqual(["fail", "late"]);
 
     expect(JSON.parse(json.out).mcp_servers[0].tools).toEqual([
       { name: "fail", calls: 1 },
@@ -689,8 +691,8 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
   test("a token with a quote and a backslash is kept out of descriptions, schemas and structured results", async () => {
     const server = acme();
     const token = 'acme"secret\\7f3e2d';
-    const dir = repo(mcpConfig([toolServer(server.url, "structured, whoami")]));
-    const script = [{ toolCalls: [callTool("acme_structured")] }, ...savedFindings([finding])];
+    const dir = repo(mcpConfig([toolServer(server.url, "structured, json, whoami")]));
+    const script = [{ toolCalls: [callTool("acme_structured"), callTool("acme_json")] }, ...savedFindings([finding])];
     const json = await review(dir, { ...toolEnv(server), ACME_TOKEN: token }, { flags: ["--json"], script });
 
     expect(json.code).toBe(0);
@@ -702,11 +704,42 @@ describe("kerpeten review --dry-run: tools of MCP servers", () => {
       input_schema: { ...LISTED_SCHEMA, properties: { text: { type: "string", description: "Bearer [token]" } } },
     });
 
-    const [result] = toolResults(json.reviewerCalls[1]);
+    const [result, text] = toolResults(json.reviewerCalls[1]);
 
     expect(fenced(result?.value, "mcp-result")).toContain('"header":"Bearer [token]"');
+    expect(fenced(text?.value, "mcp-result")).toBe('{"header":"Bearer [token]"}');
     expect(JSON.stringify([json.reviewerCalls, json.judgeCalls])).not.toContain("7f3e2d");
     expect(`${json.out}\n${json.err}`).not.toContain("7f3e2d");
+  });
+
+  test("a token of digits that a tool gives back as a number is kept out of the result", async () => {
+    const server = acme();
+    const token = "123456789";
+    const dir = repo(mcpConfig([toolServer(server.url, "numeric")]));
+    const script = [{ toolCalls: [callTool("acme_numeric")] }, ...savedFindings([finding])];
+    const json = await review(dir, { ...toolEnv(server), ACME_TOKEN: token }, { flags: ["--json"], script });
+
+    expect(json.code).toBe(0);
+    expect(toolCalls(server).length).toBe(1);
+
+    const [result] = toolResults(json.reviewerCalls[1]);
+
+    expect(fenced(result?.value, "mcp-result")).toContain('"credential":[token]');
+    expect(JSON.stringify([json.reviewerCalls, json.judgeCalls])).not.toContain(token);
+  });
+
+  test("a deep schema is left out as too large before it is copied, and the other tools of its server are offered", async () => {
+    const server = acme();
+    const dir = repo(mcpConfig([toolServer(server.url, "deep, echo")]));
+    const json = await review(dir, toolEnv(server), { flags: ["--json"] });
+
+    expect(json.code).toBe(0);
+    expect(toolNames(json.reviewerCalls[0])).toEqual([...OWN_TOOLS, "acme_echo", ...NOTEBOOK_TOOLS]);
+
+    expect(JSON.parse(json.out).mcp_servers[0]).toMatchObject({
+      tools: [{ name: "echo", calls: 0 }],
+      tools_left_out: [{ name: "deep", reason: "its input schema is larger than 4096 characters as JSON" }],
+    });
   });
 
   test("a tool of one server that gives back the token of another server leaves it out of the result", async () => {

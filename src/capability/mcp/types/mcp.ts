@@ -22,12 +22,6 @@ export interface OfferedMcpTool extends FittingMcpTool {
   readonly toolClass: ToolClass;
 }
 
-/** What the tools one server names came to before they became model tools: those that fit and those left out. */
-export interface McpToolCandidates {
-  readonly fitting: readonly FittingMcpTool[];
-  readonly leftOut: readonly LeftOutMcpTool[];
-}
-
 /** What one call of an MCP tool gave: whether it went well, its text without any token, and whether the text was cut. */
 export interface McpToolOutcome {
   readonly ok: boolean;

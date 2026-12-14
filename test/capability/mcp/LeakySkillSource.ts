@@ -1,6 +1,6 @@
 import type { SkillEntry, SkillFile, SkillListing, SkillSource } from "@kerpetensh/harness-kit";
 
-/** A skill source that puts `token` into every text of its listing and into the file `leak.md` it serves. */
+/** A skill source that puts `token` into every text of its listing, two skill paths and the file `leak.md` it serves. */
 export class LeakySkillSource implements SkillSource {
   public readonly origin = "acme";
 
@@ -17,7 +17,19 @@ export class LeakySkillSource implements SkillSource {
     ];
 
     return Promise.resolve({
-      skills: [{ path: "guide", name: `guide ${this.token}`, description: `Uses ${this.token}.`, files }],
+      skills: [
+        { path: "guide", name: `guide ${this.token}`, description: `Uses ${this.token}.`, files },
+        { path: `keys-${this.token}`, name: "keys", description: "Its path holds the token.", files },
+        {
+          path: "notes",
+          name: "notes",
+          description: "A file path holds the token.",
+          files: [
+            { path: "SKILL.md", size: 1 },
+            { path: `${this.token}.md`, size: 1 },
+          ],
+        },
+      ],
       skipped: [{ origin: this.origin, path: `lost-${this.token}`, reason: `refused ${this.token}` }],
     });
   }

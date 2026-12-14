@@ -17,7 +17,13 @@ describe("redacted skill source", () => {
 
     expect(JSON.stringify(listing)).not.toContain(TOKEN);
     expect(listing.skills[0]).toMatchObject({ path: "guide", name: "guide [token]", description: "Uses [token]." });
-    expect(listing.skipped).toEqual([{ origin: "acme", path: "lost-[token]", reason: "refused [token]" }]);
+    expect(listing.skills.map((skill) => skill.path)).toEqual(["guide"]);
+
+    expect(listing.skipped).toEqual([
+      { origin: "acme", path: "lost-[token]", reason: "refused [token]" },
+      { origin: "acme", path: "keys-[token]", reason: "its path holds a token of an MCP server" },
+      { origin: "acme", path: "notes", reason: "the path of one of its files holds a token of an MCP server" },
+    ]);
   });
 
   test("a file that holds the token is refused, and the error does not hold it", async () => {

@@ -10,6 +10,10 @@ describe("mcp utils", () => {
     );
   });
 
+  test("a token is replaced in its JSON-escaped form as well", () => {
+    expect(withoutTokens(JSON.stringify({ header: 'acme"se\\cret' }), TOKENS)).toBe('{"header":"[token]"}');
+  });
+
   test("a value keeps no token in any string, keys included, and keeps everything else", () => {
     const value = {
       "key docs-secret": ['acme"se\\cret', { inner: "x docs-secret-long", count: 2, on: true, none: null }],

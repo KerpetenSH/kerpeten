@@ -14,7 +14,7 @@ import { cut, errorMessage } from "../../text/text-utils.ts";
 import type { McpServerConfig } from "../config/types/config.ts";
 import { Permission } from "../Permission.ts";
 import { McpServers } from "./McpServers.ts";
-import { mcpModelToolName, mcpResultText, mcpToolCandidates } from "./mcp-utils.ts";
+import { mcpFittingTool, mcpModelToolName, mcpResultText, mcpToolMisfit } from "./mcp-utils.ts";
 import type {
   FittingMcpTool,
   LeftOutMcpTool,
@@ -150,7 +150,8 @@ export class McpTools {
 
     try {
       const output = await this.servers.server(server).call(tool, input, signal);
-      const shown = cut(mcpResultText(this.servers.redactedValue(output)), McpTools.RESULT_MAX_CHARS);
+      const text = this.servers.redacted(mcpResultText(this.servers.redactedValue(output)));
+      const shown = cut(text, McpTools.RESULT_MAX_CHARS);
 
       outcome = { ok: true, ...shown };
     } catch (error) {
@@ -176,28 +177,47 @@ export class McpTools {
       return { offered: [], leftOut: names.map((name) => ({ name, reason: "the MCP server did not connect" })) };
     }
 
-    const named = this.servers
-      .server(server)
-      .listed.filter((tool) => names.includes(tool.name))
-      .map((tool) => this.redactedTool(tool));
-
-    const candidates = mcpToolCandidates(server, names, named);
+    const listed = this.servers.server(server).listed;
     const offered: OfferedMcpTool[] = [];
-    const leftOut: LeftOutMcpTool[] = [...candidates.leftOut];
+    const leftOut: LeftOutMcpTool[] = [];
 
-    for (const tool of candidates.fitting) {
-      const made = this.offer(tool, holders);
+    for (const name of names) {
+      const made = this.offer(server, name, listed, holders);
 
       if ("reason" in made) leftOut.push(made);
       else offered.push(made);
     }
 
-    leftOut.sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
-
     return { offered, leftOut };
   }
 
-  private offer(tool: FittingMcpTool, holders: Map<string, string>): OfferedMcpTool | LeftOutMcpTool {
+  private offer(
+    server: string,
+    name: string,
+    listed: readonly ListedMcpTool[],
+    holders: Map<string, string>,
+  ): OfferedMcpTool | LeftOutMcpTool {
+    const tool = listed.find((candidate) => candidate.name === name);
+
+    if (tool === undefined) return { name, reason: "the server does not list this tool" };
+
+    try {
+      return this.offerListed(server, tool, holders);
+    } catch (error) {
+      return { name, reason: `it cannot be offered: ${this.servers.redacted(errorMessage(error))}` };
+    }
+  }
+
+  private offerListed(
+    server: string,
+    listed: ListedMcpTool,
+    holders: Map<string, string>,
+  ): OfferedMcpTool | LeftOutMcpTool {
+    const misfit = mcpToolMisfit(listed);
+
+    if (misfit !== undefined) return { name: listed.name, reason: misfit };
+
+    const tool = mcpFittingTool(server, this.redactedTool(listed));
     const toolName = mcpModelToolName(tool.server, tool.name);
     const holder = holders.get(toolName);
 

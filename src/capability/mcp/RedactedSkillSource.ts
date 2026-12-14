@@ -2,7 +2,7 @@ import type { SkillEntry, SkillFile, SkillListing, SkillSource } from "@kerpeten
 import { errorMessage } from "../../text/text-utils.ts";
 import { withoutTokens } from "./mcp-utils.ts";
 
-/** The skill source of an MCP server whose listing, failures and files never hold a token of the configured servers. */
+/** The skill source of an MCP server whose listing, failures and files hold no token of a configured server; a skill whose paths hold one is skipped. */
 export class RedactedSkillSource implements SkillSource {
   public readonly origin: string;
 
@@ -25,17 +25,28 @@ export class RedactedSkillSource implements SkillSource {
       throw new Error(this.redacted(errorMessage(error)));
     }
 
+    const kept = listing.skills.filter((skill) => this.pathLeak(skill) === undefined);
+
+    const leaked = listing.skills.flatMap((skill) => {
+      const reason = this.pathLeak(skill);
+
+      return reason === undefined ? [] : [{ origin: this.origin, path: this.redacted(skill.path), reason }];
+    });
+
     return {
-      skills: listing.skills.map((skill) => ({
+      skills: kept.map((skill) => ({
         ...skill,
         name: this.redacted(skill.name),
         description: this.redacted(skill.description),
       })),
-      skipped: listing.skipped.map((skipped) => ({
-        ...skipped,
-        path: this.redacted(skipped.path),
-        reason: this.redacted(skipped.reason),
-      })),
+      skipped: [
+        ...listing.skipped.map((skipped) => ({
+          ...skipped,
+          path: this.redacted(skipped.path),
+          reason: this.redacted(skipped.reason),
+        })),
+        ...leaked,
+      ],
     };
   }
 
@@ -53,6 +64,16 @@ export class RedactedSkillSource implements SkillSource {
     }
 
     return bytes;
+  }
+
+  private pathLeak(skill: SkillListing["skills"][number]): string | undefined {
+    if (this.redacted(skill.path) !== skill.path) return "its path holds a token of an MCP server";
+
+    if (skill.files.some((file) => this.redacted(file.path) !== file.path)) {
+      return "the path of one of its files holds a token of an MCP server";
+    }
+
+    return undefined;
   }
 
   private redacted(text: string): string {
