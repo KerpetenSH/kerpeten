@@ -13,6 +13,8 @@ export type ModelConfig = KerpetenConfig["models"]["reviewer"];
 
 export type KeyModelConfig = Exclude<ModelConfig, { readonly provider: "chatgpt" }>;
 
+export type McpServerConfig = KerpetenConfig["mcp"][number];
+
 export type ChatGptModelConfig = Extract<ModelConfig, { readonly provider: "chatgpt" }>;
 
 export type ConfigResult =
