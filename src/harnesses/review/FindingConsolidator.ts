@@ -10,7 +10,7 @@ import type {
   ConsolidateRequest,
   MergeGroup,
 } from "./types/consolidate.ts";
-import type { Candidates, DropReason, ReviewerFinding } from "./types/review.ts";
+import type { CandidateFinding, Candidates, DropReason, ReviewerFinding } from "./types/review.ts";
 
 /** Merges candidate findings that share the exact same root cause and fix before the judge runs. */
 @Service("kerpeten:finding-consolidator")
@@ -94,7 +94,7 @@ export class FindingConsolidator {
 
     const count = candidates.kept.length;
     const claimed = new Set<number>();
-    const replacements = new Map<number, ReviewerFinding>();
+    const replacements = new Map<number, CandidateFinding>();
     const absorbed = new Set<number>();
 
     for (const group of groups) {
@@ -104,7 +104,7 @@ export class FindingConsolidator {
 
       for (const index of indices) claimed.add(index);
 
-      const primary = candidates.kept[group.keep - 1] as ReviewerFinding;
+      const primary = candidates.kept[group.keep - 1] as CandidateFinding;
       const mergedItems = indices.map((index) => candidates.kept[index - 1] as ReviewerFinding);
 
       replacements.set(group.keep - 1, {
@@ -127,7 +127,7 @@ export class FindingConsolidator {
 
     if (absorbed.size === 0) return { candidates, merged: 0 };
 
-    const kept: ReviewerFinding[] = [];
+    const kept: CandidateFinding[] = [];
     const parts: number[] = [];
 
     for (const [index, finding] of candidates.kept.entries()) {

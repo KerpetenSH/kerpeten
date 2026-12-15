@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { ConsolidateContext } from "../../../src/harnesses/review/ConsolidateContext.ts";
 import { FindingConsolidator } from "../../../src/harnesses/review/FindingConsolidator.ts";
 import type { ConsolidateOutput } from "../../../src/harnesses/review/types/consolidate.ts";
-import type { Candidates, ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
+import type { CandidateFinding, Candidates } from "../../../src/harnesses/review/types/review.ts";
 import { mockClient, promptText } from "../../test-utils.ts";
 import { capturingLogger, component } from "../harnesses-utils.ts";
 
@@ -10,7 +10,8 @@ const consolidator = await component(FindingConsolidator, [FindingConsolidator])
 
 const spec = ConsolidateContext.SPEC;
 
-const first: ReviewerFinding = {
+const first: CandidateFinding = {
+  fingerprint: "1".repeat(64),
   file: "src/a.ts",
   start_line: 10,
   end_line: 12,
@@ -21,7 +22,8 @@ const first: ReviewerFinding = {
   evidence: [{ location: "src/a.ts:11", note: "10 * 1024 hardcoded" }],
 };
 
-const second: ReviewerFinding = {
+const second: CandidateFinding = {
+  fingerprint: "2".repeat(64),
   file: "src/a.ts",
   start_line: 11,
   end_line: 11,
@@ -35,7 +37,8 @@ const second: ReviewerFinding = {
   ],
 };
 
-const third: ReviewerFinding = {
+const third: CandidateFinding = {
+  fingerprint: "3".repeat(64),
   file: "src/b.ts",
   start_line: 20,
   end_line: 20,
@@ -46,7 +49,7 @@ const third: ReviewerFinding = {
   evidence: [{ location: "src/b.ts:20" }],
 };
 
-function makeCandidates(kept: readonly ReviewerFinding[]): Candidates {
+function makeCandidates(kept: readonly CandidateFinding[]): Candidates {
   return {
     kept,
     parts: kept.map((_, index) => index + 1),
@@ -150,6 +153,7 @@ describe("finding consolidator", () => {
 
     expect(result.candidates.kept).toEqual([
       {
+        fingerprint: first.fingerprint,
         file: "src/a.ts",
         start_line: 10,
         end_line: 12,
@@ -166,6 +170,7 @@ describe("finding consolidator", () => {
     ]);
 
     expect(promptText(mock.calls[0])).toContain("`tr`");
+    expect(promptText(mock.calls[0])).not.toContain(first.fingerprint);
 
     expect(
       captured.lines.filter((line) => line.message === "findings consolidated").map((line) => line.fields),

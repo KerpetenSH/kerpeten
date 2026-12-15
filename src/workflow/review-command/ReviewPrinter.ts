@@ -71,8 +71,8 @@ export class ReviewPrinter {
   }
 
   private outputFields(finding: PlannedFinding): PlannedFinding {
-    const { file, start_line, end_line, category, title, body, fix, evidence } = finding;
-    const reviewer = { file, start_line, end_line, category, title, body, fix, evidence };
+    const { file, start_line, end_line, category, fingerprint, title, body, fix, evidence } = finding;
+    const reviewer = { file, start_line, end_line, category, fingerprint, title, body, fix, evidence };
 
     if ("judge_error" in finding) return { ...reviewer, judge_error: finding.judge_error, action: finding.action };
 

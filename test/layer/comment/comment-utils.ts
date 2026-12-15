@@ -1,4 +1,4 @@
-import type { JudgedFinding, JudgeErrorFields, ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
+import type { CandidateFinding, JudgedFinding, JudgeErrorFields } from "../../../src/harnesses/review/types/review.ts";
 import { CommentableLines } from "../../../src/layer/comment/CommentableLines.ts";
 import { findingCommentMarker } from "../../../src/layer/comment/comment-utils.ts";
 import type {
@@ -85,7 +85,8 @@ export const PATCH = [
   "",
 ].join("\n");
 
-const reviewed: ReviewerFinding = {
+const reviewed: CandidateFinding = {
+  fingerprint: "c".repeat(64),
   file: "src/a.ts",
   start_line: 6,
   end_line: 6,
@@ -112,7 +113,7 @@ export function finding(fields: Partial<Exclude<JudgedFinding, JudgeErrorFields>
   };
 }
 
-export function unjudged(fields: Partial<ReviewerFinding> = {}): JudgedFinding {
+export function unjudged(fields: Partial<CandidateFinding> = {}): JudgedFinding {
   return { ...reviewed, ...fields, judge_error: "model_error: overloaded", action: "stored" };
 }
 
