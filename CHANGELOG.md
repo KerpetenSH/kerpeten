@@ -1,5 +1,14 @@
 # kerpeten
 
+## 0.15.0
+
+### Minor Changes
+
+- 96b0215: Every finding now has a fingerprint: a SHA-256 of its file path, its category and the text of its lines at the head commit, with no line numbers in it. The same lines keep the same fingerprint when they move up or down in the file or only their indentation changes. `review --json` shows it as `fingerprint` on each finding; the text output is unchanged.
+- 9243b55: A review of a pull request or merge request now shows the reviewer the comments already on it: Kerpeten's earlier findings, the replies to them and the comments of people, as threads. The reviewer does not report again what a comment already reports unless the code there changed, and it weighs a reply that says why something is intended against the code. The judge does not get these comments.
+- 6ed8be7: With `guide: { enabled: true }` in `.kerpeten.yml`, a review of the whole change of a pull request or merge request also writes a reading guide as one comment of its own: what the change does, its flow, the order in which to read the changed files, what to check in each, and the findings of each. A review of only the later commits leaves the guide as it is, and `models.guide` can name a model of its own for it.
+- 37337da: A 👎 on a line comment of Kerpeten now works. When the same finding comes back in a later run of the same pull request or merge request, Kerpeten leaves it out: it writes no line comment for it, does not list it in the summary and does not send it to the judge. `review --json` lists it with `action: "suppressed_known"` and the `comment_ref` of the earlier comment, and the text output and the summary comment count these findings. The replies under that comment are given to the reviewer as the reason. Take the 👎 back and the finding counts again in the next run. On GitLab every skin tone of 👎 counts. Line comments now carry the fingerprint of their finding in their marker; comments written by older versions are still read. When the 👎 cannot be read, the review goes on with a warning and writes no second comment for those findings.
+
 ## 0.14.0
 
 ### Minor Changes
