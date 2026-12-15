@@ -194,7 +194,17 @@ describe("config", () => {
     expect(errors("")).toContain("must be a mapping");
   });
 
+  const guideModel = (base: string) =>
+    `${MODELS.replace("models:\n", `models:\n  guide: { provider: anthropic, model: g, base_url: "${base}", api_key_env: KIMI_API_KEY }\n`)}guide: { enabled: true }\n`;
+
   const refused: [string, string, string][] = [
+    [
+      "a plain http guide base_url on another host",
+      guideModel("http://192.168.1.20:8080/v1"),
+      "/models/guide/base_url: must be an https URL; plain http is allowed only for localhost, 127.0.0.1, [::1]",
+    ],
+    ["a guide base_url with credentials", guideModel("https://u:p@api.kimi.com/coding/v1"), "/models/guide/base_url"],
+    ["an ftp guide base_url", guideModel("ftp://api.kimi.com/coding/v1"), "/models/guide/base_url"],
     ["an unknown top-level key", `${MODELS}modles: {}\n`, 'unknown key "modles"'],
     ["a permissions key", `${MODELS}permissions: { "repo:read": true }\n`, 'unknown key "permissions"'],
     [

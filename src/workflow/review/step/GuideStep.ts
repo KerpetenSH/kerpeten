@@ -4,7 +4,7 @@ import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { ContextWindows } from "../../../harnesses/ContextWindows.ts";
 import { GuideHarness } from "../../../harnesses/guide/GuideHarness.ts";
-import { placedGuide, scoredFindings } from "../../../harnesses/guide/guide-utils.ts";
+import { placedGuide, publishedFindings } from "../../../harnesses/guide/guide-utils.ts";
 import type { GuideRun } from "../../../harnesses/guide/types/guide.ts";
 import { deadlines, usageEntry } from "../../../harnesses/harnesses-utils.ts";
 import { RecordingLlm } from "../../../harnesses/judge/RecordingLlm.ts";
@@ -59,7 +59,7 @@ export class GuideStep {
       run = await this.harness.guide(
         {
           change: input,
-          findings: scoredFindings(findings),
+          findings: publishedFindings(findings),
           commentLanguage: config.comment_language,
           promptVersion: this.prompts.current.guide,
         },

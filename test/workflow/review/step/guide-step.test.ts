@@ -36,6 +36,10 @@ describe("guide flow step", () => {
         { ...state, review: { ...review, inputs: [review.inputs[0], review.inputs[0], review.inputs[0]] } },
         "the change was reviewed in 3 parts; a guide is written only for a change reviewed in one part",
       ],
+      [
+        { ...state, review: { ...review, inputs: [review.inputs[0], review.inputs[0]] } },
+        "the change was reviewed in 2 parts; a guide is written only for a change reviewed in one part",
+      ],
     ] as [GuideStepNeeds, string][];
 
     for (const [given, reason] of cases) {

@@ -3,16 +3,18 @@ import type { GuideFinding, GuideStop, PlacedGuideInput, ReviewGuide, ScoredFind
 
 const NAMED_FILES = 50;
 
-export function scoredFindings(findings: readonly JudgedFinding[]): ScoredFinding[] {
-  return findings.filter((finding): finding is ScoredFinding => !("judge_error" in finding));
+/** The findings the review publishes: labelled by the judge and not stored. Refuted and held back ones are left out. */
+export function publishedFindings(findings: readonly JudgedFinding[]): ScoredFinding[] {
+  return findings.filter(
+    (finding): finding is ScoredFinding => !("judge_error" in finding) && finding.action !== "stored",
+  );
 }
 
 /** Each finding the review publishes goes under the stop that holds its file, the highest score first. */
 export function placedGuide(input: PlacedGuideInput): ReviewGuide {
   const { output, headSha, skippedFiles, notReviewed } = input;
 
-  const published = scoredFindings(input.findings)
-    .filter((finding) => finding.action !== "stored")
+  const published = publishedFindings(input.findings)
     .sort((one, other) => other.score - one.score)
     .map((finding) => guideFinding(finding));
 
@@ -35,9 +37,9 @@ export function placedGuide(input: PlacedGuideInput): ReviewGuide {
 }
 
 function guideFinding(finding: ScoredFinding): GuideFinding {
-  const { file, start_line, end_line, title, priority, score, action } = finding;
+  const { file, start_line, end_line, title, priority, score } = finding;
 
-  return { file, start_line, end_line, title, priority, score, action };
+  return { file, start_line, end_line, title, priority, score };
 }
 
 /** At most 50 of `files`, and how many more there are. */

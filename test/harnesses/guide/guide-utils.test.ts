@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { GuideFiles } from "../../../src/harnesses/guide/GuideFiles.ts";
-import { placedGuide, scoredFindings } from "../../../src/harnesses/guide/guide-utils.ts";
+import { placedGuide, publishedFindings } from "../../../src/harnesses/guide/guide-utils.ts";
 import type { GuideOutput } from "../../../src/harnesses/guide/types/guide.ts";
 import type { JudgedFinding } from "../../../src/harnesses/review/types/review.ts";
 
@@ -74,6 +74,26 @@ describe("guide entry", () => {
     expect(files.faults).toBeUndefined();
   });
 
+  test("refuses a guide that names one file twice even when every changed file is in it and none is unknown", () => {
+    const twice: GuideOutput = {
+      ...output,
+      stops: [
+        {
+          ...(output.stops[0] as GuideOutput["stops"][number]),
+          files: ["src/route.ts", "src/route.test.ts", "src/a.ts"],
+        },
+        { ...(output.stops[1] as GuideOutput["stops"][number]), files: ["src/a.ts", "src/dto.ts"] },
+      ],
+    };
+
+    const files = new GuideFiles(changed);
+    const parsed = files.entry.safeParse(twice);
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual(["files in more than one stop: src/a.ts"]);
+    expect(files.faults).toBe("files in more than one stop: src/a.ts");
+  });
+
   test("names at most 50 files of a kind and says how many more there are", () => {
     const many = Array.from({ length: 53 }, (_, index) => `src/f${index}.ts`);
     const parsed = new GuideFiles([...changed, ...many]).entry.safeParse(output);
@@ -121,7 +141,6 @@ describe("placed guide", () => {
       title: "Finding in src/dto.ts",
       priority: "P1",
       score: 80,
-      action: "inline",
     });
 
     expect(guide.otherFindings.map((finding) => finding.file)).toEqual(["src/other.ts"]);
@@ -129,10 +148,14 @@ describe("placed guide", () => {
     expect(guide.notReviewed).toEqual(["src/route.ts"]);
   });
 
-  test("the scored findings are those the judge labelled, whatever their action", () => {
+  test("the published findings are those the judge labelled and the review does not store", () => {
     const error = { ...judged("src/a.ts", 0, "stored"), judge_error: "x" } as unknown as JudgedFinding;
-    const kept = [judged("src/a.ts", 50, "summary"), judged("src/b.ts", 5, "stored")];
+    const summary = judged("src/a.ts", 50, "summary");
+    const inline = judged("src/c.ts", 90, "inline");
+    const stored = judged("src/b.ts", 5, "stored");
 
-    expect(scoredFindings([...kept, error])).toEqual(kept as ReturnType<typeof scoredFindings>);
+    expect(publishedFindings([summary, stored, error, inline])).toEqual([summary, inline] as ReturnType<
+      typeof publishedFindings
+    >);
   });
 });

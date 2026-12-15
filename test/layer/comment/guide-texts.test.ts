@@ -24,7 +24,6 @@ function finding(index: number): GuideFinding {
     title: "t".repeat(400),
     priority: "P2",
     score: 50,
-    action: "summary",
   };
 }
 
@@ -51,11 +50,60 @@ describe("guide comment text", () => {
 
     const { body, omittedStops } = new GuideTexts().comment({ ...guide, stops });
 
+    const shown = body.match(/^### \d+\. Stop \d+ · /gm)?.length ?? 0;
+
     expect(body.length).toBeLessThanOrEqual(CommentTexts.MAX_COMMENT);
-    expect(omittedStops).toBeGreaterThan(0);
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThan(40);
+    expect(omittedStops).toBe(40 - shown);
+    expect(body).toContain(`### ${shown}. Stop ${shown} · `);
+    expect(body).not.toContain(`### ${shown + 1}. Stop`);
     expect(body).toContain("### 1. Stop 1");
     expect(body).toContain("and 10 more");
     expect(body).toContain(`Stops not shown here, because the comment would be too long: ${omittedStops}.`);
+    expect(body).toEndWith(guideCommentMarker(HEAD).line());
+  });
+
+  test("a path is shown whole: never cut, its spaces kept, a control character escaped, and its line numbers whole", () => {
+    const long = `src/${"deep/".repeat(60)}two  spaces.ts`;
+    const broken = "src/new\nline.ts";
+
+    const { body } = new GuideTexts().comment({
+      ...guide,
+      stops: [
+        {
+          title: "The helper",
+          files: [long, "src/`tick`.ts"],
+          check: "The zero case.",
+          depth: "skim",
+          findings: [{ ...finding(1), file: long, start_line: 1234, end_line: 1240 }],
+        },
+      ],
+      mechanical: [{ path: broken, rule: "lockfile" }],
+      notReviewed: [long],
+    });
+
+    expect(long.length).toBeGreaterThan(300);
+    expect(body).toContain(`**Files:** \`${long}\`, \`\`src/\`tick\`.ts\`\``);
+    expect(body).toContain(` · \`${long}:1234-1240\` · `);
+    expect(body).toContain(`- \`${long}\``);
+    expect(body).toContain('- `"src/new\\nline.ts"` (lockfile)');
+  });
+
+  test("lists of long paths stay in the comment limit and say how many they leave out", () => {
+    const paths = Array.from({ length: 30 }, (_, index) => `src/${"p".repeat(3000)}/${index}.ts`);
+
+    const { body, omittedStops } = new GuideTexts().comment({
+      ...guide,
+      mechanical: paths.map((path) => ({ path, rule: "generated" })),
+      notReviewed: paths,
+      otherFindings: paths.map((file) => ({ ...finding(1), file })),
+    });
+
+    expect(body.length).toBeLessThanOrEqual(CommentTexts.MAX_COMMENT);
+    expect(omittedStops).toBe(0);
+    expect(body).toContain(`\`${paths[1]}\``);
+    expect(body.match(/and 28 more/g)?.length).toBe(3);
     expect(body).toEndWith(guideCommentMarker(HEAD).line());
   });
 });

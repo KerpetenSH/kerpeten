@@ -103,13 +103,14 @@ async function run(
     base?: string;
     bin?: string;
     review?: Parameters<typeof mockClient>[0];
+    judge?: Parameters<typeof mockClient>[0];
     guide?: Parameters<typeof mockClient>[0];
   } = {},
 ) {
   const out: string[] = [];
   const err: string[] = [];
   const reviewer = mockReviewer(options.review ?? savedFindings([finding]));
-  const judge = mockClient(submittedVerdict(labels));
+  const judge = mockClient(options.judge ?? submittedVerdict(labels));
   const guide = mockClient(options.guide ?? written(GUIDE));
   const clients = [reviewer.client, judge.client, guide.client];
   let created = 0;
@@ -230,7 +231,14 @@ describe("kerpeten review --mr with the guide on", () => {
         "the guide model ended without a guide that holds every changed file in exactly one stop: changed files in no stop: src/a.ts",
     });
 
-    expect(gitHub(result.bin).conversation.length).toBe(1);
+    expect(printed.findings).toMatchObject([{ title: "Division by zero", action: "inline" }]);
+
+    const state = gitHub(result.bin);
+
+    expect(state.lineComments.map((comment) => [comment.path, comment.line])).toEqual([["src/a.ts", 2]]);
+    expect(state.lineComments[0]?.body).toContain("Division by zero");
+    expect(state.conversation.length).toBe(1);
+    expect(state.conversation[0]?.body).toEndWith(`<!-- kerpeten:summary v1 head=${head} -->`);
     expect(guideComments(result.bin)).toEqual([]);
     expect(printed.usage.map((entry: { role: string }) => entry.role)).toEqual(["reviewer", "judge", "judge", "guide"]);
   });
@@ -270,6 +278,24 @@ describe("kerpeten review --mr with the guide on", () => {
     expect(after[0]?.body).toEndWith(`<!-- kerpeten:guide v1 head=${pushed} -->`);
   });
 
+  test("the guide model is given only the findings the review publishes, never a refuted one", async () => {
+    const { dir, base, head } = repo();
+
+    const result = await run(dir, ["review", "--mr", "12", "--dry-run", "--json"], {
+      head,
+      base,
+      judge: submittedVerdict({ ...labels, verdict: "refuted" }),
+    });
+
+    expect(result.code).toBe(ExitCode.OK);
+    expect(JSON.parse(result.out).findings).toMatchObject([{ title: "Division by zero", action: "stored" }]);
+
+    const prompt = promptText(result.guideCalls[0]);
+
+    expect(prompt).not.toContain("Division by zero");
+    expect(prompt).toContain("published-findings");
+  });
+
   test("a dry run prints the guide and --json carries it, and nothing is written", async () => {
     const { dir, base, head } = repo();
     const text = await run(dir, ["review", "--mr", "12", "--dry-run"], { head, base });
@@ -297,7 +323,14 @@ describe("kerpeten review --mr with the guide on", () => {
         {
           ...GUIDE.stops[1],
           findings: [
-            expect.objectContaining({ file: "src/a.ts", start_line: 2, end_line: 2, title: "Division by zero" }),
+            {
+              file: "src/a.ts",
+              start_line: 2,
+              end_line: 2,
+              title: "Division by zero",
+              priority: expect.any(String),
+              score: expect.any(Number),
+            },
           ],
         },
       ],
@@ -317,6 +350,25 @@ describe("kerpeten review --mr with the guide on", () => {
     expect(result.code).toBe(ExitCode.OK);
     expect(result.guideCalls.length).toBe(0);
     expect(result.lines).toContain("guide: not written (a guide is written only for a merge request)");
+  });
+});
+
+describe("the guide model of its own", () => {
+  test("a guide model whose key goes to an endpoint that is not trusted stops the review before any model call, and the key is never printed", async () => {
+    const other = "https://guide.example/v1";
+    const config = `${MODELS.replace("models:\n", `models:\n  guide: { provider: anthropic, model: g, base_url: "${other}", api_key_env: KIMI_API_KEY }\n`)}guide: { enabled: true }\n`;
+    const { dir, base, head } = repo(config);
+    const result = await run(dir, ["review", "--mr", "12"], { head, base });
+
+    expect(result.code).toBe(ExitCode.USAGE);
+    expect(result.clients).toBe(0);
+
+    expect(result.err).toContain(
+      `.kerpeten.yml sends the guide key to an endpoint or under a key name that is not the provider default; if you trust it, add "KIMI_API_KEY=${other}" to KERPETEN_TRUSTED_ENDPOINTS`,
+    );
+
+    expect(result.err + result.out).not.toContain(ENV.KIMI_API_KEY);
+    expect(gitHubWrites(result.bin)).toEqual([]);
   });
 });
 

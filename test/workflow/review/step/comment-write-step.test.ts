@@ -581,8 +581,35 @@ describe("comment write flow step", () => {
 
     expect(writer.calls.map((call) => call.kind)).toEqual(["lines", "summary", "summary"]);
     expect(writer.calls[1]).toMatchObject({ existing: SUMMARY_REF });
+
+    expect(writer.calls[1]?.kind === "summary" ? writer.calls[1].body : "").toEndWith(
+      summaryCommentMarker(head).line(),
+    );
+
     expect(writer.calls[2]).toMatchObject({ existing: "github:issue_comment/901" });
     expect(writer.calls[2]?.kind === "summary" ? writer.calls[2].body : "").toEndWith(guideCommentMarker(head).line());
+    expect(commentWrite?.guideRef).toBe("github:issue_comment/901");
+    expect(commentWrite?.failures).toEqual([]);
+  });
+
+  test("a new summary and a new guide are two comments, each with its own ref", async () => {
+    const { state, head } = await planned([onLine2]);
+    const writer = new RecordingWriter();
+    const choice = new GivenPlatformChoice(writer, state.mergeRequest);
+
+    const { commentWrite } = await runStep(
+      await reviewComponent(CommentWriteStep),
+      { ...state, guide: guided(head) },
+      { give: (run) => run.give(PlatformChoice, choice) },
+    );
+
+    expect(writer.calls.map((call) => (call.kind === "summary" ? call.existing : call.kind))).toEqual([
+      "lines",
+      undefined,
+      undefined,
+    ]);
+
+    expect(commentWrite?.plan?.summary.ref).toBe(SUMMARY_REF);
     expect(commentWrite?.guideRef).toBe("github:issue_comment/901");
     expect(commentWrite?.failures).toEqual([]);
   });

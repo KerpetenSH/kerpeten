@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { startKerpeten } from "../../../src/app/app-utils.ts";
 import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { emptyReport } from "../../../src/workflow/review/review-utils.ts";
-import type { ConfigSource, ReviewResult, SkillReport } from "../../../src/workflow/review/types/review-workflow.ts";
+import type {
+  ConfigSource,
+  ReportedGuide,
+  ReviewResult,
+  SkillReport,
+} from "../../../src/workflow/review/types/review-workflow.ts";
 import { ReviewPrinter } from "../../../src/workflow/review-command/ReviewPrinter.ts";
 
 const DIGEST = `sha256:${"a".repeat(64)}`;
@@ -13,6 +18,7 @@ async function printed(
   skills: SkillReport | undefined,
   json: boolean,
   config: ConfigSource = BASE_CONFIG,
+  guide?: ReportedGuide,
 ): Promise<string[]> {
   const out: string[] = [];
 
@@ -29,7 +35,11 @@ async function printed(
     promptVersion: "v14",
   });
 
-  const result: ReviewResult = skills === undefined ? report : { ...report, skills };
+  const result: ReviewResult = {
+    ...report,
+    ...(skills === undefined ? {} : { skills }),
+    ...(guide === undefined ? {} : { guide }),
+  };
 
   try {
     (await app.resolve(ReviewPrinter)).print(result, json, config);
@@ -157,5 +167,41 @@ describe("review printer: configuration", () => {
 
   test("the text output does not name the configuration", async () => {
     expect(await printed(undefined, false, { ...BASE_CONFIG, changed: true })).toEqual(await printed(undefined, false));
+  });
+});
+
+describe("review printer: guide", () => {
+  const long = `src/${"deep/".repeat(60)}two  spaces.ts`;
+  const broken = "src/new\nline.ts";
+
+  const guide: ReportedGuide = {
+    kind: "guide",
+    guide: {
+      headSha: "2".repeat(40),
+      summary: "Adds a helper.",
+      stages: [{ name: "helper", status: "new" }],
+      stops: [
+        {
+          title: "The helper",
+          files: [long],
+          check: "The zero case.",
+          depth: "careful",
+          findings: [{ file: long, start_line: 1234, end_line: 1240, title: "Zero", priority: "P1", score: 80 }],
+        },
+      ],
+      mechanical: [{ path: broken, rule: "lockfile" }],
+      notReviewed: [long],
+      otherFindings: [],
+    },
+  };
+
+  test("the text shows each path whole: never cut, its spaces kept, a control character escaped", async () => {
+    const lines = await printed(undefined, false, BASE_CONFIG, guide);
+
+    expect(long.length).toBeGreaterThan(300);
+    expect(lines).toContain(`    files ${long}`);
+    expect(lines).toContain(`    finding ${long}:1234-1240 P1 score 80: Zero`);
+    expect(lines).toContain(`    ${long}`);
+    expect(lines).toContain(`    "src/new\\nline.ts" (lockfile)`);
   });
 });

@@ -9,7 +9,7 @@ import type { JudgeLabelFields, NotReviewedFile, ReviewPart } from "../../harnes
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding } from "../../layer/comment/types/comment.ts";
-import { safeJson, terminalLine } from "../../text/text-utils.ts";
+import { safeJson, terminalLine, wholePath } from "../../text/text-utils.ts";
 import type {
   ConfigSource,
   FullFallbackReason,
@@ -195,7 +195,7 @@ export class ReviewPrinter {
 
     for (const [index, stop] of guide.stops.entries()) {
       io.out(`  stop ${index + 1}: ${terminalLine(stop.title)} [${stop.depth}]`);
-      io.out(`    files ${stop.files.map((file) => terminalLine(file)).join(", ")}`);
+      io.out(`    files ${stop.files.map((file) => wholePath(file)).join(", ")}`);
       io.out(`    check ${terminalLine(stop.check)}`);
 
       for (const finding of stop.findings) io.out(`    ${this.guideFindingLine(finding)}`);
@@ -203,11 +203,11 @@ export class ReviewPrinter {
 
     if (guide.mechanical.length > 0) io.out(`  not needing a read: ${guide.mechanical.length}`);
 
-    for (const file of guide.mechanical) io.out(`  ${this.skippedFileLine(file)}`);
+    for (const file of guide.mechanical) io.out(`    ${wholePath(file.path)} (${this.skippedRule(file)})`);
 
     if (guide.notReviewed.length > 0) io.out(`  not reviewed whole: ${guide.notReviewed.length}`);
 
-    for (const path of guide.notReviewed) io.out(`    ${terminalLine(path)}`);
+    for (const path of guide.notReviewed) io.out(`    ${wholePath(path)}`);
 
     if (guide.otherFindings.length > 0) io.out(`  findings outside the stops: ${guide.otherFindings.length}`);
 
@@ -219,13 +219,15 @@ export class ReviewPrinter {
   private guideFindingLine(finding: GuideFinding): string {
     const { file, start_line, end_line, priority, score, title } = finding;
 
-    return `finding ${terminalLine(file)}:${start_line}-${end_line} ${priority} score ${score}: ${terminalLine(title)}`;
+    return `finding ${wholePath(file)}:${start_line}-${end_line} ${priority} score ${score}: ${terminalLine(title)}`;
   }
 
   private skippedFileLine(file: SkippedFile): string {
-    const rule = file.pattern === undefined ? file.rule : `${file.rule}: ${terminalLine(file.pattern)}`;
+    return `  ${terminalLine(file.path)} (${this.skippedRule(file)})`;
+  }
 
-    return `  ${terminalLine(file.path)} (${rule})`;
+  private skippedRule(file: SkippedFile): string {
+    return file.pattern === undefined ? file.rule : `${file.rule}: ${terminalLine(file.pattern)}`;
   }
 
   private skillFields(

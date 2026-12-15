@@ -23,6 +23,13 @@ export function terminalLine(text: string): string {
   return line;
 }
 
+/** `path` whole for one line of output: as it is, or as a JSON string when it holds a control character. */
+export function wholePath(path: string): string {
+  for (const char of path) if (isControl(char.charCodeAt(0))) return safeJson(path);
+
+  return path;
+}
+
 export function cut(text: string, max: number): CutText {
   if (text.length <= max) return { text, cut: false };
 

@@ -5,7 +5,7 @@ import { ReviewerContext } from "../review/ReviewerContext.ts";
 import type { ListBlock } from "../review/types/review.ts";
 import type { GuideContextSpec, GuideRequest, ScoredFinding } from "./types/guide.ts";
 
-/** What a guide session is given: the change as the reviewer got it, its diff, and the scored findings. */
+/** What a guide session is given: the change as the reviewer got it, its diff, and the findings the review publishes. */
 export class GuideContext {
   public static readonly SPEC: GuideContextSpec = {
     MAX_FINDINGS: 200,
@@ -24,15 +24,15 @@ export class GuideContext {
     const findings = this.findingsBlock(request.findings);
     const total = request.findings.length;
 
-    if (findings.omitted > 0) notes.push(`${findings.omitted} scored findings left out`);
+    if (findings.omitted > 0) notes.push(`${findings.omitted} published findings left out`);
 
     this.text = fence.render([
       ...blocks.head(change, split, notes),
       ...blocks.diff(change, split, notes),
       findings.omitted > 0
-        ? `Scored findings of the review (the first ${total - findings.omitted} of ${total}, the highest score first; each line is a place, a priority, a score and a title):`
-        : "Scored findings of the review (each line is a place, a priority, a score and a title):",
-      fence.block("scored-findings", findings.text),
+        ? `Findings the review publishes (the first ${total - findings.omitted} of ${total}, the highest score first; each line is a place, a priority, a score and a title):`
+        : "Findings the review publishes (each line is a place, a priority, a score and a title):",
+      fence.block("published-findings", findings.text),
       "",
       "Write the guide now, into the notebook under the key guide.",
     ]);

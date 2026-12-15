@@ -100,17 +100,17 @@ describe("guide harness", () => {
     }
   });
 
-  test("the guide input is the change as the reviewer got it, without skills, and the scored findings last", () => {
+  test("the guide input is the change as the reviewer got it, without skills, and the published findings last", () => {
     const { text, notes } = new GuideContext(request, "N");
 
     expect(text).toContain("=== BEGIN DATA diff N ===");
 
     expect(text).toContain(
-      "=== BEGIN DATA scored-findings N ===\n- src/a.ts:2-2 P1 score 88: Division by zero\n=== END DATA scored-findings N ===",
+      "=== BEGIN DATA published-findings N ===\n- src/a.ts:2-2 P1 score 88: Division by zero\n=== END DATA published-findings N ===",
     );
 
     expect(text).not.toContain("repo:x");
-    expect(text.indexOf("BEGIN DATA diff")).toBeLessThan(text.indexOf("BEGIN DATA scored-findings"));
+    expect(text.indexOf("BEGIN DATA diff")).toBeLessThan(text.indexOf("BEGIN DATA published-findings"));
     expect(text.endsWith("Write the guide now, into the notebook under the key guide.")).toBe(true);
     expect(text).not.toMatch(/reviewer|judge/i);
     expect(notes).toEqual([]);
@@ -149,5 +149,22 @@ describe("guide harness", () => {
 
     expect(run.output).toBeUndefined();
     expect(run.refusal).toContain("files that are not changed files of the change: README.md");
+  });
+
+  test("of two refused guides in one run, the last refusal is the one the run gives", async () => {
+    const unknown = {
+      ...output,
+      stops: [...output.stops, { title: "x", files: ["README.md"], check: "x", depth: "skim" }],
+    };
+
+    const missing = { ...output, stops: [output.stops[0]] };
+    const mock = mockClient([written(unknown), written(missing), { text: "I am done." }]);
+    const run = await guide(mock.client);
+
+    expect(mock.calls.length).toBe(3);
+    expect(promptText(mock.calls[1])).toContain("files that are not changed files of the change: README.md");
+    expect(run.output).toBeUndefined();
+    expect(run.refusal).toContain("changed files in no stop: src/a.ts");
+    expect(run.refusal).not.toContain("README.md");
   });
 });

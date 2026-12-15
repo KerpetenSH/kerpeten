@@ -5,6 +5,7 @@ import type {
   PlatformLineComment,
   PlatformWriter,
 } from "../../../src/capability/platform/types/platform.ts";
+import { readCommentMarker } from "../../../src/layer/comment/comment-utils.ts";
 import type { WriterCall } from "./types/writer.ts";
 
 export class RecordingWriter implements PlatformWriter {
@@ -16,7 +17,10 @@ export class RecordingWriter implements PlatformWriter {
   private readonly foreign: readonly string[];
   private readonly guide: GeneralCommentWrite | undefined;
 
-  /** `summary` is the answer to every general comment, and `guide` the one to a guide comment when it is given. */
+  /**
+   * `summary` answers each general comment and `guide` one whose last line is the guide marker, when given. A new
+   * summary gets `github:issue_comment/900` and a new guide `github:issue_comment/901`.
+   */
   public constructor(
     lines: Readonly<Record<number, LineCommentOutcome>> = {},
     summary?: GeneralCommentWrite,
@@ -58,10 +62,12 @@ export class RecordingWriter implements PlatformWriter {
       return { kind: "refused", reason: `not written: the platform does not let this account change ${existing}` };
     }
 
-    if (this.guide !== undefined && body.includes("<!-- kerpeten:guide ")) return this.guide;
+    const isGuide = readCommentMarker(body)?.mark.kind === "guide";
 
-    return (
-      this.summary ?? { kind: "written", ref: existing ?? "github:issue_comment/900", updated: existing !== undefined }
-    );
+    if (isGuide && this.guide !== undefined) return this.guide;
+
+    const ref = existing ?? `github:issue_comment/${isGuide ? 901 : 900}`;
+
+    return this.summary ?? { kind: "written", ref, updated: existing !== undefined };
   }
 }

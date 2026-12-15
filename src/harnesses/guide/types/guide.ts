@@ -15,7 +15,7 @@ export type ScoredFinding = ReviewerFinding & JudgeLabelFields;
 
 /**
  * `change` is what the reviewer of the one part of the change was given, without the list of skills. `findings` are
- * the scored findings of the review.
+ * the findings the review publishes.
  */
 export interface GuideRequest {
   readonly change: ChangeInput;
@@ -41,7 +41,6 @@ export interface GuideFinding {
   readonly title: string;
   readonly priority: ScoredFinding["priority"];
   readonly score: number;
-  readonly action: ScoredFinding["action"];
 }
 
 export interface GuideStop extends GuideStopOutput {

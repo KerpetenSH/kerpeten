@@ -1,4 +1,4 @@
-import { oneLine } from "../../text/text-utils.ts";
+import { oneLine, wholePath } from "../../text/text-utils.ts";
 import { CommentMarker } from "./CommentMarker.ts";
 import { SafeMarkdown } from "./SafeMarkdown.ts";
 import type { CodeFence } from "./types/comment.ts";
@@ -85,11 +85,18 @@ export function safeLine(text: string): string {
 export function safeCode(text: string): string {
   const line = oneLine(plainText(text));
 
-  if (line === "") return "";
+  return line === "" ? "" : codeSpan(line);
+}
 
+/** `path` whole as inline code, with `place` after it: never cut, its spaces kept, a control character escaped. */
+export function safePath(path: string, place = ""): string {
+  return codeSpan(`${wholePath(path)}${place}`);
+}
+
+function codeSpan(line: string): string {
   const longest = (line.match(SafeMarkdown.BACKTICKS) ?? []).reduce((length, run) => Math.max(length, run.length), 0);
   const ticks = "`".repeat(longest + 1);
-  const pad = line.startsWith("`") || line.endsWith("`") ? " " : "";
+  const pad = /^[` ]|[` ]$/.test(line) ? " " : "";
 
   return `${ticks}${pad}${line}${pad}${ticks}`;
 }

@@ -3,7 +3,7 @@ import { shortLine } from "../../text/text-utils.ts";
 import type { SkippedFile } from "../change/types/change.ts";
 import type { Priority } from "../scoring/types/scoring.ts";
 import { CommentTexts } from "./CommentTexts.ts";
-import { guideCommentMarker, safeBlock, safeCode, safeLine } from "./comment-utils.ts";
+import { guideCommentMarker, safeBlock, safeLine, safePath } from "./comment-utils.ts";
 import { GuideWords } from "./GuideWords.ts";
 import type { GuideComment, GuideWordSet } from "./types/comment.ts";
 
@@ -11,7 +11,9 @@ import type { GuideComment, GuideWordSet } from "./types/comment.ts";
 export class GuideTexts {
   private static readonly MAX_ITEMS = 30;
 
-  private static readonly MAX_PATH = 200;
+  private static readonly MAX_LIST = 8_000;
+
+  private static readonly MAX_RULE = 200;
 
   private static readonly MAX_TITLE = 200;
 
@@ -92,9 +94,7 @@ export class GuideTexts {
   private finding(finding: GuideFinding): string {
     const { file, start_line: start, end_line: end, priority, score } = finding;
 
-    const place = safeCode(
-      shortLine(start === end ? `${file}:${start}` : `${file}:${start}-${end}`, GuideTexts.MAX_PATH),
-    );
+    const place = safePath(file, start === end ? `:${start}` : `:${start}-${end}`);
 
     const title = safeLine(shortLine(finding.title, GuideTexts.MAX_TITLE));
 
@@ -104,17 +104,28 @@ export class GuideTexts {
   private skipped(file: SkippedFile): string {
     const why = file.pattern === undefined ? file.rule : `${file.rule}: ${file.pattern}`;
 
-    return `- ${this.path(file.path)} (${safeLine(shortLine(why, GuideTexts.MAX_PATH))})`;
+    return `- ${this.path(file.path)} (${safeLine(shortLine(why, GuideTexts.MAX_RULE))})`;
   }
 
   private path(path: string): string {
-    return safeCode(shortLine(path, GuideTexts.MAX_PATH));
+    return safePath(path);
   }
 
   private limited(items: readonly string[]): string[] {
-    const more = items.length - GuideTexts.MAX_ITEMS;
+    let length = 0;
+    let shown = 0;
 
-    return more > 0 ? [...items.slice(0, GuideTexts.MAX_ITEMS), this.words.more(more)] : [...items];
+    for (const item of items) {
+      length += item.length;
+
+      if (shown === GuideTexts.MAX_ITEMS || (shown > 0 && length > GuideTexts.MAX_LIST)) break;
+
+      shown++;
+    }
+
+    const more = items.length - shown;
+
+    return more > 0 ? [...items.slice(0, shown), this.words.more(more)] : [...items];
   }
 
   private badge(priority: Priority): string {
