@@ -405,7 +405,7 @@ describe("GitHub comment writer: the summary comment", () => {
     const dir = tempDir();
     const github = await writer(dir);
 
-    expect(await github.writeSummary(12, "## Kerpeten review\n\nNothing.")).toEqual({
+    expect(await github.writeGeneralComment(12, "## Kerpeten review\n\nNothing.")).toEqual({
       kind: "written",
       ref: "github:issue_comment/9001",
       updated: false,
@@ -426,7 +426,7 @@ describe("GitHub comment writer: the summary comment", () => {
     const old = { id: 77, user: { login: "the-user" }, body: "old text", created_at: FakeGitHub.NOW };
     const github = await writer(dir, { conversation: [old] });
 
-    expect(await github.writeSummary(12, "new text", "github:issue_comment/77")).toEqual({
+    expect(await github.writeGeneralComment(12, "new text", "github:issue_comment/77")).toEqual({
       kind: "written",
       ref: "github:issue_comment/77",
       updated: true,
@@ -445,19 +445,21 @@ describe("GitHub comment writer: the summary comment", () => {
   test("a ref of the wrong kind, of another platform or of no form is refused before gh is called", async () => {
     const dir = tempDir();
     const github = await writer(dir);
-    const wrong = "the summary comment of a pull request is a comment of its conversation, which";
+    const wrong = "a general comment of a pull request is a comment of its conversation, which";
 
-    await expect(github.writeSummary(12, "text", "github:review_comment/77")).rejects.toThrow(
+    await expect(github.writeGeneralComment(12, "text", "github:review_comment/77")).rejects.toThrow(
       `${wrong} github:review_comment/77 is not`,
     );
 
-    await expect(github.writeSummary(12, "text", "github:review/77")).rejects.toThrow(
+    await expect(github.writeGeneralComment(12, "text", "github:review/77")).rejects.toThrow(
       `${wrong} github:review/77 is not`,
     );
 
-    await expect(github.writeSummary(12, "text", "gitlab:note/77")).rejects.toThrow(`${wrong} gitlab:note/77 is not`);
+    await expect(github.writeGeneralComment(12, "text", "gitlab:note/77")).rejects.toThrow(
+      `${wrong} gitlab:note/77 is not`,
+    );
 
-    await expect(github.writeSummary(12, "text", "github:issue_comment/77/../../pulls/1")).rejects.toThrow(
+    await expect(github.writeGeneralComment(12, "text", "github:issue_comment/77/../../pulls/1")).rejects.toThrow(
       "not a comment reference",
     );
 
@@ -469,14 +471,14 @@ describe("GitHub comment writer: the summary comment", () => {
       rules: { summary: FakeGitHub.refusal(422, "Validation Failed", ["Body is too long"]) },
     });
 
-    expect(await invalid.writeSummary(12, "text")).toEqual({
+    expect(await invalid.writeGeneralComment(12, "text")).toEqual({
       kind: "failed",
       message: "not written: GitHub refused the request as invalid (HTTP 422): Validation Failed: Body is too long",
     });
 
     const failing = await writer(tempDir(), { rules: { summary: FakeGitHub.refusal(500, "Server Error") } });
 
-    expect(await failing.writeSummary(12, "text", "github:issue_comment/77")).toEqual({
+    expect(await failing.writeGeneralComment(12, "text", "github:issue_comment/77")).toEqual({
       kind: "failed",
       message: `it is not known whether GitHub wrote it: gh api failed (exit 1): gh: Server Error (HTTP 500); ${AGAIN}`,
     });
@@ -487,12 +489,12 @@ describe("GitHub comment writer: the summary comment", () => {
     const other = { id: 77, user: { login: "another-account" }, body: "their text", created_at: FakeGitHub.NOW };
     const github = await writer(dir, { conversation: [other], rules: { foreignComments: [77] } });
 
-    expect(await github.writeSummary(12, "new text", "github:issue_comment/77")).toEqual({
+    expect(await github.writeGeneralComment(12, "new text", "github:issue_comment/77")).toEqual({
       kind: "refused",
       reason: `not written: GitHub does not let the account gh is signed in to github.com with do this (HTTP 403): ${FakeGitHub.NOT_YOURS}`,
     });
 
-    expect(await github.writeSummary(12, "new text", "github:issue_comment/78")).toEqual({
+    expect(await github.writeGeneralComment(12, "new text", "github:issue_comment/78")).toEqual({
       kind: "refused",
       reason:
         "not written: GitHub did not find what the write is for (HTTP 404): pull request 12 or the comment was removed, or the account gh is signed in to github.com with may not write to Acme/Shop",
@@ -504,7 +506,7 @@ describe("GitHub comment writer: the summary comment", () => {
   test("a new summary comment GitHub does not let this account make is a failed write, not a refused update", async () => {
     const denied = await writer(tempDir(), { rules: { summary: FakeGitHub.refusal(403, FakeGitHub.NOT_YOURS) } });
 
-    expect(await denied.writeSummary(12, "text")).toEqual({
+    expect(await denied.writeGeneralComment(12, "text")).toEqual({
       kind: "failed",
       message: `not written: GitHub does not let the account gh is signed in to github.com with do this (HTTP 403): ${FakeGitHub.NOT_YOURS}`,
     });

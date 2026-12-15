@@ -61,18 +61,21 @@ export class ReviewSetup {
 
   public async models(config: KerpetenConfig): Promise<ModelPreparation> {
     const { reviewer, judge } = config.models;
+    const guide = config.guide.enabled ? (config.models.guide ?? reviewer) : undefined;
     const zdr = config.openrouter.zdr;
 
     try {
       const reviewerKey = this.keys.checkedKey("reviewer", reviewer);
       const judgeKey = this.keys.checkedKey("judge", judge);
-      const plan = await this.signedInPlan([reviewer, judge]);
+      const guideKey = guide === undefined ? undefined : this.keys.checkedKey("guide", guide);
+      const plan = await this.signedInPlan(guide === undefined ? [reviewer, judge] : [reviewer, judge, guide]);
 
       return {
         ok: true,
         models: {
           reviewerClient: this.client("reviewer", reviewer, reviewerKey, zdr, plan),
           judgeClient: this.client("judge", judge, judgeKey, zdr, plan),
+          ...(guide === undefined ? {} : { guideClient: this.client("guide", guide, guideKey, zdr, plan) }),
           plan,
         },
       };

@@ -54,15 +54,16 @@ describe("capabilities", () => {
       "harnesses",
     ]);
 
-    expect(out.length).toBe((await registered()).length * 2 + 8);
+    expect(out.length).toBe((await registered()).length * 2 + 9);
 
-    expect(out.slice(-8)).toEqual([
+    expect(out.slice(-9)).toEqual([
       "",
       "permission groups",
       "    all: every permission",
       "    read: repo:read, repo:search, skills:read, mcp-servers:read",
       "",
       "harnesses",
+      "    guide: repo:read, repo:search",
       "    judge: repo:read, repo:search, skills:read, mcp-servers:read",
       "    reviewer: repo:read, repo:search, skills:read, mcp-servers:read",
     ]);

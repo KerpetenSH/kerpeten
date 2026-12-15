@@ -158,7 +158,7 @@ test("the GitLab reader starts glab only through the shared GET: neither it nor 
 test("the GitHub writer has three typed methods and makes three fixed requests, with the text on standard input", () => {
   const source = platformSource(WRITER.file);
 
-  expect(published(WRITER.capability, WRITER.file)).toEqual(["blocked", "writeLineComments", "writeSummary"]);
+  expect(published(WRITER.capability, WRITER.file)).toEqual(["blocked", "writeGeneralComment", "writeLineComments"]);
   expect(source).not.toMatch(/^ {2}public (?:async )?\w+\([^)]*(?:args|string\[\])/m);
 
   expect([...source.matchAll(/"--method", "(\w+)"/g)].map((match) => match[1]).sort()).toEqual(["PATCH", "POST"]);
@@ -191,8 +191,8 @@ test("the GitLab writer has three typed methods and makes five fixed requests, w
 
   expect(published(GITLAB_WRITER.capability, GITLAB_WRITER.file)).toEqual([
     "blocked",
+    "writeGeneralComment",
     "writeLineComments",
-    "writeSummary",
   ]);
 
   expect(source).toContain("export class GitLabCommentWriter extends GitLabCli ");

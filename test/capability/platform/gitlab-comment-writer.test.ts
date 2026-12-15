@@ -742,7 +742,7 @@ describe("GitLab comment writer: the summary comment", () => {
     const dir = tempDir();
     const gitlab = await writer(dir);
 
-    expect(await gitlab.writeSummary(12, "## Kerpeten review\n\nNothing.")).toEqual({
+    expect(await gitlab.writeGeneralComment(12, "## Kerpeten review\n\nNothing.")).toEqual({
       kind: "written",
       ref: "gitlab:note/3001",
       updated: false,
@@ -764,7 +764,7 @@ describe("GitLab comment writer: the summary comment", () => {
     const dir = tempDir();
     const gitlab = await writer(dir, { discussions: [generalNote(77, "old text")] });
 
-    expect(await gitlab.writeSummary(12, "new text", "gitlab:note/77")).toEqual({
+    expect(await gitlab.writeGeneralComment(12, "new text", "gitlab:note/77")).toEqual({
       kind: "written",
       ref: "gitlab:note/77",
       updated: true,
@@ -780,21 +780,21 @@ describe("GitLab comment writer: the summary comment", () => {
   test("a ref of another platform or of no form is refused before glab is called", async () => {
     const dir = tempDir();
     const gitlab = await writer(dir);
-    const wrong = "the summary comment of a merge request is a note of it, which";
+    const wrong = "a general comment of a merge request is a note of it, which";
 
-    await expect(gitlab.writeSummary(12, "text", "github:issue_comment/77")).rejects.toThrow(
+    await expect(gitlab.writeGeneralComment(12, "text", "github:issue_comment/77")).rejects.toThrow(
       `${wrong} github:issue_comment/77 is not`,
     );
 
-    await expect(gitlab.writeSummary(12, "text", "github:review/77")).rejects.toThrow(
+    await expect(gitlab.writeGeneralComment(12, "text", "github:review/77")).rejects.toThrow(
       `${wrong} github:review/77 is not`,
     );
 
-    await expect(gitlab.writeSummary(12, "text", "gitlab:note/77/../../notes/1")).rejects.toThrow(
+    await expect(gitlab.writeGeneralComment(12, "text", "gitlab:note/77/../../notes/1")).rejects.toThrow(
       "not a comment reference",
     );
 
-    await expect(gitlab.writeSummary(0, "text")).rejects.toThrow("not a merge request number: 0");
+    await expect(gitlab.writeGeneralComment(0, "text")).rejects.toThrow("not a merge request number: 0");
     expect(calls(dir)).toEqual([]);
   });
 
@@ -802,7 +802,7 @@ describe("GitLab comment writer: the summary comment", () => {
     const refused = FakeGitLab.refusal(400, 'Bad request - Note {:note=>["can\'t be blank"]}');
     const invalid = await writer(tempDir(), { rules: { summary: refused } });
 
-    expect(await invalid.writeSummary(12, "text")).toEqual({
+    expect(await invalid.writeGeneralComment(12, "text")).toEqual({
       kind: "failed",
       message:
         'not written: GitLab refused the request (HTTP 400): 400 Bad request - Note {:note=>["can\'t be blank"]}',
@@ -810,7 +810,7 @@ describe("GitLab comment writer: the summary comment", () => {
 
     const failing = await writer(tempDir(), { rules: { summary: FakeGitLab.refusal(500, "Internal Server Error") } });
 
-    expect(await failing.writeSummary(12, "text", "gitlab:note/77")).toEqual({
+    expect(await failing.writeGeneralComment(12, "text", "gitlab:note/77")).toEqual({
       kind: "failed",
       message: `it is not known whether GitLab wrote it: glab api failed (exit 1): 500 Internal Server Error; ${AGAIN}`,
     });
@@ -818,7 +818,7 @@ describe("GitLab comment writer: the summary comment", () => {
     const quickAction = { stdout: '{"commands_changes":{},"summary":["Changed the title."]}\n' };
     const acted = await writer(tempDir(), { rules: { summary: quickAction } });
 
-    expect(await acted.writeSummary(12, "text")).toEqual({
+    expect(await acted.writeGeneralComment(12, "text")).toEqual({
       kind: "failed",
       message: `it is not known whether GitLab wrote it: glab ended without an error, but its answer does not name what GitLab made; ${AGAIN}`,
     });
@@ -829,12 +829,12 @@ describe("GitLab comment writer: the summary comment", () => {
     const theirs = generalNote(77, "their text", "another-account");
     const gitlab = await writer(dir, { discussions: [theirs], rules: { foreignNotes: [77] } });
 
-    expect(await gitlab.writeSummary(12, "new text", "gitlab:note/77")).toEqual({
+    expect(await gitlab.writeGeneralComment(12, "new text", "gitlab:note/77")).toEqual({
       kind: "refused",
       reason: `not written: GitLab does not let ${ACCOUNT} do this (HTTP 403): 403 Forbidden`,
     });
 
-    expect(await gitlab.writeSummary(12, "new text", "gitlab:note/78")).toEqual({
+    expect(await gitlab.writeGeneralComment(12, "new text", "gitlab:note/78")).toEqual({
       kind: "refused",
       reason: `not written: GitLab did not find what the write is for (HTTP 404): merge request 12, the comment or the draft was removed, or ${ACCOUNT} may not write to acme/shop`,
     });
@@ -845,7 +845,7 @@ describe("GitLab comment writer: the summary comment", () => {
   test("a new summary comment GitLab does not let this account make is a failed write, not a refused update", async () => {
     const denied = await writer(tempDir(), { rules: { summary: FakeGitLab.refusal(403, "Forbidden") } });
 
-    expect(await denied.writeSummary(12, "text")).toEqual({
+    expect(await denied.writeGeneralComment(12, "text")).toEqual({
       kind: "failed",
       message: `not written: GitLab does not let ${ACCOUNT} do this (HTTP 403): 403 Forbidden`,
     });

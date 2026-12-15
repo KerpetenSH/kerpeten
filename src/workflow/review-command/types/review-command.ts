@@ -1,6 +1,7 @@
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { ConfigResult, KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { MergeRequestState, PlatformKind } from "../../../capability/platform/types/platform.ts";
+import type { GuideFinding, GuideStage, GuideStop } from "../../../harnesses/guide/types/guide.ts";
 import type { NotReviewedReason, ReviewPartStatus } from "../../../harnesses/review/types/review.ts";
 import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
 import type { SkipRule } from "../../../layer/change/types/change.ts";
@@ -137,8 +138,23 @@ export interface ReviewJson extends ReviewScopeJson {
   readonly mcp_servers?: readonly McpServerJson[];
   readonly findings: readonly PlannedFinding[];
   readonly comment_plan?: CommentPlanJson;
+  readonly guide?: GuideJson;
   readonly usage: readonly UsageEntry[];
 }
+
+/** The guide of the review, or why it was not written; `comment_ref` is the comment it was written to. */
+export type GuideJson =
+  | {
+      readonly head: string;
+      readonly summary: string;
+      readonly stages: readonly GuideStage[];
+      readonly stops: readonly GuideStop[];
+      readonly mechanical: readonly SkippedFileJson[];
+      readonly not_reviewed: readonly string[];
+      readonly other_findings: readonly GuideFinding[];
+      readonly comment_ref?: string;
+    }
+  | { readonly skipped: string };
 
 export type ReviewLocation =
   | {
@@ -152,6 +168,8 @@ export type ReviewLocation =
 export interface ReviewModels {
   readonly reviewerClient: ProviderLlm;
   readonly judgeClient: ProviderLlm;
+  /** There when the guide is on. */
+  readonly guideClient?: ProviderLlm;
   readonly plan: ChatGptPlan | undefined;
 }
 

@@ -107,7 +107,7 @@ export interface LineCommentWrite {
 }
 
 /** `refused` means the comment to update cannot be changed by this account or is gone, and nothing was written. */
-export type SummaryWrite =
+export type GeneralCommentWrite =
   | { readonly kind: "written"; readonly ref: string; readonly updated: boolean }
   | { readonly kind: "refused"; readonly reason: string }
   | FailedWrite;
@@ -128,8 +128,8 @@ export interface PlatformWriter {
   ): Promise<LineCommentWrite>;
 
   /**
-   * With `existing`, that summary comment gets the new text or the write is `refused`; without it a new comment is
-   * made.
+   * Writes a comment of the conversation, such as the summary or the guide. With `existing`, that comment gets the new
+   * text or the write is `refused`; without it a new comment is made.
    */
-  writeSummary(number: number, body: string, existing?: string): Promise<SummaryWrite>;
+  writeGeneralComment(number: number, body: string, existing?: string): Promise<GeneralCommentWrite>;
 }

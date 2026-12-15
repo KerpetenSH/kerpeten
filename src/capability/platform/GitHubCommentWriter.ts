@@ -14,19 +14,19 @@ import type {
 } from "./types/github.ts";
 import type {
   FailedWrite,
+  GeneralCommentWrite,
   LineCommentOutcome,
   LineCommentWrite,
   PlatformLineComment,
   PlatformList,
   PlatformRead,
   PlatformWriter,
-  SummaryWrite,
 } from "./types/platform.ts";
 
 @Capability({
   name: "github-comment-writer",
   description:
-    "Writes the line comments of a review, as one review, and its one summary comment to a pull request on GitHub with gh api, in the repository the origin remote names, through typed methods that build their own requests and send the text on standard input; no tool can take it.",
+    "Writes the line comments of a review, as one review, and its general comments, the summary and the guide, to a pull request on GitHub with gh api, in the repository the origin remote names, through typed methods that build their own requests and send the text on standard input; no tool can take it.",
   scope: "run",
 })
 export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
@@ -65,12 +65,12 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     };
   }
 
-  private summaryRef(existing: string): CommentRef {
+  private generalRef(existing: string): CommentRef {
     const ref = parseCommentRef(existing);
 
     if (ref.platform !== "github" || !ref.inConversation) {
       throw new RangeError(
-        `the summary comment of a pull request is a comment of its conversation, which ${ref.text} is not`,
+        `a general comment of a pull request is a comment of its conversation, which ${ref.text} is not`,
       );
     }
 
@@ -136,10 +136,10 @@ export class GitHubCommentWriter extends GitHubCli implements PlatformWriter {
     return this.review({ project, number, headSha }, comments);
   }
 
-  public async writeSummary(number: number, body: string, existing?: string): Promise<SummaryWrite> {
+  public async writeGeneralComment(number: number, body: string, existing?: string): Promise<GeneralCommentWrite> {
     this.assertNumber(number);
 
-    const ref = existing === undefined ? undefined : this.summaryRef(existing);
+    const ref = existing === undefined ? undefined : this.generalRef(existing);
     let project: RemoteProject;
 
     try {

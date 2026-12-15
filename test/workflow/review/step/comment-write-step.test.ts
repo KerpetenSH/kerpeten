@@ -3,12 +3,17 @@ import type { Run } from "@kerpetensh/harness-kit";
 import { PlatformChoice } from "../../../../src/capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../../src/capability/platform/PlatformError.ts";
 import type {
+  GeneralCommentWrite,
   LineCommentOutcome,
   MergeRequest,
-  SummaryWrite,
 } from "../../../../src/capability/platform/types/platform.ts";
+import type { GuideOutcome } from "../../../../src/harnesses/guide/types/guide.ts";
 import type { JudgedFinding } from "../../../../src/harnesses/review/types/review.ts";
-import { findingCommentMarker, summaryCommentMarker } from "../../../../src/layer/comment/comment-utils.ts";
+import {
+  findingCommentMarker,
+  guideCommentMarker,
+  summaryCommentMarker,
+} from "../../../../src/layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../../src/layer/comment/types/comment.ts";
 import { CommentPlanStep } from "../../../../src/workflow/review/step/CommentPlanStep.ts";
 import { CommentWriteStep } from "../../../../src/workflow/review/step/CommentWriteStep.ts";
@@ -96,7 +101,7 @@ async function planned(
 async function write(
   state: Awaited<ReturnType<typeof planned>>["state"],
   lines: Readonly<Record<number, LineCommentOutcome>> = {},
-  summary?: SummaryWrite,
+  summary?: GeneralCommentWrite,
   problems: readonly string[] = [],
   foreign: readonly string[] = [],
   current: MergeRequest | Error | undefined = state.mergeRequest,
@@ -540,6 +545,64 @@ describe("comment write flow step", () => {
       message: "line comments written",
       fields: { problem: "1 of the 1 line comments of review 9 are written, but their ids are unknown" },
     });
+  });
+
+  function guided(head: string): GuideOutcome {
+    return {
+      kind: "guide",
+      guide: {
+        headSha: head,
+        summary: "Adds a helper.",
+        stages: [{ name: "helper", status: "new" }],
+        stops: [{ title: "The helper", files: ["src/a.ts"], check: "The zero case.", depth: "careful", findings: [] }],
+        mechanical: [],
+        notReviewed: [],
+        otherFindings: [],
+      },
+    };
+  }
+
+  test("the guide comment is written after the summary and updates the guide comment of Kerpeten that is there", async () => {
+    const author = "kerpeten-bot";
+
+    const { state, head } = await planned([onLine2], (at) => [
+      { kind: "general", mark: summaryCommentMarker(at).mark, ref: SUMMARY_REF, author },
+      { kind: "general", mark: guideCommentMarker(at).mark, ref: "github:issue_comment/901", author },
+    ]);
+
+    const writer = new RecordingWriter();
+    const choice = new GivenPlatformChoice(writer, state.mergeRequest);
+
+    const { commentWrite } = await runStep(
+      await reviewComponent(CommentWriteStep),
+      { ...state, guide: guided(head) },
+      { give: (run) => run.give(PlatformChoice, choice) },
+    );
+
+    expect(writer.calls.map((call) => call.kind)).toEqual(["lines", "summary", "summary"]);
+    expect(writer.calls[1]).toMatchObject({ existing: SUMMARY_REF });
+    expect(writer.calls[2]).toMatchObject({ existing: "github:issue_comment/901" });
+    expect(writer.calls[2]?.kind === "summary" ? writer.calls[2].body : "").toEndWith(guideCommentMarker(head).line());
+    expect(commentWrite?.guideRef).toBe("github:issue_comment/901");
+    expect(commentWrite?.failures).toEqual([]);
+  });
+
+  test("a guide comment that cannot be written is one failure line; the review's own comments stay written", async () => {
+    const { state, head, lines } = await planned([onLine2]);
+    const writer = new RecordingWriter({}, undefined, [], [], { kind: "failed", message: "HTTP 502" });
+    const choice = new GivenPlatformChoice(writer, state.mergeRequest);
+
+    const { commentWrite } = await runStep(
+      await reviewComponent(CommentWriteStep),
+      { ...state, guide: guided(head) },
+      { give: (run) => run.give(PlatformChoice, choice) },
+    );
+
+    expect(commentWrite?.failures).toEqual(["guide comment: HTTP 502"]);
+    expect(commentWrite?.guideRef).toBeUndefined();
+    expect(commentWrite?.plan?.summary.ref).toBe(SUMMARY_REF);
+    expect(commentWrite?.plan?.findings[0]).toMatchObject({ comment_ref: "github:review_comment/2" });
+    expect(lines).toContainEqual({ level: "error", message: "guide comment failed", fields: { error: "HTTP 502" } });
   });
 
   test("a dry run, a review of no merge request and a review without a plan write nothing and ask for no writer", async () => {

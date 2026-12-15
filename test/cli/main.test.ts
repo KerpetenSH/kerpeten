@@ -152,6 +152,7 @@ describe("cli", () => {
         "the harness wiring is wrong:",
         "- harness judge lists GlobTool, which is not registered in the container",
         "- harness reviewer lists GlobTool, which is not registered in the container",
+        "- harness guide lists GlobTool, which is not registered in the container",
       ].join("\n"),
     ]);
   });
