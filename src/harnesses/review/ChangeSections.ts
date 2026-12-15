@@ -18,8 +18,8 @@ import type {
 } from "./types/review.ts";
 
 /**
- * The blocks that say what the change is, the same for the reviewer and the judge but the comments of the merge
- * request, which only the reviewer gets: first everything but the diff, then the diff of each part in a message.
+ * The blocks that say what the change is, the same for the reviewer, the judge and the guide but the comments of the
+ * merge request, which only the reviewer gets: first everything but the diff, then the diff of each part in a message.
  */
 export class ChangeSections {
   private static readonly COMMIT = /^[0-9a-f]{40}$/;
@@ -165,7 +165,7 @@ export class ChangeSections {
   private cutNote(cut: PartCut): string {
     const head = `The diff of the file of this part is longer than the input limit, so the diff below is cut at ${cut.limit} characters.`;
 
-    if (this.reader === "judge") return `${head}${this.judgeCutNote(cut)}`;
+    if (this.reader !== "reviewer") return `${head}${this.readerCutNote(cut)}`;
 
     if (cut.lines === undefined) {
       return `${head} The cut part has no line in the file at the head commit, so nothing of it can be read; the file counts as not reviewed whole.${cut.removedLines ? " The lines the cut part removes are not shown anywhere: no tool reads the old side of the file." : ""}`;
@@ -180,7 +180,7 @@ export class ChangeSections {
     return `${head} The rest of its changes are on lines ${from} to ${to} of the file at the head commit. Read those lines with read_file page by page before you finish, from start_line ${from} on; each call returns at most ${ToolLimits.READ_FILE_MAX_LINES} lines, and its notice gives the start_line to continue with.${removed}`;
   }
 
-  private judgeCutNote(cut: PartCut): string {
+  private readerCutNote(cut: PartCut): string {
     const removed = cut.removedLines
       ? " The lines the cut part removes are not shown anywhere: no tool reads the old side of the file."
       : "";

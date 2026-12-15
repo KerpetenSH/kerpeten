@@ -60,6 +60,9 @@ export class ReviewConfigStep {
       judge_provider: judge.provider,
       judge_model: judge.model,
       judge_effort: judge.effort,
+      ...(prepared.models.guideClient === undefined
+        ? {}
+        : { guide_provider: prepared.models.guideClient.provider, guide_model: prepared.models.guideClient.model }),
     });
 
     return { config, configHash: hash, configSource: source, ...prepared.models };

@@ -133,7 +133,7 @@ export type ReviewerStageBase = Omit<ReviewerRequest, "patch" | "part">;
 /** What a model is given about the change: the reviewer of a part, and the judge of a finding of that part. */
 export type ChangeInput = Omit<ReviewerRequest, "commentLanguage" | "promptVersion">;
 
-export type ChangeReader = "reviewer" | "judge";
+export type ChangeReader = "reviewer" | "judge" | "guide";
 
 /** What a model is given about the change before its diff. */
 export type ChangeHead = Omit<ChangeInput, "patch" | "part">;

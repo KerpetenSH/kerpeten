@@ -1,4 +1,4 @@
-import { oneLine } from "../../text/text-utils.ts";
+import { oneLine, wholePath } from "../../text/text-utils.ts";
 import { CommentMarker } from "./CommentMarker.ts";
 import { SafeMarkdown } from "./SafeMarkdown.ts";
 import type { CodeFence } from "./types/comment.ts";
@@ -25,6 +25,10 @@ export function summaryCommentMarker(headSha: string): CommentMarker {
   return new CommentMarker({ kind: "summary", version: CommentMarker.SUMMARY_VERSION, headSha });
 }
 
+export function guideCommentMarker(headSha: string): CommentMarker {
+  return new CommentMarker({ kind: "guide", version: CommentMarker.GUIDE_VERSION, headSha });
+}
+
 /** Reads finding markers of version 2 and of version 1, which has no fingerprint. */
 export function readCommentMarker(text: string): CommentMarker | undefined {
   const line = text.split(CommentMarker.LINE_END).findLast((candidate) => candidate.trim() !== "");
@@ -34,6 +38,10 @@ export function readCommentMarker(text: string): CommentMarker | undefined {
   const summary = CommentMarker.SUMMARY.exec(line);
 
   if (summary !== null) return summaryCommentMarker(summary[1] ?? "");
+
+  const guide = CommentMarker.GUIDE.exec(line);
+
+  if (guide !== null) return guideCommentMarker(guide[1] ?? "");
 
   const current = CommentMarker.FINDING.exec(line);
   const finding = current ?? CommentMarker.FIRST_FINDING.exec(line);
@@ -104,11 +112,18 @@ export function safeLine(text: string): string {
 export function safeCode(text: string): string {
   const line = oneLine(plainText(text));
 
-  if (line === "") return "";
+  return line === "" ? "" : codeSpan(line);
+}
 
+/** `path` whole as inline code, with `place` after it: never cut, its spaces kept, a control character escaped. */
+export function safePath(path: string, place = ""): string {
+  return codeSpan(`${wholePath(path)}${place}`);
+}
+
+function codeSpan(line: string): string {
   const longest = (line.match(SafeMarkdown.BACKTICKS) ?? []).reduce((length, run) => Math.max(length, run.length), 0);
   const ticks = "`".repeat(longest + 1);
-  const pad = line.startsWith("`") || line.endsWith("`") ? " " : "";
+  const pad = /^[` ]|[` ]$/.test(line) ? " " : "";
 
   return `${ticks}${pad}${line}${pad}${ticks}`;
 }

@@ -3,13 +3,25 @@ import { Use } from "@kerpetensh/harness-kit";
 import { PlatformChoice } from "../../../capability/platform/PlatformChoice.ts";
 import { PlatformError } from "../../../capability/platform/PlatformError.ts";
 import { platformWords } from "../../../capability/platform/platform-utils.ts";
-import type { PlatformLineComment, PlatformWriter, SummaryWrite } from "../../../capability/platform/types/platform.ts";
+import type {
+  GeneralCommentWrite,
+  PlatformLineComment,
+  PlatformWriter,
+} from "../../../capability/platform/types/platform.ts";
 import { CommentPlanner } from "../../../layer/comment/CommentPlanner.ts";
 import { readCommentMarker } from "../../../layer/comment/comment-utils.ts";
+import { GuideTexts } from "../../../layer/comment/GuideTexts.ts";
 import type { CommentPlan, LineComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
-import { configNotice, isOwnComment, judgedNothing, reviewedCommits, summaryComments } from "../review-utils.ts";
+import {
+  configNotice,
+  guideComments,
+  isOwnComment,
+  judgedNothing,
+  reviewedCommits,
+  summaryComments,
+} from "../review-utils.ts";
 import type { CommentWrite, CommentWriteNeeds, ReviewedMergeRequest } from "../types/review-workflow.ts";
 
 @Service()
@@ -19,6 +31,8 @@ export class CommentWriteStep {
 
   @Use(PlatformChoice)
   private readonly platforms!: PlatformChoice;
+
+  private readonly guideTexts = new GuideTexts();
 
   private lineComment(comment: LineComment): PlatformLineComment {
     const { file, startLine, endLine, body } = comment;
@@ -131,7 +145,7 @@ export class CommentWriteStep {
     const afterLines = this.planner.afterLineComments({ plan: commentPlan, results: lines.outcomes, ...basis });
 
     const summaries = summaryComments(written).map((comment) => comment.ref);
-    const summary = await this.writeSummary(writer, number, afterLines.summary.body, summaries, log);
+    const summary = await this.writeGeneral(writer, number, afterLines.summary.body, summaries, "summary", log);
     const summaryRef = summary.kind === "written" ? summary.ref : undefined;
 
     if (summary.kind !== "written") {
@@ -162,15 +176,18 @@ export class CommentWriteStep {
       failures.push(`finding on ${left.place}: ${left.error}`);
     }
 
+    const guideRef = state.guide?.kind === "guide" ? await this.writeGuide(writer, state, failures) : undefined;
+
     log.info("comments written", {
       line_comments: plan.lineComments.length,
       refused: lines.outcomes.filter((outcome) => outcome.kind === "refused").length,
       failed: lines.outcomes.filter((outcome) => outcome.kind === "failed").length,
       summary: summary.kind !== "written" ? "failed" : summary.updated ? "updated" : "created",
       summary_ref: summaryRef,
+      ...(guideRef === undefined ? {} : { guide_ref: guideRef }),
     });
 
-    const commentWrite: CommentWrite = { plan, failures };
+    const commentWrite: CommentWrite = { plan, failures, ...(guideRef === undefined ? {} : { guideRef }) };
 
     return { commentWrite };
   }
@@ -203,24 +220,56 @@ export class CommentWriteStep {
     }
   }
 
-  private async writeSummary(
+  /** Writes the guide comment after the review's own comments; a failure is one more line of `failures`. */
+  private async writeGuide(
+    writer: PlatformWriter,
+    state: CommentWriteNeeds,
+    failures: string[],
+  ): Promise<string | undefined> {
+    const { guide, written, mergeRequest, log } = state;
+
+    if (guide?.kind !== "guide" || mergeRequest === undefined) return undefined;
+
+    const comment = this.guideTexts.comment(guide.guide);
+
+    if (comment.omittedStops > 0) {
+      log.warn("guide comment does not show every stop, the output lists them", { omitted: comment.omittedStops });
+    }
+
+    const guides = guideComments(written ?? []).map((existing) => existing.ref);
+    const result = await this.writeGeneral(writer, mergeRequest.number, comment.body, guides, "guide", log);
+
+    if (guides.length > 1) log.warn("more than one guide comment is on the merge request", { all: guides.join(",") });
+
+    if (result.kind === "written") return result.ref;
+
+    const error = result.kind === "failed" ? result.message : result.reason;
+
+    log.error("guide comment failed", { error });
+    failures.push(`guide comment: ${terminalLine(error)}`);
+
+    return undefined;
+  }
+
+  private async writeGeneral(
     writer: PlatformWriter,
     number: number,
     body: string,
-    summaries: readonly string[],
+    existing: readonly string[],
+    what: "summary" | "guide",
     log: Logger,
-  ): Promise<SummaryWrite> {
-    for (const existing of summaries) {
-      const updated = await writer.writeSummary(number, body, existing);
+  ): Promise<GeneralCommentWrite> {
+    for (const ref of existing) {
+      const updated = await writer.writeGeneralComment(number, body, ref);
 
       if (updated.kind !== "refused") return updated;
 
-      log.warn("summary comment cannot be updated by this account, another one is written", {
-        comment: existing,
+      log.warn(`${what} comment cannot be updated by this account, another one is written`, {
+        comment: ref,
         reason: updated.reason,
       });
     }
 
-    return writer.writeSummary(number, body);
+    return writer.writeGeneralComment(number, body);
   }
 }

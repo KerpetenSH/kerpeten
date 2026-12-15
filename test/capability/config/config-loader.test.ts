@@ -165,6 +165,20 @@ describe("config", () => {
     expect(ok(`${MODELS}limits: { max_judge_parallel: 16 }\n`).limits.max_judge_parallel).toBe(16);
   });
 
+  test("the guide is off and has no model of its own unless the file says so", () => {
+    expect(ok(MODELS).guide).toEqual({ enabled: false });
+    expect(ok(MODELS).models.guide).toBeUndefined();
+
+    const config = ok(
+      `${MODELS.replace("models:\n", "models:\n  guide: { provider: chatgpt, model: gpt-6.2-sol }\n")}guide: { enabled: true }\n`,
+    );
+
+    expect(config.guide).toEqual({ enabled: true });
+    expect(config.models.guide).toEqual({ provider: "chatgpt", model: "gpt-6.2-sol" });
+    expect(errors(`${MODELS}guide: { enabled: yes please }\n`)).toContain("/guide/enabled");
+    expect(errors(`${MODELS}guide: { enabled: true, depth: 2 }\n`)).toContain("depth");
+  });
+
   test("has no default model: a missing models section or role is refused", () => {
     expect(errors("comment_language: en\n")).toContain('missing required key "models"');
     expect(errors("models:\n  reviewer: { provider: openai, model: m }\n")).toContain('missing required key "judge"');
@@ -180,7 +194,17 @@ describe("config", () => {
     expect(errors("")).toContain("must be a mapping");
   });
 
+  const guideModel = (base: string) =>
+    `${MODELS.replace("models:\n", `models:\n  guide: { provider: anthropic, model: g, base_url: "${base}", api_key_env: KIMI_API_KEY }\n`)}guide: { enabled: true }\n`;
+
   const refused: [string, string, string][] = [
+    [
+      "a plain http guide base_url on another host",
+      guideModel("http://192.168.1.20:8080/v1"),
+      "/models/guide/base_url: must be an https URL; plain http is allowed only for localhost, 127.0.0.1, [::1]",
+    ],
+    ["a guide base_url with credentials", guideModel("https://u:p@api.kimi.com/coding/v1"), "/models/guide/base_url"],
+    ["an ftp guide base_url", guideModel("ftp://api.kimi.com/coding/v1"), "/models/guide/base_url"],
     ["an unknown top-level key", `${MODELS}modles: {}\n`, 'unknown key "modles"'],
     ["a permissions key", `${MODELS}permissions: { "repo:read": true }\n`, 'unknown key "permissions"'],
     [

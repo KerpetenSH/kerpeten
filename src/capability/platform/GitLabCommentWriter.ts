@@ -36,6 +36,7 @@ import type {
 } from "./types/gitlab.ts";
 import type {
   FailedWrite,
+  GeneralCommentWrite,
   LineCommentOutcome,
   LineCommentWrite,
   OwnText,
@@ -43,13 +44,12 @@ import type {
   PlatformList,
   PlatformRead,
   PlatformWriter,
-  SummaryWrite,
 } from "./types/platform.ts";
 
 @Capability({
   name: "gitlab-comment-writer",
   description:
-    "Writes the line comments of a review, as draft notes it publishes together, and its one summary note to a merge request on GitLab with glab api, in the project the origin remote names, through typed methods that build their own requests and send the text on standard input; no tool can take it.",
+    "Writes the line comments of a review, as draft notes it publishes together, and its general notes, the summary and the guide, to a merge request on GitLab with glab api, in the project the origin remote names, through typed methods that build their own requests and send the text on standard input; no tool can take it.",
   scope: "run",
 })
 export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
@@ -83,11 +83,11 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
     }
   }
 
-  private summaryRef(existing: string): CommentRef {
+  private generalRef(existing: string): CommentRef {
     const ref = parseCommentRef(existing);
 
     if (ref.platform !== "gitlab" || !ref.inConversation) {
-      throw new RangeError(`the summary comment of a merge request is a note of it, which ${ref.text} is not`);
+      throw new RangeError(`a general comment of a merge request is a note of it, which ${ref.text} is not`);
     }
 
     return ref;
@@ -303,10 +303,10 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
     return this.readBack(target, account, comments, drafting);
   }
 
-  public async writeSummary(number: number, body: string, existing?: string): Promise<SummaryWrite> {
+  public async writeGeneralComment(number: number, body: string, existing?: string): Promise<GeneralCommentWrite> {
     this.assertNumber(number);
 
-    const ref = existing === undefined ? undefined : this.summaryRef(existing);
+    const ref = existing === undefined ? undefined : this.generalRef(existing);
     let target: GitLabWriteTarget;
 
     try {

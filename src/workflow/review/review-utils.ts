@@ -3,6 +3,7 @@ import { PlatformChoiceError } from "../../capability/platform/PlatformChoiceErr
 import { PlatformError } from "../../capability/platform/PlatformError.ts";
 import { parseCommentRef } from "../../capability/platform/platform-utils.ts";
 import type { PlatformComment } from "../../capability/platform/types/platform.ts";
+import type { GuideOutcome } from "../../harnesses/guide/types/guide.ts";
 import { usageEntry } from "../../harnesses/harnesses-utils.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
 import type { JudgedFinding, ReviewComment } from "../../harnesses/review/types/review.ts";
@@ -14,6 +15,7 @@ import type {
   ConfigNotice,
   ReviewedCommits,
   WrittenComment,
+  WrittenGuide,
   WrittenSummary,
 } from "../../layer/comment/types/comment.ts";
 import { ReviewReport } from "./ReviewReport.ts";
@@ -22,6 +24,7 @@ import { ChangeStep } from "./step/ChangeStep.ts";
 import { CommentPlanStep } from "./step/CommentPlanStep.ts";
 import { CommentWriteStep } from "./step/CommentWriteStep.ts";
 import { ConsolidateStep } from "./step/ConsolidateStep.ts";
+import { GuideStep } from "./step/GuideStep.ts";
 import { JudgeStep } from "./step/JudgeStep.ts";
 import { McpToolStep } from "./step/McpToolStep.ts";
 import { MergeRequestStep } from "./step/MergeRequestStep.ts";
@@ -36,6 +39,7 @@ import type {
   CommentPipelineNeeds,
   ConfigSource,
   ReportBasis,
+  ReportedGuide,
   ReportHead,
   ReviewedChange,
   ReviewInput,
@@ -79,6 +83,11 @@ export function reviewFlow() {
       (branch) => branch.step(JudgeStep),
     )
     .step(ScoreStep)
+    .when(
+      "guide on",
+      (state) => state.config.guide.enabled,
+      (branch) => branch.step(GuideStep),
+    )
     .whenHas(["mergeRequest", "written"], (branch) => branch.use(commentPipeline()))
     .step(SkillReportStep)
     .finish((state) => reviewReport(reportBasis(state.change, state.reviewed), state));
@@ -105,15 +114,22 @@ export function summaryComments(written: readonly WrittenComment[]): WrittenSumm
   );
 }
 
+export function guideComments(written: readonly WrittenComment[]): WrittenGuide[] {
+  return written.filter(
+    (comment): comment is WrittenGuide =>
+      comment.mark.kind === "guide" && comment.kind === "general" && parseCommentRef(comment.ref).inConversation,
+  );
+}
+
 /**
- * The comments the reviewer is given: Kerpeten's summary comment is left out, and a comment of Kerpeten, known by its
- * marker alone, loses the marker and the thumbs-down note.
+ * The comments the reviewer is given: Kerpeten's summary and guide comments are left out, and a comment of Kerpeten,
+ * known by its marker alone, loses the marker and the thumbs-down note.
  */
 export function reviewComments(comments: readonly PlatformComment[]): ReviewComment[] {
   return comments.flatMap((comment) => {
     const marker = readCommentMarker(comment.body);
 
-    if (marker?.mark.kind === "summary") return [];
+    if (marker?.mark.kind === "summary" || marker?.mark.kind === "guide") return [];
 
     const { id, author, file, lines, side, commit, replyTo, createdAt } = comment;
 
@@ -213,11 +229,17 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
       review.usage,
       ...(judgeUsage === undefined ? [] : [judgeUsage]),
       ...(outcome.auditUsage === undefined ? [] : [outcome.auditUsage]),
+      ...(outcome.guideUsage === undefined ? [] : [outcome.guideUsage]),
     ],
     toolCalls: review.toolCalls,
     judgeToolCalls: judged?.toolCalls ?? 0,
     ...(reportsSkills(skills) ? { skills } : {}),
+    ...(outcome.guide === undefined ? {} : { guide: reportedGuide(outcome.guide, commentWrite?.guideRef) }),
   };
+}
+
+function reportedGuide(guide: GuideOutcome, commentRef: string | undefined): ReportedGuide {
+  return guide.kind === "guide" && commentRef !== undefined ? { ...guide, commentRef } : guide;
 }
 
 function reportsSkills(skills: SkillReport): boolean {

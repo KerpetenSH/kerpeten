@@ -3,16 +3,18 @@ import { type KitInstances, KitNames, type SkillUse, type SkippedSkill } from "@
 import type { CiMergeRequestNumber } from "../../capability/ci/types/ci.ts";
 import { ConfigLoader } from "../../capability/config/ConfigLoader.ts";
 import { platformWords } from "../../capability/platform/platform-utils.ts";
+import type { GuideFinding } from "../../harnesses/guide/types/guide.ts";
 import { CandidateFilter } from "../../harnesses/review/CandidateFilter.ts";
 import type { JudgeLabelFields, NotReviewedFile, ReviewPart } from "../../harnesses/review/types/review.ts";
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../layer/change/types/change.ts";
 import type { CommentPlan, PlannedFinding } from "../../layer/comment/types/comment.ts";
-import { safeJson, terminalLine } from "../../text/text-utils.ts";
+import { safeJson, terminalLine, wholePath } from "../../text/text-utils.ts";
 import type {
   ConfigSource,
   FullFallbackReason,
   McpServerReport,
+  ReportedGuide,
   ReviewedMergeRequest,
   ReviewResult,
   ReviewScope,
@@ -21,6 +23,7 @@ import type {
 import type {
   CommentPlanJson,
   ConfigJson,
+  GuideJson,
   McpServerJson,
   MergeRequestJson,
   NotReviewedFileJson,
@@ -65,6 +68,7 @@ export class ReviewPrinter {
       findings: result.findings.map((finding) => this.outputFields(finding)),
       ...(result.commentPlan === undefined ? {} : { comment_plan: this.commentPlanFields(result.commentPlan) }),
       ...(result.thumbsDownsUnread === undefined ? {} : { thumbs_downs_unread: result.thumbsDownsUnread }),
+      ...(result.guide === undefined ? {} : { guide: this.guideFields(result.guide) }),
       usage: result.usage,
     };
 
@@ -161,10 +165,73 @@ export class ReviewPrinter {
     return { file: file.path, rule: file.rule, ...(file.pattern === undefined ? {} : { pattern: file.pattern }) };
   }
 
-  private skippedFileLine(file: SkippedFile): string {
-    const rule = file.pattern === undefined ? file.rule : `${file.rule}: ${terminalLine(file.pattern)}`;
+  private guideFields(reported: ReportedGuide): GuideJson {
+    if (reported.kind === "skipped") return { skipped: reported.reason };
 
-    return `  ${terminalLine(file.path)} (${rule})`;
+    const { guide, commentRef } = reported;
+
+    return {
+      head: guide.headSha,
+      summary: guide.summary,
+      stages: guide.stages,
+      stops: guide.stops,
+      mechanical: guide.mechanical.map((file) => this.skippedFileFields(file)),
+      not_reviewed: guide.notReviewed,
+      other_findings: guide.otherFindings,
+      ...(commentRef === undefined ? {} : { comment_ref: commentRef }),
+    };
+  }
+
+  private printGuide(reported: ReportedGuide): void {
+    const { io } = this;
+
+    if (reported.kind === "skipped") {
+      io.out(`guide: not written (${terminalLine(reported.reason)})`);
+
+      return;
+    }
+
+    const { guide, commentRef } = reported;
+
+    io.out(`guide: of commit ${this.short(guide.headSha)}; later commits are not in it`);
+    io.out(`  summary ${terminalLine(guide.summary)}`);
+    io.out(`  flow ${guide.stages.map((stage) => `${terminalLine(stage.name)} (${stage.status})`).join(" > ")}`);
+
+    for (const [index, stop] of guide.stops.entries()) {
+      io.out(`  stop ${index + 1}: ${terminalLine(stop.title)} [${stop.depth}]`);
+      io.out(`    files ${stop.files.map((file) => wholePath(file)).join(", ")}`);
+      io.out(`    check ${terminalLine(stop.check)}`);
+
+      for (const finding of stop.findings) io.out(`    ${this.guideFindingLine(finding)}`);
+    }
+
+    if (guide.mechanical.length > 0) io.out(`  not needing a read: ${guide.mechanical.length}`);
+
+    for (const file of guide.mechanical) io.out(`    ${wholePath(file.path)} (${this.skippedRule(file)})`);
+
+    if (guide.notReviewed.length > 0) io.out(`  not reviewed whole: ${guide.notReviewed.length}`);
+
+    for (const path of guide.notReviewed) io.out(`    ${wholePath(path)}`);
+
+    if (guide.otherFindings.length > 0) io.out(`  findings outside the stops: ${guide.otherFindings.length}`);
+
+    for (const finding of guide.otherFindings) io.out(`    ${this.guideFindingLine(finding)}`);
+
+    if (commentRef !== undefined) io.out(`  guide comment ${terminalLine(commentRef)}`);
+  }
+
+  private guideFindingLine(finding: GuideFinding): string {
+    const { file, start_line, end_line, priority, score, title } = finding;
+
+    return `finding ${wholePath(file)}:${start_line}-${end_line} ${priority} score ${score}: ${terminalLine(title)}`;
+  }
+
+  private skippedFileLine(file: SkippedFile): string {
+    return `  ${terminalLine(file.path)} (${this.skippedRule(file)})`;
+  }
+
+  private skippedRule(file: SkippedFile): string {
+    return file.pattern === undefined ? file.rule : `${file.rule}: ${terminalLine(file.pattern)}`;
   }
 
   private skillFields(
@@ -488,6 +555,9 @@ export class ReviewPrinter {
 
     if (dropped.length > 0) io.out(`dropped: ${dropped.map(([reason, count]) => `${reason} ${count}`).join(", ")}`);
     if (result.clipped > 0) io.out(`clipped to ${CandidateFilter.MAX_FINDING_LINES} lines: ${result.clipped}`);
+
+    if (result.guide !== undefined) this.printGuide(result.guide);
+
     for (const entry of result.usage) io.out(this.usageSummary(entry));
 
     io.out(`tool calls: ${result.toolCalls}`);

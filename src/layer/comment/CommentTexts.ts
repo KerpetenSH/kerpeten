@@ -41,7 +41,7 @@ export class CommentTexts {
 
   private static readonly SHORT_COMMIT = 12;
 
-  private static readonly PRIORITY_BADGES: Readonly<Record<Priority, string>> = {
+  public static readonly PRIORITY_BADGES: Readonly<Record<Priority, string>> = {
     P0: "🔴",
     P1: "🟠",
     P2: "🟡",

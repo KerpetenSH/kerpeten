@@ -8,6 +8,8 @@ export class CommentMarker {
 
   public static readonly SUMMARY_VERSION = 1;
 
+  public static readonly GUIDE_VERSION = 1;
+
   public static readonly MAX_LINE = 999_999_999;
 
   private static readonly SHA = /^[0-9a-f]{40}$/;
@@ -26,6 +28,10 @@ export class CommentMarker {
     `^<!-- kerpeten:summary v${CommentMarker.SUMMARY_VERSION} head=([0-9a-f]{40}) -->$`,
   );
 
+  public static readonly GUIDE = new RegExp(
+    `^<!-- kerpeten:guide v${CommentMarker.GUIDE_VERSION} head=([0-9a-f]{40}) -->$`,
+  );
+
   public static readonly LINE_END = /\r\n|\r|\n/;
 
   public readonly mark: CommentMark;
@@ -39,6 +45,10 @@ export class CommentMarker {
 
     if (mark.kind === "summary" && mark.version !== CommentMarker.SUMMARY_VERSION) {
       throw new RangeError(`a summary marker has no version ${mark.version}`);
+    }
+
+    if (mark.kind === "guide" && mark.version !== CommentMarker.GUIDE_VERSION) {
+      throw new RangeError(`a guide marker has no version ${mark.version}`);
     }
 
     if (mark.kind === "finding") {
@@ -60,6 +70,8 @@ export class CommentMarker {
     const { mark } = this;
 
     if (mark.kind === "summary") return `<!-- kerpeten:summary v${mark.version} head=${mark.headSha} -->`;
+
+    if (mark.kind === "guide") return `<!-- kerpeten:guide v${mark.version} head=${mark.headSha} -->`;
 
     const file = Buffer.from(mark.file, "utf8").toString("base64url");
     const fingerprint = mark.fingerprint === undefined ? "" : ` fingerprint=${mark.fingerprint}`;

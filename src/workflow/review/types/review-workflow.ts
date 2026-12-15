@@ -9,6 +9,7 @@ import type {
   PlatformKind,
   PlatformReaction,
 } from "../../../capability/platform/types/platform.ts";
+import type { GuideOutcome, ReviewGuide } from "../../../harnesses/guide/types/guide.ts";
 import type { JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
 import type { ConsolidatedCandidates } from "../../../harnesses/review/types/consolidate.ts";
 import type {
@@ -44,6 +45,8 @@ export interface ReviewInput {
   readonly configSource: ConfigSource;
   readonly reviewerClient: ProviderLlm;
   readonly judgeClient: ProviderLlm;
+  /** There when the guide is on: the model of `models.guide`, or the reviewer's. */
+  readonly guideClient?: ProviderLlm | undefined;
   readonly plan?: ChatGptPlan | undefined;
   readonly log: Logger;
 }
@@ -119,6 +122,8 @@ export interface ReviewResult extends Omit<LocalReviewResult, "findings"> {
   readonly unwritten?: readonly string[];
   readonly skills?: SkillReport;
   readonly thumbsDownsUnread?: string;
+  /** There only when the guide is on. */
+  readonly guide?: ReportedGuide;
 }
 
 /**
@@ -146,6 +151,11 @@ export interface ThumbsDownRead {
   readonly problem?: string;
 }
 
+/** `commentRef` is the guide comment the review wrote or updated. */
+export type ReportedGuide =
+  | { readonly kind: "guide"; readonly guide: ReviewGuide; readonly commentRef?: string }
+  | { readonly kind: "skipped"; readonly reason: string };
+
 /** `toolsOff` says why the run offered no MCP tool, when it turned them off. */
 export interface SkillReport {
   readonly uses: readonly SkillUse[];
@@ -171,6 +181,7 @@ export interface McpServerReport {
 export interface CommentWrite {
   readonly plan: CommentPlan | undefined;
   readonly failures: readonly string[];
+  readonly guideRef?: string;
 }
 
 /** A basis without `scope` is of the whole change. */
@@ -199,6 +210,8 @@ export type ReportHead = Pick<
 
 export interface ReviewOutcome {
   readonly auditUsage?: UsageEntry;
+  readonly guide?: GuideOutcome | undefined;
+  readonly guideUsage?: UsageEntry | undefined;
   readonly known?: readonly KnownFinding[] | undefined;
   readonly thumbsDowns?: ThumbsDownRead | undefined;
   readonly review: ReviewerStage;
@@ -292,6 +305,23 @@ export interface ScoreStepNeeds extends Pick<ReviewerStepNeeds, "reviewerClient"
   readonly config: KerpetenConfig;
 }
 
+export interface GuideStepNeeds {
+  readonly config: KerpetenConfig;
+  readonly guideClient?: ProviderLlm | undefined;
+  readonly mergeRequest: ReviewedMergeRequest | undefined;
+  readonly change: ReviewChange;
+  readonly reviewed: ReviewedChange;
+  readonly review: ReviewerStage;
+  readonly findings: readonly JudgedFinding[];
+  readonly plan?: ChatGptPlan | undefined;
+  readonly log: Logger;
+}
+
+export interface GuideStepResult {
+  readonly guide: GuideOutcome;
+  readonly guideUsage?: UsageEntry;
+}
+
 export interface CommentPlanNeeds {
   readonly written?: readonly WrittenComment[] | undefined;
   readonly change: ReviewChange;
@@ -316,6 +346,7 @@ export interface CommentWriteNeeds {
   readonly review: ReviewerStage;
   readonly judged?: JudgeStepResult | undefined;
   readonly findings: readonly JudgedFinding[];
+  readonly guide?: GuideOutcome | undefined;
   readonly dryRun: boolean;
   readonly config: KerpetenConfig;
   readonly configSource: ConfigSource;

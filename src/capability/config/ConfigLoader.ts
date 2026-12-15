@@ -138,10 +138,10 @@ export class ConfigLoader {
   private semanticProblems(config: KerpetenConfig): string[] {
     const problems: string[] = [];
 
-    for (const role of ["reviewer", "judge"] as const) {
+    for (const role of ["reviewer", "judge", "guide"] as const) {
       const model = config.models[role];
 
-      if (model.provider !== "chatgpt") {
+      if (model !== undefined && model.provider !== "chatgpt") {
         problems.push(...this.baseUrlProblems(`/models/${role}/base_url`, model.base_url));
       }
     }

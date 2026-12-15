@@ -532,6 +532,7 @@ describe("local review", () => {
     await expect(run).rejects.toThrow(
       [
         'the permission group "paths" cannot start this run:',
+        "- harness guide needs the permission repo:search",
         "- harness judge needs the permission repo:search",
         "- harness judge needs the permission skills:read",
         "- harness reviewer needs the permission repo:search",
@@ -905,6 +906,7 @@ describe("local review", () => {
       "ConsolidateStep",
       "JudgeStep",
       "ScoreStep",
+      "GuideStep",
       "CommentPlanStep",
       "CommentWriteStep",
       "SkillReportStep",
@@ -912,6 +914,7 @@ describe("local review", () => {
 
     expect(printed).toContain("when has mergeRequest");
     expect(printed).toContain("when has kept findings");
+    expect(printed).toContain("when guide on");
     expect(printed).toContain("when has mergeRequest & written");
     expect(printed).toContain("use comment-pipeline");
     expect(printed).toContain("when publish comments");

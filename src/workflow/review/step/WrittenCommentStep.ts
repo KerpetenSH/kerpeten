@@ -63,10 +63,13 @@ export class WrittenCommentStep {
     }
 
     if (read !== undefined && comments !== undefined) {
+      const guides = read.filter((comment) => readCommentMarker(comment.body)?.mark.kind === "guide").length;
+
       log.info("merge request comments for the reviewer", {
         kerpeten: comments.filter((comment) => comment.own).length,
         people: comments.filter((comment) => !comment.own).length,
-        summaries_left_out: read.length - comments.length,
+        summaries_left_out: read.length - comments.length - guides,
+        ...(guides === 0 ? {} : { guides_left_out: guides }),
       });
     }
 
