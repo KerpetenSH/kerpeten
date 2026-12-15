@@ -38,6 +38,7 @@ const onLine2: JudgedFinding = { ...labelled, title: "On line 2", score: 95, act
 const onLine1: JudgedFinding = {
   ...labelled,
   title: "On line 1",
+  fingerprint: "1".repeat(64),
   start_line: 1,
   end_line: 1,
   score: 90,
@@ -129,14 +130,14 @@ describe("comment write flow step", () => {
           startLine: 2,
           endLine: 2,
           body: plan?.lineComments[0]?.body ?? "",
-          marker: findingCommentMarker(head, "src/a.ts", 2, 2).line(),
+          marker: findingCommentMarker(head, "src/a.ts", 2, 2, "0".repeat(64)).line(),
         },
         {
           file: "src/a.ts",
           startLine: 1,
           endLine: 1,
           body: plan?.lineComments[1]?.body ?? "",
-          marker: findingCommentMarker(head, "src/a.ts", 1, 1).line(),
+          marker: findingCommentMarker(head, "src/a.ts", 1, 1, "1".repeat(64)).line(),
         },
       ],
     });
@@ -268,7 +269,7 @@ describe("comment write flow step", () => {
     return [
       {
         kind: "line",
-        mark: findingCommentMarker(other, "src/a.ts", 2, 2).mark,
+        mark: findingCommentMarker(other, "src/a.ts", 2, 2, "e".repeat(64)).mark,
         ref: "github:review_comment/5",
         author,
       },
@@ -485,7 +486,7 @@ describe("comment write flow step", () => {
     expect(commentWrite?.plan?.findings.filter((finding) => "comment_ref" in finding)).toEqual([]);
     expect(commentWrite?.plan?.lineComments).toEqual([]);
     expect(commentWrite?.plan?.summary.ref).toBeUndefined();
-    expect(commentWrite?.plan?.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, stored: 2 });
+    expect(commentWrite?.plan?.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, known: 0, stored: 2 });
     expect(lines).toContainEqual({ level: "error", message: "no comment written", fields: { error: line } });
   });
 

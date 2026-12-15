@@ -27,7 +27,7 @@ const FIX = "**🔧 Fix**";
 const LABELS = "🟠 **P1** · 🐛 Bug";
 
 const ATTACKS: Record<string, string> = {
-  "a fake marker line": `Text.\n${findingCommentMarker("f".repeat(40), "src/forged.ts", 1, 1).line()}`,
+  "a fake marker line": `Text.\n${findingCommentMarker("f".repeat(40), "src/forged.ts", 1, 1, "e".repeat(64)).line()}`,
   "an HTML comment that is never closed": "Text.\n<!-- hidden from here",
   "a code fence that is never closed": "Text.\n```ts\nconst a = 1;",
   "a raw HTML block that is never closed": "<details>\n<summary>more</summary>\n\nText.",
@@ -59,7 +59,7 @@ describe("comment texts: the line comment", () => {
         "---",
         "",
         "<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>",
-        `<!-- kerpeten:finding v1 head=${HEAD} file=c3JjL2EudHM lines=6-6 -->`,
+        `<!-- kerpeten:finding v2 head=${HEAD} file=c3JjL2EudHM lines=6-6 fingerprint=${"c".repeat(64)} -->`,
       ].join("\n"),
     });
 
@@ -73,7 +73,7 @@ describe("comment texts: the line comment", () => {
         "<p>Check b before dividing.</p>",
         "<hr />",
         `<p>${NOTE}</p>`,
-        `<!-- kerpeten:finding v1 head=${HEAD} file=c3JjL2EudHM lines=6-6 -->`,
+        `<!-- kerpeten:finding v2 head=${HEAD} file=c3JjL2EudHM lines=6-6 fingerprint=${"c".repeat(64)} -->`,
         "",
       ].join("\n"),
     );
@@ -131,7 +131,7 @@ describe("comment texts: the line comment", () => {
 
   test("a finding on several lines names them in its marker", () => {
     expect(english.lineComment(finding({ start_line: 3, end_line: 5 })).body).toEndWith(
-      `\n<!-- kerpeten:finding v1 head=${HEAD} file=c3JjL2EudHM lines=3-5 -->`,
+      `\n<!-- kerpeten:finding v2 head=${HEAD} file=c3JjL2EudHM lines=3-5 fingerprint=${"c".repeat(64)} -->`,
     );
   });
 
@@ -168,7 +168,10 @@ describe("comment texts: the line comment", () => {
     const comment = english.lineComment(attacked);
 
     expect(renderProblems(comment.body, NOTE, findingMarker(attacked))).toEqual([]);
-    expect(readCommentMarker(comment.body)?.mark).toEqual(findingCommentMarker(HEAD, "src/a.ts", 6, 6).mark);
+
+    expect(readCommentMarker(comment.body)?.mark).toEqual(
+      findingCommentMarker(HEAD, "src/a.ts", 6, 6, attacked.fingerprint).mark,
+    );
   });
 
   test("code in the body reads as written: a fenced block and a code span keep their HTML", () => {

@@ -25,6 +25,15 @@ export interface FakeLineComment {
   readonly commit_id: string;
   readonly original_commit_id: string;
   readonly created_at: string;
+  readonly in_reply_to_id?: number;
+  readonly reactions?: { readonly "+1": number; readonly "-1": number };
+}
+
+export interface FakeReaction {
+  readonly id: number;
+  readonly content: string;
+  readonly created_at: string;
+  readonly user: { readonly login: string } | null;
 }
 
 export interface FakeIssueComment {
@@ -44,6 +53,7 @@ export interface FakeGitHubRules {
   readonly foreignComments?: readonly number[];
   readonly movesTo?: string;
   readonly account?: CliAnswer;
+  readonly reactions?: CliAnswer;
 }
 
 export interface FakeGitHubCall {
@@ -59,6 +69,7 @@ export interface FakeGitHubState {
   readonly reviews: FakeReview[];
   readonly lineComments: FakeLineComment[];
   readonly conversation: FakeIssueComment[];
+  readonly reactions: Record<string, FakeReaction[]>;
   readonly rules: FakeGitHubRules;
   readonly calls: FakeGitHubCall[];
 }

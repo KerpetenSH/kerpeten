@@ -719,6 +719,94 @@ describe("GitHub platform: the comments", () => {
   });
 });
 
+describe("GitHub platform: the thumbs-downs of line comments", () => {
+  const reactions = (id: number) => `repos/Acme/Shop/pulls/comments/${id}/reactions?content=-1&per_page=100`;
+
+  const thumbed = { ...lineComment, reactions: { "+1": 2, "-1": 1 } };
+  const unthumbed = { ...lineComment, id: 102, reactions: { "+1": 1, "-1": 0 } };
+  const uncounted = { ...lineComment, id: 103 };
+
+  const thumbsDown = (id: number, user: { login: string } | null, content = "-1") => ({
+    id,
+    content,
+    created_at: "2026-11-21T09:00:00Z",
+    user,
+  });
+
+  test("the list gives the count; a comment with none costs no request, the others one GET each to their last page", async () => {
+    const dir = tempDir();
+
+    const github = await platform(dir, {
+      ...emptyLists,
+      [paths.comments]: { stdout: slurped([thumbed, unthumbed, uncounted]) },
+      [reactions(101)]: { stdout: slurped([thumbsDown(1, { login: "bob" })], [thumbsDown(2, null)]) },
+      [reactions(103)]: { stdout: slurped([thumbsDown(3, { login: "eve" }, "+1")]) },
+    });
+
+    const read = await github.comments(12);
+
+    expect(read.comments.map((comment) => comment.thumbsDown)).toEqual([1, 0, undefined]);
+
+    expect(await github.thumbsDowns(12, read.comments)).toEqual({
+      read: [
+        {
+          id: "101",
+          reactions: [
+            { user: "bob", createdAt: "2026-11-21T09:00:00Z" },
+            { user: null, createdAt: "2026-11-21T09:00:00Z" },
+          ],
+        },
+        { id: "102", reactions: [] },
+        { id: "103", reactions: [] },
+      ],
+      unread: [],
+      problems: [],
+    });
+
+    expect(ghCalls(dir).slice(3)).toEqual([
+      [...READ, "--paginate", "--slurp", reactions(101)],
+      [...READ, "--paginate", "--slurp", reactions(103)],
+    ]);
+  });
+
+  test("a list that fails or cannot be read whole leaves its comment unread and says why; the others are read", async () => {
+    const github = await platform(tempDir(), {
+      ...emptyLists,
+      [paths.comments]: { stdout: slurped([thumbed, { ...thumbed, id: 102 }, { ...thumbed, id: 103 }]) },
+      [reactions(101)]: { exitCode: 1, stderr: "gh: Server Error (HTTP 502)\n" },
+      [reactions(102)]: { stdout: slurped([thumbsDown(1, { login: "bob" })], [{ id: 2 }]) },
+      [reactions(103)]: { stdout: slurped([thumbsDown(1, { login: "bob" })]) },
+    });
+
+    const result = await github.thumbsDowns(12, (await github.comments(12)).comments);
+
+    expect(result.read).toEqual([{ id: "103", reactions: [{ user: "bob", createdAt: "2026-11-21T09:00:00Z" }] }]);
+    expect(result.unread).toEqual(["101", "102"]);
+    expect(result.problems).toHaveLength(2);
+    expect(result.problems[0]).toContain("github:review_comment/101");
+    expect(result.problems[0]).toContain("HTTP 502");
+
+    expect(result.problems[1]).toBe(
+      `github:review_comment/102: ${reactions(102).split("?")[0]}?content=-1: 1 of 2 entries cannot be read`,
+    );
+  });
+
+  test("a comment that is gone or a sign-in that is refused leaves the comment unread instead of stopping", async () => {
+    const github = await platform(tempDir(), {
+      ...emptyLists,
+      [paths.comments]: { stdout: slurped([thumbed, { ...thumbed, id: 102 }]) },
+      [reactions(101)]: { exitCode: 1, stderr: "gh: Not Found (HTTP 404)\n", stdout: '{"message":"Not Found"}' },
+      [reactions(102)]: { exitCode: 4, stderr: "gh auth login\n" },
+    });
+
+    const result = await github.thumbsDowns(12, (await github.comments(12)).comments);
+
+    expect(result.read).toEqual([]);
+    expect(result.unread).toEqual(["101", "102"]);
+    expect(result.problems).toHaveLength(2);
+  });
+});
+
 describe("GitHub platform: the repository of the origin remote", () => {
   const NEEDS =
     "a review of a pull request or merge request reads it from the project of the origin remote, so the remote must be the address of a project on GitHub or GitLab";

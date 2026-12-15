@@ -165,7 +165,7 @@ describe("review scope flow step: the whole change", () => {
     const copies = [
       summary(first, ME, "github:review/6"),
       { ...summary(first, ME, "github:review_comment/7"), kind: "line" as const },
-      { ...summary(first), mark: findingCommentMarker(first, "src/a.ts", 1, 1).mark },
+      { ...summary(first), mark: findingCommentMarker(first, "src/a.ts", 1, 1, "e".repeat(64)).mark },
     ];
 
     const { added, accountReads } = await scope(repo, base, copies);

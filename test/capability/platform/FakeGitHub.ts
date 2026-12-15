@@ -106,7 +106,9 @@ export class FakeGitHub {
       case "GET pulls/N":
         return { stdout: this.pull() };
       case "GET pulls/N/comments":
-        return list(state.lineComments);
+        return list(state.lineComments.map((comment) => this.counted(comment)));
+      case "GET pulls/comments/N/reactions":
+        return state.rules.reactions ?? list(state.reactions[/comments\/([0-9]+)\//.exec(path)?.[1] ?? ""] ?? []);
       case "GET pulls/N/reviews":
         return list(state.reviews);
       case "GET issues/N/comments":
@@ -122,6 +124,12 @@ export class FakeGitHub {
       default:
         return { stderr: `the fake gh has no answer for: ${route}\n`, exitCode: FakeGitHub.UNKNOWN_EXIT };
     }
+  }
+
+  private counted(comment: FakeLineComment): FakeLineComment {
+    const thumbsDowns = this.state.reactions[String(comment.id)]?.length ?? 0;
+
+    return comment.reactions === undefined ? { ...comment, reactions: { "+1": 0, "-1": thumbsDowns } } : comment;
   }
 
   private pull(): string {

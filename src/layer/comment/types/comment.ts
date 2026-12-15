@@ -9,20 +9,37 @@ import type { CommentableLines } from "../CommentableLines.ts";
 
 export type PlannedAction = Extract<Finding["action"], "inline" | "summary" | "stored" | "suppressed_duplicate">;
 
-export type PlannedFinding =
+export type JudgedPlannedFinding =
   | (CandidateFinding &
       Omit<JudgeLabelFields, "action"> & { readonly action: PlannedAction; readonly comment_ref?: string })
   | (CandidateFinding & JudgeErrorFields);
 
-export type RankedFinding = JudgedFinding | PlannedFinding;
+/**
+ * A finding whose fingerprint is the one of a Kerpeten line comment with a thumbs-down: it is neither judged nor
+ * written, and `comment_ref` is that comment.
+ */
+export type KnownFinding = CandidateFinding & {
+  readonly action: Extract<Finding["action"], "suppressed_known">;
+  readonly comment_ref: string;
+};
 
-export type FindingPlace = Pick<Finding, "file" | "start_line" | "end_line">;
+export type PlannedFinding = JudgedPlannedFinding | KnownFinding;
+
+export type RankedFinding = JudgedFinding | JudgedPlannedFinding;
+
+export interface IndexedFinding {
+  readonly finding: JudgedPlannedFinding;
+  readonly index: number;
+}
+
+export type FindingPlace = Pick<Finding, "file" | "start_line" | "end_line" | "fingerprint">;
 
 export interface LineRange {
   readonly start: number;
   readonly end: number;
 }
 
+/** `fingerprint` is there from version 2 on; a version 1 marker has none. */
 export interface FindingMark {
   readonly kind: "finding";
   readonly version: number;
@@ -30,6 +47,7 @@ export interface FindingMark {
   readonly file: string;
   readonly startLine: number;
   readonly endLine: number;
+  readonly fingerprint?: string;
 }
 
 /**
@@ -75,6 +93,7 @@ export interface CommentPlanInput {
   readonly findings: readonly JudgedFinding[];
   readonly lines: CommentableLines;
   readonly written: readonly WrittenComment[];
+  readonly known: readonly KnownFinding[];
   readonly headSha: string;
   readonly reviewed: ReviewedCommits;
   readonly maxInlineComments: number;
@@ -104,6 +123,7 @@ export interface CommentPlanCounts {
   readonly inline: number;
   readonly summary: number;
   readonly duplicate: number;
+  readonly known: number;
   readonly stored: number;
 }
 
@@ -133,6 +153,7 @@ export interface LineWriteInput {
 export interface SummaryFacts {
   readonly lineComments: number;
   readonly alreadyWritten: number;
+  readonly known?: number;
   readonly unwritten?: number;
   readonly unjudged?: number;
   readonly summaryLimited?: number;
@@ -149,7 +170,7 @@ export interface CommentWordSet {
   readonly nothing: string;
   readonly untitled: string;
   readonly cut: string;
-  reviewed(commit: string, lineComments: number, alreadyWritten: number): string;
+  reviewed(commit: string, lineComments: number, alreadyWritten: number, known: number): string;
   since(commit: string): string;
   unwritten(count: number): string;
   unjudged(count: number): string;

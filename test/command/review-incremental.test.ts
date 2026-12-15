@@ -228,7 +228,7 @@ describe("kerpeten review --mr: a later run reviews only the commits after the l
       `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v20`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       "findings: 1",
-      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
       "comments written: 1 line comments, summary comment github:issue_comment/9003",
     ]);
 
@@ -715,7 +715,7 @@ describe("kerpeten review --mr: a file whose diff past the input limit is left u
       "scope: full",
       ...unreadLines("src/a.ts"),
       "findings: 1",
-      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
     ]);
 
     expect(reported(first.err)).toEqual([NOT_REVIEWED_REPORT]);
@@ -975,7 +975,7 @@ describe("kerpeten review --mr: the skipped files of an incremental run are thos
       `scope: incremental, since last reviewed commit ${short(head)}`,
       ...LOCK,
       "findings: 1",
-      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
       "comments written: 1 line comments, summary comment github:issue_comment/9003",
     ]);
 

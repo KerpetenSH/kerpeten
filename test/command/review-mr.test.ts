@@ -564,6 +564,7 @@ function lineComment(id: number, login: string, body: string): Record<string, un
     commit_id: SHA_B,
     original_commit_id: SHA_B,
     created_at: "2026-11-20T10:00:00Z",
+    reactions: { "+1": 0, "-1": 0 },
   };
 }
 
@@ -583,13 +584,13 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     expect(result.out.split("\n").slice(2, 7)).toEqual([
       "scope: full",
       "findings: 1",
-      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline",
     ]);
 
     expect(result.out).not.toContain("kerpeten:finding");
-    expect(result.err).toContain('"comment plan" command=review inline=1 summary=0 duplicate=0 stored=0');
+    expect(result.err).toContain('"comment plan" command=review inline=1 summary=0 duplicate=0 known=0 stored=0');
   });
 
   test("--json has the comment plan with the whole text of the line comment and of the summary comment", async () => {
@@ -628,7 +629,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
             "---",
             "",
             NOTE,
-            `<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`,
+            `<!-- kerpeten:finding v2 head=${head} file=c3JjL2EudHM lines=2-2 fingerprint=${printed.findings[0].fingerprint} -->`,
           ].join("\n"),
         },
       ],
@@ -697,7 +698,10 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     const text = await run(dir, ["review", "--dry-run", "--mr", "12"], pull, options);
 
     expect(text.code).toBe(ExitCode.OK);
-    expect(text.out).toContain("comment plan: 1 line comments, 2 in the summary, 0 already written, 2 stored");
+
+    expect(text.out).toContain(
+      "comment plan: 1 line comments, 2 in the summary, 0 already written, 0 known from a thumbs-down, 2 stored",
+    );
 
     expect(text.out.split("\n").filter((line) => /^ {2}(verdict|open_question|origin_evidence) /.test(line))).toEqual([
       "  verdict verified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 75, action inline",
@@ -736,7 +740,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
       [
         "🟠 **P1** · 🐛 Bug\n\n**On its line**",
         "y can be 0",
-        `---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n${NOTE}\n<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`,
+        `---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n${NOTE}\n<!-- kerpeten:finding v2 head=${head} file=c3JjL2EudHM lines=2-2 fingerprint=${printed.findings[0].fingerprint} -->`,
       ].join("\n\n"),
     ]);
 
@@ -806,7 +810,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
   test("a line comment with Kerpeten's marker for the same commit and lines, whoever wrote it, makes the finding already written", async () => {
     const { dir, base, head } = repo();
-    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2, "e".repeat(64)).line();
 
     const answers = {
       [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) },
@@ -825,7 +829,11 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     const result = await run(dir, ["review", "--dry-run", "--mr", "12"], answers, { judgeScript: JUDGED_HIGH });
 
     expect(result.code).toBe(ExitCode.OK);
-    expect(result.out).toContain("comment plan: 0 line comments, 0 in the summary, 1 already written, 0 stored");
+
+    expect(result.out).toContain(
+      "comment plan: 0 line comments, 0 in the summary, 1 already written, 0 known from a thumbs-down, 0 stored",
+    );
+
     expect(result.out).toContain("score 90, action suppressed_duplicate");
     expect(result.err).toContain('"merge request comments read" command=review kerpeten_line=1 kerpeten_summary=0');
 
@@ -846,7 +854,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
   test("a marker for another commit or other lines, one that does not end its comment and one in the conversation write nothing off", async () => {
     const { dir, base, head } = repo();
-    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2, "e".repeat(64)).line();
 
     const result = await run(
       dir,
@@ -855,8 +863,16 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
         [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) },
         [COMMENTS.comments]: {
           stdout: slurped([
-            lineComment(101, "octocat", `Earlier.\n${findingCommentMarker(SHA_C, "src/a.ts", 2, 2).line()}`),
-            lineComment(102, "octocat", `Other lines.\n${findingCommentMarker(head, "src/a.ts", 1, 2).line()}`),
+            lineComment(
+              101,
+              "octocat",
+              `Earlier.\n${findingCommentMarker(SHA_C, "src/a.ts", 2, 2, "e".repeat(64)).line()}`,
+            ),
+            lineComment(
+              102,
+              "octocat",
+              `Other lines.\n${findingCommentMarker(head, "src/a.ts", 1, 2, "e".repeat(64)).line()}`,
+            ),
             lineComment(103, "octocat", `${marker}\nI quote the marker and go on.`),
           ]),
         },
@@ -879,13 +895,17 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     );
 
     expect(result.code).toBe(ExitCode.OK);
-    expect(result.out).toContain("comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored");
+
+    expect(result.out).toContain(
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
+    );
+
     expect(result.err).toContain('"merge request comments read" command=review kerpeten_line=2 kerpeten_summary=1');
   });
 
   test("the reviewer gets the comments of the pull request as threads in a data block, from the one read of them; the judge does not", async () => {
     const { dir, base, head } = repo();
-    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2, "e".repeat(64)).line();
 
     const answers = {
       [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) },
@@ -1023,7 +1043,11 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     );
 
     expect(result.code).toBe(ExitCode.OK);
-    expect(result.out).toContain("comment plan: 0 line comments, 1 in the summary, 0 already written, 0 stored");
+
+    expect(result.out).toContain(
+      "comment plan: 0 line comments, 1 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
+    );
+
     expect(result.out).toContain("score 90, action summary");
   });
 
@@ -1040,7 +1064,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     const plan = JSON.parse(result.out).comment_plan;
 
     expect(plan.line_comments[0].body).toContain(
-      "\n\n---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>\n<!-- kerpeten:finding v1 ",
+      "\n\n---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>\n<!-- kerpeten:finding v2 ",
     );
 
     expect(plan.summary.body).toStartWith(`## Kerpeten review\n\nReviewed commit ${head}. `);
@@ -1048,7 +1072,7 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
 
   test("text of a model that tries to hide the note or forge a marker is made safe, and its control characters reach no output raw", async () => {
     const { dir, base, head } = repo();
-    const forged = findingCommentMarker(SHA_C, "src/forged.ts", 9, 9).line();
+    const forged = findingCommentMarker(SHA_C, "src/forged.ts", 9, 9, "e".repeat(64)).line();
 
     const hostile = {
       ...finding,
@@ -1067,7 +1091,10 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     });
 
     expect(text.code).toBe(ExitCode.OK);
-    expect(text.out).toContain("comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored");
+
+    expect(text.out).toContain(
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
+    );
 
     const control = [...`${text.out}${json.out}`].filter((char) => {
       const code = char.charCodeAt(0);
@@ -1078,14 +1105,14 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     expect(control).toEqual([]);
 
     const [comment] = JSON.parse(json.out).comment_plan.line_comments;
-    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2, JSON.parse(json.out).findings[0].fingerprint).line();
 
     expect(comment.body.split("\n").slice(-2)).toEqual([NOTE, marker]);
     expect(readCommentMarker(comment.body)?.line()).toBe(marker);
     expect(comment.body).toContain("\\<details>");
 
     expect(comment.body).toContain(
-      "\n\\<!-- hidden from here\n```ts\nopen\u0007\n```\n\n---\n\n**🔧 Fix**\n\nThrow.\n\\<!-- kerpeten:finding v1 ",
+      "\n\\<!-- hidden from here\n```ts\nopen\u0007\n```\n\n---\n\n**🔧 Fix**\n\nThrow.\n\\<!-- kerpeten:finding v2 ",
     );
 
     expect(Bun.markdown.html(comment.body).endsWith(`<p>${NOTE}</p>\n${marker}\n`)).toBe(true);
@@ -1675,7 +1702,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
     expect(text.out.split("\n").slice(2, 7)).toEqual([
       "scope: full",
       "findings: 1",
-      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline",
     ]);
@@ -1709,7 +1736,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
             "---",
             "",
             NOTE,
-            `<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`,
+            `<!-- kerpeten:finding v2 head=${head} file=c3JjL2EudHM lines=2-2 fingerprint=${JSON.parse(json.out).findings[0].fingerprint} -->`,
           ].join("\n"),
         },
       ],
@@ -1725,7 +1752,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
 
   test("a note in the diff that ends with Kerpeten's marker makes the finding already written, by the marker alone and not by where GitLab says the note sits", async () => {
     const { dir, base, head } = repo(GITLAB_ORIGIN);
-    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2, "e".repeat(64)).line();
     const elsewhere = position({ new_path: "other.ts", old_path: "other.ts", new_line: 7, head_sha: SHA_C });
 
     const answers = {
@@ -1753,7 +1780,11 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
     });
 
     expect(text.code).toBe(ExitCode.OK);
-    expect(text.out).toContain("comment plan: 0 line comments, 0 in the summary, 1 already written, 0 stored");
+
+    expect(text.out).toContain(
+      "comment plan: 0 line comments, 0 in the summary, 1 already written, 0 known from a thumbs-down, 0 stored",
+    );
+
     expect(text.out).toContain("score 90, action suppressed_duplicate");
     expect(text.err).toContain('"merge request comments read" command=review kerpeten_line=1 kerpeten_summary=1');
     expect(ghCalls(text.bin)).toEqual([]);
@@ -1779,7 +1810,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
 
   test("the marker in a note outside the diff, a marker for another commit, and a note on the finding's own line without a marker write nothing off", async () => {
     const { dir, base, head } = repo(GITLAB_ORIGIN);
-    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2, "e".repeat(64)).line();
     const onTheLine = position({ new_line: 2, head_sha: head, base_sha: base });
 
     const result = await run(
@@ -1795,7 +1826,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
               "d3",
               note(103, {
                 type: "DiffNote",
-                body: `Earlier.\n${findingCommentMarker(SHA_C, "src/a.ts", 2, 2).line()}`,
+                body: `Earlier.\n${findingCommentMarker(SHA_C, "src/a.ts", 2, 2, "e".repeat(64)).line()}`,
                 position: onTheLine,
               }),
             ),
@@ -1807,7 +1838,11 @@ describe("kerpeten review --dry-run --mr on a GitLab repository: the comment pla
     );
 
     expect(result.code).toBe(ExitCode.OK);
-    expect(result.out).toContain("comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored");
+
+    expect(result.out).toContain(
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
+    );
+
     expect(result.err).toContain('"merge request comments read" command=review kerpeten_line=1 kerpeten_summary=0');
   });
 

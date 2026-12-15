@@ -3,14 +3,29 @@ import { CommentMarker } from "./CommentMarker.ts";
 import { SafeMarkdown } from "./SafeMarkdown.ts";
 import type { CodeFence } from "./types/comment.ts";
 
-export function findingCommentMarker(headSha: string, file: string, startLine: number, endLine: number): CommentMarker {
-  return new CommentMarker({ kind: "finding", version: CommentMarker.VERSION, headSha, file, startLine, endLine });
+export function findingCommentMarker(
+  headSha: string,
+  file: string,
+  startLine: number,
+  endLine: number,
+  fingerprint: string,
+): CommentMarker {
+  return new CommentMarker({
+    kind: "finding",
+    version: CommentMarker.FINDING_VERSION,
+    headSha,
+    file,
+    startLine,
+    endLine,
+    fingerprint,
+  });
 }
 
 export function summaryCommentMarker(headSha: string): CommentMarker {
-  return new CommentMarker({ kind: "summary", version: CommentMarker.VERSION, headSha });
+  return new CommentMarker({ kind: "summary", version: CommentMarker.SUMMARY_VERSION, headSha });
 }
 
+/** Reads finding markers of version 2 and of version 1, which has no fingerprint. */
 export function readCommentMarker(text: string): CommentMarker | undefined {
   const line = text.split(CommentMarker.LINE_END).findLast((candidate) => candidate.trim() !== "");
 
@@ -20,7 +35,8 @@ export function readCommentMarker(text: string): CommentMarker | undefined {
 
   if (summary !== null) return summaryCommentMarker(summary[1] ?? "");
 
-  const finding = CommentMarker.FINDING.exec(line);
+  const current = CommentMarker.FINDING.exec(line);
+  const finding = current ?? CommentMarker.FIRST_FINDING.exec(line);
 
   if (finding === null) return undefined;
 
@@ -30,7 +46,18 @@ export function readCommentMarker(text: string): CommentMarker | undefined {
 
   if (file === undefined || startLine > endLine) return undefined;
 
-  return findingCommentMarker(finding[1] ?? "", file, startLine, endLine);
+  const headSha = finding[1] ?? "";
+
+  if (current !== null) return findingCommentMarker(headSha, file, startLine, endLine, current[5] ?? "");
+
+  return new CommentMarker({
+    kind: "finding",
+    version: CommentMarker.FIRST_FINDING_VERSION,
+    headSha,
+    file,
+    startLine,
+    endLine,
+  });
 }
 
 function decodedMarkerPath(encoded: string): string | undefined {

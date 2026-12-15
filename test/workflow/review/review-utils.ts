@@ -180,6 +180,7 @@ export async function candidates(repo: string, kept: readonly CandidateFinding[]
     review: reviewerRun(kept),
     judgeWindow: 200_000,
     candidates: listed,
+    known: [],
     consolidated: { candidates: listed, usage: [], merged: 0 },
   };
 }
