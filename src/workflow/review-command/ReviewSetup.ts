@@ -117,7 +117,7 @@ export class ReviewSetup {
             zdr,
             ...(model.effort === undefined ? {} : { effort: model.effort }),
           },
-          plan.adapter,
+          role === "guide" ? plan.guideAdapter : plan.adapter,
         );
       }
 

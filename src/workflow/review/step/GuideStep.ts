@@ -10,6 +10,7 @@ import { deadlines, usageEntry } from "../../../harnesses/harnesses-utils.ts";
 import { RecordingLlm } from "../../../harnesses/judge/RecordingLlm.ts";
 import { Prompts } from "../../../harnesses/Prompts.ts";
 import { errorMessage, terminalLine } from "../../../text/text-utils.ts";
+import { planFailureMessage } from "../../workflow-utils.ts";
 import type { GuideStepNeeds, GuideStepResult } from "../types/review-workflow.ts";
 
 /**
@@ -77,7 +78,7 @@ export class GuideStep {
       RunScope.find()?.throwFailure();
 
       const usage = new UsageTally(recorder.started?.usage.calls ?? []).totals;
-      const reason = `the guide model failed: ${terminalLine(errorMessage(error))}`;
+      const reason = this.planStop(state) ?? `the guide model failed: ${terminalLine(errorMessage(error))}`;
 
       log.warn("guide not written", { reason });
 
@@ -90,7 +91,7 @@ export class GuideStep {
     log.info("guide ended", { written: run.output !== undefined, tool_calls: run.toolCalls, ms: this.now() - start });
 
     if (run.output === undefined) {
-      const reason = this.failure(run);
+      const reason = this.planStop(state) ?? this.failure(run);
 
       log.warn("guide not written", { reason });
 
@@ -126,6 +127,13 @@ export class GuideStep {
     }
 
     return undefined;
+  }
+
+  /** The guide's own plan adapter stopped: the guide is not written, and the review before it stands. */
+  private planStop(state: GuideStepNeeds): string | undefined {
+    const failure = state.plan?.guideAdapter.failure;
+
+    return failure === undefined ? undefined : `the model provider stopped the guide: ${planFailureMessage(failure)}`;
   }
 
   private failure(run: GuideRun): string {

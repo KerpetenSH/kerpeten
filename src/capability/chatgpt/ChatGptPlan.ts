@@ -16,12 +16,25 @@ export class ChatGptPlan {
 
   private shared: ChatGptAdapter | undefined;
 
+  private guide: ChatGptAdapter | undefined;
+
   public get adapter(): ChatGptAdapter {
-    this.shared ??= new ChatGptAdapter({
+    this.shared ??= this.newAdapter();
+
+    return this.shared;
+  }
+
+  /** The guide's own adapter: a plan failure in the guide call stops the guide, never the review before it. */
+  public get guideAdapter(): ChatGptAdapter {
+    this.guide ??= this.newAdapter();
+
+    return this.guide;
+  }
+
+  private newAdapter(): ChatGptAdapter {
+    return new ChatGptAdapter({
       token: () => this.tokens.accessToken(),
       baseUrl: this.endpoints.apiBaseUrl,
     });
-
-    return this.shared;
   }
 }

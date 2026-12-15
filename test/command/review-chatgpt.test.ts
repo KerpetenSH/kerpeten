@@ -26,6 +26,16 @@ const FINDING = {
   evidence: [{ location: "src/a.ts:2", note: "no guard" }],
 };
 
+const VERDICT = {
+  impact: "broken_core",
+  trigger: "normal",
+  fix_effort: "easy",
+  verdict: "verified",
+  origin: "introduced",
+  rationale: "y is never checked",
+  evidence: [{ location: "src/a.ts:2", note: "no guard" }],
+};
+
 const dirs: string[] = [];
 
 let fake: FakeChatGpt;
@@ -48,11 +58,11 @@ afterAll(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function repo(): string {
+function repo(config = CONFIG): string {
   const dir = tempRepo("kerpeten-review-chatgpt-");
 
   dirs.push(dir);
-  write(dir, { "src/a.ts": "export const a = 1;\n", ".kerpeten.yml": CONFIG });
+  write(dir, { "src/a.ts": "export const a = 1;\n", ".kerpeten.yml": config });
   commit(dir, "base");
   sh(dir, ["checkout", "-q", "-b", "feature"]);
   write(dir, { "src/a.ts": "export const a = 1;\nexport const div = (x: number, y: number) => x / y;\n" });
@@ -233,5 +243,72 @@ describe("kerpeten review with provider chatgpt", () => {
 
     expect(printed.findings).toMatchObject([{ verdict: "verified", action: "summary" }]);
     expect(leaks(result.out + result.err)).toEqual([]);
+  });
+
+  function guidedPull(): { cwd: string; bin: string; head: string } {
+    const cwd = repo(`${CONFIG}guide: { enabled: true }\n`);
+    const head = sh(cwd, ["rev-parse", "HEAD"]);
+    const bin = mkdtempSync(join(tmpdir(), "kerpeten-review-chatgpt-bin-"));
+
+    dirs.push(bin);
+    sh(cwd, ["remote", "add", "origin", GITHUB_ORIGIN]);
+    fakeGitHub(bin, { pull: pullJson({ headSha: head, baseSha: sh(cwd, ["rev-parse", "main"]) }) });
+
+    return { cwd, bin, head };
+  }
+
+  test("a plan limit that first comes in the guide call means no guide: the review's line comments and summary are written and the run ends as the review alone would", async () => {
+    const home = await signedInHome();
+    const { cwd, bin, head } = guidedPull();
+
+    fake.responses.push(
+      () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
+      () => FakeChatGpt.text("done"),
+      () => FakeChatGpt.text("done"),
+      () => FakeChatGpt.text("done"),
+      () => FakeChatGpt.toolCall("write_note", { key: "finding-1", value: VERDICT }),
+      () => FakeChatGpt.text(JSON.stringify({ hold: [] })),
+      () => FakeChatGpt.limit(),
+    );
+
+    const result = await review(home, ["review", "--mr", "12"], { cwd, bin });
+
+    expect(result.code).toBe(ExitCode.OK);
+    expect(result.out).toContain("comments written: 1 line comments, summary comment github:issue_comment/9003");
+
+    expect(result.out).toContain(
+      "guide: not written (the model provider stopped the guide: the ChatGPT plan usage limit is reached (subscription_sharing_usage_limit_exceeded); review your plan or this app's limit in ChatGPT settings: https://chatgpt.com/settings/usage)",
+    );
+
+    expect(gitHub(bin).lineComments.map((comment) => [comment.path, comment.line])).toEqual([["src/a.ts", 2]]);
+
+    expect(gitHub(bin).conversation.map((comment) => comment.body.split("\n").at(-1))).toEqual([
+      `<!-- kerpeten:summary v1 head=${head} -->`,
+    ]);
+
+    expect(fake.requests("/v1/responses")).toHaveLength(7);
+    expect(result.err).not.toContain("the review stopped and gave no result");
+    expect(leaks(result.out + result.err)).toEqual([]);
+  });
+
+  test("a plan limit in the judge stays fatal with the guide on: no guide call and nothing written", async () => {
+    const home = await signedInHome();
+    const { cwd, bin } = guidedPull();
+
+    fake.responses.push(
+      () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
+      () => FakeChatGpt.text("done"),
+      () => FakeChatGpt.text("done"),
+      () => FakeChatGpt.text("done"),
+      () => FakeChatGpt.limit(),
+    );
+
+    const result = await review(home, ["review", "--mr", "12"], { cwd, bin });
+
+    expect(result.code).toBe(ExitCode.FAILED);
+    expect(result.out).toBe("");
+    expect(result.err).toContain("the review stopped and gave no result: the ChatGPT plan usage limit is reached");
+    expect(fake.requests("/v1/responses")).toHaveLength(5);
+    expect(gitHubWrites(bin)).toEqual([]);
   });
 });
