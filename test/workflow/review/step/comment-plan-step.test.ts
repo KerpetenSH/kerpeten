@@ -8,12 +8,20 @@ import {
 } from "../../../../src/layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../../src/layer/comment/types/comment.ts";
 import { CommentPlanStep } from "../../../../src/workflow/review/step/CommentPlanStep.ts";
-import { candidates, cleanDirs, config, good, repoWithBranch, reviewComponent, reviewerRun } from "../review-utils.ts";
+import {
+  candidates,
+  cleanDirs,
+  config,
+  goodCandidate,
+  repoWithBranch,
+  reviewComponent,
+  reviewerRun,
+} from "../review-utils.ts";
 
 afterEach(cleanDirs);
 
 const scored: JudgedFinding = {
-  ...good,
+  ...goodCandidate,
   file: "src/a.ts",
   verdict: "verified",
   impact: "broken_core",
@@ -27,7 +35,7 @@ const scored: JudgedFinding = {
 };
 
 async function scoredState(repo: string, written: readonly WrittenComment[] | undefined) {
-  return { ...(await candidates(repo, [good])), written, judged: undefined, findings: [scored] };
+  return { ...(await candidates(repo, [goodCandidate])), written, judged: undefined, findings: [scored] };
 }
 
 describe("comment plan flow step", () => {
@@ -103,7 +111,7 @@ describe("comment plan flow step", () => {
 
     expect(readCommentMarker(commentPlan?.summary.body ?? "")?.mark).toEqual(summaryCommentMarker(head).mark);
 
-    const review = { ...reviewerRun([good]), partialReason: "tool_call_budget" as const };
+    const review = { ...reviewerRun([goodCandidate]), partialReason: "tool_call_budget" as const };
     const partial = step.execute({ ...state, reviewed, review }).commentPlan;
 
     expect(readCommentMarker(partial?.summary.body ?? "")?.mark).toEqual(summaryCommentMarker(last).mark);
@@ -130,7 +138,7 @@ describe("comment plan flow step", () => {
       "**Partial review:** the review stopped early (`time_budget`)",
     );
 
-    const review = { ...reviewerRun([good]), partialReason: "tool_call_budget" as const };
+    const review = { ...reviewerRun([goodCandidate]), partialReason: "tool_call_budget" as const };
 
     expect(step.execute({ ...state, judged, review }).commentPlan?.summary.body).toContain(
       "**Partial review:** the review stopped early (`tool_call_budget`)",
@@ -145,7 +153,7 @@ describe("comment plan flow step", () => {
     const state = await scoredState(repo, []);
 
     const review = {
-      ...reviewerRun([good]),
+      ...reviewerRun([goodCandidate]),
       notReviewed: [{ path: "src/big.ts", part: 1, reason: "diff_unread" as const }],
     };
 

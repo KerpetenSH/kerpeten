@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ReviewerFinding, ReviewerStage } from "../../../../src/harnesses/review/types/review.ts";
+import { FindingFingerprint } from "../../../../src/layer/finding/FindingFingerprint.ts";
 import { CandidateStep } from "../../../../src/workflow/review/step/CandidateStep.ts";
 import { runStep } from "../../../app/app-utils.ts";
-import { capturingLogger } from "../../../harnesses/harnesses-utils.ts";
+import { commit, sh, tempRepo, write } from "../../../capability/git/git-utils.ts";
+import { capturingLogger, component } from "../../../harnesses/harnesses-utils.ts";
 import {
   cleanDirs,
+  dirs,
   good,
   repoWithBranch,
   reviewComponent,
@@ -14,6 +17,32 @@ import {
 } from "../review-utils.ts";
 
 afterEach(cleanDirs);
+
+const fingerprint = await component(FindingFingerprint, [FindingFingerprint]);
+
+const DIV = "export const div = (x: number, y: number) => x / y;";
+
+function repoWithHead(text: string): string {
+  const repo = tempRepo("kerpeten-fingerprint-");
+
+  dirs.push(repo);
+  write(repo, { "src/a.ts": "export const a = 1;\n" });
+  commit(repo, "base");
+  sh(repo, ["checkout", "-q", "-b", "feature"]);
+  write(repo, { "src/a.ts": text });
+  commit(repo, "change");
+
+  return repo;
+}
+
+async function keptFingerprints(repo: string, findings: readonly ReviewerFinding[]): Promise<string[]> {
+  const state = { ...(await scoped(repo)), review: reviewerRun(findings) };
+  const added = await runStep(await reviewComponent(CandidateStep), state);
+
+  if (!("candidates" in added)) throw new Error("the candidate step gave no candidates");
+
+  return added.candidates.kept.map((finding) => finding.fingerprint);
+}
 
 function split(parts: readonly (readonly ReviewerFinding[])[]): ReviewerStage {
   const one = reviewerRun([]);
@@ -39,7 +68,7 @@ describe("candidate flow step", () => {
 
     expect(added).toEqual({
       candidates: {
-        kept: [{ ...good, file: "src/a.ts" }],
+        kept: [{ ...good, file: "src/a.ts", fingerprint: fingerprint.of("src/a.ts", "bug", [DIV]) }],
         parts: [1],
         dropped: { no_file: 1, line_outside: 1 },
         clipped: 0,
@@ -66,9 +95,9 @@ describe("candidate flow step", () => {
     expect(added).toEqual({
       candidates: {
         kept: [
-          { ...wide, file: "src/a.ts" },
-          { ...sameLinesOfOnePart, file: "src/a.ts" },
-          { ...otherCategory, file: "src/a.ts" },
+          { ...wide, file: "src/a.ts", fingerprint: fingerprint.of("src/a.ts", "bug", ["export const a = 1;", DIV]) },
+          { ...sameLinesOfOnePart, file: "src/a.ts", fingerprint: fingerprint.of("src/a.ts", "bug", [DIV]) },
+          { ...otherCategory, file: "src/a.ts", fingerprint: fingerprint.of("src/a.ts", "security", [DIV]) },
         ],
         parts: [1, 1, 2],
         dropped: { duplicate: 2 },
@@ -104,5 +133,37 @@ describe("candidate flow step", () => {
         evidence: "src/a.ts:2",
       },
     ]);
+  });
+
+  test("gives the same fingerprint to the same lines moved down in the file", async () => {
+    const at = { ...good, start_line: 2, end_line: 3 };
+    const moved = { ...good, start_line: 5, end_line: 6 };
+    const lines = `${DIV}\nexport const one = 1;\n`;
+
+    const below = `export const a = 1;\n\nexport const b = 2;\n\n${lines}`;
+
+    const [before] = await keptFingerprints(repoWithHead(`export const a = 1;\n${lines}`), [at]);
+    const [after] = await keptFingerprints(repoWithHead(below), [moved]);
+
+    expect(after).toBe(before as string);
+    expect(before).toBe(fingerprint.of("src/a.ts", "bug", [DIV, "export const one = 1;"]));
+  });
+
+  test("gives the same fingerprint to a file with CRLF line ends and to one with LF", async () => {
+    const [lf] = await keptFingerprints(repoWithHead(`export const a = 1;\n${DIV}\n`), [good]);
+    const [crlf] = await keptFingerprints(repoWithHead(`export const a = 1;\r\n${DIV}\r\n`), [good]);
+
+    expect(crlf).toBe(lf as string);
+  });
+
+  test("reads the lines at the head commit, not in the working tree", async () => {
+    const repo = repoWithHead(`export const a = 1;\n${DIV}\n`);
+    const state = { ...(await scoped(repo)), review: reviewerRun([good]) };
+
+    write(repo, { "src/a.ts": "export const a = 1;\nexport const other = 2;\n" });
+
+    const added = await runStep(await reviewComponent(CandidateStep), state);
+
+    expect(added).toMatchObject({ candidates: { kept: [{ fingerprint: fingerprint.of("src/a.ts", "bug", [DIV]) }] } });
   });
 });

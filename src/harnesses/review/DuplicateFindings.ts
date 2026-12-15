@@ -1,11 +1,11 @@
 import { Service } from "@asenajs/ioc";
 import type { HarnessLogger } from "@kerpetensh/harness-kit";
-import type { PartFinding, ReviewerFinding } from "./types/review.ts";
+import type { CandidateFinding, PartFinding, ReviewerFinding } from "./types/review.ts";
 
 /** Two findings of one part are never duplicates. */
 @Service("kerpeten:duplicate-findings")
 export class DuplicateFindings {
-  public remove(parts: readonly (readonly ReviewerFinding[])[], log: HarnessLogger): PartFinding[] {
+  public remove(parts: readonly (readonly CandidateFinding[])[], log: HarnessLogger): PartFinding[] {
     const kept: PartFinding[] = [];
 
     for (const [index, findings] of parts.entries()) {

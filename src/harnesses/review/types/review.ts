@@ -23,9 +23,12 @@ import type { reviewerFinding } from "../schemas/reviewer-output-schema.ts";
 
 export type ReviewerFinding = z.infer<typeof reviewerFinding>;
 
+/** A finding that points at real lines, with the fingerprint of those lines at the head commit. */
+export type CandidateFinding = ReviewerFinding & Pick<Finding, "fingerprint">;
+
 export interface PartFinding {
   readonly part: number;
-  readonly finding: ReviewerFinding;
+  readonly finding: CandidateFinding;
 }
 
 export interface DiscussedFinding {
@@ -383,10 +386,10 @@ export interface JudgeErrorFields {
   readonly action: Extract<ScoredAction, "stored">;
 }
 
-export type JudgedFinding = ReviewerFinding & (JudgeLabelFields | JudgeErrorFields);
+export type JudgedFinding = CandidateFinding & (JudgeLabelFields | JudgeErrorFields);
 
 export interface FilteredCandidates {
-  readonly kept: readonly ReviewerFinding[];
+  readonly kept: readonly CandidateFinding[];
   readonly dropped: Readonly<Partial<Record<DropReason, number>>>;
   readonly clipped: number;
 }

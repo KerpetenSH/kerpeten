@@ -8,6 +8,7 @@ import { capturingLogger, component } from "../harnesses-utils.ts";
 const audit = await component(PublicationAudit, [PublicationAudit]);
 
 const first = {
+  fingerprint: "a".repeat(64),
   file: "src/a.ts",
   start_line: 1,
   end_line: 2,

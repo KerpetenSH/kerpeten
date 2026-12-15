@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { ConfigLoader } from "../../../../src/capability/config/ConfigLoader.ts";
 import { ScoreStep } from "../../../../src/workflow/review/step/ScoreStep.ts";
 import { mockClient, promptText } from "../../../test-utils.ts";
-import { candidates, cleanDirs, good, labels, repoWithBranch, reviewComponent } from "../review-utils.ts";
+import { candidates, cleanDirs, goodCandidate, labels, repoWithBranch, reviewComponent } from "../review-utils.ts";
 
 afterEach(cleanDirs);
 
@@ -35,8 +35,8 @@ describe("score flow step", () => {
     if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
 
     const { repo } = repoWithBranch();
-    const other = { ...good, title: "More expensive repair" };
-    const state = await candidates(repo, [good, other]);
+    const other = { ...goodCandidate, title: "More expensive repair" };
+    const state = await candidates(repo, [goodCandidate, other]);
     const unusual = { ...labels, trigger: "unusual", trigger_condition: "Only for empty input." } as const;
 
     const judged = {
@@ -80,7 +80,7 @@ describe("score flow step", () => {
     ]);
 
     expect(reviewer.calls).toHaveLength(1);
-    expect(promptText(reviewer.calls[0])).toContain(good.title);
+    expect(promptText(reviewer.calls[0])).toContain(goodCandidate.title);
 
     for (const text of ["A local branch", "Preserve ordering", "Also check retries"])
       expect(promptText(reviewer.calls[0])).toContain(text);
@@ -90,8 +90,8 @@ describe("score flow step", () => {
 
   test("the scorer gets the reviewer's category: a broken written rule the judge calls cosmetic goes to the summary", async () => {
     const { repo } = repoWithBranch();
-    const rule = { ...good, category: "convention" as const, title: "Not snake_case" };
-    const style = { ...good, title: "Style" };
+    const rule = { ...goodCandidate, category: "convention" as const, title: "Not snake_case" };
+    const style = { ...goodCandidate, title: "Style" };
     const cosmetic = { ...labels, impact: "cosmetic", trigger: "n/a", fix_effort: "n/a" } as const;
     const state = await candidates(repo, [rule, style]);
 
@@ -114,8 +114,8 @@ describe("score flow step", () => {
 
   test("a verified finding whose trigger is unknown carries the verdict that counted, unverified, and the judge's own as judge_verdict; an ordinary one has no judge_verdict", async () => {
     const { repo } = repoWithBranch();
-    const ordinary = { ...good, title: "Ordinary" };
-    const state = await candidates(repo, [good, ordinary]);
+    const ordinary = { ...goodCandidate, title: "Ordinary" };
+    const state = await candidates(repo, [goodCandidate, ordinary]);
 
     const unknown = {
       ...labels,
@@ -152,9 +152,9 @@ describe("score flow step", () => {
 
   test("a finding carries the sentences the judge gave, and none for a sentence that is left out or null", async () => {
     const { repo } = repoWithBranch();
-    const second = { ...good, title: "Second" };
-    const third = { ...good, title: "Third" };
-    const state = await candidates(repo, [good, second, third]);
+    const second = { ...goodCandidate, title: "Second" };
+    const third = { ...goodCandidate, title: "Third" };
+    const state = await candidates(repo, [goodCandidate, second, third]);
 
     const asked = {
       ...labels,
@@ -183,7 +183,7 @@ describe("score flow step", () => {
 
     expect(added.findings).toEqual([
       {
-        ...good,
+        ...goodCandidate,
         verdict: "unverified",
         impact: "broken",
         trigger: "unusual",
@@ -232,9 +232,9 @@ describe("score flow step", () => {
 
   test("an incomplete review keeps scores and judge errors without starting the audit", async () => {
     const { repo } = repoWithBranch();
-    const second = { ...good, title: "Second" };
-    const third = { ...good, title: "Third" };
-    const state = await candidates(repo, [good, second, third]);
+    const second = { ...goodCandidate, title: "Second" };
+    const third = { ...goodCandidate, title: "Third" };
+    const state = await candidates(repo, [goodCandidate, second, third]);
 
     const added = await (await reviewComponent(ScoreStep)).execute({
       ...state,
@@ -250,7 +250,7 @@ describe("score flow step", () => {
     expect(added).toEqual({
       findings: [
         {
-          ...good,
+          ...goodCandidate,
           verdict: "verified",
           impact: "degraded",
           trigger: "normal",

@@ -2,7 +2,7 @@ import { Inject, Service } from "@asenajs/ioc";
 import { Use } from "@kerpetensh/harness-kit";
 import { CandidateFilter } from "../../../harnesses/review/CandidateFilter.ts";
 import { DuplicateFindings } from "../../../harnesses/review/DuplicateFindings.ts";
-import type { Candidates, DropReason, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
+import type { CandidateFinding, Candidates, DropReason } from "../../../harnesses/review/types/review.ts";
 import type { CandidateStepNeeds } from "../types/review-workflow.ts";
 
 @Service()
@@ -15,7 +15,7 @@ export class CandidateStep {
 
   public async execute(state: CandidateStepNeeds) {
     const dropped: Partial<Record<DropReason, number>> = {};
-    const parts: (readonly ReviewerFinding[])[] = [];
+    const parts: (readonly CandidateFinding[])[] = [];
     let clipped = 0;
 
     for (const part of state.review.parts) {
