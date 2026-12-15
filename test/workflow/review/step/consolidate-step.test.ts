@@ -3,16 +3,16 @@ import type { ConsolidateOutput } from "../../../../src/harnesses/review/types/c
 import { ConsolidateStep } from "../../../../src/workflow/review/step/ConsolidateStep.ts";
 import { runStep } from "../../../app/app-utils.ts";
 import { mockClient } from "../../../test-utils.ts";
-import { cleanDirs, good, repoWithBranch, reviewComponent, skilled } from "../review-utils.ts";
+import { cleanDirs, goodCandidate, repoWithBranch, reviewComponent, skilled } from "../review-utils.ts";
 
 afterEach(cleanDirs);
 
 describe("consolidate flow step", () => {
   test("merges duplicate candidates and adds consolidation usage", async () => {
     const { repo } = repoWithBranch();
-    const duplicate = { ...good, title: "Duplicate divisor bug" };
-    const distinct = { ...good, category: "security" as const, title: "Other" };
-    const kept = [good, duplicate, distinct];
+    const duplicate = { ...goodCandidate, title: "Duplicate divisor bug" };
+    const distinct = { ...goodCandidate, category: "security" as const, title: "Other" };
+    const kept = [goodCandidate, duplicate, distinct];
 
     const answer: ConsolidateOutput = {
       groups: [
@@ -50,7 +50,7 @@ describe("consolidate flow step", () => {
     const { repo } = repoWithBranch();
     const mock = mockClient([]);
     const base = await skilled(repo);
-    const single = { kept: [good], parts: [1], dropped: {}, clipped: 0 };
+    const single = { kept: [goodCandidate], parts: [1], dropped: {}, clipped: 0 };
 
     const added = await runStep(await reviewComponent(ConsolidateStep), {
       ...base,

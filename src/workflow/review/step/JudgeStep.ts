@@ -24,7 +24,7 @@ export class JudgeStep {
 
     const judged = await this.judges.judge(
       {
-        findings: candidates.kept,
+        findings: candidates.kept.map(({ fingerprint: _, ...finding }) => finding),
         changes: candidates.parts.map((part) => this.input(review, part)),
         commentLanguage: config.comment_language,
         promptVersion: change.judgePromptVersion,
