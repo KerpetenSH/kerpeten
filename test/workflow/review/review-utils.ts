@@ -6,7 +6,12 @@ import { KerpetenApp } from "../../../src/app/KerpetenApp.ts";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
 import type { JudgeOutput } from "../../../src/harnesses/judge/types/judge.ts";
-import type { ReviewerFinding, ReviewerRequest, ReviewerStage } from "../../../src/harnesses/review/types/review.ts";
+import type {
+  CandidateFinding,
+  ReviewerFinding,
+  ReviewerRequest,
+  ReviewerStage,
+} from "../../../src/harnesses/review/types/review.ts";
 import { ChangeStep } from "../../../src/workflow/review/step/ChangeStep.ts";
 import type { ReviewChange, ReviewedChange, ReviewInput } from "../../../src/workflow/review/types/review-workflow.ts";
 import { runStep } from "../../app/app-utils.ts";
@@ -33,6 +38,8 @@ export const good: ReviewerFinding = {
   fix: "Throw when y is 0.",
   evidence: [{ location: "src/a.ts:2" }],
 };
+
+export const goodCandidate: CandidateFinding = { ...good, fingerprint: "0".repeat(64) };
 
 export function config(extra = ""): KerpetenConfig {
   const parsed = new ConfigLoader().parse(
@@ -165,7 +172,7 @@ export async function skilled(repo: string): Promise<SkilledState> {
   return { ...(await scoped(repo)), skillList: { text: "", listed: [], leftOut: 0 }, mcpTools: [] };
 }
 
-export async function candidates(repo: string, kept: readonly ReviewerFinding[]): Promise<ConsolidatedState> {
+export async function candidates(repo: string, kept: readonly CandidateFinding[]): Promise<ConsolidatedState> {
   const listed = { kept, parts: kept.map(() => 1), dropped: {}, clipped: 0 };
 
   return {
@@ -173,6 +180,7 @@ export async function candidates(repo: string, kept: readonly ReviewerFinding[])
     review: reviewerRun(kept),
     judgeWindow: 200_000,
     candidates: listed,
+    known: [],
     consolidated: { candidates: listed, usage: [], merged: 0 },
   };
 }

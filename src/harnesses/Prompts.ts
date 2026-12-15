@@ -4,6 +4,7 @@ import judgeV15 from "../../prompts/judge/v15.md" with { type: "text" };
 import judgeV19 from "../../prompts/judge/v19.md" with { type: "text" };
 import reviewerV14 from "../../prompts/reviewer/v14.md" with { type: "text" };
 import reviewerV17 from "../../prompts/reviewer/v17.md" with { type: "text" };
+import reviewerV20 from "../../prompts/reviewer/v20.md" with { type: "text" };
 import type { PromptRole, PromptVariables } from "./types/harnesses.ts";
 
 @Service("kerpeten:prompts")
@@ -16,13 +17,14 @@ export class Prompts {
     reviewer: {
       v14: reviewerV14,
       v17: reviewerV17,
+      v20: reviewerV20,
     },
     judge: { v15: judgeV15, v19: judgeV19 },
     guide: { v1: guideV1 },
   };
 
   public readonly current: Readonly<Record<PromptRole, string>> = {
-    reviewer: "v17",
+    reviewer: "v20",
     judge: "v19",
     guide: "v1",
   };

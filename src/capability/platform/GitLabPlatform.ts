@@ -3,8 +3,9 @@ import { terminalLine } from "../../text/text-utils.ts";
 import { CommentRef } from "./CommentRef.ts";
 import { GitLabCli } from "./GitLabCli.ts";
 import { PlatformError } from "./PlatformError.ts";
-import { gitlabFailure, gitlabStopped } from "./platform-utils.ts";
-import { gitlabDiscussionSchema, gitlabMergeRequestSchema } from "./schemas/gitlab-schema.ts";
+import { gitlabFailure, gitlabStopped, readThumbsDowns } from "./platform-utils.ts";
+import type { RemoteProject } from "./RemoteProject.ts";
+import { gitlabAwardSchema, gitlabDiscussionSchema, gitlabMergeRequestSchema } from "./schemas/gitlab-schema.ts";
 import type { GitLabDiscussion, GitLabMergeRequest, GitLabNote, GitLabPlace, GitLabPosition } from "./types/gitlab.ts";
 import type {
   MergeRequest,
@@ -13,7 +14,10 @@ import type {
   PlatformComment,
   PlatformComments,
   PlatformLines,
+  PlatformList,
+  PlatformReaction,
   PlatformSide,
+  PlatformThumbsDowns,
 } from "./types/platform.ts";
 
 @Capability({
@@ -28,6 +32,8 @@ export class GitLabPlatform extends GitLabCli implements Platform {
     closed: "closed",
     merged: "merged",
   };
+
+  private static readonly THUMBS_DOWN = /^thumbsdown(?:_tone[1-5])?$/;
 
   private static readonly WEB_PATH = /^\/(.+?)(?:\/-)?\/merge_requests\/[0-9]+\/?$/;
 
@@ -117,6 +123,26 @@ export class GitLabPlatform extends GitLabCli implements Platform {
     if (first === undefined) return [];
 
     return notes.map((note, index) => this.comment(note, index === 0 ? null : String(first.id)));
+  }
+
+  private async awards(
+    project: RemoteProject,
+    number: number,
+    comment: PlatformComment,
+  ): Promise<PlatformList<PlatformReaction>> {
+    const list = await this.list(
+      project,
+      `projects/${project.segment}/merge_requests/${number}/notes/${comment.id}/award_emoji`,
+      number,
+      gitlabAwardSchema,
+    );
+
+    return {
+      items: list.items
+        .filter((award) => GitLabPlatform.THUMBS_DOWN.test(award.name))
+        .map((award) => ({ user: award.user?.username ?? null, createdAt: award.created_at })),
+      problems: list.problems,
+    };
   }
 
   /**
@@ -217,5 +243,14 @@ export class GitLabPlatform extends GitLabCli implements Platform {
       complete: discussions.problems.length === 0,
       problems: discussions.problems,
     };
+  }
+
+  /** The 👎 of line comments of merge request `number`, in every skin tone; a comment that cannot be read is unread. */
+  public async thumbsDowns(number: number, comments: readonly PlatformComment[]): Promise<PlatformThumbsDowns> {
+    this.assertNumber(number);
+
+    const project = await this.project();
+
+    return readThumbsDowns(comments, (comment) => this.awards(project, number, comment));
   }
 }

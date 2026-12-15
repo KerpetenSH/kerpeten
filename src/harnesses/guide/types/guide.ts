@@ -1,7 +1,7 @@
 import type { PartialReason } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
-import type { ChangeInput, JudgedFinding, JudgeLabelFields, ReviewerFinding } from "../../review/types/review.ts";
+import type { CandidateFinding, ChangeInput, JudgedFinding, JudgeLabelFields } from "../../review/types/review.ts";
 import type { UsageEntry } from "../../types/harnesses.ts";
 import type { guideOutput, guideStage, guideStop } from "../schemas/guide-output-schema.ts";
 
@@ -11,7 +11,7 @@ export type GuideStage = z.infer<typeof guideStage>;
 
 export type GuideStopOutput = z.infer<typeof guideStop>;
 
-export type ScoredFinding = ReviewerFinding & JudgeLabelFields;
+export type ScoredFinding = CandidateFinding & JudgeLabelFields;
 
 /**
  * `change` is what the reviewer of the one part of the change was given, without the list of skills. `findings` are

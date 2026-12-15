@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
 import { runKerpeten } from "../../src/app/app-utils.ts";
+import { FindingFingerprint } from "../../src/layer/finding/FindingFingerprint.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
 import { FakeGitLab } from "../capability/platform/FakeGitLab.ts";
 import {
@@ -24,6 +25,7 @@ import type {
   FakeDraft,
   FakeGitLabRules,
 } from "../capability/platform/types/fake-gitlab.ts";
+import { component } from "../harnesses/harnesses-utils.ts";
 import { mockClient, mockReviewer, promptText, savedFindings, submittedVerdict } from "../test-utils.ts";
 
 const KEY = "sk-test-secret-value-123";
@@ -55,6 +57,8 @@ const DRAFTS = [...READ_ALL, `${MR}/draft_notes?per_page=100`];
 
 const ACCOUNT = [...READ, "user"];
 
+const AWARDS = (note: number) => [...READ_ALL, `${MR}/notes/${note}/award_emoji?per_page=100`];
+
 const READS = [[...READ, MR], DISCUSSIONS, DRAFTS];
 
 const BEFORE_DRAFTS = [[...READ, MR], [...READ, MR], ACCOUNT, DRAFTS, [...READ_ALL, `${MR}/diffs?per_page=100`]];
@@ -72,6 +76,8 @@ const NOTE = "<sub>👎 If you do not want this finding again, react with 👎; 
 const DIV = "export const div = (x: number, y: number) => x / y;";
 
 const MOD = "export const mod = (x: number, y: number) => x % y;";
+
+const PRINT = (await component(FindingFingerprint, [FindingFingerprint])).of("src/a.ts", "bug", [DIV]);
 
 const A_DIFF: FakeDiffFields = { diff: `@@ -1 +1,2 @@\n export const a = 1;\n+${DIV}\n` };
 
@@ -247,7 +253,7 @@ function writes(bin: string): string[] {
 }
 
 function lineBody(head: string): string {
-  return `🔴 **P0** · 🐛 Bug\n\n**Division by zero**\n\ny can be 0\n\n---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n${NOTE}\n<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`;
+  return `🔴 **P0** · 🐛 Bug\n\n**Division by zero**\n\ny can be 0\n\n---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n${NOTE}\n<!-- kerpeten:finding v2 head=${head} file=c3JjL2EudHM lines=2-2 fingerprint=${PRINT} -->`;
 }
 
 function summaryOf(head: string, text = "A summary of an earlier run."): string {
@@ -265,10 +271,10 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
 
     expect(result.lines.slice(0, 8)).toEqual([
       MERGE_REQUEST,
-      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v17`,
+      `review: ${short(base)}..${short(head)}, 1 changed files, prompt reviewer v20`,
       "scope: full",
       "findings: 1",
-      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
       "comments written: 1 line comments, summary comment gitlab:note/3003",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline, comment_ref gitlab:note/3002",
@@ -353,14 +359,14 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
 
     expect(second.lines).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v17`,
+      `review: ${short(head)}..${short(head)}, 0 changed files, prompt reviewer v20`,
       `scope: nothing new since last reviewed commit ${short(head)}; --full reviews the whole merge request again`,
       "findings: 0",
       "tool calls: 0",
       "judge tool calls: 0",
     ]);
 
-    expect(second.glabCalls).toEqual([...READS, ACCOUNT]);
+    expect(second.glabCalls).toEqual([...READS, AWARDS(3002), ACCOUNT]);
     expect(gitLabWrites(first.bin).length).toBe(3);
     expect(gitLab(first.bin).discussions).toEqual(before.discussions);
     expect(reported(second.err)).toEqual([]);
@@ -381,10 +387,10 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
 
     expect(second.lines.slice(0, 6)).toEqual([
       MERGE_REQUEST,
-      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v17`,
+      `review: ${short(head)}..${short(pushed)}, 1 changed files, prompt reviewer v20`,
       `scope: incremental, since last reviewed commit ${short(head)}`,
       "findings: 1",
-      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
       "comments written: 1 line comments, summary comment gitlab:note/3003",
     ]);
 
@@ -396,6 +402,7 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
 
     expect(second.glabCalls).toEqual([
       ...READS,
+      AWARDS(3002),
       ACCOUNT,
       ...BEFORE_DRAFTS,
       DRAFT,
@@ -431,13 +438,19 @@ describe("kerpeten review --mr on a GitLab repository: the comments are written 
     expect(second.code).toBe(ExitCode.OK);
 
     expect(second.lines.slice(4, 8)).toEqual([
-      "comment plan: 0 line comments, 0 in the summary, 1 already written, 0 stored",
+      "comment plan: 0 line comments, 0 in the summary, 1 already written, 0 known from a thumbs-down, 0 stored",
       "comments written: 0 line comments, summary comment gitlab:note/3003",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action suppressed_duplicate",
     ]);
 
-    expect(second.glabCalls).toEqual([...READS, [...READ, MR], [...PUT, `${MR}/notes/3003`, ...FROM_STDIN]]);
+    expect(second.glabCalls).toEqual([
+      ...READS,
+      AWARDS(3002),
+      [...READ, MR],
+      [...PUT, `${MR}/notes/3003`, ...FROM_STDIN],
+    ]);
+
     expect(gitLabNotes(first.bin).map((note) => note.id)).toEqual([3002, 3003]);
   });
 
@@ -468,7 +481,7 @@ describe("kerpeten review --mr on a GitLab repository: a comment that cannot be 
     expect(result.code).toBe(ExitCode.OK);
 
     expect(result.lines.slice(4, 8)).toEqual([
-      "comment plan: 0 line comments, 1 in the summary, 0 already written, 0 stored",
+      "comment plan: 0 line comments, 1 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
       "comments written: 0 line comments, summary comment gitlab:note/3002",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action summary, comment_ref gitlab:note/3002",
@@ -513,7 +526,7 @@ describe("kerpeten review --mr on a GitLab repository: a comment that cannot be 
     expect(result.code).toBe(ExitCode.FAILED);
 
     expect(result.lines.slice(4, 8)).toEqual([
-      "comment plan: 0 line comments, 0 in the summary, 0 already written, 1 stored",
+      "comment plan: 0 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 1 stored",
       "comments written: 0 line comments, summary comment gitlab:note/3002",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action stored",
@@ -667,7 +680,7 @@ describe("kerpeten review --mr on a GitLab repository: a review that writes noth
     expect(result.lines.slice(2, 7)).toEqual([
       "scope: full",
       "findings: 1",
-      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline",
     ]);

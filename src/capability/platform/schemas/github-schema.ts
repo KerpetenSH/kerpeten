@@ -43,6 +43,14 @@ export const githubReviewCommentSchema = z.object({
   original_commit_id: sha,
   in_reply_to_id: id.optional(),
   created_at: z.string(),
+  reactions: z.object({ "-1": z.int().nonnegative() }).optional(),
+});
+
+export const githubReactionSchema = z.object({
+  id,
+  content: z.string(),
+  created_at: z.string(),
+  user,
 });
 
 export const githubReviewSchema = z.object({

@@ -27,6 +27,7 @@ export class CommentPlanStep {
 
     const commentPlan = this.planner.plan({
       findings: state.findings,
+      known: state.known,
       lines: new CommentableLines(change.patch),
       written,
       headSha: change.headSha,

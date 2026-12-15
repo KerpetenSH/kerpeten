@@ -109,6 +109,7 @@ export function fakeGitHub(dir: string, start: FakeGitHubStart = {}): string {
     reviews: [],
     lineComments: [...(start.lineComments ?? [])],
     conversation: [...(start.conversation ?? [])],
+    reactions: {},
     rules: start.rules ?? {},
     calls: [],
   };
@@ -143,6 +144,43 @@ export function pushToGitHub(dir: string, headSha: string, rules?: FakeGitHubSta
   writeFileSync(join(dir, FakeGitHub.STATE_FILE), JSON.stringify(pushed));
 }
 
+/** Gives line comment `id` a 👎 of `login`, or with `login` undefined takes all its 👎 back. */
+export function thumbsDownOnGitHub(dir: string, id: number, login?: string): void {
+  const state = gitHub(dir);
+  const reactions = login === undefined ? [] : [...(state.reactions[String(id)] ?? [])];
+
+  if (login !== undefined) {
+    reactions.push({ id: state.nextId++, content: "-1", created_at: FakeGitHub.NOW, user: { login } });
+  }
+
+  writeFileSync(
+    join(dir, FakeGitHub.STATE_FILE),
+    JSON.stringify({ ...state, reactions: { ...state.reactions, [id]: reactions } }),
+  );
+}
+
+/** A reply of `login` under line comment `id`. */
+export function replyOnGitHub(dir: string, id: number, body: string, login: string): void {
+  const state = gitHub(dir);
+  const comment = state.lineComments.find((found) => found.id === id);
+
+  if (comment === undefined) throw new Error(`the fake gh has no line comment ${id}`);
+
+  const reply = {
+    ...comment,
+    id: state.nextId++,
+    user: { login },
+    body,
+    in_reply_to_id: id,
+    created_at: FakeGitHub.NOW,
+  };
+
+  writeFileSync(
+    join(dir, FakeGitHub.STATE_FILE),
+    JSON.stringify({ ...state, lineComments: [...state.lineComments, reply] }),
+  );
+}
+
 export function gitHubWrites(dir: string): FakeGitHubCall[] {
   return gitHub(dir).calls.filter((call) => call.input !== undefined);
 }
@@ -170,6 +208,7 @@ export function fakeGitLab(dir: string, start: FakeGitLabStart = {}): string {
     diffs: (start.diffs ?? [{ diff: "@@ -1 +1,2 @@\n one\n+two\n" }]).map((file) => diffFile(file)),
     drafts: [...(start.drafts ?? [])],
     discussions: [...(start.discussions ?? [])],
+    awards: {},
     rules: start.rules ?? {},
     calls: [],
   };
@@ -193,6 +232,42 @@ export function gitLab(dir: string): FakeGitLabState {
 
 export function gitLabNotes(dir: string): FakeNote[] {
   return gitLab(dir).discussions.flatMap((discussion) => discussion.notes);
+}
+
+/** Gives note `id` an award `name` of `username`, or with `username` undefined takes all its awards back. */
+export function awardOnGitLab(dir: string, id: number, username?: string, name = "thumbsdown"): void {
+  const state = gitLab(dir);
+  const awards = username === undefined ? [] : [...(state.awards[String(id)] ?? [])];
+
+  if (username !== undefined) {
+    awards.push({ id: state.nextId++, name, created_at: FakeGitLab.NOW, user: { id: 5, username } });
+  }
+
+  writeFileSync(
+    join(dir, FakeGitLab.STATE_FILE),
+    JSON.stringify({ ...state, awards: { ...state.awards, [id]: awards } }),
+  );
+}
+
+/** A reply of `username` in the discussion of note `id`. */
+export function replyOnGitLab(dir: string, id: number, body: string, username: string): void {
+  const state = gitLab(dir);
+  const discussion = state.discussions.find((found) => found.notes.some((note) => note.id === id));
+
+  if (discussion === undefined) throw new Error(`the fake glab has no note ${id}`);
+
+  discussion.notes.push({
+    id: state.nextId++,
+    type: "DiffNote",
+    body,
+    author: { id: 6, username },
+    created_at: FakeGitLab.NOW,
+    system: false,
+    noteable_type: "MergeRequest",
+    resolvable: true,
+  });
+
+  writeFileSync(join(dir, FakeGitLab.STATE_FILE), JSON.stringify(state));
 }
 
 export function gitLabWrites(dir: string): FakeGitLabCall[] {

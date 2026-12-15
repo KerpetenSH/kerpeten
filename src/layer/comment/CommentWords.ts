@@ -10,10 +10,10 @@ export class CommentWords {
     nothing: "The review found nothing to report.",
     untitled: "(no title)",
     cut: "_This text was cut: it is too long for one comment._",
-    reviewed: (commit, lineComments, alreadyWritten) =>
+    reviewed: (commit, lineComments, alreadyWritten, known) =>
       `Reviewed commit ${commit}. Line comments in this run: ${lineComments}.${
         alreadyWritten > 0 ? ` Findings that already had a line comment: ${alreadyWritten}.` : ""
-      }`,
+      }${known > 0 ? ` Findings left out because their earlier line comment has a 👎: ${known}.` : ""}`,
     since: (commit) => `Reviewed only the commits after ${commit}. Earlier findings are not listed again.`,
     unwritten: (count) =>
       `⚠️ Findings whose comment may be missing here, because writing it failed: ${count}. The output of the review run lists them.`,

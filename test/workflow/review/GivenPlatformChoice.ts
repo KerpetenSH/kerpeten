@@ -2,8 +2,10 @@ import { PlatformChoice } from "../../../src/capability/platform/PlatformChoice.
 import type {
   MergeRequest,
   Platform,
+  PlatformComment,
   PlatformComments,
   PlatformKind,
+  PlatformThumbsDowns,
   PlatformWriter,
 } from "../../../src/capability/platform/types/platform.ts";
 
@@ -59,5 +61,9 @@ export class GivenPlatformChoice extends PlatformChoice implements Platform {
 
   public async comments(number: number): Promise<PlatformComments> {
     throw new Error(`the comments of merge request ${number} are not read here`);
+  }
+
+  public async thumbsDowns(number: number, comments: readonly PlatformComment[]): Promise<PlatformThumbsDowns> {
+    throw new Error(`the thumbs-downs of ${comments.length} comments of merge request ${number} are not read here`);
   }
 }

@@ -3,10 +3,11 @@ import type { GuideFinding, GuideStop, PlacedGuideInput, ReviewGuide, ScoredFind
 
 const NAMED_FILES = 50;
 
-/** The findings the review publishes: labelled by the judge and not stored. Refuted and held back ones are left out. */
+/** The findings the review publishes: labelled by the judge and written inline or in the summary. Refuted, held back and known ones are left out. */
 export function publishedFindings(findings: readonly JudgedFinding[]): ScoredFinding[] {
   return findings.filter(
-    (finding): finding is ScoredFinding => !("judge_error" in finding) && finding.action !== "stored",
+    (finding): finding is ScoredFinding =>
+      !("judge_error" in finding) && (finding.action === "inline" || finding.action === "summary"),
   );
 }
 

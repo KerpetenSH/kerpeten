@@ -3,7 +3,12 @@ import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
 import type { LeftOutMcpTool, McpToolUse } from "../../../capability/mcp/types/mcp.ts";
-import type { MergeRequest, PlatformKind } from "../../../capability/platform/types/platform.ts";
+import type {
+  MergeRequest,
+  PlatformComment,
+  PlatformKind,
+  PlatformReaction,
+} from "../../../capability/platform/types/platform.ts";
 import type { GuideOutcome, ReviewGuide } from "../../../harnesses/guide/types/guide.ts";
 import type { JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
 import type { ConsolidatedCandidates } from "../../../harnesses/review/types/consolidate.ts";
@@ -12,11 +17,18 @@ import type {
   DiscussedFinding,
   JudgedFinding,
   LocalReviewResult,
+  ReviewComment,
   ReviewerStage,
 } from "../../../harnesses/review/types/review.ts";
 import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
-import type { CommentPlan, PlannedFinding, WrittenComment } from "../../../layer/comment/types/comment.ts";
+import type {
+  CommentPlan,
+  FindingMark,
+  KnownFinding,
+  PlannedFinding,
+  WrittenComment,
+} from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 
 /** Run components read its `repo`, `pathEnv` and `log` with `@Use(RunKeys.*)`. */
@@ -109,8 +121,34 @@ export interface ReviewResult extends Omit<LocalReviewResult, "findings"> {
   readonly commentPlan?: CommentPlan;
   readonly unwritten?: readonly string[];
   readonly skills?: SkillReport;
+  readonly thumbsDownsUnread?: string;
   /** There only when the guide is on. */
   readonly guide?: ReportedGuide;
+}
+
+/**
+ * A Kerpeten line comment of the merge request with at least one 👎. `fingerprint` is missing on a version 1 marker;
+ * `reason` holds the replies of people. Title, reason and reactions are outside data.
+ */
+export interface ThumbedComment {
+  readonly ref: string;
+  readonly file: string;
+  readonly fingerprint?: string;
+  readonly title: string;
+  readonly reason?: string;
+  readonly reactions: readonly PlatformReaction[];
+}
+
+export interface OwnLineComment {
+  readonly comment: PlatformComment;
+  readonly mark: FindingMark;
+}
+
+/** `problem` says why the 👎 of `unread` Kerpeten line comments could not be read. */
+export interface ThumbsDownRead {
+  readonly thumbed: readonly ThumbedComment[];
+  readonly unread: number;
+  readonly problem?: string;
 }
 
 /** `commentRef` is the guide comment the review wrote or updated. */
@@ -174,6 +212,8 @@ export interface ReviewOutcome {
   readonly auditUsage?: UsageEntry;
   readonly guide?: GuideOutcome | undefined;
   readonly guideUsage?: UsageEntry | undefined;
+  readonly known?: readonly KnownFinding[] | undefined;
+  readonly thumbsDowns?: ThumbsDownRead | undefined;
   readonly review: ReviewerStage;
   readonly consolidated: ConsolidatedCandidates;
   readonly judged?: JudgeStepResult | undefined;
@@ -226,10 +266,13 @@ export interface ReviewerStepNeeds {
   readonly plan?: ChatGptPlan | undefined;
   readonly skillList: SkillCatalog;
   readonly mcpTools: readonly ToolClass[];
+  readonly comments?: readonly ReviewComment[] | undefined;
+  readonly thumbsDowns?: ThumbsDownRead | undefined;
 }
 
 export interface CandidateStepNeeds {
   readonly review: ReviewerStage;
+  readonly thumbsDowns?: ThumbsDownRead | undefined;
   readonly log: Logger;
 }
 
@@ -288,6 +331,7 @@ export interface CommentPlanNeeds {
   readonly review: ReviewerStage;
   readonly judged?: JudgeStepResult | undefined;
   readonly findings: readonly JudgedFinding[];
+  readonly known: readonly KnownFinding[];
   readonly dryRun: boolean;
   readonly plan?: ChatGptPlan | undefined;
   readonly log: Logger;

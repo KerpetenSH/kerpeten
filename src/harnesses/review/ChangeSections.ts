@@ -2,7 +2,7 @@ import { cut, splitLines } from "../../text/text-utils.ts";
 import { ToolLimits } from "../../tools/ToolLimits.ts";
 import { skillListHeading } from "../harnesses-utils.ts";
 import { RuleFiles } from "./RuleFiles.ts";
-import { changedFilesBlock, discussedBlock, skippedFilesBlock } from "./review-utils.ts";
+import { changedFilesBlock, commentsBlock, discussedBlock, skippedFilesBlock } from "./review-utils.ts";
 import type {
   ChangeHead,
   ChangeInput,
@@ -10,6 +10,7 @@ import type {
   ChangeSplit,
   DataBlock,
   PartCut,
+  ReviewComment,
   ReviewedSince,
   ReviewerContextSpec,
   ReviewerPart,
@@ -17,8 +18,8 @@ import type {
 } from "./types/review.ts";
 
 /**
- * The blocks that say what the change is. The reviewer, the judge and the guide get the same ones: first everything
- * but the diff, and then the diff in a message of its own, one for each part of a change that is split.
+ * The blocks that say what the change is, the same for the reviewer, the judge and the guide but the comments of the
+ * merge request, which only the reviewer gets: first everything but the diff, then the diff of each part in a message.
  */
 export class ChangeSections {
   private static readonly COMMIT = /^[0-9a-f]{40}$/;
@@ -100,6 +101,9 @@ export class ChangeSections {
         : "Already discussed or known findings:",
       this.dataBlock("discussed", discussed.text),
       "",
+      ...(this.reader === "reviewer" && request.comments !== undefined
+        ? this.commentsBlock(request.comments, notes)
+        : []),
       ...rules,
       ...(skills === undefined ? [] : [skillListHeading(skills), this.dataBlock("skills", skills.text), ""]),
       ...(request.extraContext === undefined
@@ -207,6 +211,25 @@ export class ChangeSections {
       "",
       "Messages of the commits since the last review:",
       this.dataBlock("commits-since-last-review", messages.text.trim() === "" ? "(none)" : messages.text),
+      "",
+    ];
+  }
+
+  private commentsBlock(comments: readonly ReviewComment[], notes: string[]): readonly string[] {
+    const block = commentsBlock(comments);
+    const shown = block.total - block.omitted;
+
+    if (block.omitted > 0) notes.push(`${block.omitted} merge request comments left out`);
+
+    if (block.cut > 0) {
+      notes.push(`${block.cut} merge request comments cut at ${this.spec.MAX_COMMENT_CHARS} characters`);
+    }
+
+    const newest = block.omitted > 0 ? `the newest ${shown} of ${block.total}; ` : "";
+
+    return [
+      `Comments on the merge request (${newest}each reply stands under the comment it answers; "by Kerpeten" marks a comment this tool wrote in an earlier review, every other comment is by a person):`,
+      this.dataBlock("comments", block.text),
       "",
     ];
   }

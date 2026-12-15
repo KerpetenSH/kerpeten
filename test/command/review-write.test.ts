@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
 import { runKerpeten } from "../../src/app/app-utils.ts";
+import { FindingFingerprint } from "../../src/layer/finding/FindingFingerprint.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
 import { FakeGitHub } from "../capability/platform/FakeGitHub.ts";
 import {
@@ -15,6 +16,7 @@ import {
   pullJson,
 } from "../capability/platform/platform-utils.ts";
 import type { FakeGitHubRules, FakeIssueComment } from "../capability/platform/types/fake-github.ts";
+import { component } from "../harnesses/harnesses-utils.ts";
 import { mockClient, mockReviewer, savedFindings, submittedVerdict } from "../test-utils.ts";
 
 const KEY = "sk-test-secret-value-123";
@@ -48,6 +50,10 @@ const READS = [
   [...GH_ALL, `${PULL}/reviews?per_page=100`],
   [...GH_ALL, `${CONVERSATION}?per_page=100`],
 ];
+
+const DIV = "export const div = (x: number, y: number) => x / y;";
+
+const PRINT = (await component(FindingFingerprint, [FindingFingerprint])).of("src/a.ts", "bug", [DIV]);
 
 const NOTE = "<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>";
 
@@ -109,7 +115,7 @@ function repo(origin: string = GITHUB_ORIGIN): { dir: string; base: string; head
   const base = commit(dir, "base");
 
   sh(dir, ["checkout", "-q", "-b", "feature", base]);
-  write(dir, { "src/a.ts": "export const a = 1;\nexport const div = (x: number, y: number) => x / y;\n" });
+  write(dir, { "src/a.ts": `export const a = 1;\n${DIV}\n` });
 
   return { dir, base, head: commit(dir, "add div") };
 }
@@ -204,14 +210,14 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
     expect(result.out.split("\n").slice(2, 8)).toEqual([
       "scope: full",
       "findings: 1",
-      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
       "comments written: 1 line comments, summary comment github:issue_comment/9003",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline, comment_ref github:review_comment/9002",
     ]);
 
     const github = gitHub(result.bin);
-    const lineBody = `🔴 **P0** · 🐛 Bug\n\n**Division by zero**\n\ny can be 0\n\n---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n${NOTE}\n<!-- kerpeten:finding v1 head=${head} file=c3JjL2EudHM lines=2-2 -->`;
+    const lineBody = `🔴 **P0** · 🐛 Bug\n\n**Division by zero**\n\ny can be 0\n\n---\n\n**🔧 Fix**\n\nThrow when y is 0.\n\n---\n\n${NOTE}\n<!-- kerpeten:finding v2 head=${head} file=c3JjL2EudHM lines=2-2 fingerprint=${PRINT} -->`;
 
     const summaryBody = [
       "## Kerpeten review",
@@ -385,7 +391,7 @@ describe("kerpeten review --mr: the comments are written to the pull request", (
     expect(second.out.split("\n").slice(2, 8)).toEqual([
       "scope: full",
       "findings: 1",
-      "comment plan: 0 line comments, 0 in the summary, 1 already written, 0 stored",
+      "comment plan: 0 line comments, 0 in the summary, 1 already written, 0 known from a thumbs-down, 0 stored",
       "comments written: 0 line comments, summary comment github:issue_comment/9003",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action suppressed_duplicate",
@@ -459,7 +465,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
     expect(result.code).toBe(ExitCode.OK);
 
     expect(result.out.split("\n").slice(4, 8)).toEqual([
-      "comment plan: 0 line comments, 1 in the summary, 0 already written, 0 stored",
+      "comment plan: 0 line comments, 1 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
       "comments written: 0 line comments, summary comment github:issue_comment/9001",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action summary, comment_ref github:issue_comment/9001",
@@ -489,7 +495,7 @@ describe("kerpeten review --mr: a comment that cannot be written", () => {
     expect(result.code).toBe(ExitCode.FAILED);
 
     expect(result.out.split("\n").slice(4, 8)).toEqual([
-      "comment plan: 0 line comments, 0 in the summary, 0 already written, 1 stored",
+      "comment plan: 0 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 1 stored",
       "comments written: 0 line comments, summary comment github:issue_comment/9001",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action stored",
@@ -672,7 +678,11 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
 
     expect(dry.code).toBe(ExitCode.OK);
     expect(reported(dry.err)).toEqual([]);
-    expect(dry.out).toContain("comment plan: 0 line comments, 0 in the summary, 0 already written, 1 stored");
+
+    expect(dry.out).toContain(
+      "comment plan: 0 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 1 stored",
+    );
+
     expect(dry.out).toContain("- src/a.ts:2-2 [bug] Division by zero\n  judge_error ");
     expect(gitHubWrites(dry.bin)).toEqual([]);
   });
@@ -696,7 +706,11 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
 
     expect(result.code).toBe(ExitCode.OK);
     expect(reported(result.err)).toEqual([]);
-    expect(result.out).toContain("comment plan: 0 line comments, 0 in the summary, 0 already written, 2 stored");
+
+    expect(result.out).toContain(
+      "comment plan: 0 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 2 stored",
+    );
+
     expect(result.out).toContain("comments written: 0 line comments, summary comment github:issue_comment/9001");
     expect(result.out).toContain("- src/a.ts:2-2 [bug] Never judged\n  judge_error ");
 
@@ -729,7 +743,7 @@ describe("kerpeten review --mr: a review that writes nothing at all", () => {
     ]);
 
     expect(result.out.split("\n").slice(4, 8)).toEqual([
-      "comment plan: 0 line comments, 0 in the summary, 0 already written, 1 stored",
+      "comment plan: 0 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 1 stored",
       "comments written: 0 line comments, summary comment not written",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action stored",
@@ -752,7 +766,7 @@ describe("kerpeten review: what is never written", () => {
     expect(result.out.split("\n").slice(2, 7)).toEqual([
       "scope: full",
       "findings: 1",
-      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 stored",
+      "comment plan: 1 line comments, 0 in the summary, 0 already written, 0 known from a thumbs-down, 0 stored",
       "- src/a.ts:2-2 [bug] Division by zero",
       "  verdict verified, impact broken_core, trigger normal, fix_effort easy, origin introduced, priority P0, score 90, action inline",
     ]);

@@ -5,16 +5,27 @@ import { terminalLine } from "../../text/text-utils.ts";
 import { CommentRef } from "./CommentRef.ts";
 import { GitHubCli } from "./GitHubCli.ts";
 import { PlatformError } from "./PlatformError.ts";
-import { githubFailure, githubStopped } from "./platform-utils.ts";
+import { githubFailure, githubStopped, readThumbsDowns } from "./platform-utils.ts";
+import type { RemoteProject } from "./RemoteProject.ts";
 import {
   githubAccountSchema,
   githubIssueCommentSchema,
   githubPullRequestSchema,
+  githubReactionSchema,
   githubReviewCommentSchema,
   githubReviewSchema,
 } from "./schemas/github-schema.ts";
 import type { GitHubIssueComment, GitHubPullRequest, GitHubReview, GitHubReviewComment } from "./types/github.ts";
-import type { MergeRequest, Platform, PlatformComment, PlatformComments, PlatformSide } from "./types/platform.ts";
+import type {
+  MergeRequest,
+  Platform,
+  PlatformComment,
+  PlatformComments,
+  PlatformList,
+  PlatformReaction,
+  PlatformSide,
+  PlatformThumbsDowns,
+} from "./types/platform.ts";
 
 @Capability({
   name: "github-platform",
@@ -34,6 +45,8 @@ export class GitHubPlatform extends GitHubCli implements Platform {
   public static readonly ACTIONS_ACCOUNT = "github-actions[bot]";
 
   private static readonly FORBIDDEN = "HTTP 403";
+
+  private static readonly THUMBS_DOWN = "-1";
 
   @Use(RunKeys.LOG)
   private readonly log!: Logger;
@@ -82,6 +95,29 @@ export class GitHubPlatform extends GitHubCli implements Platform {
       commit: current === undefined ? comment.original_commit_id : comment.commit_id,
       replyTo: comment.in_reply_to_id === undefined ? null : String(comment.in_reply_to_id),
       createdAt: comment.created_at,
+      ...(comment.reactions === undefined ? {} : { thumbsDown: comment.reactions[GitHubPlatform.THUMBS_DOWN] }),
+    };
+  }
+
+  private async reactions(
+    project: RemoteProject,
+    number: number,
+    comment: PlatformComment,
+  ): Promise<PlatformList<PlatformReaction> | undefined> {
+    if (comment.thumbsDown === 0) return undefined;
+
+    const list = await this.list(
+      project,
+      `repos/${project.path}/pulls/comments/${comment.id}/reactions?content=${GitHubPlatform.THUMBS_DOWN}`,
+      number,
+      githubReactionSchema,
+    );
+
+    return {
+      items: list.items
+        .filter((reaction) => reaction.content === GitHubPlatform.THUMBS_DOWN)
+        .map((reaction) => ({ user: reaction.user?.login ?? null, createdAt: reaction.created_at })),
+      problems: list.problems,
     };
   }
 
@@ -252,5 +288,17 @@ export class GitHubPlatform extends GitHubCli implements Platform {
       complete: problems.length === 0,
       problems,
     };
+  }
+
+  /**
+   * The 👎 of line comments of pull request `number`. A comment whose list gave a count of 0 costs no request; a
+   * comment that cannot be read is unread, never an error.
+   */
+  public async thumbsDowns(number: number, comments: readonly PlatformComment[]): Promise<PlatformThumbsDowns> {
+    this.assertNumber(number);
+
+    const project = await this.repository();
+
+    return readThumbsDowns(comments, (comment) => this.reactions(project, number, comment));
   }
 }

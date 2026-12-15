@@ -138,6 +138,7 @@ export interface ReviewJson extends ReviewScopeJson {
   readonly mcp_servers?: readonly McpServerJson[];
   readonly findings: readonly PlannedFinding[];
   readonly comment_plan?: CommentPlanJson;
+  readonly thumbs_downs_unread?: string;
   readonly guide?: GuideJson;
   readonly usage: readonly UsageEntry[];
 }

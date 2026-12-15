@@ -10,9 +10,11 @@ import { Git } from "../../src/capability/git/Git.ts";
 import { GitRoot } from "../../src/capability/git/GitRoot.ts";
 import { PermissionGroups } from "../../src/capability/PermissionGroups.ts";
 import { RepoJail } from "../../src/capability/repo/RepoJail.ts";
+import { FindingFingerprint } from "../../src/layer/finding/FindingFingerprint.ts";
 import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
 import { StuckGit } from "../capability/git/StuckGit.ts";
 import { StuckGitRoot } from "../capability/git/StuckGitRoot.ts";
+import { component } from "../harnesses/harnesses-utils.ts";
 import { mockClient, mockReviewer, promptText, savedFindings, saveFinding, submittedVerdict } from "../test-utils.ts";
 
 const SECRET = "sk-test-secret-value-123";
@@ -29,6 +31,12 @@ const CONFIG = `models:
 const dirs: string[] = [];
 
 const unjudged = { judge_error: expect.stringMatching(/^model_error: \S/), action: "stored" };
+
+const fingerprints = await component(FindingFingerprint, [FindingFingerprint]);
+
+const ON_LINE_1 = fingerprints.of("src/a.ts", "bug", ["export const a = 1;"]);
+
+const ON_LINE_2 = fingerprints.of("src/a.ts", "bug", ["export const div = (x: number, y: number) => x / y;"]);
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -269,6 +277,27 @@ describe("kerpeten review --dry-run: skipped files", () => {
 });
 
 describe("kerpeten review --dry-run", () => {
+  test("--json gives every finding the fingerprint of its path, its category and its lines at HEAD; the text has none", async () => {
+    const onLine1 = { ...finding, start_line: 1, end_line: 1, title: "Export without a test" };
+    const security = { ...finding, category: "security", title: "Division leaks timing" };
+    const script = savedFindings([finding, onLine1, security]);
+    const json = await run(repo(), ["review", "--dry-run", "--base", "main", "--json"], undefined, script);
+
+    expect(json.code).toBe(0);
+
+    expect(JSON.parse(json.out).findings.map((item: { fingerprint: string }) => item.fingerprint)).toEqual([
+      ON_LINE_2,
+      ON_LINE_1,
+      fingerprints.of("src/a.ts", "security", ["export const div = (x: number, y: number) => x / y;"]),
+    ]);
+
+    const text = await run(repo(), ["review", "--dry-run", "--base", "main"], undefined, script);
+
+    expect(text.code).toBe(0);
+    expect(text.out).not.toContain("fingerprint");
+    expect(text.out).not.toContain(ON_LINE_2);
+  });
+
   test("prints a JSON finding list with the judge outcome and the usage per role", async () => {
     const dir = repo();
     const result = await run(dir, ["review", "--dry-run", "--base", "main", "--json"]);
@@ -277,7 +306,7 @@ describe("kerpeten review --dry-run", () => {
 
     const printed = JSON.parse(result.out);
 
-    expect(printed.findings).toEqual([{ ...finding, ...unjudged }]);
+    expect(printed.findings).toEqual([{ ...finding, fingerprint: ON_LINE_2, ...unjudged }]);
     expect(printed.usage.map((entry: { role: string }) => entry.role)).toEqual(["reviewer", "judge"]);
 
     expect(result.created).toEqual([
@@ -338,7 +367,7 @@ describe("kerpeten review --dry-run", () => {
     ]);
 
     expect(result.code).toBe(0);
-    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v17$/m);
+    expect(result.out).toMatch(/^review: [0-9a-f]{12}\.\.[0-9a-f]{12}, 1 changed files, prompt reviewer v20$/m);
     expect(result.out).toContain("findings: 1");
     expect(result.out).toContain("usage: reviewer anthropic/mock-model: 5 calls, 500 input tokens, 50 output tokens");
     expect(result.out).toContain("tool calls: 5");
@@ -868,7 +897,7 @@ describe("kerpeten review --dry-run", () => {
     );
 
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.out).findings).toEqual([{ ...finding, ...unjudged }]);
+    expect(JSON.parse(result.out).findings).toEqual([{ ...finding, fingerprint: ON_LINE_2, ...unjudged }]);
     expect(result.err).toContain("kerpeten review: partial review (tool_call_budget)");
   });
 
@@ -906,7 +935,7 @@ describe("kerpeten review --dry-run", () => {
 
     expect(control(json.out)).toBe(false);
     expect(control(json.err)).toBe(false);
-    expect(JSON.parse(json.out).findings).toEqual([{ ...hostile, ...unjudged }]);
+    expect(JSON.parse(json.out).findings).toEqual([{ ...hostile, fingerprint: ON_LINE_2, ...unjudged }]);
   });
 
   test("shows the facts, the priority, the score and the action, or the judge error, of every finding, in text and JSON", async () => {
@@ -959,6 +988,7 @@ describe("kerpeten review --dry-run", () => {
     expect(printed.findings).toEqual([
       {
         ...finding,
+        fingerprint: ON_LINE_2,
         verdict: "verified",
         impact: "degraded",
         trigger: "normal",
@@ -969,7 +999,7 @@ describe("kerpeten review --dry-run", () => {
         score: 45,
         action: "summary",
       },
-      { ...second, ...unjudged },
+      { ...second, fingerprint: ON_LINE_1, ...unjudged },
     ]);
 
     expect(Object.keys(printed.findings[0])).toEqual([
@@ -977,6 +1007,7 @@ describe("kerpeten review --dry-run", () => {
       "start_line",
       "end_line",
       "category",
+      "fingerprint",
       "title",
       "body",
       "fix",
@@ -1084,7 +1115,7 @@ describe("kerpeten review --dry-run", () => {
       findings.map((reviewed, index) => {
         const { evidence: _evidence, ...answer } = answers[index] ?? facts;
 
-        return { ...reviewed, ...answer, ...derived[index] };
+        return { ...reviewed, fingerprint: ON_LINE_2, ...answer, ...derived[index] };
       }),
     );
   });
@@ -1129,7 +1160,7 @@ describe("kerpeten review --dry-run", () => {
       "summary",
     ]);
 
-    expect(Object.keys(counted).slice(8, 11)).toEqual(["verdict", "judge_verdict", "impact"]);
+    expect(Object.keys(counted).slice(9, 12)).toEqual(["verdict", "judge_verdict", "impact"]);
     expect(ordinary.verdict).toBe("verified");
     expect(ordinary).not.toHaveProperty("judge_verdict");
   });

@@ -31,7 +31,9 @@ export class CommentTexts {
 
   private static readonly PARAGRAPH = "\n\n";
 
-  private static readonly RULE = "---";
+  public static readonly RULE = "---";
+
+  public static readonly THUMBS_DOWN_NOTE = `<sub>${CommentWords.ENGLISH.thumbsDown}</sub>`;
 
   private static readonly TITLE_CUT = "…";
 
@@ -71,11 +73,11 @@ export class CommentTexts {
 
   public lineComment(finding: RankedFinding): LineComment {
     const { file, start_line: startLine, end_line: endLine } = finding;
-    const marker = findingCommentMarker(this.headSha, file, startLine, endLine).line();
+    const marker = findingCommentMarker(this.headSha, file, startLine, endLine, finding.fingerprint).line();
     const title = this.title(finding);
     const head = [this.lineLabels(finding), `**${title.text}**`];
     const fix = this.fix(finding);
-    const note = `<sub>${this.words.thumbsDown}</sub>\n${marker}`;
+    const note = `${CommentTexts.THUMBS_DOWN_NOTE}\n${marker}`;
     const tail = [...this.ruled(fix.text), ...this.ruled(note)];
     const taken = this.joined([...head, ...tail]).length + CommentTexts.PARAGRAPH.length;
     const body = this.fitted(finding.body, CommentTexts.MAX_COMMENT - taken);
@@ -94,7 +96,11 @@ export class CommentTexts {
     const unwritten = facts.unwritten ?? 0;
     const unjudged = facts.unjudged ?? 0;
     const limited = facts.summaryLimited ?? 0;
-    const empty = listed.length === 0 && facts.lineComments === 0 && facts.alreadyWritten === 0 && limited === 0;
+    const known = facts.known ?? 0;
+
+    const empty =
+      listed.length === 0 && facts.lineComments === 0 && facts.alreadyWritten === 0 && known === 0 && limited === 0;
+
     const quiet = empty && unwritten === 0 && unjudged === 0;
     const notReviewed = facts.notReviewed ?? 0;
     const whole = unwritten === 0 && unjudged === 0 && facts.partialReason === undefined && notReviewed === 0;
@@ -102,7 +108,7 @@ export class CommentTexts {
 
     const intro = [
       words.heading,
-      words.reviewed(this.headSha, facts.lineComments, facts.alreadyWritten),
+      words.reviewed(this.headSha, facts.lineComments, facts.alreadyWritten, known),
       ...(reviewed.incremental ? [words.since(reviewed.fromSha.slice(0, CommentTexts.SHORT_COMMIT))] : []),
       ...(facts.config === undefined ? [] : [this.configLine(facts.config)]),
       ...(unwritten > 0 ? [words.unwritten(unwritten)] : []),

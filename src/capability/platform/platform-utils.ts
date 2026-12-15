@@ -17,7 +17,18 @@ import type {
   GitLabWriteTarget,
   GitLabWrittenNote,
 } from "./types/gitlab.ts";
-import type { FailedWrite, PlatformExit, PlatformKind, PlatformRead, PlatformStop } from "./types/platform.ts";
+import type {
+  CommentThumbsDowns,
+  FailedWrite,
+  PlatformComment,
+  PlatformExit,
+  PlatformKind,
+  PlatformList,
+  PlatformReaction,
+  PlatformRead,
+  PlatformStop,
+  PlatformThumbsDowns,
+} from "./types/platform.ts";
 
 const MS_PER_SECOND = 1000;
 
@@ -320,4 +331,43 @@ function githubErrorTexts(errors: unknown): string[] {
 
     return "message" in entry && typeof entry.message === "string" ? [entry.message] : [JSON.stringify(entry)];
   });
+}
+
+/**
+ * Reads the 👎 of each comment with `read`, which gives `undefined` when no request is needed. A list with problems or a
+ * `PlatformError` leaves that comment unread.
+ */
+export async function readThumbsDowns(
+  comments: readonly PlatformComment[],
+  read: (comment: PlatformComment) => Promise<PlatformList<PlatformReaction> | undefined>,
+): Promise<PlatformThumbsDowns> {
+  const done: CommentThumbsDowns[] = [];
+  const unread: string[] = [];
+  const problems: string[] = [];
+
+  for (const comment of comments) {
+    let list: PlatformList<PlatformReaction> | undefined;
+
+    try {
+      list = await read(comment);
+    } catch (error) {
+      if (!(error instanceof PlatformError)) throw error;
+
+      unread.push(comment.id);
+      problems.push(`${comment.ref}: ${error.message}`);
+
+      continue;
+    }
+
+    if (list !== undefined && list.problems.length > 0) {
+      unread.push(comment.id);
+      problems.push(...list.problems.map((problem) => `${comment.ref}: ${problem}`));
+
+      continue;
+    }
+
+    done.push({ id: comment.id, reactions: list?.items ?? [] });
+  }
+
+  return { read: done, unread, problems };
 }

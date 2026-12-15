@@ -27,7 +27,7 @@ export interface PlatformLines {
 
 /**
  * `commit` is the head of the diff the comment was written on, and `lines` count in the file of `side`. The author and
- * the body are outside data.
+ * the body are outside data. `thumbsDown` is the count of 👎 when the list of comments gives it.
  */
 export interface PlatformComment {
   readonly id: string;
@@ -41,6 +41,7 @@ export interface PlatformComment {
   readonly commit: string | null;
   readonly replyTo: string | null;
   readonly createdAt: string | null;
+  readonly thumbsDown?: number;
 }
 
 export interface PlatformComments {
@@ -74,9 +75,28 @@ export type PlatformRead = PlatformExit | PlatformStop;
 
 export type PlatformFailure = "cli_missing" | "signed_out" | "not_found" | "no_repository" | "failed";
 
+/** Who gave a 👎 and when; both are outside data. */
+export interface PlatformReaction {
+  readonly user: string | null;
+  readonly createdAt: string | null;
+}
+
+export interface CommentThumbsDowns {
+  readonly id: string;
+  readonly reactions: readonly PlatformReaction[];
+}
+
+/** `unread` holds the ids of the comments whose 👎 could not be read, and `problems` says why. */
+export interface PlatformThumbsDowns {
+  readonly read: readonly CommentThumbsDowns[];
+  readonly unread: readonly string[];
+  readonly problems: readonly string[];
+}
+
 export interface Platform {
   mergeRequest(number: number): Promise<MergeRequest>;
   comments(number: number): Promise<PlatformComments>;
+  thumbsDowns(number: number, comments: readonly PlatformComment[]): Promise<PlatformThumbsDowns>;
 }
 
 export type CommentRefKind = "review_comment" | "issue_comment" | "review" | "note";

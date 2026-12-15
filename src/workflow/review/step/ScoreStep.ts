@@ -3,7 +3,7 @@ import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { PublicationAudit } from "../../../harnesses/judge/PublicationAudit.ts";
 import type { JudgeOutcome } from "../../../harnesses/judge/types/judge.ts";
-import type { JudgedFinding, ReviewerFinding } from "../../../harnesses/review/types/review.ts";
+import type { CandidateFinding, JudgedFinding } from "../../../harnesses/review/types/review.ts";
 import { Scorer } from "../../../layer/scoring/Scorer.ts";
 import { countedVerdict } from "../../../layer/scoring/scoring-utils.ts";
 import type { CountedVerdict, FactSentences, JudgeFacts, ScoringConfig } from "../../../layer/scoring/types/scoring.ts";
@@ -71,7 +71,7 @@ export class ScoreStep {
     });
   }
 
-  private scored(finding: ReviewerFinding, outcome: JudgeOutcome | undefined, config: ScoringConfig): JudgedFinding {
+  private scored(finding: CandidateFinding, outcome: JudgeOutcome | undefined, config: ScoringConfig): JudgedFinding {
     if (outcome === undefined)
       return { ...finding, judge_error: "harness_error: the finding was not judged", action: "stored" };
 

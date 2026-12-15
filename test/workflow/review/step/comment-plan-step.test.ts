@@ -8,12 +8,20 @@ import {
 } from "../../../../src/layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../../src/layer/comment/types/comment.ts";
 import { CommentPlanStep } from "../../../../src/workflow/review/step/CommentPlanStep.ts";
-import { candidates, cleanDirs, config, good, repoWithBranch, reviewComponent, reviewerRun } from "../review-utils.ts";
+import {
+  candidates,
+  cleanDirs,
+  config,
+  goodCandidate,
+  repoWithBranch,
+  reviewComponent,
+  reviewerRun,
+} from "../review-utils.ts";
 
 afterEach(cleanDirs);
 
 const scored: JudgedFinding = {
-  ...good,
+  ...goodCandidate,
   file: "src/a.ts",
   verdict: "verified",
   impact: "broken_core",
@@ -27,7 +35,7 @@ const scored: JudgedFinding = {
 };
 
 async function scoredState(repo: string, written: readonly WrittenComment[] | undefined) {
-  return { ...(await candidates(repo, [good])), written, judged: undefined, findings: [scored] };
+  return { ...(await candidates(repo, [goodCandidate])), written, judged: undefined, findings: [scored] };
 }
 
 describe("comment plan flow step", () => {
@@ -44,14 +52,14 @@ describe("comment plan flow step", () => {
     const { commentPlan } = step.execute(await scoredState(repo, []));
 
     expect(commentPlan?.findings).toEqual([scored]);
-    expect(commentPlan?.counts).toEqual({ inline: 1, summary: 0, duplicate: 0, stored: 0 });
+    expect(commentPlan?.counts).toEqual({ inline: 1, summary: 0, duplicate: 0, known: 0, stored: 0 });
 
     expect(commentPlan?.lineComments.map(({ file, startLine, endLine }) => ({ file, startLine, endLine }))).toEqual([
       { file: "src/a.ts", startLine: 2, endLine: 2 },
     ]);
 
     expect(readCommentMarker(commentPlan?.lineComments[0]?.body ?? "")?.mark).toEqual(
-      findingCommentMarker(head, "src/a.ts", 2, 2).mark,
+      findingCommentMarker(head, "src/a.ts", 2, 2, commentPlan?.findings[0]?.fingerprint ?? "").mark,
     );
 
     expect(readCommentMarker(commentPlan?.summary.body ?? "")?.mark).toEqual(summaryCommentMarker(head).mark);
@@ -70,7 +78,7 @@ describe("comment plan flow step", () => {
     expect(limited.commentPlan?.findings.map((finding) => finding.action)).toEqual(["summary"]);
     expect(limited.commentPlan?.summary.body).toStartWith("## Kerpeten review\n");
 
-    const mark = findingCommentMarker(head, "src/a.ts", 2, 2).mark;
+    const mark = findingCommentMarker(head, "src/a.ts", 2, 2, "e".repeat(64)).mark;
     const written = [{ kind: "line" as const, mark, ref: "github:review_comment/7", author: "the-user" }];
     const again = step.execute({ ...state, written });
 
@@ -103,7 +111,7 @@ describe("comment plan flow step", () => {
 
     expect(readCommentMarker(commentPlan?.summary.body ?? "")?.mark).toEqual(summaryCommentMarker(head).mark);
 
-    const review = { ...reviewerRun([good]), partialReason: "tool_call_budget" as const };
+    const review = { ...reviewerRun([goodCandidate]), partialReason: "tool_call_budget" as const };
     const partial = step.execute({ ...state, reviewed, review }).commentPlan;
 
     expect(readCommentMarker(partial?.summary.body ?? "")?.mark).toEqual(summaryCommentMarker(last).mark);
@@ -130,7 +138,7 @@ describe("comment plan flow step", () => {
       "**Partial review:** the review stopped early (`time_budget`)",
     );
 
-    const review = { ...reviewerRun([good]), partialReason: "tool_call_budget" as const };
+    const review = { ...reviewerRun([goodCandidate]), partialReason: "tool_call_budget" as const };
 
     expect(step.execute({ ...state, judged, review }).commentPlan?.summary.body).toContain(
       "**Partial review:** the review stopped early (`tool_call_budget`)",
@@ -145,7 +153,7 @@ describe("comment plan flow step", () => {
     const state = await scoredState(repo, []);
 
     const review = {
-      ...reviewerRun([good]),
+      ...reviewerRun([goodCandidate]),
       notReviewed: [{ path: "src/big.ts", part: 1, reason: "diff_unread" as const }],
     };
 
@@ -184,7 +192,7 @@ describe("comment plan flow step", () => {
 
     const dry = step.execute({ ...state, dryRun: true, findings: none }).commentPlan;
 
-    expect(dry?.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, stored: 2 });
+    expect(dry?.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, known: 0, stored: 2 });
     expect(dry?.summary.body).not.toContain("nothing to report");
     expect(dry?.summary.body).toContain("Findings that could not be checked, so they are not written here: 2.");
 

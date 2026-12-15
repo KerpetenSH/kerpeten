@@ -16,6 +16,7 @@ import type { JudgeOutput } from "../../../src/harnesses/judge/types/judge.ts";
 import { ReviewInputError } from "../../../src/harnesses/review/ReviewInputError.ts";
 import type { ReviewerFinding } from "../../../src/harnesses/review/types/review.ts";
 import type { ProviderLlm } from "../../../src/harnesses/types/harnesses.ts";
+import { FindingFingerprint } from "../../../src/layer/finding/FindingFingerprint.ts";
 import { ReviewWorkflow } from "../../../src/workflow/review/ReviewWorkflow.ts";
 import { commit, sh, tempRepo, write } from "../../capability/git/git-utils.ts";
 import { log } from "../../harnesses/harnesses-utils.ts";
@@ -27,6 +28,20 @@ import { branchReview, reviewComponent } from "./review-utils.ts";
 const workflow = await reviewComponent(ReviewWorkflow);
 
 const packs = await reviewComponent(ContextPackFile);
+
+const fingerprints = await reviewComponent(FindingFingerprint);
+
+const HEAD_LINES = [
+  "export const a = 1;",
+  "export const div = (x: number, y: number) => x / y;",
+  "",
+  "",
+  ...Array.from({ length: 80 }, (_, i) => `export const v${i} = ${i};`),
+];
+
+function headFingerprint(start: number, end: number): string {
+  return fingerprints.of("src/a.ts", "bug", HEAD_LINES.slice(start - 1, end));
+}
 
 function config(extra = ""): KerpetenConfig {
   const parsed = new ConfigLoader().parse(
@@ -161,8 +176,8 @@ describe("local review", () => {
     expect(result.changedFiles).toEqual(["src/a.ts"]);
 
     expect(result.findings).toEqual([
-      { ...good, file: "src/a.ts", ...judged },
-      { ...good, file: "src/a.ts", start_line: 5, end_line: 54, ...judged },
+      { ...good, file: "src/a.ts", fingerprint: headFingerprint(2, 2), ...judged },
+      { ...good, file: "src/a.ts", fingerprint: headFingerprint(5, 54), start_line: 5, end_line: 54, ...judged },
     ]);
 
     expect(result.dropped).toEqual({ no_file: 1, line_outside: 1, blank_range: 1, bad_path: 1 });
@@ -562,17 +577,36 @@ describe("local review", () => {
     });
 
     expect(result.findings).toEqual([
-      { ...good, file: "src/a.ts", ...judged, impact: "broken_core", priority: "P0", score: 90, action: "inline" },
-      { ...second, file: "src/a.ts", ...judged, verdict: "refuted", score: 0, action: "stored" },
+      {
+        ...good,
+        file: "src/a.ts",
+        fingerprint: headFingerprint(2, 2),
+        ...judged,
+        impact: "broken_core",
+        priority: "P0",
+        score: 90,
+        action: "inline",
+      },
+      {
+        ...second,
+        file: "src/a.ts",
+        fingerprint: headFingerprint(5, 6),
+        ...judged,
+        verdict: "refuted",
+        score: 0,
+        action: "stored",
+      },
       {
         ...third,
         file: "src/a.ts",
+        fingerprint: headFingerprint(7, 8),
         judge_error: "model_error: the judge ended without a verdict in its notebook",
         action: "stored",
       },
       {
         ...fourth,
         file: "src/a.ts",
+        fingerprint: headFingerprint(9, 10),
         ...judged,
         verdict: "unverified",
         fix_effort: "hard",
@@ -605,6 +639,7 @@ describe("local review", () => {
       {
         ...good,
         file: "src/a.ts",
+        fingerprint: headFingerprint(2, 2),
         judge_error: "model_error: service_unavailable_error",
         action: "stored",
       },
@@ -690,6 +725,7 @@ describe("local review", () => {
     expect(result.findings[1]).toEqual({
       ...second,
       file: "src/a.ts",
+      fingerprint: headFingerprint(5, 6),
       judge_error: "time_budget: the judge time budget was used up before this finding",
       action: "stored",
     });
@@ -946,7 +982,7 @@ describe("local review", () => {
         pathEnv: process.env.PATH ?? "",
       });
 
-      expect(result.promptVersion).toBe("v17");
+      expect(result.promptVersion).toBe("v20");
       expect(promptText(reviewer.calls[3])).toContain("Last assignment");
       expect(promptText(reviewer.calls.at(-1))).toContain("=== BEGIN DATA review ");
       expect(promptText(reviewer.calls.at(-1))).not.toMatch(/Last assignment|BEGIN DATA diff |write_note/);

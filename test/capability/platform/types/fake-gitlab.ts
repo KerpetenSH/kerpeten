@@ -47,6 +47,13 @@ export interface FakeNote {
   readonly position?: unknown;
 }
 
+export interface FakeAward {
+  readonly id: number;
+  readonly name: string;
+  readonly created_at: string;
+  readonly user: { readonly id: number; readonly username: string };
+}
+
 export interface FakeDiscussion {
   readonly id: string;
   readonly individual_note: boolean;
@@ -67,6 +74,7 @@ export interface FakeGitLabRules {
   readonly readBack?: CliAnswer;
   readonly foreignNotes?: readonly number[];
   readonly movesTo?: string;
+  readonly awards?: CliAnswer;
 }
 
 export interface FakeGitLabCall {
@@ -82,6 +90,7 @@ export interface FakeGitLabState {
   diffs: readonly FakeDiffFile[];
   drafts: FakeDraft[];
   readonly discussions: FakeDiscussion[];
+  readonly awards: Record<string, FakeAward[]>;
   rules: FakeGitLabRules;
   readonly calls: FakeGitLabCall[];
 }

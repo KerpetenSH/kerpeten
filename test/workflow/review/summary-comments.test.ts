@@ -6,9 +6,9 @@ import { summaryComments } from "../../../src/workflow/review/review-utils.ts";
 
 const HEAD = "a".repeat(40);
 
-const SUMMARY: SummaryMark = { kind: "summary", version: CommentMarker.VERSION, headSha: HEAD };
+const SUMMARY: SummaryMark = { kind: "summary", version: CommentMarker.SUMMARY_VERSION, headSha: HEAD };
 
-const FINDING = findingCommentMarker(HEAD, "src/a.ts", 2, 2).mark;
+const FINDING = findingCommentMarker(HEAD, "src/a.ts", 2, 2, "e".repeat(64)).mark;
 
 function marked(kind: WrittenComment["kind"], ref: string): WrittenSummary {
   return { kind, mark: SUMMARY, ref, author: "ada" };

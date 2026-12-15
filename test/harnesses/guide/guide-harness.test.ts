@@ -42,6 +42,7 @@ const finding: ScoredFinding = {
   start_line: 2,
   end_line: 2,
   category: "bug",
+  fingerprint: "f".repeat(64),
   title: "Division by zero",
   body: "y can be 0.",
   fix: "Throw when y is 0.",

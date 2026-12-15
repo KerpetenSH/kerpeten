@@ -13,6 +13,7 @@ import {
   gitHubWrites,
   pullJson,
   pushToGitHub,
+  thumbsDownOnGitHub,
 } from "../capability/platform/platform-utils.ts";
 import { mockClient, mockReviewer, promptText, savedFindings, submittedVerdict } from "../test-utils.ts";
 
@@ -147,7 +148,16 @@ async function run(
     argv,
   );
 
-  return { code, out: out.join("\n"), lines: out, err: err.join("\n"), bin, clients: created, guideCalls: guide.calls };
+  return {
+    code,
+    out: out.join("\n"),
+    lines: out,
+    err: err.join("\n"),
+    bin,
+    clients: created,
+    reviewerCalls: reviewer.calls,
+    guideCalls: guide.calls,
+  };
 }
 
 function guideComments(bin: string) {
@@ -276,6 +286,70 @@ describe("kerpeten review --mr with the guide on", () => {
     expect(after[0]?.id).toBe(before?.id);
     expect(after[0]?.body).toContain("### 3. The remainder · 💨 skim");
     expect(after[0]?.body).toEndWith(`<!-- kerpeten:guide v1 head=${pushed} -->`);
+  });
+
+  test("a second full review leaves the guide comment out of the reviewer's comments, gives the guide model no comments, and puts a finding known from a thumbs-down under no stop", async () => {
+    const { dir, base, head } = repo();
+    const first = await run(dir, ["review", "--mr", "12"], { head, base });
+    const [lineComment] = gitHub(first.bin).lineComments;
+
+    expect(guideComments(first.bin).length).toBe(1);
+
+    thumbsDownOnGitHub(first.bin, lineComment?.id ?? 0, "ada");
+
+    const route = {
+      ...finding,
+      file: "src/route.ts",
+      title: "Route divides by its input",
+      evidence: [{ location: "src/route.ts:2", note: "y comes from the caller" }],
+    };
+
+    const second = await run(dir, ["review", "--mr", "12", "--full", "--json"], {
+      bin: first.bin,
+      review: savedFindings([finding, route]),
+    });
+
+    expect(second.code).toBe(ExitCode.OK);
+
+    const printed = JSON.parse(second.out);
+
+    expect(printed.findings).toMatchObject([
+      { title: "Route divides by its input", action: "inline" },
+      { title: "Division by zero", action: "suppressed_known" },
+    ]);
+
+    const reviewerPrompt = promptText(second.reviewerCalls[0]);
+
+    expect(reviewerPrompt).toContain("=== BEGIN DATA comments ");
+    expect(reviewerPrompt).toContain("Division by zero");
+    expect(reviewerPrompt).not.toContain("Kerpeten review guide");
+    expect(reviewerPrompt).not.toContain("What it divides by.");
+    expect(reviewerPrompt).not.toContain("kerpeten:guide");
+
+    expect(second.err).toContain(
+      '"merge request comments for the reviewer" command=review kerpeten=1 people=0 summaries_left_out=1 guides_left_out=1',
+    );
+
+    const guidePrompt = promptText(second.guideCalls[0]);
+
+    expect(guidePrompt).not.toContain("BEGIN DATA comments");
+    expect(guidePrompt).not.toContain("Comments on the merge request");
+    expect(guidePrompt).toContain("src/route.ts:2-2 P");
+    expect(guidePrompt).not.toContain("src/a.ts:2-2 P");
+
+    const published = guidePrompt.slice(
+      guidePrompt.indexOf("BEGIN DATA published-findings"),
+      guidePrompt.indexOf("END DATA published-findings"),
+    );
+
+    expect(published).toContain("Route divides by its input");
+    expect(published).not.toContain("Division by zero");
+
+    expect(printed.guide.stops.flatMap((stop: { findings: { title: string }[] }) => stop.findings)).toEqual([
+      expect.objectContaining({ file: "src/route.ts", title: "Route divides by its input" }),
+    ]);
+
+    expect(printed.guide.other_findings).toEqual([]);
   });
 
   test("the guide model is given only the findings the review publishes, never a refuted one", async () => {

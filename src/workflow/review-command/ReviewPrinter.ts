@@ -67,6 +67,7 @@ export class ReviewPrinter {
       ...(result.skills === undefined ? {} : this.skillFields(result.skills)),
       findings: result.findings.map((finding) => this.outputFields(finding)),
       ...(result.commentPlan === undefined ? {} : { comment_plan: this.commentPlanFields(result.commentPlan) }),
+      ...(result.thumbsDownsUnread === undefined ? {} : { thumbs_downs_unread: result.thumbsDownsUnread }),
       ...(result.guide === undefined ? {} : { guide: this.guideFields(result.guide) }),
       usage: result.usage,
     };
@@ -75,10 +76,13 @@ export class ReviewPrinter {
   }
 
   private outputFields(finding: PlannedFinding): PlannedFinding {
-    const { file, start_line, end_line, category, title, body, fix, evidence } = finding;
-    const reviewer = { file, start_line, end_line, category, title, body, fix, evidence };
+    const { file, start_line, end_line, category, fingerprint, title, body, fix, evidence } = finding;
+    const reviewer = { file, start_line, end_line, category, fingerprint, title, body, fix, evidence };
 
     if ("judge_error" in finding) return { ...reviewer, judge_error: finding.judge_error, action: finding.action };
+
+    if (finding.action === "suppressed_known")
+      return { ...reviewer, action: finding.action, comment_ref: finding.comment_ref };
 
     const { verdict, impact, trigger, fix_effort, origin, rationale, priority, score, action, comment_ref } = finding;
     const { judge_verdict, trigger_condition, open_question, origin_evidence } = finding;
@@ -105,7 +109,7 @@ export class ReviewPrinter {
   }
 
   private factSentences(finding: PlannedFinding): string[] {
-    if ("judge_error" in finding) return [];
+    if ("judge_error" in finding || finding.action === "suppressed_known") return [];
 
     const { trigger_condition, open_question, origin_evidence } = finding;
 
@@ -403,9 +407,9 @@ export class ReviewPrinter {
   }
 
   private commentPlanSummary(plan: CommentPlan): string {
-    const { inline, summary, duplicate, stored } = plan.counts;
+    const { inline, summary, duplicate, known, stored } = plan.counts;
 
-    return `comment plan: ${inline} line comments, ${summary} in the summary, ${duplicate} already written, ${stored} stored`;
+    return `comment plan: ${inline} line comments, ${summary} in the summary, ${duplicate} already written, ${known} known from a thumbs-down, ${stored} stored`;
   }
 
   private writtenSummary(plan: CommentPlan): string {
@@ -426,6 +430,10 @@ export class ReviewPrinter {
 
   private judgeSummary(finding: PlannedFinding): string {
     if ("judge_error" in finding) return `judge_error ${terminalLine(finding.judge_error)}, action ${finding.action}`;
+
+    if (finding.action === "suppressed_known") {
+      return `not judged, action ${finding.action}, comment_ref ${terminalLine(finding.comment_ref)}`;
+    }
 
     const ref = finding.comment_ref === undefined ? "" : `, comment_ref ${terminalLine(finding.comment_ref)}`;
 
@@ -513,6 +521,8 @@ export class ReviewPrinter {
 
     if (result.commentPlan !== undefined) io.out(this.commentPlanSummary(result.commentPlan));
 
+    if (result.thumbsDownsUnread !== undefined) io.out(`thumbs-downs: ${terminalLine(result.thumbsDownsUnread)}`);
+
     if (result.commentPlan !== undefined && result.unwritten !== undefined) {
       io.out(this.writtenSummary(result.commentPlan));
     }
@@ -528,7 +538,9 @@ export class ReviewPrinter {
 
       io.out(`  fix ${terminalLine(finding.fix)}`);
 
-      if (!("judge_error" in finding)) io.out(`  rationale ${terminalLine(finding.rationale)}`);
+      if (!("judge_error" in finding) && finding.action !== "suppressed_known") {
+        io.out(`  rationale ${terminalLine(finding.rationale)}`);
+      }
 
       for (const sentence of this.factSentences(finding)) io.out(`  ${sentence}`);
 

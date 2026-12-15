@@ -26,6 +26,7 @@ function judged(file: string, score: number, action: "inline" | "summary" | "sto
     start_line: 2,
     end_line: 3,
     category: "bug",
+    fingerprint: "f".repeat(64),
     title: `Finding in ${file}`,
     body: "b",
     fix: "f",
