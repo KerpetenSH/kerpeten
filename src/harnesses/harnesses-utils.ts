@@ -1,6 +1,5 @@
 import type { SkillCatalog, ToolSpec, UsageTotals } from "@kerpetensh/harness-kit";
 import { z } from "zod";
-import type { Usage } from "../api/types/api.generated.ts";
 import { RepoSkillSource } from "../capability/skills/RepoSkillSource.ts";
 import type { Deadlines, RunProvider, UsageEntry } from "./types/harnesses.ts";
 
@@ -14,7 +13,12 @@ export function deadlines(start: number, minutes: number): Deadlines {
   return { stepDeadline: start + total - reserve, finalizeDeadline: start + total };
 }
 
-export function usageEntry(role: Usage["role"], provider: RunProvider, model: string, totals: UsageTotals): UsageEntry {
+export function usageEntry(
+  role: UsageEntry["role"],
+  provider: RunProvider,
+  model: string,
+  totals: UsageTotals,
+): UsageEntry {
   return {
     role,
     provider,

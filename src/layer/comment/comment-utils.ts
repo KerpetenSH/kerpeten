@@ -11,6 +11,10 @@ export function summaryCommentMarker(headSha: string): CommentMarker {
   return new CommentMarker({ kind: "summary", version: CommentMarker.VERSION, headSha });
 }
 
+export function guideCommentMarker(headSha: string): CommentMarker {
+  return new CommentMarker({ kind: "guide", version: CommentMarker.VERSION, headSha });
+}
+
 export function readCommentMarker(text: string): CommentMarker | undefined {
   const line = text.split(CommentMarker.LINE_END).findLast((candidate) => candidate.trim() !== "");
 
@@ -19,6 +23,10 @@ export function readCommentMarker(text: string): CommentMarker | undefined {
   const summary = CommentMarker.SUMMARY.exec(line);
 
   if (summary !== null) return summaryCommentMarker(summary[1] ?? "");
+
+  const guide = CommentMarker.GUIDE.exec(line);
+
+  if (guide !== null) return guideCommentMarker(guide[1] ?? "");
 
   const finding = CommentMarker.FINDING.exec(line);
 

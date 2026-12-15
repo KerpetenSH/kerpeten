@@ -15,6 +15,8 @@ export class CommentMarker {
     `^<!-- kerpeten:summary v${CommentMarker.VERSION} head=([0-9a-f]{40}) -->$`,
   );
 
+  public static readonly GUIDE = new RegExp(`^<!-- kerpeten:guide v${CommentMarker.VERSION} head=([0-9a-f]{40}) -->$`);
+
   public static readonly LINE_END = /\r\n|\r|\n/;
 
   public readonly mark: CommentMark;
@@ -43,6 +45,8 @@ export class CommentMarker {
     const { mark } = this;
 
     if (mark.kind === "summary") return `<!-- kerpeten:summary v${mark.version} head=${mark.headSha} -->`;
+
+    if (mark.kind === "guide") return `<!-- kerpeten:guide v${mark.version} head=${mark.headSha} -->`;
 
     const file = Buffer.from(mark.file, "utf8").toString("base64url");
 

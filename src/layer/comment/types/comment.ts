@@ -1,4 +1,5 @@
 import type { Finding } from "../../../api/types/api.generated.ts";
+import type { GuideStage, GuideStop } from "../../../harnesses/guide/types/guide.ts";
 import type {
   JudgedFinding,
   JudgeErrorFields,
@@ -41,7 +42,14 @@ export interface SummaryMark {
   readonly headSha: string;
 }
 
-export type CommentMark = FindingMark | SummaryMark;
+/** `headSha` is the commit the guide describes. */
+export interface GuideMark {
+  readonly kind: "guide";
+  readonly version: number;
+  readonly headSha: string;
+}
+
+export type CommentMark = FindingMark | SummaryMark | GuideMark;
 
 /** Only the author, never the marker, says whose run wrote it. */
 export interface WrittenComment {
@@ -52,6 +60,8 @@ export interface WrittenComment {
 }
 
 export type WrittenSummary = WrittenComment & { readonly mark: SummaryMark };
+
+export type WrittenGuide = WrittenComment & { readonly mark: GuideMark };
 
 /**
  * `fromSha` is the last reviewed commit when the run is `incremental`, and the base of the whole change when it is not.
@@ -159,6 +169,31 @@ export interface CommentWordSet {
   configFromChange(commit: string): string;
   omitted(count: number): string;
   summaryLimited(count: number): string;
+}
+
+export interface GuideWordSet {
+  readonly heading: string;
+  readonly flow: string;
+  readonly files: string;
+  readonly check: string;
+  readonly findings: string;
+  readonly mechanical: string;
+  readonly mechanicalNote: string;
+  readonly notReviewed: string;
+  readonly notReviewedNote: string;
+  readonly otherFindings: string;
+  readonly blindSpot: string;
+  readonly stages: Readonly<Record<GuideStage["status"], string>>;
+  readonly depths: Readonly<Record<GuideStop["depth"], string>>;
+  describes(commit: string): string;
+  more(count: number): string;
+  stopsOmitted(count: number): string;
+}
+
+/** The body of the guide comment, and how many stops it leaves out because the comment would be too long. */
+export interface GuideComment {
+  readonly body: string;
+  readonly omittedStops: number;
 }
 
 export interface CodeFence {

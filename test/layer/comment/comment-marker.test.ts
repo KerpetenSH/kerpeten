@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CommentMarker } from "../../../src/layer/comment/CommentMarker.ts";
 import {
   findingCommentMarker,
+  guideCommentMarker,
   readCommentMarker,
   summaryCommentMarker,
 } from "../../../src/layer/comment/comment-utils.ts";
@@ -30,6 +31,19 @@ describe("comment marker", () => {
 
   test("a summary marker is one HTML comment with the version and the commit", () => {
     expect(summaryCommentMarker(HEAD).line()).toBe(`<!-- kerpeten:summary v1 head=${HEAD} -->`);
+  });
+
+  test("a guide marker is one HTML comment of its own kind with the version and the commit, read back the same", () => {
+    expect(guideCommentMarker(HEAD).line()).toBe(`<!-- kerpeten:guide v1 head=${HEAD} -->`);
+
+    expect(readCommentMarker(`## Guide\n\n${guideCommentMarker(OTHER_HEAD).line()}\n`)?.mark).toEqual({
+      kind: "guide",
+      version: 1,
+      headSha: OTHER_HEAD,
+    });
+
+    expect(readCommentMarker(`<!-- kerpeten:guide v1 head=${HEAD.slice(1)} -->`)).toBeUndefined();
+    expect(() => guideCommentMarker("HEAD")).toThrow("a comment marker needs a commit of 40 hex characters");
   });
 
   test("what is written is read back the same, whatever the path holds", () => {

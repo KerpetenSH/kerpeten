@@ -231,8 +231,11 @@ export const judgeLimitsSchema = z.strictObject({
   max_judge_duration_minutes: z.int().min(1).max(360).default(60),
 });
 
+/** Without `models.guide` the guide is written by the reviewer's model. */
+const guideSchema = z.strictObject({ enabled: z.boolean().default(false) }).prefault({});
+
 export const configSchema = z.strictObject({
-  models: z.strictObject({ reviewer: model, judge: model }),
+  models: z.strictObject({ reviewer: model, judge: model, guide: model.optional() }),
   platform: platformSchema.optional(),
   backend: z.strictObject({ url: httpUrl.optional() }).optional(),
   scoring: scoringSchema,
@@ -250,6 +253,7 @@ export const configSchema = z.strictObject({
   tests: retiredTests,
   skills: skillsSchema,
   mcp: mcpSchema,
+  guide: guideSchema,
   comment_language: z
     .string()
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/)

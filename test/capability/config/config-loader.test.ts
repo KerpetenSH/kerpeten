@@ -165,6 +165,20 @@ describe("config", () => {
     expect(ok(`${MODELS}limits: { max_judge_parallel: 16 }\n`).limits.max_judge_parallel).toBe(16);
   });
 
+  test("the guide is off and has no model of its own unless the file says so", () => {
+    expect(ok(MODELS).guide).toEqual({ enabled: false });
+    expect(ok(MODELS).models.guide).toBeUndefined();
+
+    const config = ok(
+      `${MODELS.replace("models:\n", "models:\n  guide: { provider: chatgpt, model: gpt-6.2-sol }\n")}guide: { enabled: true }\n`,
+    );
+
+    expect(config.guide).toEqual({ enabled: true });
+    expect(config.models.guide).toEqual({ provider: "chatgpt", model: "gpt-6.2-sol" });
+    expect(errors(`${MODELS}guide: { enabled: yes please }\n`)).toContain("/guide/enabled");
+    expect(errors(`${MODELS}guide: { enabled: true, depth: 2 }\n`)).toContain("depth");
+  });
+
   test("has no default model: a missing models section or role is refused", () => {
     expect(errors("comment_language: en\n")).toContain('missing required key "models"');
     expect(errors("models:\n  reviewer: { provider: openai, model: m }\n")).toContain('missing required key "judge"');
