@@ -100,6 +100,8 @@ export class FakeGitLab {
           : FakeGitLab.lines(state.discussions);
       case "GET merge_requests/N/diffs":
         return rules.diffs ?? FakeGitLab.lines(state.diffs);
+      case "GET merge_requests/N/notes/N/award_emoji":
+        return rules.awards ?? FakeGitLab.lines(state.awards[/notes\/([0-9]+)\//.exec(request.path)?.[1] ?? ""] ?? []);
       case "GET merge_requests/N/draft_notes":
         return rules.drafts ?? FakeGitLab.lines(state.drafts);
       case "POST merge_requests/N/draft_notes":

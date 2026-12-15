@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CommentMarker } from "../../../src/layer/comment/CommentMarker.ts";
 import { CommentPlanner } from "../../../src/layer/comment/CommentPlanner.ts";
 import { findingCommentMarker, summaryCommentMarker } from "../../../src/layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../src/layer/comment/types/comment.ts";
@@ -9,8 +10,10 @@ import {
   finding,
   findingMarker,
   HEAD,
+  known,
   NOTE,
   OTHER_HEAD,
+  OTHER_PRINT,
   planInput,
   unjudged,
   WHOLE_CHANGE,
@@ -44,7 +47,7 @@ describe("comment planner: stored findings", () => {
     expect(actions(plan.findings)).toEqual(["Refuted: stored", "Low: stored", "Unjudged: stored"]);
     expect(plan.findings).toEqual([refuted, low, failed]);
     expect(plan.lineComments).toEqual([]);
-    expect(plan.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, stored: 3 });
+    expect(plan.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, known: 0, stored: 3 });
 
     expect(plan.summary).toEqual({
       body: [
@@ -84,7 +87,7 @@ describe("comment planner: stored findings", () => {
     const plan = planner.plan(planInput([low, unjudged()], { written: [writtenLine("src/a.ts", 6, 6)] }));
 
     expect(plan.findings.map((planned) => planned.action)).toEqual(["stored", "stored"]);
-    expect(plan.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, stored: 2 });
+    expect(plan.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, known: 0, stored: 2 });
   });
 
   test("a run without a finding still has a summary, which says that nothing was found", () => {
@@ -94,7 +97,7 @@ describe("comment planner: stored findings", () => {
       findings: [],
       lineComments: [],
       summary: { body: NOTHING, omitted: 0 },
-      counts: { inline: 0, summary: 0, duplicate: 0, stored: 0 },
+      counts: { inline: 0, summary: 0, duplicate: 0, known: 0, stored: 0 },
     });
   });
 });
@@ -109,7 +112,7 @@ describe("comment planner: findings that are already written", () => {
     expect(plan.lineComments.map((comment) => comment.startLine)).toEqual([22]);
     expect(plan.summary.body).not.toContain("Written");
     expect(plan.summary.body).toContain("Line comments in this run: 1. Findings that already had a line comment: 1.");
-    expect(plan.counts).toEqual({ inline: 1, summary: 0, duplicate: 1, stored: 0 });
+    expect(plan.counts).toEqual({ inline: 1, summary: 0, duplicate: 1, known: 0, stored: 0 });
   });
 
   test("a finding the scorer gave the summary is a duplicate too when its line comment is there", () => {
@@ -135,7 +138,7 @@ describe("comment planner: findings that are already written", () => {
   });
 
   test("a marker in a comment that sits on no line, and a summary marker, make no duplicate", () => {
-    const finding66 = findingCommentMarker(HEAD, "src/a.ts", 6, 6).mark;
+    const finding66 = findingCommentMarker(HEAD, "src/a.ts", 6, 6, finding().fingerprint).mark;
     const general: WrittenComment = { kind: "general", mark: finding66, ref: "github:issue_comment/1", author: "ada" };
 
     const summaryOnLine: WrittenComment = {
@@ -157,6 +160,37 @@ describe("comment planner: findings that are already written", () => {
     expect(plan.findings.map((planned) => planned.action)).toEqual(["inline"]);
   });
 
+  test("a line comment of Kerpeten with the fingerprint of the finding makes it a duplicate, also from another commit and other lines", () => {
+    const moved = writtenLine("src/a.ts", 2, 3, OTHER_HEAD, finding().fingerprint);
+    const other = finding({ title: "Other", start_line: 22, end_line: 22, fingerprint: OTHER_PRINT.replace("e", "f") });
+    const plan = planner.plan(planInput([finding({ title: "Moved" }), other], { written: [moved] }));
+
+    expect(actions(plan.findings)).toEqual(["Moved: suppressed_duplicate", "Other: inline"]);
+    expect(plan.counts).toEqual({ inline: 1, summary: 0, duplicate: 1, known: 0, stored: 0 });
+  });
+
+  test("a line comment with a version 1 marker, which has no fingerprint, makes a duplicate only by its commit and place", () => {
+    const first = (startLine: number): WrittenComment => ({
+      kind: "line",
+      mark: new CommentMarker({
+        kind: "finding",
+        version: 1,
+        headSha: HEAD,
+        file: "src/a.ts",
+        startLine,
+        endLine: startLine,
+      }).mark,
+      ref: REF,
+      author: "the-user",
+    });
+
+    expect(planner.plan(planInput([finding()], { written: [first(6)] })).findings[0]?.action).toBe(
+      "suppressed_duplicate",
+    );
+
+    expect(planner.plan(planInput([finding()], { written: [first(4)] })).findings[0]?.action).toBe("inline");
+  });
+
   test("duplicates are taken out before the limit, so they do not count against it", () => {
     const findings = [
       finding({ title: "Written top", score: 95 }),
@@ -174,7 +208,75 @@ describe("comment planner: findings that are already written", () => {
       "Fourth: summary",
     ]);
 
-    expect(plan.counts).toEqual({ inline: 2, summary: 1, duplicate: 1, stored: 0 });
+    expect(plan.counts).toEqual({ inline: 2, summary: 1, duplicate: 1, known: 0, stored: 0 });
+  });
+});
+
+describe("comment planner: findings known from a thumbs-down", () => {
+  test("a known finding is listed after the others as suppressed_known with the ref of its comment, and nothing is written for it", () => {
+    const thumbed = known({ title: "Thumbed", start_line: 22, end_line: 22 }, "github:review_comment/77");
+    const plan = planner.plan(planInput([finding({ title: "New" })], { known: [thumbed] }));
+
+    expect(actions(plan.findings)).toEqual(["New: inline", "Thumbed: suppressed_known"]);
+    expect(plan.findings[1]).toEqual(thumbed);
+    expect(plan.lineComments.map((comment) => comment.startLine)).toEqual([6]);
+    expect(plan.summary.body).not.toContain("Thumbed");
+    expect(plan.counts).toEqual({ inline: 1, summary: 0, duplicate: 0, known: 1, stored: 0 });
+
+    expect(plan.summary.body).toContain(
+      "Line comments in this run: 1. Findings left out because their earlier line comment has a 👎: 1.",
+    );
+  });
+
+  test("known findings take no place in the limits, and the count stays after the comments are written", () => {
+    const plan = planner.plan(
+      planInput(
+        [
+          finding({ title: "New" }),
+          finding({ title: "Low", start_line: 22, end_line: 22, score: 40, action: "summary" }),
+        ],
+        {
+          known: [known({ title: "One" }), known({ title: "Two" })],
+          maxInlineComments: 1,
+          maxSummaryComments: 1,
+        },
+      ),
+    );
+
+    expect(actions(plan.findings)).toEqual([
+      "New: inline",
+      "Low: summary",
+      "One: suppressed_known",
+      "Two: suppressed_known",
+    ]);
+
+    const after = planner.afterLineComments({
+      plan,
+      results: [{ kind: "written", ref: REF }],
+      headSha: HEAD,
+      reviewed: WHOLE_CHANGE,
+      maxSummaryComments: 1,
+    });
+
+    const done = planner.afterSummary(after, SUMMARY_REF);
+
+    expect(actions(done.findings)).toEqual([
+      "New: inline",
+      "Low: summary",
+      "One: suppressed_known",
+      "Two: suppressed_known",
+    ]);
+
+    expect(done.counts).toEqual({ inline: 1, summary: 1, duplicate: 0, known: 2, stored: 0 });
+    expect(done.summary.body).toContain("Findings left out because their earlier line comment has a 👎: 2.");
+    expect(planner.writes(done)).toEqual([true, true, false, false]);
+  });
+
+  test("a plan with only known findings says so in the summary and does not say the review found nothing", () => {
+    const plan = planner.plan(planInput([], { known: [known()] }));
+
+    expect(plan.summary.body).toContain("Findings left out because their earlier line comment has a 👎: 1.");
+    expect(plan.summary.body).not.toContain("nothing to report");
   });
 });
 
@@ -242,7 +344,7 @@ describe("comment planner: line comments", () => {
     expect(plan.findings.map((planned) => planned.action)).toEqual(["summary"]);
     expect(plan.lineComments).toEqual([]);
     expect(plan.summary.body).toContain("### 🟠 P1 · Division by zero is not handled\n\n`src/a.ts:6` · 🐛 Bug");
-    expect(plan.counts).toEqual({ inline: 0, summary: 1, duplicate: 0, stored: 0 });
+    expect(plan.counts).toEqual({ inline: 0, summary: 1, duplicate: 0, known: 0, stored: 0 });
   });
 
   test("an unverified finding the scorer gave the summary is listed with its open question, also inside a hunk and after the line comments were written", () => {
@@ -273,7 +375,7 @@ describe("comment planner: line comments", () => {
     expect(plan.lineComments[0]?.body).not.toContain("Open question");
     expect(plan.summary.body).toContain(listed);
     expect(plan.summary.body).not.toContain("Not asked");
-    expect(plan.counts).toEqual({ inline: 1, summary: 1, duplicate: 0, stored: 1 });
+    expect(plan.counts).toEqual({ inline: 1, summary: 1, duplicate: 0, known: 0, stored: 1 });
 
     const after = planner.afterLineComments({
       plan,
@@ -315,7 +417,7 @@ describe("comment planner: the limit of line comments", () => {
       "### 🟠 P1 · Scored for the summary",
     ]);
 
-    expect(plan.counts).toEqual({ inline: 2, summary: 3, duplicate: 0, stored: 0 });
+    expect(plan.counts).toEqual({ inline: 2, summary: 3, duplicate: 0, known: 0, stored: 0 });
   });
 
   test("a finding that cannot sit on its lines takes no place of the limit", () => {
@@ -394,7 +496,7 @@ describe("comment planner: the limit of summary comments", () => {
       "Stored: stored",
     ]);
 
-    expect(plan.counts).toEqual({ inline: 0, summary: 2, duplicate: 0, stored: 2 });
+    expect(plan.counts).toEqual({ inline: 0, summary: 2, duplicate: 0, known: 0, stored: 2 });
     expect(plan.summary.limited).toBe(1);
     expect(plan.summary.body.match(/^### .*$/gm)).toEqual(["### 🟠 P1 · High P1", "### 🟠 P1 · Same score P1"]);
     expect(plan.summary.body).toContain("Findings left out of the summary by the summary comment limit: 1.");
@@ -404,7 +506,7 @@ describe("comment planner: the limit of summary comments", () => {
   test("with maxSummaryComments 0 all summary findings are stored without saying nothing to report", () => {
     const plan = planner.plan(planInput(listed.slice(0, 2), { maxSummaryComments: 0 }));
 
-    expect(plan.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, stored: 2 });
+    expect(plan.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, known: 0, stored: 2 });
     expect(plan.summary.limited).toBe(2);
     expect(plan.summary.body).not.toContain("nothing to report");
     expect(plan.summary.body).toContain("Findings left out of the summary by the summary comment limit: 2.");
@@ -430,7 +532,7 @@ describe("comment planner: the limit of summary comments", () => {
     });
 
     expect(actions(after.findings)).toEqual(["Inline A: summary", "Summary B: stored", "Summary C: stored"]);
-    expect(after.counts).toEqual({ inline: 0, summary: 1, duplicate: 0, stored: 2 });
+    expect(after.counts).toEqual({ inline: 0, summary: 1, duplicate: 0, known: 0, stored: 2 });
     expect(after.summary.limited).toBe(2);
     expect(after.summary.body).toContain("### 🔴 P0 · Inline A");
     expect(after.summary.body).toContain("Findings left out of the summary by the summary comment limit: 2.");
@@ -492,7 +594,7 @@ describe("comment planner: the same input gives the same plan", () => {
     ]);
 
     expect(actions(reversed.findings)).toEqual(actions(plan.findings).reverse());
-    expect(plan.counts).toEqual({ inline: 2, summary: 4, duplicate: 1, stored: 2 });
+    expect(plan.counts).toEqual({ inline: 2, summary: 4, duplicate: 1, known: 0, stored: 2 });
   });
 
   test("every finding has exactly one action and is written at most once", () => {
@@ -618,7 +720,7 @@ describe("comment planner: the plan after the comments were written", () => {
     ]);
 
     expect(after.lineComments).toEqual(before.lineComments.slice(0, 1).map((comment) => ({ ...comment, ref: REF })));
-    expect(after.counts).toEqual({ inline: 1, summary: 2, duplicate: 0, stored: 3 });
+    expect(after.counts).toEqual({ inline: 1, summary: 2, duplicate: 0, known: 0, stored: 3 });
   });
 
   test("the summary is written again: its count is the line comments that are really there, and it lists the refused finding by its score", () => {
@@ -649,7 +751,7 @@ describe("comment planner: the plan after the comments were written", () => {
     });
 
     expect(actions(after.findings)).toEqual(["First: stored", "Second: stored"]);
-    expect(after.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, stored: 2 });
+    expect(after.counts).toEqual({ inline: 0, summary: 0, duplicate: 0, known: 0, stored: 2 });
     expect(after.summary.body).not.toContain("nothing to report");
 
     expect(after.summary.body).toContain(
@@ -717,7 +819,7 @@ describe("comment planner: the plan after the comments were written", () => {
     expect(after.summary.body).toContain("Line comments in this run: 0. Findings that already had a line comment: 1.");
     expect(after.summary.body).toContain("⚠️ **Partial review:** the review stopped early (`time_budget`)");
     expect(after.summary.body).toContain("### 🟠 P1 · First");
-    expect(after.counts).toEqual({ inline: 0, summary: 1, duplicate: 1, stored: 0 });
+    expect(after.counts).toEqual({ inline: 0, summary: 1, duplicate: 1, known: 0, stored: 0 });
   });
 
   test("results that do not fit the plan are refused", () => {
@@ -785,7 +887,7 @@ describe("comment planner: the plan after the comments were written", () => {
     ]);
 
     expect(after.summary.ref).toBeUndefined();
-    expect(after.counts).toEqual({ inline: 1, summary: 0, duplicate: 0, stored: 5 });
+    expect(after.counts).toEqual({ inline: 1, summary: 0, duplicate: 0, known: 0, stored: 5 });
   });
 
   test("a finding the summary text leaves out for its length gets no ref and is stored; the ones it shows carry the ref", () => {
@@ -832,7 +934,7 @@ describe("comment planner: the plan after the comments were written", () => {
       expect("comment_ref" in (byTitle.get(title) ?? {})).toBe(false);
     }
 
-    expect(after.counts).toEqual({ inline: 0, summary: shown.length, duplicate: 0, stored: left.length });
+    expect(after.counts).toEqual({ inline: 0, summary: shown.length, duplicate: 0, known: 0, stored: left.length });
     expect(after.summary).toEqual({ ...plan.summary, ref: SUMMARY_REF });
     expect(after.findings.map((planned) => planned.title)).toEqual([...titles].reverse());
   });

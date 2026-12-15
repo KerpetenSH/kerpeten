@@ -196,8 +196,9 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
 
   return {
     ...reportHead(basis),
-    findings: commentPlan?.findings ?? findings,
+    findings: commentPlan?.findings ?? [...findings, ...(outcome.known ?? [])],
     ...(commentPlan === undefined ? {} : { commentPlan }),
+    ...(outcome.thumbsDowns?.problem === undefined ? {} : { thumbsDownsUnread: outcome.thumbsDowns.problem }),
     ...(commentWrite === undefined ? {} : { unwritten: commentWrite.failures }),
     dropped: consolidated.candidates.dropped,
     clipped: consolidated.candidates.clipped,

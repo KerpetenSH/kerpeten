@@ -99,7 +99,10 @@ export abstract class GitLabCli extends ProcessCapability {
     number: number,
     schema: z.ZodType<T>,
   ): Promise<PlatformList<T>> {
-    const result = await this.get(project, [...GitLabCli.ALL_PAGES, `${path}?per_page=${GitLabCli.PAGE_SIZE}`]);
+    const result = await this.get(project, [
+      ...GitLabCli.ALL_PAGES,
+      `${path}${path.includes("?") ? "&" : "?"}per_page=${GitLabCli.PAGE_SIZE}`,
+    ]);
 
     const failure =
       result.kind !== "exited" || result.exitCode === 0 ? undefined : gitlabFailure(result, number, project);

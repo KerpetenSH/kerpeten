@@ -73,6 +73,7 @@ describe("candidate flow step", () => {
         dropped: { no_file: 1, line_outside: 1 },
         clipped: 0,
       },
+      known: [],
     });
   });
 
@@ -103,6 +104,7 @@ describe("candidate flow step", () => {
         dropped: { duplicate: 2 },
         clipped: 0,
       },
+      known: [],
     });
 
     expect(
@@ -166,5 +168,56 @@ describe("candidate flow step", () => {
     const added = await runStep(await reviewComponent(CandidateStep), state);
 
     expect(added).toMatchObject({ candidates: { kept: [{ fingerprint: fingerprint.of("src/a.ts", "bug", [DIV]) }] } });
+  });
+});
+
+describe("candidate flow step: findings known from a thumbs-down", () => {
+  const thumbed = (print: string | undefined, ref: string) => ({
+    ref,
+    file: "src/a.ts",
+    ...(print === undefined ? {} : { fingerprint: print }),
+    title: "Division by zero",
+    reactions: [{ user: "bob", createdAt: "2026-11-21T09:00:00Z" }],
+  });
+
+  test("takes a finding whose fingerprint has a thumbs-down out of the candidates, with the ref of that comment", async () => {
+    const { repo } = repoWithBranch();
+    const captured = capturingLogger();
+    const print = fingerprint.of("src/a.ts", "bug", [DIV]);
+    const other = { ...good, category: "security" as const, title: "Other" };
+
+    const state = {
+      ...(await scoped(repo)),
+      log: captured.log,
+      review: split([[good], [other]]),
+      thumbsDowns: {
+        thumbed: [thumbed(undefined, "github:review_comment/7"), thumbed(print, "github:review_comment/8")],
+        unread: 0,
+      },
+    };
+
+    const added = await runStep(await reviewComponent(CandidateStep), state);
+
+    expect(added).toEqual({
+      candidates: {
+        kept: [{ ...other, file: "src/a.ts", fingerprint: fingerprint.of("src/a.ts", "security", [DIV]) }],
+        parts: [2],
+        dropped: {},
+        clipped: 0,
+      },
+      known: [
+        {
+          ...good,
+          file: "src/a.ts",
+          fingerprint: print,
+          action: "suppressed_known",
+          comment_ref: "github:review_comment/8",
+        },
+      ],
+    });
+
+    expect(captured.lines.find((line) => line.message === "findings known from a thumbs-down")?.fields).toEqual({
+      known: 1,
+    });
   });
 });

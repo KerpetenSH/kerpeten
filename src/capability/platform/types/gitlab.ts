@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { RemoteProject } from "../RemoteProject.ts";
 import type {
+  gitlabAwardSchema,
   gitlabDiffFileSchema,
   gitlabDiffRefsSchema,
   gitlabDiscussionSchema,
@@ -14,6 +15,8 @@ import type {
   gitlabWrittenNoteSchema,
 } from "../schemas/gitlab-schema.ts";
 import type { PlatformComment } from "./platform.ts";
+
+export type GitLabAward = z.infer<typeof gitlabAwardSchema>;
 
 export type GitLabMergeRequest = z.infer<typeof gitlabMergeRequestSchema>;
 

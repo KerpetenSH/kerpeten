@@ -47,6 +47,13 @@ export const gitlabNoteSchema = z.object({
   position: gitlabPositionSchema.nullish(),
 });
 
+export const gitlabAwardSchema = z.object({
+  id,
+  name: z.string(),
+  created_at: z.string(),
+  user: z.object({ username: z.string() }).nullish(),
+});
+
 export const gitlabDiscussionSchema = z.object({
   notes: z.array(gitlabNoteSchema),
 });

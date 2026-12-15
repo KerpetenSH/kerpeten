@@ -609,6 +609,84 @@ describe("GitLab platform: the comments", () => {
   });
 });
 
+describe("GitLab platform: the thumbs-downs of line comments", () => {
+  const awards = (id: number) => `projects/acme%2Fshop/merge_requests/12/notes/${id}/award_emoji?per_page=100`;
+
+  const onLines = discussion(
+    "d1",
+    note(201, { position: position() }),
+    note(202, { position: position() }),
+    note(203, { position: position() }),
+  );
+
+  const award = (id: number, name: string, username?: string) => ({
+    id,
+    name,
+    created_at: "2026-11-21T09:00:00.000Z",
+    user: username === undefined ? null : { id: 7, username, name: username },
+  });
+
+  test("asks each comment once for its awards to the last page and counts every skin tone of the thumbs-down", async () => {
+    const dir = tempDir();
+
+    const gitlab = await platform(dir, {
+      [paths.discussions]: { stdout: jsonLines(onLines) },
+      [awards(201)]: {
+        stdout: jsonLines(
+          award(1, "thumbsdown", "bob"),
+          award(2, "thumbsup", "eve"),
+          award(3, "thumbsdown_tone3", "carl"),
+          award(4, "thumbsdown_tone6", "dan"),
+          award(5, "thumbsdown_tone5"),
+        ),
+      },
+      [awards(202)]: { stdout: "" },
+      [awards(203)]: { stdout: jsonLines(award(6, "thumbsup", "bob")) },
+    });
+
+    const comments = (await gitlab.comments(12)).comments;
+
+    expect(await gitlab.thumbsDowns(12, comments)).toEqual({
+      read: [
+        {
+          id: "201",
+          reactions: [
+            { user: "bob", createdAt: "2026-11-21T09:00:00.000Z" },
+            { user: "carl", createdAt: "2026-11-21T09:00:00.000Z" },
+            { user: null, createdAt: "2026-11-21T09:00:00.000Z" },
+          ],
+        },
+        { id: "202", reactions: [] },
+        { id: "203", reactions: [] },
+      ],
+      unread: [],
+      problems: [],
+    });
+
+    expect(glabCalls(dir).slice(1)).toEqual([
+      [...READ, "--paginate", awards(201)],
+      [...READ, "--paginate", awards(202)],
+      [...READ, "--paginate", awards(203)],
+    ]);
+  });
+
+  test("a list that fails, is not whole or is not found leaves its comment unread and says why", async () => {
+    const gitlab = await platform(tempDir(), {
+      [paths.discussions]: { stdout: jsonLines(onLines) },
+      [awards(201)]: { exitCode: 1, stderr: "glab: 502 Bad Gateway (HTTP 502)\n" },
+      [awards(202)]: NOT_FOUND,
+      [awards(203)]: { stdout: jsonLines(award(1, "thumbsdown", "bob"), { id: 2 }) },
+    });
+
+    const result = await gitlab.thumbsDowns(12, (await gitlab.comments(12)).comments);
+
+    expect(result.read).toEqual([]);
+    expect(result.unread).toEqual(["201", "202", "203"]);
+    expect(result.problems).toHaveLength(3);
+    expect(result.problems[0]).toContain("gitlab:note/201");
+  });
+});
+
 describe("GitLab platform: the project of the origin remote", () => {
   test("every call names the host and the full path of the project of the origin remote, as one encoded segment", async () => {
     const origins: [string, string, string][] = [

@@ -24,8 +24,16 @@ const IMPORT =
 const READERS = ["src/app/RunKeys.ts", "src/workflow/review/", "src/workflow/review-command/"];
 
 const PLATFORMS = [
-  { capability: GitHubPlatform, file: "GitHubPlatform.ts", reads: ["account", "comments", "mergeRequest"] },
-  { capability: GitLabPlatform, file: "GitLabPlatform.ts", reads: ["account", "comments", "mergeRequest"] },
+  {
+    capability: GitHubPlatform,
+    file: "GitHubPlatform.ts",
+    reads: ["account", "comments", "mergeRequest", "thumbsDowns"],
+  },
+  {
+    capability: GitLabPlatform,
+    file: "GitLabPlatform.ts",
+    reads: ["account", "comments", "mergeRequest", "thumbsDowns"],
+  },
 ];
 
 const WRITER = { capability: GitHubCommentWriter, file: "GitHubCommentWriter.ts" };

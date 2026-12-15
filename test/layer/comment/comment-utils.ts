@@ -3,6 +3,7 @@ import { CommentableLines } from "../../../src/layer/comment/CommentableLines.ts
 import { findingCommentMarker } from "../../../src/layer/comment/comment-utils.ts";
 import type {
   CommentPlanInput,
+  KnownFinding,
   PlannedFinding,
   RankedFinding,
   ReviewedCommits,
@@ -14,6 +15,8 @@ export const HEAD = "a".repeat(40);
 export const OTHER_HEAD = "b".repeat(40);
 
 export const BASE = "c".repeat(40);
+
+export const OTHER_PRINT = "e".repeat(64);
 
 export const WHOLE_CHANGE: ReviewedCommits = { fromSha: BASE, incremental: false };
 
@@ -113,6 +116,10 @@ export function finding(fields: Partial<Exclude<JudgedFinding, JudgeErrorFields>
   };
 }
 
+export function known(fields: Partial<CandidateFinding> = {}, ref = "github:review_comment/77"): KnownFinding {
+  return { ...reviewed, ...fields, action: "suppressed_known", comment_ref: ref };
+}
+
 export function unjudged(fields: Partial<CandidateFinding> = {}): JudgedFinding {
   return { ...reviewed, ...fields, judge_error: "model_error: overloaded", action: "stored" };
 }
@@ -125,6 +132,7 @@ export function planInput(
     findings,
     lines: new CommentableLines(PATCH),
     written: [],
+    known: [],
     headSha: HEAD,
     reviewed: WHOLE_CHANGE,
     maxInlineComments: 10,
@@ -133,10 +141,16 @@ export function planInput(
   };
 }
 
-export function writtenLine(file: string, startLine: number, endLine: number, headSha = HEAD): WrittenComment {
+export function writtenLine(
+  file: string,
+  startLine: number,
+  endLine: number,
+  headSha = HEAD,
+  fingerprint = OTHER_PRINT,
+): WrittenComment {
   return {
     kind: "line",
-    mark: findingCommentMarker(headSha, file, startLine, endLine).mark,
+    mark: findingCommentMarker(headSha, file, startLine, endLine, fingerprint).mark,
     ref: "github:review_comment/1",
     author: "the-user",
   };
@@ -147,7 +161,7 @@ export function actions(findings: readonly PlannedFinding[]): string[] {
 }
 
 export function findingMarker(planned: RankedFinding, headSha = HEAD): string {
-  return findingCommentMarker(headSha, planned.file, planned.start_line, planned.end_line).line();
+  return findingCommentMarker(headSha, planned.file, planned.start_line, planned.end_line, planned.fingerprint).line();
 }
 
 export function rendered(text: string): string {

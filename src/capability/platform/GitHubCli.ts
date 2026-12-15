@@ -86,7 +86,10 @@ export abstract class GitHubCli extends ProcessCapability {
     number: number,
     schema: z.ZodType<T>,
   ): Promise<PlatformList<T>> {
-    const result = await this.get(project, [...GitHubCli.ALL_PAGES, `${path}?per_page=${GitHubCli.PAGE_SIZE}`]);
+    const result = await this.get(project, [
+      ...GitHubCli.ALL_PAGES,
+      `${path}${path.includes("?") ? "&" : "?"}per_page=${GitHubCli.PAGE_SIZE}`,
+    ]);
 
     const failure =
       result.kind !== "exited" || result.exitCode === 0 ? undefined : githubFailure(result, number, project);

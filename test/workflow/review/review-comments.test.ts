@@ -22,6 +22,7 @@ const comment: PlatformComment = {
 
 function written(): string {
   const finding = {
+    fingerprint: "d".repeat(64),
     file: "src/a.ts",
     start_line: 2,
     end_line: 2,
@@ -83,7 +84,7 @@ describe("the comments of a merge request for the reviewer", () => {
   });
 
   test("a marker that does not end its comment is quoted text, not Kerpeten's comment", () => {
-    const marker = findingCommentMarker(HEAD, "src/a.ts", 2, 2).line();
+    const marker = findingCommentMarker(HEAD, "src/a.ts", 2, 2, "e".repeat(64)).line();
     const [shown] = reviewComments([{ ...comment, body: `${marker}\nI quote the marker.` }]);
 
     expect(shown).toMatchObject({ own: false, text: `${marker}\nI quote the marker.` });
