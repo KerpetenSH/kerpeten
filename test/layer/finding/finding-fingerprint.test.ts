@@ -44,7 +44,7 @@ describe("finding fingerprint", () => {
   });
 
   test("cannot be made equal by moving text between the path, the category and the lines", () => {
-    expect(fingerprint.of("a", "bug", ["b"])).not.toBe(fingerprint.of("a\nbug", "bug", []));
+    expect(fingerprint.of("a", "bug", ["bug"])).not.toBe(fingerprint.of("a\nbug", "bug", []));
     expect(fingerprint.of('a","bug', "bug", ["b"])).not.toBe(fingerprint.of("a", "bug", ["bug", "b"]));
   });
 });

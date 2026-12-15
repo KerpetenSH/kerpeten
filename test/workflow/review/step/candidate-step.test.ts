@@ -153,6 +153,7 @@ describe("candidate flow step", () => {
     const [lf] = await keptFingerprints(repoWithHead(`export const a = 1;\n${DIV}\n`), [good]);
     const [crlf] = await keptFingerprints(repoWithHead(`export const a = 1;\r\n${DIV}\r\n`), [good]);
 
+    expect(lf).toBe(fingerprint.of("src/a.ts", "bug", [DIV]));
     expect(crlf).toBe(lf as string);
   });
 
