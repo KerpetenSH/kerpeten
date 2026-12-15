@@ -17,12 +17,12 @@ import { runStep } from "../../../app/app-utils.ts";
 import { capturingLogger } from "../../../harnesses/harnesses-utils.ts";
 import { GivenPlatformChoice } from "../GivenPlatformChoice.ts";
 import { RecordingWriter } from "../RecordingWriter.ts";
-import { candidates, cleanDirs, good, repoWithBranch, reviewComponent } from "../review-utils.ts";
+import { candidates, cleanDirs, goodCandidate, repoWithBranch, reviewComponent } from "../review-utils.ts";
 
 afterEach(cleanDirs);
 
 const labelled = {
-  ...good,
+  ...goodCandidate,
   file: "src/a.ts",
   verdict: "verified",
   impact: "broken_core",
@@ -79,7 +79,7 @@ async function planned(
   };
 
   const scored = {
-    ...(await candidates(repo, [good])),
+    ...(await candidates(repo, [goodCandidate])),
     dryRun: false,
     log: captured.log,
     mergeRequest,
@@ -503,7 +503,7 @@ describe("comment write flow step", () => {
 
   test("a review whose judge could not judge any finding has no plan, and a run that was to write says in one line that nothing was written", async () => {
     const unjudged = (title: string): JudgedFinding => ({
-      ...good,
+      ...goodCandidate,
       file: "src/a.ts",
       title,
       judge_error: "model_error: overloaded",

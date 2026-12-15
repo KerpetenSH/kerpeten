@@ -1,18 +1,18 @@
 import type { Finding } from "../../../api/types/api.generated.ts";
 import type {
+  CandidateFinding,
   JudgedFinding,
   JudgeErrorFields,
   JudgeLabelFields,
-  ReviewerFinding,
 } from "../../../harnesses/review/types/review.ts";
 import type { CommentableLines } from "../CommentableLines.ts";
 
 export type PlannedAction = Extract<Finding["action"], "inline" | "summary" | "stored" | "suppressed_duplicate">;
 
 export type PlannedFinding =
-  | (ReviewerFinding &
+  | (CandidateFinding &
       Omit<JudgeLabelFields, "action"> & { readonly action: PlannedAction; readonly comment_ref?: string })
-  | (ReviewerFinding & JudgeErrorFields);
+  | (CandidateFinding & JudgeErrorFields);
 
 export type RankedFinding = JudgedFinding | PlannedFinding;
 
