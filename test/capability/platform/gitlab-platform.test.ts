@@ -638,6 +638,9 @@ describe("GitLab platform: the thumbs-downs of line comments", () => {
           award(3, "thumbsdown_tone3", "carl"),
           award(4, "thumbsdown_tone6", "dan"),
           award(5, "thumbsdown_tone5"),
+          award(7, "thumbsdown_tone1", "fay"),
+          award(8, "thumbsdown_tone2", "gus"),
+          award(9, "thumbsdown_tone4", "hal"),
         ),
       },
       [awards(202)]: { stdout: "" },
@@ -654,6 +657,9 @@ describe("GitLab platform: the thumbs-downs of line comments", () => {
             { user: "bob", createdAt: "2026-11-21T09:00:00.000Z" },
             { user: "carl", createdAt: "2026-11-21T09:00:00.000Z" },
             { user: null, createdAt: "2026-11-21T09:00:00.000Z" },
+            { user: "fay", createdAt: "2026-11-21T09:00:00.000Z" },
+            { user: "gus", createdAt: "2026-11-21T09:00:00.000Z" },
+            { user: "hal", createdAt: "2026-11-21T09:00:00.000Z" },
           ],
         },
         { id: "202", reactions: [] },
@@ -684,6 +690,9 @@ describe("GitLab platform: the thumbs-downs of line comments", () => {
     expect(result.unread).toEqual(["201", "202", "203"]);
     expect(result.problems).toHaveLength(3);
     expect(result.problems[0]).toContain("gitlab:note/201");
+    expect(result.problems[0]).toContain("502");
+    expect(result.problems[1]).toContain("gitlab:note/202");
+    expect(result.problems[2]).toContain("gitlab:note/203");
   });
 });
 

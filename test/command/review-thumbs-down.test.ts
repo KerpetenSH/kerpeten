@@ -157,6 +157,7 @@ describe("kerpeten review --mr: a 👎 on a line comment of Kerpeten on GitHub",
 
     thumbsDownOnGitHub(bin, 9002, "bob");
     replyOnGitHub(bin, 9002, REASON, "bob");
+    replyOnGitHub(bin, 9002, "and the form refuses 0", "ada");
 
     const second = await run(dir, bin, ["review", "--mr", "12", "--full"]);
 
@@ -166,8 +167,9 @@ describe("kerpeten review --mr: a 👎 on a line comment of Kerpeten on GitHub",
     expect(second.out).toContain("  not judged, action suppressed_known, comment_ref github:review_comment/9002");
 
     expect(second.judgeCalls).toBe(0);
-    expect(second.prompt).toContain(KNOWN_LINE);
+    expect(second.prompt).toContain(`${KNOWN_LINE.slice(0, -1)} / and the form refuses 0)`);
     expect(githubLineComments(bin)).toBe(1);
+    expect(gitHub(bin).conversation[0]?.body).not.toContain("Division by zero");
 
     expect(gitHub(bin).conversation[0]?.body).toContain(
       "Findings left out because their earlier line comment has a 👎: 1.",

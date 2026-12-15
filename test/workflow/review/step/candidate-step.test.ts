@@ -191,7 +191,11 @@ describe("candidate flow step: findings known from a thumbs-down", () => {
       log: captured.log,
       review: split([[good], [other]]),
       thumbsDowns: {
-        thumbed: [thumbed(undefined, "github:review_comment/7"), thumbed(print, "github:review_comment/8")],
+        thumbed: [
+          thumbed(undefined, "github:review_comment/7"),
+          thumbed("0".repeat(64), "github:review_comment/6"),
+          thumbed(print, "github:review_comment/8"),
+        ],
         unread: 0,
       },
     };

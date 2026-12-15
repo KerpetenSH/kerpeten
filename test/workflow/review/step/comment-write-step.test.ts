@@ -38,6 +38,7 @@ const onLine2: JudgedFinding = { ...labelled, title: "On line 2", score: 95, act
 const onLine1: JudgedFinding = {
   ...labelled,
   title: "On line 1",
+  fingerprint: "1".repeat(64),
   start_line: 1,
   end_line: 1,
   score: 90,
@@ -136,7 +137,7 @@ describe("comment write flow step", () => {
           startLine: 1,
           endLine: 1,
           body: plan?.lineComments[1]?.body ?? "",
-          marker: findingCommentMarker(head, "src/a.ts", 1, 1, "0".repeat(64)).line(),
+          marker: findingCommentMarker(head, "src/a.ts", 1, 1, "1".repeat(64)).line(),
         },
       ],
     });
