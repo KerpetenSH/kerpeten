@@ -195,10 +195,15 @@ export class ReviewerPool {
     } catch (error) {
       RunScope.find()?.throwFailure();
 
-      usage.add(recorder.started?.usage.calls ?? []);
+      const { started } = recorder;
 
-      const toolCalls = recorder.started?.toolCalls ?? 0;
-      const slots = jobs.map((job, index) => this.failed(options, count, job, error, index === 0 ? toolCalls : 0));
+      usage.add(started?.usage.calls ?? []);
+
+      const slots = jobs.map((job, index) =>
+        started === undefined
+          ? this.notStarted(options, count, job, "model_error", errorMessage(error))
+          : this.failed(options, count, job, error, index === 0 ? started.toolCalls : 0),
+      );
 
       return { slots, totals: usage.totals, compactions: 0 };
     }
@@ -475,7 +480,16 @@ export class ReviewerPool {
         this.sessionOptions(options, window, recorder, log, pages),
       );
     } catch (error) {
-      const toolCalls = Math.min(recorder.started?.toolCalls ?? 0, limits.maxToolCalls ?? Number.POSITIVE_INFINITY);
+      const { started } = recorder;
+
+      if (started === undefined) {
+        return {
+          slot: this.notStarted(options, count, job, "model_error", errorMessage(error)),
+          compactions: 0,
+        };
+      }
+
+      const toolCalls = Math.min(started.toolCalls, limits.maxToolCalls ?? Number.POSITIVE_INFINITY);
 
       return { slot: this.failed(options, count, job, error, toolCalls), compactions: 0 };
     } finally {
@@ -540,7 +554,7 @@ export class ReviewerPool {
 
     if (partCut === undefined) return undefined;
 
-    if (partCut.removedLines) return partCut.path;
+    if (partCut.removedLines || partCut.metaLines) return partCut.path;
 
     if (partCut.lines === undefined) return undefined;
 
@@ -611,14 +625,24 @@ export class ReviewerPool {
   }
 
   private skipped(options: ReviewerStageOptions, count: number, job: ReviewerJob, why: PoolSkip): ReviewerSlot {
-    const log = this.partLog(options, count, job);
-
     const [partialReason, reason]: [PartialReason, string] =
       why.kind === "deadline"
         ? ["time_budget", "the reviewer time budget was used up before this part"]
         : ["model_error", `the reviewer stopped before this part: ${errorMessage(why.error)}`];
 
-    log.warn("part not started", { reason: partialReason });
+    return this.notStarted(options, count, job, partialReason, reason);
+  }
+
+  private notStarted(
+    options: ReviewerStageOptions,
+    count: number,
+    job: ReviewerJob,
+    partialReason: PartialReason,
+    reason: string,
+  ): ReviewerSlot {
+    const log = this.partLog(options, count, job);
+
+    log.warn("part not started", { reason: partialReason, error: reason });
 
     const slot = this.slot(
       job,

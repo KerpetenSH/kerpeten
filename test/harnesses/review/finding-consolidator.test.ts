@@ -175,6 +175,23 @@ describe("finding consolidator", () => {
     expect(
       captured.lines.filter((line) => line.message === "findings consolidated").map((line) => line.fields),
     ).toEqual([{ keep: 1, merge: "2", file: "src/a.ts", title: "Client limit ignores settings above 10MB" }]);
+
+    expect(
+      captured.lines.filter((line) => line.message === "duplicate finding removed").map((line) => line.fields),
+    ).toEqual([
+      {
+        finding: 2,
+        keep: 1,
+        file: second.file,
+        start_line: second.start_line,
+        end_line: second.end_line,
+        category: second.category,
+        title: second.title,
+        body: second.body,
+        fix: second.fix,
+        evidence: second.evidence.map((item) => `${item.location}: ${item.note}`).join("; "),
+      },
+    ]);
   });
 
   test("ignores out-of-range, self-referencing, and overlapping groups without dropping findings", async () => {

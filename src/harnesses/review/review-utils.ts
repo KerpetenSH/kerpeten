@@ -227,7 +227,7 @@ export function skippedFilesBlock(files: readonly SkippedFile[]): ListBlock {
 
 /**
  * What of `patch` lies past the character `at`: the new-side span of the file at the head commit that is not shown
- * whole, and whether a removed line is past the cut.
+ * whole, and whether a removed line, or a line that is no line of the file, is past the cut.
  */
 export function unreadDiff(patch: string, at: number): UnreadDiff {
   let offset = 0;
@@ -236,12 +236,14 @@ export function unreadDiff(patch: string, at: number): UnreadDiff {
   let from: number | undefined;
   let to: number | undefined;
   let removedLines = false;
+  let metaLines = false;
 
   for (const line of patch.split("\n")) {
     const start = offset;
 
     offset += line.length + 1;
 
+    const shown = start + line.length <= at;
     const header = DiffCuts.HUNK.exec(line);
 
     if (header !== null) {
@@ -253,13 +255,14 @@ export function unreadDiff(patch: string, at: number): UnreadDiff {
 
     if (line.startsWith("diff --git ")) inHunk = false;
 
-    if (!inHunk) continue;
+    const removed = inHunk && line.startsWith("-");
+    const newSide = inHunk && (line.startsWith("+") || line.startsWith(" "));
 
-    const shown = start + line.length <= at;
+    if (removed && !shown) removedLines = true;
 
-    if (line.startsWith("-") && !shown) removedLines = true;
+    if (!removed && !newSide && line !== "" && !shown) metaLines = true;
 
-    if (!line.startsWith("+") && !line.startsWith(" ")) continue;
+    if (!newSide) continue;
 
     if (!shown) {
       from ??= next;
@@ -269,5 +272,5 @@ export function unreadDiff(patch: string, at: number): UnreadDiff {
     next++;
   }
 
-  return { lines: from === undefined || to === undefined ? undefined : { from, to }, removedLines };
+  return { lines: from === undefined || to === undefined ? undefined : { from, to }, removedLines, metaLines };
 }

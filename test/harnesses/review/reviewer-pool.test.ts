@@ -64,6 +64,27 @@ function bigGroup(path: string, lines: number): DiffGroup {
   return { files: [{ status: "added", path }], patch, chars: patch.length, fit: "over_limit" };
 }
 
+const MARKED_HEAD = [
+  "diff --git a/src/big.ts b/src/big.ts",
+  "new file mode 100644",
+  "--- /dev/null",
+  "+++ b/src/big.ts",
+  "",
+].join("\n");
+
+const MARKER = "\\ No newline at end of file";
+
+function markedGroup(lines: number): DiffGroup {
+  const patch = [
+    `${MARKED_HEAD}@@ -0,0 +1,${lines} @@`,
+    ...Array.from({ length: lines }, () => "+line"),
+    MARKER,
+    "",
+  ].join("\n");
+
+  return { files: [{ status: "added", path: "src/big.ts" }], patch, chars: patch.length, fit: "over_limit" };
+}
+
 function options(
   llm: FakeReviewerLlm,
   limits: Partial<ReviewerStageLimits> = {},
@@ -288,6 +309,40 @@ describe("reviewer flow step: a session that fails or does not run", () => {
     expect(stage.notReviewed).toEqual([{ path: "src/b.ts", part: 2, reason: "failed" }]);
     expect(stage.findings.map((item) => item.file)).toEqual(["src/a.ts"]);
     expect(stage.usage.calls).toBe(6);
+  });
+
+  test("a session whose model session throws as it starts is not started, not failed", async () => {
+    let starts = 0;
+
+    const llm = new FakeReviewerLlm(
+      () => ({ findings: [finding("src/a.ts")] }),
+      () => ++starts === 2,
+    );
+
+    const stage = await review([group(["src/a.ts"]), group(["src/b.ts"])], options(llm));
+
+    expect(stage.parts.map((part) => [part.status, part.reason])).toEqual([
+      ["reviewed", undefined],
+      ["not_started", "the reviewer session could not start"],
+    ]);
+
+    expect(stage.notReviewed).toEqual([{ path: "src/b.ts", part: 2, reason: "not_started" }]);
+    expect(stage.partialReason).toBe("model_error");
+    expect(stage.findings.map((item) => item.file)).toEqual(["src/a.ts"]);
+  });
+
+  test("when no model session starts every part is not started, and the step fails with that error, with one session or many", async () => {
+    for (const parallel of [1, 4]) {
+      const llm = new FakeReviewerLlm(
+        () => ({ findings: [] }),
+        () => true,
+      );
+
+      const stage = await review([group(["src/a.ts"]), group(["src/b.ts"])], options(llm, { parallel }));
+
+      expect(stage.parts.map((part) => part.status)).toEqual(["not_started", "not_started"]);
+      expect(stage).toMatchObject({ completed: false, error: "the reviewer session could not start" });
+    }
   });
 
   test("when no session gives a result the step has none, with the error of the first", async () => {
@@ -816,6 +871,31 @@ describe("reviewer flow step: a file whose diff is longer than the input limit",
 
     expect(stage.notReviewed).toEqual([{ path: "src/big.ts", part: 1, reason: "diff_unread" }]);
     expect(stage.partialReason).toBeUndefined();
+  });
+
+  test("a cut that hides only the no-newline marker leaves the file not reviewed", async () => {
+    const marked = markedGroup(Math.floor((399_995 - MARKED_HEAD.length - "@@ -0,0 +1,66666 @@\n".length) / 6));
+    const marker = marked.patch.indexOf(MARKER);
+
+    expect(marker).toBeLessThan(400_000);
+    expect(marker + MARKER.length).toBeGreaterThan(400_000);
+
+    const llm = byPart({});
+    const stage = await review([marked], options(llm));
+
+    expect(stage.parts[0]).toMatchObject({ status: "partial", reason: "diff_unread" });
+    expect(stage.notReviewed).toEqual([{ path: "src/big.ts", part: 1, reason: "diff_unread" }]);
+  });
+
+  test("a cut that hides lines and the no-newline marker says that no reading makes the file reviewed whole", async () => {
+    const llm = byPart({ 1: { findings: [], reads: [{ path: "src/big.ts", start_line: 1, end_line: 2000 }] } });
+    const stage = await review([markedGroup(70_000)], options(llm));
+
+    expect([...llm.contexts, ...llm.messages].join("\n")).toContain(
+      "The cut part also holds diff lines that are no lines of the file, such as the no-newline marker, which are not shown anywhere, so the file counts as not reviewed whole however much of it you read.",
+    );
+
+    expect(stage.notReviewed).toEqual([{ path: "src/big.ts", part: 1, reason: "diff_unread" }]);
   });
 
   test("a cut part that only removes lines has nothing to read, so the file is not reviewed", async () => {

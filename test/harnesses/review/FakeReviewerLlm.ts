@@ -12,10 +12,15 @@ export class FakeReviewerLlm implements ProviderLlm {
   public readonly toolOutputs: unknown[] = [];
   public maxRunning = 0;
   private readonly answer: (context: string) => FakeReviewerAnswer;
+  private readonly refusesStart: (context: string) => boolean;
   private running = 0;
 
-  public constructor(answer: (context: string) => FakeReviewerAnswer) {
+  public constructor(
+    answer: (context: string) => FakeReviewerAnswer,
+    refusesStart: (context: string) => boolean = () => false,
+  ) {
     this.answer = answer;
+    this.refusesStart = refusesStart;
   }
 
   public static partOf(context: string): number {
@@ -24,6 +29,8 @@ export class FakeReviewerLlm implements ProviderLlm {
 
   /** `contexts` holds, for each session, its context and every message it was sent after it. */
   public start(input: SessionInput): LlmSession {
+    if (this.refusesStart(input.context)) throw new Error("the reviewer session could not start");
+
     this.contexts.push(input.context);
 
     return new FakeReviewerSession(this, this.contexts.length - 1, input.context);
