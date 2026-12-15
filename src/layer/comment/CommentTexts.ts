@@ -31,7 +31,9 @@ export class CommentTexts {
 
   private static readonly PARAGRAPH = "\n\n";
 
-  private static readonly RULE = "---";
+  public static readonly RULE = "---";
+
+  public static readonly THUMBS_DOWN_NOTE = `<sub>${CommentWords.ENGLISH.thumbsDown}</sub>`;
 
   private static readonly TITLE_CUT = "…";
 
@@ -75,7 +77,7 @@ export class CommentTexts {
     const title = this.title(finding);
     const head = [this.lineLabels(finding), `**${title.text}**`];
     const fix = this.fix(finding);
-    const note = `<sub>${this.words.thumbsDown}</sub>\n${marker}`;
+    const note = `${CommentTexts.THUMBS_DOWN_NOTE}\n${marker}`;
     const tail = [...this.ruled(fix.text), ...this.ruled(note)];
     const taken = this.joined([...head, ...tail]).length + CommentTexts.PARAGRAPH.length;
     const body = this.fitted(finding.body, CommentTexts.MAX_COMMENT - taken);

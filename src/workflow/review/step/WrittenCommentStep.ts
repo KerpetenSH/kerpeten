@@ -5,10 +5,11 @@ import { PlatformError } from "../../../capability/platform/PlatformError.ts";
 import { platformWords } from "../../../capability/platform/platform-utils.ts";
 import type { PlatformComment, PlatformComments } from "../../../capability/platform/types/platform.ts";
 import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
+import type { ReviewComment } from "../../../harnesses/review/types/review.ts";
 import { readCommentMarker } from "../../../layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../layer/comment/types/comment.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
-import { isOwnComment, mergeRequestReadError } from "../review-utils.ts";
+import { isOwnComment, mergeRequestReadError, reviewComments } from "../review-utils.ts";
 import type { ReviewedMergeRequest, WrittenCommentNeeds } from "../types/review-workflow.ts";
 
 @Service()
@@ -26,11 +27,12 @@ export class WrittenCommentStep {
     });
   }
 
+  /** One read of the comments gives both the findings already written and the comments the reviewer is given. */
   public async execute(state: WrittenCommentNeeds) {
     const { mergeRequest, log } = state;
-
-    const written: readonly WrittenComment[] | undefined =
-      mergeRequest === undefined ? undefined : this.written(await this.read(mergeRequest));
+    const read = mergeRequest === undefined ? undefined : await this.read(mergeRequest);
+    const written: readonly WrittenComment[] | undefined = read === undefined ? undefined : this.written(read);
+    const comments: readonly ReviewComment[] | undefined = read === undefined ? undefined : reviewComments(read);
 
     if (mergeRequest !== undefined && !state.dryRun) await this.assertWritable(mergeRequest);
 
@@ -41,7 +43,15 @@ export class WrittenCommentStep {
       });
     }
 
-    return { written };
+    if (read !== undefined && comments !== undefined) {
+      log.info("merge request comments for the reviewer", {
+        kerpeten: comments.filter((comment) => comment.own).length,
+        people: comments.filter((comment) => !comment.own).length,
+        summaries_left_out: read.length - comments.length,
+      });
+    }
+
+    return { written, comments };
   }
 
   private async assertWritable(mergeRequest: ReviewedMergeRequest): Promise<void> {

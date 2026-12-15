@@ -213,7 +213,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v17`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v20`,
       "scope: full",
     ]);
 
@@ -883,6 +883,79 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     expect(result.err).toContain('"merge request comments read" command=review kerpeten_line=2 kerpeten_summary=1');
   });
 
+  test("the reviewer gets the comments of the pull request as threads in a data block, from the one read of them; the judge does not", async () => {
+    const { dir, base, head } = repo();
+    const marker = findingCommentMarker(head, "src/a.ts", 2, 2).line();
+
+    const answers = {
+      [PULL]: { stdout: pullJson({ headSha: head, baseSha: base }) },
+      [COMMENTS.comments]: {
+        stdout: slurped([
+          lineComment(
+            101,
+            "kerpeten-bot",
+            `🔴 **P0** · 🐛 Bug\n\n**Division by zero**\n\ny can be 0\n\n---\n\n${NOTE}\n${marker}`,
+          ),
+          {
+            ...lineComment(102, "ada", "The caller checks y."),
+            in_reply_to_id: 101,
+            created_at: "2026-11-20T11:00:00Z",
+          },
+        ]),
+      },
+      [COMMENTS.conversation]: {
+        stdout: slurped([
+          { id: 301, user: { login: "grace" }, body: "Please add a test.", created_at: "2026-11-20T12:00:00Z" },
+          {
+            id: 302,
+            user: { login: "kerpeten-bot" },
+            body: `## Kerpeten review\n\n${summaryCommentMarker(head).line()}`,
+            created_at: "2026-11-20T12:30:00Z",
+          },
+        ]),
+      },
+    };
+
+    const result = await run(dir, ["review", "--dry-run", "--mr", "12"], answers, { judgeScript: JUDGED_HIGH });
+    const prompt = promptText(result.reviewerCalls[0]);
+
+    expect(result.code).toBe(ExitCode.OK);
+
+    const block = /=== BEGIN DATA comments (\S+) ===\\n(.*?)\\n=== END DATA comments \1 ===/.exec(prompt)?.[2] ?? "";
+
+    expect(JSON.parse(`"${block}"`)).toBe(
+      [
+        `- comment 101 by Kerpeten, on src/a.ts line 2 at commit ${SHA_B.slice(0, 12)}:`,
+        "  > 🔴 **P0** · 🐛 Bug",
+        "  >",
+        "  > **Division by zero**",
+        "  >",
+        "  > y can be 0",
+        `  - comment 102 by user "ada", a reply to comment 101, on src/a.ts line 2 at commit ${SHA_B.slice(0, 12)}:`,
+        "    > The caller checks y.",
+        '- comment 301 by user "grace":',
+        "  > Please add a test.",
+      ].join("\n"),
+    );
+
+    expect(prompt).not.toContain("kerpeten:finding");
+    expect(prompt).not.toContain("kerpeten:summary");
+    expect(prompt).not.toContain("react with");
+    expect(result.judgeCalls.length).toBeGreaterThan(0);
+
+    for (const call of result.judgeCalls) {
+      expect(promptText(call)).not.toContain("The caller checks y.");
+      expect(promptText(call)).not.toContain("Please add a test.");
+    }
+
+    expect(result.err).toContain(
+      '"merge request comments for the reviewer" command=review kerpeten=1 people=2 summaries_left_out=1',
+    );
+
+    expect(ghCalls(result.bin).filter((call) => call.join(" ").includes("/comments")).length).toBe(2);
+    expect(ghCalls(result.bin).filter((call) => call.join(" ").includes("/reviews")).length).toBe(1);
+  });
+
   test("comments that could not all be read stop the review with exit code 1 and the reason, before any model call", async () => {
     const { dir, base, head } = repo();
 
@@ -1078,7 +1151,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), gitlab gitlab.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v17`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v20`,
       "scope: full",
     ]);
 
@@ -1842,7 +1915,7 @@ describe("kerpeten review in CI without --mr", () => {
 
       expect(result.out.split("\n").slice(0, 3)).toEqual([
         "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default, number from GITHUB_EVENT_PATH",
-        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v17`,
+        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v20`,
         "scope: full",
       ]);
 
