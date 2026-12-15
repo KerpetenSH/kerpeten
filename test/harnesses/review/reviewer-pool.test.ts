@@ -74,11 +74,11 @@ const MARKED_HEAD = [
 
 const MARKER = "\\ No newline at end of file";
 
-function markedGroup(lines: number): DiffGroup {
+function markedGroup(lines: number, marker: readonly string[] = [MARKER]): DiffGroup {
   const patch = [
     `${MARKED_HEAD}@@ -0,0 +1,${lines} @@`,
     ...Array.from({ length: lines }, () => "+line"),
-    MARKER,
+    ...marker,
     "",
   ].join("\n");
 
@@ -887,15 +887,43 @@ describe("reviewer flow step: a file whose diff is longer than the input limit",
     expect(stage.notReviewed).toEqual([{ path: "src/big.ts", part: 1, reason: "diff_unread" }]);
   });
 
-  test("a cut that hides lines and the no-newline marker says that no reading makes the file reviewed whole", async () => {
-    const llm = byPart({ 1: { findings: [], reads: [{ path: "src/big.ts", start_line: 1, end_line: 2000 }] } });
-    const stage = await review([markedGroup(70_000)], options(llm));
+  test("a cut that hides lines and the no-newline marker leaves the file not reviewed even when every line is read", async () => {
+    const lines = Array.from({ length: 70_000 }, () => "line").join("\n");
+    const first = unreadDiff(markedGroup(70_000).patch, 400_000).lines?.from ?? 0;
 
-    expect([...llm.contexts, ...llm.messages].join("\n")).toContain(
-      "The cut part also holds diff lines that are no lines of the file, such as the no-newline marker, which are not shown anywhere, so the file counts as not reviewed whole however much of it you read.",
-    );
+    const reads = [first, first + 2000].map((line) => ({
+      path: "src/big.ts",
+      start_line: line,
+      end_line: Math.min(line + 1999, 70_000),
+    }));
 
-    expect(stage.notReviewed).toEqual([{ path: "src/big.ts", part: 1, reason: "diff_unread" }]);
+    expect(reads.at(-1)?.end_line).toBe(70_000);
+
+    const reviewed = async (big: DiffGroup, text: string) => {
+      const repo = tempRepo("kerpeten-pool-");
+
+      dirs.push(repo);
+      write(repo, { "src/big.ts": text });
+      commit(repo, "init");
+
+      const run = await openRun({ repo });
+      const realPool = await reviewComponent(ReviewerPool);
+      const llm = byPart({ 1: { findings: [], reads } });
+      const stage = await RunScope.enter(run, () => realPool.review({ base, groups: [big] }, options(llm)));
+
+      return { stage, told: [...llm.contexts, ...llm.messages].join("\n") };
+    };
+
+    const note =
+      "The cut part also holds diff lines that are no lines of the file, such as the no-newline marker, which are not shown anywhere, so the file counts as not reviewed whole however much of it you read.";
+
+    const ended = await reviewed(markedGroup(70_000, []), `${lines}\n`);
+    const marked = await reviewed(markedGroup(70_000), lines);
+
+    expect(ended.stage.notReviewed).toEqual([]);
+    expect(ended.told).not.toContain(note);
+    expect(marked.stage.notReviewed).toEqual([{ path: "src/big.ts", part: 1, reason: "diff_unread" }]);
+    expect(marked.told).toContain(note);
   });
 
   test("a cut part that only removes lines has nothing to read, so the file is not reviewed", async () => {

@@ -41,14 +41,14 @@ export class FindingConsolidator {
 
     for (const note of context.notes) log.warn("consolidation input shortened", { note });
 
-    const session = llm.start({ instructions: this.instructions(commentLanguage), context: context.text, tools: [] });
-
     const timeoutMs = Math.min(
       FindingConsolidator.TIMEOUT_MS,
       Math.max(FindingConsolidator.MIN_TIMEOUT_MS, remainingMs),
     );
 
     try {
+      const session = llm.start({ instructions: this.instructions(commentLanguage), context: context.text, tools: [] });
+
       const outcome = await session.finalize(
         FindingConsolidator.FINALIZE_REQUEST,
         consolidateOutput,

@@ -3,6 +3,7 @@ import { ConsolidateContext } from "../../../src/harnesses/review/ConsolidateCon
 import { FindingConsolidator } from "../../../src/harnesses/review/FindingConsolidator.ts";
 import type { ConsolidateOutput } from "../../../src/harnesses/review/types/consolidate.ts";
 import type { CandidateFinding, Candidates } from "../../../src/harnesses/review/types/review.ts";
+import type { ProviderLlm } from "../../../src/harnesses/types/harnesses.ts";
 import { mockClient, promptText } from "../../test-utils.ts";
 import { capturingLogger, component } from "../harnesses-utils.ts";
 
@@ -235,5 +236,28 @@ describe("finding consolidator", () => {
     expect(failed.candidates).toEqual(candidates);
     expect(failed.usage).toHaveLength(1);
     expect(captured.lines.some((line) => line.message === "finding consolidation skipped")).toBe(true);
+  });
+
+  test("keeps every finding when the session of the consolidation does not start", async () => {
+    const captured = capturingLogger();
+    const candidates = makeCandidates([first, second]);
+
+    const llm: ProviderLlm = {
+      ...mockClient([]).client,
+      start: () => {
+        throw new Error("no session");
+      },
+    };
+
+    const failed = await consolidator.consolidate(
+      { title: "PR", description: "", candidates, commentLanguage: "en" },
+      { llm, deadlineMs: 10_000, now: () => 0, log: captured.log },
+    );
+
+    expect(failed).toEqual({ candidates, usage: [], merged: 0 });
+
+    expect(captured.lines.find((line) => line.message === "finding consolidation skipped")).toMatchObject({
+      fields: { error: "no session" },
+    });
   });
 });

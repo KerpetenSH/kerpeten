@@ -80,7 +80,8 @@ describe("candidate flow step", () => {
   test("keeps every finding on the same lines, whatever part wrote it, and names the part of each", async () => {
     const { repo } = repoWithBranch();
     const overflow = { ...good, title: "Integer overflow on large inputs", body: "x is not bounded" };
-    const state = { ...(await scoped(repo)), review: split([[good], [overflow]]) };
+    const rounding = { ...good, title: "Result is not rounded", body: "x / y gives a fraction" };
+    const state = { ...(await scoped(repo)), review: split([[good, overflow], [rounding]]) };
     const added = await runStep(await reviewComponent(CandidateStep), state);
     const print = fingerprint.of("src/a.ts", "bug", [DIV]);
 
@@ -89,8 +90,9 @@ describe("candidate flow step", () => {
         kept: [
           { ...good, file: "src/a.ts", fingerprint: print },
           { ...overflow, file: "src/a.ts", fingerprint: print },
+          { ...rounding, file: "src/a.ts", fingerprint: print },
         ],
-        parts: [1, 2],
+        parts: [1, 1, 2],
         dropped: {},
         clipped: 0,
       },
