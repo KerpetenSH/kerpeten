@@ -22,6 +22,7 @@ const comment: PlatformComment = {
 
 function written(): string {
   const finding = {
+    fingerprint: "d".repeat(64),
     file: "src/a.ts",
     start_line: 2,
     end_line: 2,
