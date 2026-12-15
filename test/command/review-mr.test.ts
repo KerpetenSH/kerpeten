@@ -943,13 +943,17 @@ describe("kerpeten review --dry-run --mr: the comment plan", () => {
     expect(prompt).not.toContain("react with");
     expect(result.judgeCalls.length).toBeGreaterThan(0);
 
-    for (const call of result.judgeCalls) expect(promptText(call)).not.toContain("The caller checks y.");
+    for (const call of result.judgeCalls) {
+      expect(promptText(call)).not.toContain("The caller checks y.");
+      expect(promptText(call)).not.toContain("Please add a test.");
+    }
 
     expect(result.err).toContain(
       '"merge request comments for the reviewer" command=review kerpeten=1 people=2 summaries_left_out=1',
     );
 
     expect(ghCalls(result.bin).filter((call) => call.join(" ").includes("/comments")).length).toBe(2);
+    expect(ghCalls(result.bin).filter((call) => call.join(" ").includes("/reviews")).length).toBe(1);
   });
 
   test("comments that could not all be read stop the review with exit code 1 and the reason, before any model call", async () => {

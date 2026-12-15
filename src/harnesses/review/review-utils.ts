@@ -101,13 +101,13 @@ export function commentsBlock(comments: readonly ReviewComment[]): CommentListBl
   }
 
   const shown = order.filter((index) => kept.has(index)).toSorted((a, b) => commentOrder(comments, a, b));
-  const roots = new Set(shown.filter((index) => comments[index]?.replyTo === null).map((index) => comments[index]?.id));
+  const roots = shown.map((index) => comments[index] as ReviewComment).filter((comment) => comment.replyTo === null);
   const lines: string[] = [];
 
   for (const index of shown) {
     const comment = comments[index] as ReviewComment;
 
-    if (comment.replyTo !== null && roots.has(comment.replyTo)) continue;
+    if (roots.some((root) => answers(comment, root))) continue;
 
     lines.push(...commentLines(comment, ""));
 
@@ -116,7 +116,7 @@ export function commentsBlock(comments: readonly ReviewComment[]): CommentListBl
     for (const replyIndex of shown) {
       const reply = comments[replyIndex] as ReviewComment;
 
-      if (reply.replyTo === comment.id) lines.push(...commentLines(reply, "  "));
+      if (answers(reply, comment)) lines.push(...commentLines(reply, "  "));
     }
   }
 
@@ -126,6 +126,11 @@ export function commentsBlock(comments: readonly ReviewComment[]): CommentListBl
     total: comments.length,
     cut: cutTexts,
   };
+}
+
+/** GitHub numbers line comments and general comments apart, so an equal id alone does not make a thread. */
+function answers(reply: ReviewComment, comment: ReviewComment): boolean {
+  return reply.replyTo === comment.id && (reply.file === null) === (comment.file === null);
 }
 
 function commentOrder(comments: readonly ReviewComment[], a: number, b: number): number {
@@ -161,9 +166,13 @@ function commentHeader(comment: ReviewComment, cutText: boolean): string {
 
   const reply = comment.replyTo === null ? "" : `, a reply to comment ${shortLine(comment.replyTo, 100)}`;
   const place = comment.file === null ? "" : `, on ${shortLine(comment.file, 500)}${commentPlace(comment)}`;
+
+  const commit =
+    comment.commit === null ? "" : `${comment.file === null ? "," : ""} at commit ${shortLine(comment.commit, 12)}`;
+
   const cutNote = cutText ? `, its text cut at ${ReviewerContext.SPEC.MAX_COMMENT_CHARS} characters` : "";
 
-  return `comment ${shortLine(comment.id, 100)} by ${author}${reply}${place}${cutNote}`;
+  return `comment ${shortLine(comment.id, 100)} by ${author}${reply}${place}${commit}${cutNote}`;
 }
 
 function commentPlace(comment: ReviewComment): string {
@@ -173,9 +182,8 @@ function commentPlace(comment: ReviewComment): string {
     lines === null ? "" : lines.from === lines.to ? ` line ${lines.from}` : ` lines ${lines.from}-${lines.to}`;
 
   const side = lines !== null && comment.oldSide ? " of the old side" : "";
-  const commit = comment.commit === null ? "" : ` at commit ${shortLine(comment.commit, 12)}`;
 
-  return `${span}${side}${commit}`;
+  return `${span}${side}`;
 }
 
 export function changedFilesBlock(files: readonly string[]): ListBlock {

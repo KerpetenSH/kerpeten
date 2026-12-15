@@ -133,6 +133,25 @@ describe("the comments of the merge request in the reviewer's input", () => {
     ]);
   });
 
+  test("a reply stands under the line comment it answers, not under a general comment with the same number", () => {
+    const { text } = commentsBlock([{ ...general, id: "101", createdAt: "2026-11-20T09:00:00Z" }, own, reply]);
+    const headers = text.split("\n").filter((line) => /^ *- /.test(line));
+
+    expect(headers.map((line) => line.slice(0, line.indexOf(" by ")))).toEqual([
+      "- comment 101",
+      "- comment 101",
+      "  - comment 102",
+    ]);
+
+    expect(headers[0]).toContain("grace");
+  });
+
+  test("a general comment with a commit names it", () => {
+    const { text } = commentsBlock([{ ...general, commit: SHA }]);
+
+    expect(text).toStartWith(`- comment 201 by user "grace", at commit ${SHA.slice(0, 12)}:`);
+  });
+
   test("over the count limit the newest comments are kept, and the heading and a note say how many are left out", () => {
     const comments = numbered(spec.MAX_COMMENTS + 3, (index) => `Comment ${index}.`).reverse();
     const { text, notes } = reviewerInput({ ...request, comments }, "N");
@@ -145,6 +164,7 @@ describe("the comments of the merge request in the reviewer's input", () => {
       `Comments on the merge request (the newest ${spec.MAX_COMMENTS} of ${spec.MAX_COMMENTS + 3};`,
     );
 
+    expect(lines).toHaveLength(2 * spec.MAX_COMMENTS);
     expect(lines[0]).toBe('- comment 1003 by user "grace":');
     expect(lines.at(-1)).toBe(`  > Comment ${spec.MAX_COMMENTS + 2}.`);
     expect(text).not.toContain("> Comment 2.");
@@ -169,6 +189,7 @@ describe("the comments of the merge request in the reviewer's input", () => {
 
     expect(spec.MAX_COMMENTS_CHARS).toBe(40_000);
     expect(block.text.length).toBeLessThanOrEqual(spec.MAX_COMMENTS_CHARS);
+    expect(block.text.length).toBeGreaterThan(spec.MAX_COMMENTS_CHARS - 3_100);
     expect(block.omitted).toBeGreaterThan(0);
     expect(block.text.split("\n").at(-1)).toStartWith("  > 29y");
 
