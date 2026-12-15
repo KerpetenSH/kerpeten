@@ -943,7 +943,7 @@ describe("local review", () => {
         pathEnv: process.env.PATH ?? "",
       });
 
-      expect(result.promptVersion).toBe("v17");
+      expect(result.promptVersion).toBe("v20");
       expect(promptText(reviewer.calls[3])).toContain("Last assignment");
       expect(promptText(reviewer.calls.at(-1))).toContain("=== BEGIN DATA review ");
       expect(promptText(reviewer.calls.at(-1))).not.toMatch(/Last assignment|BEGIN DATA diff |write_note/);

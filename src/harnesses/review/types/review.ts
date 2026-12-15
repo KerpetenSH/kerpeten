@@ -88,8 +88,25 @@ export interface ReviewerPart {
 }
 
 /**
+ * A comment of the merge request for the reviewer. `own` says Kerpeten wrote it, read from its marker alone; `author`,
+ * `text` and `file` are outside data. `lines` count in the old side when `oldSide` is true.
+ */
+export interface ReviewComment {
+  readonly id: string;
+  readonly own: boolean;
+  readonly author: string | null;
+  readonly text: string;
+  readonly file: string | null;
+  readonly lines: LineSpan | null;
+  readonly oldSide: boolean;
+  readonly commit: string | null;
+  readonly replyTo: string | null;
+  readonly createdAt: string | null;
+}
+
+/**
  * With `part` the review is split and `patch` is the diff of that part alone, while `changedFiles` still lists every
- * reviewed file.
+ * reviewed file. `comments` is there for a review of a merge request; only the reviewer is given them.
  */
 export interface ReviewerRequest {
   readonly title: string;
@@ -99,6 +116,7 @@ export interface ReviewerRequest {
   readonly since?: ReviewedSince;
   readonly skippedFiles: readonly SkippedFile[];
   readonly known: readonly DiscussedFinding[];
+  readonly comments?: readonly ReviewComment[];
   readonly rules: readonly RuleFile[];
   readonly skills?: SkillCatalog;
   readonly extraContext?: string;
@@ -328,10 +346,19 @@ export interface ListBlock {
   readonly omitted: number;
 }
 
+/** `cut` counts the comments whose text was cut. */
+export interface CommentListBlock extends ListBlock {
+  readonly total: number;
+  readonly cut: number;
+}
+
 export interface ReviewerContextSpec {
   readonly MAX_PATCH_CHARS: number;
   readonly MAX_DISCUSSED_ITEMS: number;
   readonly MAX_DISCUSSED_CHARS: number;
+  readonly MAX_COMMENTS: number;
+  readonly MAX_COMMENT_CHARS: number;
+  readonly MAX_COMMENTS_CHARS: number;
   readonly MAX_TEXT_CHARS: number;
   readonly MAX_CHANGED_FILES: number;
   readonly MAX_CHANGED_FILES_CHARS: number;

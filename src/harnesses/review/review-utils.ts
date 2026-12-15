@@ -1,13 +1,16 @@
 import type { SkippedFile } from "../../layer/change/types/change.ts";
 import { cut, shortLine, terminalLine } from "../../text/text-utils.ts";
+import type { CutText } from "../../text/types/text.ts";
 import { DiffCuts } from "./DiffCuts.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
 import type {
   CandidateCheck,
   CandidateFile,
   CandidateLines,
+  CommentListBlock,
   DiscussedFinding,
   ListBlock,
+  ReviewComment,
   UnreadDiff,
 } from "./types/review.ts";
 
@@ -67,6 +70,112 @@ export function discussedBlock(known: readonly DiscussedFinding[]): ListBlock {
   }
 
   return { text: lines.length === 0 ? "(none)" : lines.join("\n"), omitted: known.length - lines.length };
+}
+
+/**
+ * The comments as threads, a reply under the comment it answers. Over the count or the character limit the newest
+ * comments are kept; a text over its own limit is cut, and its line says so.
+ */
+export function commentsBlock(comments: readonly ReviewComment[]): CommentListBlock {
+  const spec = ReviewerContext.SPEC;
+  const order = [...comments.keys()];
+  const newestFirst = order.toSorted((a, b) => commentOrder(comments, b, a));
+  const kept = new Set<number>();
+  let size = 0;
+  let cutTexts = 0;
+
+  for (const index of newestFirst) {
+    const comment = comments[index] as ReviewComment;
+
+    if (kept.size >= spec.MAX_COMMENTS) break;
+
+    const added =
+      commentLines(comment, comment.replyTo === null ? "" : "  ").join("\n").length + (kept.size > 0 ? 1 : 0);
+
+    if (size + added > spec.MAX_COMMENTS_CHARS) break;
+
+    kept.add(index);
+    size += added;
+
+    if (commentText(comment).cut) cutTexts++;
+  }
+
+  const shown = order.filter((index) => kept.has(index)).toSorted((a, b) => commentOrder(comments, a, b));
+  const roots = new Set(shown.filter((index) => comments[index]?.replyTo === null).map((index) => comments[index]?.id));
+  const lines: string[] = [];
+
+  for (const index of shown) {
+    const comment = comments[index] as ReviewComment;
+
+    if (comment.replyTo !== null && roots.has(comment.replyTo)) continue;
+
+    lines.push(...commentLines(comment, ""));
+
+    if (comment.replyTo !== null) continue;
+
+    for (const replyIndex of shown) {
+      const reply = comments[replyIndex] as ReviewComment;
+
+      if (reply.replyTo === comment.id) lines.push(...commentLines(reply, "  "));
+    }
+  }
+
+  return {
+    text: lines.length === 0 ? "(none)" : lines.join("\n"),
+    omitted: comments.length - kept.size,
+    total: comments.length,
+    cut: cutTexts,
+  };
+}
+
+function commentOrder(comments: readonly ReviewComment[], a: number, b: number): number {
+  return commentTime(comments[a]) - commentTime(comments[b]) || a - b;
+}
+
+function commentTime(comment: ReviewComment | undefined): number {
+  const time = Date.parse(comment?.createdAt ?? "");
+
+  return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
+}
+
+function commentText(comment: ReviewComment): CutText {
+  return cut(comment.text.replace(/\r\n?/g, "\n").trimEnd(), ReviewerContext.SPEC.MAX_COMMENT_CHARS);
+}
+
+function commentLines(comment: ReviewComment, indent: string): string[] {
+  const text = commentText(comment);
+  const body = text.text === "" ? ["(empty)"] : text.text.split("\n");
+
+  return [
+    `${indent}- ${commentHeader(comment, text.cut)}:`,
+    ...body.map((line) => (line === "" ? `${indent}  >` : `${indent}  > ${line}`)),
+  ];
+}
+
+function commentHeader(comment: ReviewComment, cutText: boolean): string {
+  const author = comment.own
+    ? "Kerpeten"
+    : comment.author === null
+      ? "an unknown user"
+      : `user ${JSON.stringify(shortLine(comment.author, 100))}`;
+
+  const reply = comment.replyTo === null ? "" : `, a reply to comment ${shortLine(comment.replyTo, 100)}`;
+  const place = comment.file === null ? "" : `, on ${shortLine(comment.file, 500)}${commentPlace(comment)}`;
+  const cutNote = cutText ? `, its text cut at ${ReviewerContext.SPEC.MAX_COMMENT_CHARS} characters` : "";
+
+  return `comment ${shortLine(comment.id, 100)} by ${author}${reply}${place}${cutNote}`;
+}
+
+function commentPlace(comment: ReviewComment): string {
+  const { lines } = comment;
+
+  const span =
+    lines === null ? "" : lines.from === lines.to ? ` line ${lines.from}` : ` lines ${lines.from}-${lines.to}`;
+
+  const side = lines !== null && comment.oldSide ? " of the old side" : "";
+  const commit = comment.commit === null ? "" : ` at commit ${shortLine(comment.commit, 12)}`;
+
+  return `${span}${side}${commit}`;
 }
 
 export function changedFilesBlock(files: readonly string[]): ListBlock {

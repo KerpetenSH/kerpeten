@@ -32,7 +32,7 @@ export class ReviewerStep {
   private readonly ruleFiles!: RuleFiles;
 
   public async execute(state: ReviewerStepNeeds, context: StepContext) {
-    const { config, reviewerClient, judgeClient, log, change, reviewed, plan, skillList, mcpTools } = state;
+    const { config, reviewerClient, judgeClient, log, change, reviewed, plan, skillList, mcpTools, comments } = state;
     const { grant } = context.run;
     const permissions = HarnessWiring.given(ReviewerHarness, grant);
 
@@ -64,6 +64,7 @@ export class ReviewerStep {
         ? { since: { sha: reviewed.scope.fromSha, commitMessages: reviewed.commitMessages } }
         : {}),
       known: change.known,
+      ...(comments === undefined ? {} : { comments }),
       rules: rules.files,
       skills: skillList,
       ...(change.extraContext === undefined ? {} : { extraContext: change.extraContext }),

@@ -2,10 +2,13 @@ import { type CallUsage, flow, fragment, UsageTally } from "@kerpetensh/harness-
 import { PlatformChoiceError } from "../../capability/platform/PlatformChoiceError.ts";
 import { PlatformError } from "../../capability/platform/PlatformError.ts";
 import { parseCommentRef } from "../../capability/platform/platform-utils.ts";
+import type { PlatformComment } from "../../capability/platform/types/platform.ts";
 import { usageEntry } from "../../harnesses/harnesses-utils.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
-import type { JudgedFinding } from "../../harnesses/review/types/review.ts";
+import type { JudgedFinding, ReviewComment } from "../../harnesses/review/types/review.ts";
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
+import { CommentMarker } from "../../layer/comment/CommentMarker.ts";
+import { CommentTexts } from "../../layer/comment/CommentTexts.ts";
 import { readCommentMarker } from "../../layer/comment/comment-utils.ts";
 import type {
   ConfigNotice,
@@ -100,6 +103,47 @@ export function summaryComments(written: readonly WrittenComment[]): WrittenSumm
     (comment): comment is WrittenSummary =>
       comment.mark.kind === "summary" && comment.kind === "general" && parseCommentRef(comment.ref).inConversation,
   );
+}
+
+/**
+ * The comments the reviewer is given: Kerpeten's summary comment is left out, and a comment of Kerpeten, known by its
+ * marker alone, loses the marker and the thumbs-down note.
+ */
+export function reviewComments(comments: readonly PlatformComment[]): ReviewComment[] {
+  return comments.flatMap((comment) => {
+    const marker = readCommentMarker(comment.body);
+
+    if (marker?.mark.kind === "summary") return [];
+
+    const { id, author, file, lines, side, commit, replyTo, createdAt } = comment;
+
+    return [
+      {
+        id,
+        own: marker !== undefined,
+        author,
+        text: marker === undefined ? comment.body : ownCommentText(comment.body),
+        file,
+        lines: lines === null ? null : { from: lines.start, to: lines.end },
+        oldSide: side === "old",
+        commit,
+        replyTo,
+        createdAt,
+      },
+    ];
+  });
+}
+
+function ownCommentText(body: string): string {
+  const lines = body.split(CommentMarker.LINE_END);
+  const marker = lines.findLastIndex((line) => line.trim() !== "");
+  const text = lines.slice(0, marker).join("\n").trimEnd();
+
+  if (!text.endsWith(CommentTexts.THUMBS_DOWN_NOTE)) return text;
+
+  const shown = text.slice(0, -CommentTexts.THUMBS_DOWN_NOTE.length).trimEnd();
+
+  return shown.endsWith(CommentTexts.RULE) ? shown.slice(0, -CommentTexts.RULE.length).trimEnd() : shown;
 }
 
 export function isOwnComment(text: string): boolean {

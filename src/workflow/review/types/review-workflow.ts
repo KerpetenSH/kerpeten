@@ -11,6 +11,7 @@ import type {
   DiscussedFinding,
   JudgedFinding,
   LocalReviewResult,
+  ReviewComment,
   ReviewerStage,
 } from "../../../harnesses/review/types/review.ts";
 import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
@@ -213,6 +214,7 @@ export interface ReviewerStepNeeds {
   readonly plan?: ChatGptPlan | undefined;
   readonly skillList: SkillCatalog;
   readonly mcpTools: readonly ToolClass[];
+  readonly comments?: readonly ReviewComment[] | undefined;
 }
 
 export interface CandidateStepNeeds {
