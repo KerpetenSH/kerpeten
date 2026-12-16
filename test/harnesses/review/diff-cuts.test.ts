@@ -26,29 +26,63 @@ function at(text: string): number {
 
 describe("diff cuts: what a cut diff leaves out", () => {
   test("the span runs from the first new-side line not shown whole to the last new-side line of the diff", () => {
-    expect(unreadDiff(PATCH, at("+TWO") + 2)).toEqual({ lines: { from: 2, to: 12 }, removedLines: true });
-    expect(unreadDiff(PATCH, at("+TWO") + 4)).toEqual({ lines: { from: 3, to: 12 }, removedLines: true });
-    expect(unreadDiff(PATCH, at("@@ -10"))).toEqual({ lines: { from: 10, to: 12 }, removedLines: true });
+    expect(unreadDiff(PATCH, at("+TWO") + 2)).toEqual({
+      lines: { from: 2, to: 12 },
+      removedLines: true,
+      metaLines: false,
+    });
+
+    expect(unreadDiff(PATCH, at("+TWO") + 4)).toEqual({
+      lines: { from: 3, to: 12 },
+      removedLines: true,
+      metaLines: false,
+    });
+
+    expect(unreadDiff(PATCH, at("@@ -10"))).toEqual({
+      lines: { from: 10, to: 12 },
+      removedLines: true,
+      metaLines: false,
+    });
   });
 
   test("a removed line past the cut is reported, and a cut part of removed lines alone has no span", () => {
-    expect(unreadDiff(PATCH, at("-two") + 1)).toEqual({ lines: { from: 2, to: 12 }, removedLines: true });
+    expect(unreadDiff(PATCH, at("-two") + 1)).toEqual({
+      lines: { from: 2, to: 12 },
+      removedLines: true,
+      metaLines: false,
+    });
 
     const deleted = ["diff --git a/x b/x", "--- a/x", "+++ /dev/null", "@@ -1,3 +0,0 @@", "-a", "-b", "-c", ""].join(
       "\n",
     );
 
-    expect(unreadDiff(deleted, deleted.indexOf("-b"))).toEqual({ lines: undefined, removedLines: true });
+    expect(unreadDiff(deleted, deleted.indexOf("-b"))).toEqual({
+      lines: undefined,
+      removedLines: true,
+      metaLines: false,
+    });
   });
 
   test("a cut after the last line leaves nothing out", () => {
-    expect(unreadDiff(PATCH, PATCH.length)).toEqual({ lines: undefined, removedLines: false });
+    expect(unreadDiff(PATCH, PATCH.length)).toEqual({ lines: undefined, removedLines: false, metaLines: false });
   });
 
-  test("the header lines of a later file are no lines of a hunk", () => {
+  test("the header lines of a later file are no lines of a hunk, and hidden they are reported", () => {
     const two = `${PATCH}diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -5 +5 @@\n-x\n+y\n`;
 
-    expect(unreadDiff(two, at(" twelve") + 7)).toEqual({ lines: { from: 5, to: 5 }, removedLines: true });
+    expect(unreadDiff(two, at(" twelve") + 7)).toEqual({
+      lines: { from: 5, to: 5 },
+      removedLines: true,
+      metaLines: true,
+    });
+  });
+
+  test("a hidden no-newline marker is reported, though the cut hides no line of the file", () => {
+    const marked = `${PATCH}\\ No newline at end of file\n`;
+    const marker = marked.indexOf("\\ No newline");
+
+    expect(unreadDiff(marked, marker + 5)).toEqual({ lines: undefined, removedLines: false, metaLines: true });
+    expect(unreadDiff(marked, marked.length - 1)).toEqual({ lines: undefined, removedLines: false, metaLines: false });
   });
 });
 

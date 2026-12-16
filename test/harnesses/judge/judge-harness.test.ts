@@ -170,7 +170,7 @@ describe("judge input", () => {
       part: {
         number: 2,
         count: 3,
-        cut: { path: "src/a.ts", limit: 400_000, lines: { from: 10, to: 20 }, removedLines: true },
+        cut: { path: "src/a.ts", limit: 400_000, lines: { from: 10, to: 20 }, removedLines: true, metaLines: false },
       },
     };
 

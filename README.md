@@ -33,7 +33,7 @@ The extra checks use your existing models and can increase token usage. The fina
 npm install -g kerpeten     # also needs ripgrep (rg) on your PATH
 cd your-repository
 kerpeten init               # pick your models, writes .kerpeten.yml
-export OPENROUTER_API_KEY="<your key>"   # or a local model, see Models
+export OPENROUTER_API_KEY="<your key>"   # for OpenRouter; other providers: see Models
 kerpeten review --dry-run   # review your branch, print the findings
 ```
 

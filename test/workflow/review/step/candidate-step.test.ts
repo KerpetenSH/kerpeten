@@ -77,64 +77,27 @@ describe("candidate flow step", () => {
     });
   });
 
-  test("drops a finding of a later part on the same file, overlapping lines and the same category, and logs it whole", async () => {
+  test("keeps every finding on the same lines, whatever part wrote it, and names the part of each", async () => {
     const { repo } = repoWithBranch();
-    const captured = capturingLogger();
-    const wide = { ...good, start_line: 1, end_line: 2 };
-    const again = { ...good, file: "src/a.ts", title: "Zero divisor", body: "y may be zero", fix: "Check y." };
-    const otherCategory = { ...good, category: "security" as const, title: "Other" };
-    const sameLinesOfOnePart = { ...good, title: "Second defect on the line" };
-
-    const state = {
-      ...(await scoped(repo)),
-      log: captured.log,
-      review: split([[wide, sameLinesOfOnePart], [again, otherCategory], [{ ...good, start_line: 1, end_line: 1 }]]),
-    };
-
+    const overflow = { ...good, title: "Integer overflow on large inputs", body: "x is not bounded" };
+    const rounding = { ...good, title: "Result is not rounded", body: "x / y gives a fraction" };
+    const state = { ...(await scoped(repo)), review: split([[good, overflow], [rounding]]) };
     const added = await runStep(await reviewComponent(CandidateStep), state);
+    const print = fingerprint.of("src/a.ts", "bug", [DIV]);
 
     expect(added).toEqual({
       candidates: {
         kept: [
-          { ...wide, file: "src/a.ts", fingerprint: fingerprint.of("src/a.ts", "bug", ["export const a = 1;", DIV]) },
-          { ...sameLinesOfOnePart, file: "src/a.ts", fingerprint: fingerprint.of("src/a.ts", "bug", [DIV]) },
-          { ...otherCategory, file: "src/a.ts", fingerprint: fingerprint.of("src/a.ts", "security", [DIV]) },
+          { ...good, file: "src/a.ts", fingerprint: print },
+          { ...overflow, file: "src/a.ts", fingerprint: print },
+          { ...rounding, file: "src/a.ts", fingerprint: print },
         ],
         parts: [1, 1, 2],
-        dropped: { duplicate: 2 },
+        dropped: {},
         clipped: 0,
       },
       known: [],
     });
-
-    expect(
-      captured.lines.filter((line) => line.message === "duplicate finding removed").map((line) => line.fields),
-    ).toEqual([
-      {
-        part: 2,
-        kept_part: 1,
-        file: "src/a.ts",
-        start_line: 2,
-        end_line: 2,
-        category: "bug",
-        title: "Zero divisor",
-        body: "y may be zero",
-        fix: "Check y.",
-        evidence: "src/a.ts:2",
-      },
-      {
-        part: 3,
-        kept_part: 1,
-        file: "src/a.ts",
-        start_line: 1,
-        end_line: 1,
-        category: "bug",
-        title: "Division by zero",
-        body: "y can be 0",
-        fix: "Throw when y is 0.",
-        evidence: "src/a.ts:2",
-      },
-    ]);
   });
 
   test("gives the same fingerprint to the same lines moved down in the file", async () => {

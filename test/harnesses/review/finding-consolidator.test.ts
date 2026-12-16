@@ -3,6 +3,7 @@ import { ConsolidateContext } from "../../../src/harnesses/review/ConsolidateCon
 import { FindingConsolidator } from "../../../src/harnesses/review/FindingConsolidator.ts";
 import type { ConsolidateOutput } from "../../../src/harnesses/review/types/consolidate.ts";
 import type { CandidateFinding, Candidates } from "../../../src/harnesses/review/types/review.ts";
+import type { ProviderLlm } from "../../../src/harnesses/types/harnesses.ts";
 import { mockClient, promptText } from "../../test-utils.ts";
 import { capturingLogger, component } from "../harnesses-utils.ts";
 
@@ -175,6 +176,23 @@ describe("finding consolidator", () => {
     expect(
       captured.lines.filter((line) => line.message === "findings consolidated").map((line) => line.fields),
     ).toEqual([{ keep: 1, merge: "2", file: "src/a.ts", title: "Client limit ignores settings above 10MB" }]);
+
+    expect(
+      captured.lines.filter((line) => line.message === "duplicate finding removed").map((line) => line.fields),
+    ).toEqual([
+      {
+        finding: 2,
+        keep: 1,
+        file: second.file,
+        start_line: second.start_line,
+        end_line: second.end_line,
+        category: second.category,
+        title: second.title,
+        body: second.body,
+        fix: second.fix,
+        evidence: second.evidence.map((item) => `${item.location}: ${item.note}`).join("; "),
+      },
+    ]);
   });
 
   test("ignores out-of-range, self-referencing, and overlapping groups without dropping findings", async () => {
@@ -218,5 +236,28 @@ describe("finding consolidator", () => {
     expect(failed.candidates).toEqual(candidates);
     expect(failed.usage).toHaveLength(1);
     expect(captured.lines.some((line) => line.message === "finding consolidation skipped")).toBe(true);
+  });
+
+  test("keeps every finding when the session of the consolidation does not start", async () => {
+    const captured = capturingLogger();
+    const candidates = makeCandidates([first, second]);
+
+    const llm: ProviderLlm = {
+      ...mockClient([]).client,
+      start: () => {
+        throw new Error("no session");
+      },
+    };
+
+    const failed = await consolidator.consolidate(
+      { title: "PR", description: "", candidates, commentLanguage: "en" },
+      { llm, deadlineMs: 10_000, now: () => 0, log: captured.log },
+    );
+
+    expect(failed).toEqual({ candidates, usage: [], merged: 0 });
+
+    expect(captured.lines.find((line) => line.message === "finding consolidation skipped")).toMatchObject({
+      fields: { error: "no session" },
+    });
   });
 });

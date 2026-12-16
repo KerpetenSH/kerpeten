@@ -175,7 +175,9 @@ export class ChangeSections {
 
     const removed = cut.removedLines
       ? " The cut part also removes lines, which are not shown anywhere: no tool reads the old side of the file, so the file counts as not reviewed whole however much of it you read."
-      : ` A line you do not read, or one longer than ${ToolLimits.READ_FILE_MAX_LINE_CHARS} characters that read_file cuts, leaves the file not reviewed whole.`;
+      : cut.metaLines
+        ? " The cut part also holds diff lines that are no lines of the file, such as the no-newline marker, which are not shown anywhere, so the file counts as not reviewed whole however much of it you read."
+        : ` A line you do not read, or one longer than ${ToolLimits.READ_FILE_MAX_LINE_CHARS} characters that read_file cuts, leaves the file not reviewed whole.`;
 
     return `${head} The rest of its changes are on lines ${from} to ${to} of the file at the head commit. Read those lines with read_file page by page before you finish, from start_line ${from} on; each call returns at most ${ToolLimits.READ_FILE_MAX_LINES} lines, and its notice gives the start_line to continue with.${removed}`;
   }

@@ -1063,7 +1063,15 @@ describe("reviewer notebook", () => {
   test("the follow-up only targets hunks shown to the session before the diff was cut", () => {
     const visible = "diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-before\n+after\n";
     const patch = `${visible}@@ -20 +20 @@\n-old\n+new\n`;
-    const cut = { path: "src/a.ts", limit: visible.length, lines: { from: 20, to: 20 }, removedLines: true };
+
+    const cut = {
+      path: "src/a.ts",
+      limit: visible.length,
+      lines: { from: 20, to: 20 },
+      removedLines: true,
+      metaLines: false,
+    };
+
     const locations = new ReviewGaps([]).locations([{ patch, part: { number: 1, count: 1, cut } }]);
 
     expect(locations).toEqual(["src/a.ts:1-1"]);
@@ -1334,7 +1342,7 @@ describe("usage summary", () => {
         part: {
           number: 1,
           count: 1,
-          cut: { path: "src/a.ts", limit: 120, lines: { from: 5, to: 20 }, removedLines: false },
+          cut: { path: "src/a.ts", limit: 120, lines: { from: 5, to: 20 }, removedLines: false, metaLines: false },
         },
       },
       limits: limits(),

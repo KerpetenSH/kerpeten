@@ -74,9 +74,11 @@ export interface LineSpan {
   readonly to: number;
 }
 
+/** `metaLines`: the cut part has a line that is no line of the file, such as the no-newline marker. */
 export interface UnreadDiff {
   readonly lines: LineSpan | undefined;
   readonly removedLines: boolean;
+  readonly metaLines: boolean;
 }
 
 export interface PartCut extends UnreadDiff {
@@ -228,7 +230,7 @@ export interface ReviewerJob {
 
 /**
  * `partial`: findings given, but stopped at a limit or left the cut part of the diff unread. `failed`: no findings.
- * `not_started`: the time was up or the model provider stopped first.
+ * `not_started`: the time was up, the model provider stopped first, or the model session could not start.
  */
 export type ReviewPartStatus = "reviewed" | "partial" | "failed" | "not_started";
 

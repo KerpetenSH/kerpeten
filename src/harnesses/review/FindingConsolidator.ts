@@ -41,14 +41,14 @@ export class FindingConsolidator {
 
     for (const note of context.notes) log.warn("consolidation input shortened", { note });
 
-    const session = llm.start({ instructions: this.instructions(commentLanguage), context: context.text, tools: [] });
-
     const timeoutMs = Math.min(
       FindingConsolidator.TIMEOUT_MS,
       Math.max(FindingConsolidator.MIN_TIMEOUT_MS, remainingMs),
     );
 
     try {
+      const session = llm.start({ instructions: this.instructions(commentLanguage), context: context.text, tools: [] });
+
       const outcome = await session.finalize(
         FindingConsolidator.FINALIZE_REQUEST,
         consolidateOutput,
@@ -115,7 +115,10 @@ export class FindingConsolidator {
         evidence: this.uniqueEvidence(mergedItems),
       });
 
-      for (const index of group.merge) absorbed.add(index - 1);
+      for (const index of group.merge) {
+        absorbed.add(index - 1);
+        this.logRemoved(group.keep, index, candidates.kept[index - 1] as CandidateFinding, log);
+      }
 
       log.info("findings consolidated", {
         keep: group.keep,
@@ -146,6 +149,23 @@ export class FindingConsolidator {
       candidates: { kept, parts, dropped, clipped: candidates.clipped },
       merged: absorbed.size,
     };
+  }
+
+  private logRemoved(keep: number, index: number, finding: CandidateFinding, log: HarnessLogger): void {
+    log.info("duplicate finding removed", {
+      finding: index,
+      keep,
+      file: finding.file,
+      start_line: finding.start_line,
+      end_line: finding.end_line,
+      category: finding.category,
+      title: finding.title,
+      body: finding.body,
+      fix: finding.fix,
+      evidence: finding.evidence
+        .map((item) => (item.note === undefined ? item.location : `${item.location}: ${item.note}`))
+        .join("; "),
+    });
   }
 
   private validGroup(

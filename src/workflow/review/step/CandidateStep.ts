@@ -1,25 +1,21 @@
-import { Inject, Service } from "@asenajs/ioc";
+import { Service } from "@asenajs/ioc";
 import { Use } from "@kerpetensh/harness-kit";
 import { CandidateFilter } from "../../../harnesses/review/CandidateFilter.ts";
-import { DuplicateFindings } from "../../../harnesses/review/DuplicateFindings.ts";
-import type { CandidateFinding, Candidates, DropReason } from "../../../harnesses/review/types/review.ts";
+import type { Candidates, DropReason, PartFinding } from "../../../harnesses/review/types/review.ts";
 import type { KnownFinding } from "../../../layer/comment/types/comment.ts";
 import type { CandidateStepNeeds } from "../types/review-workflow.ts";
 
 @Service()
 export class CandidateStep {
-  @Inject(DuplicateFindings)
-  private readonly duplicates!: DuplicateFindings;
-
   @Use(CandidateFilter)
   private readonly filter!: CandidateFilter;
 
   public async execute(state: CandidateStepNeeds) {
     const dropped: Partial<Record<DropReason, number>> = {};
-    const parts: (readonly CandidateFinding[])[] = [];
+    const found: PartFinding[] = [];
     let clipped = 0;
 
-    for (const part of state.review.parts) {
+    for (const [index, part] of state.review.parts.entries()) {
       const filtered = await this.filter.filter(part.findings);
 
       for (const [reason, count] of Object.entries(filtered.dropped) as [DropReason, number][]) {
@@ -27,13 +23,9 @@ export class CandidateStep {
       }
 
       clipped += filtered.clipped;
-      parts.push(filtered.kept);
+
+      for (const finding of filtered.kept) found.push({ part: index + 1, finding });
     }
-
-    const unique = this.duplicates.remove(parts, state.log);
-    const removed = parts.reduce((total, findings) => total + findings.length, 0) - unique.length;
-
-    if (removed > 0) dropped.duplicate = removed;
 
     const thumbed = new Map<string, string>();
 
@@ -45,7 +37,7 @@ export class CandidateStep {
 
     const known: KnownFinding[] = [];
 
-    const kept = unique.filter((item) => {
+    const kept = found.filter((item) => {
       const ref = thumbed.get(item.finding.fingerprint);
 
       if (ref !== undefined) known.push({ ...item.finding, action: "suppressed_known", comment_ref: ref });
