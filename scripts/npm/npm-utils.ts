@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { buildBinary } from "../build/build-utils.ts";
+import { buildBinary, hostTarget } from "../build/build-utils.ts";
 import { Targets } from "../build/Targets.ts";
 import type { Target } from "../build/types/build.ts";
 import type { BinaryBuilder, CommandResult, Manifest, PackageMeta, Platform } from "./types/npm.ts";
@@ -113,7 +113,7 @@ function startPackage(root: string, dir: string, manifest: Manifest, readme: str
   copyFileSync(join(root, "LICENSE"), join(dir, "LICENSE"));
 }
 
-export function writePackages(root: string, targets: readonly Target[], build: BinaryBuilder = buildBinary): string[] {
+export function writeMainPackage(root: string): string {
   const meta = readMeta(root);
   const main = packageDir(root);
 
@@ -121,19 +121,23 @@ export function writePackages(root: string, targets: readonly Target[], build: B
   copyFileSync(join(root, "npm", LAUNCHER), join(main, "bin", LAUNCHER));
   chmodSync(join(main, "bin", LAUNCHER), EXECUTABLE);
 
-  const dirs = [main];
+  return main;
+}
 
-  for (const target of targets) {
-    const dir = packageDir(root, target);
-    const manifest = platformManifest(target, meta);
+export function writePlatformPackage(root: string, target: Target, build: BinaryBuilder = buildBinary): string {
+  const meta = readMeta(root);
+  const dir = packageDir(root, target);
+  const manifest = platformManifest(target, meta);
 
-    startPackage(root, dir, manifest, `# ${platformPackage(target)}\n\n${String(manifest.description)}\n`);
-    build(root, target, join(dir, "bin", BINARY));
-    chmodSync(join(dir, "bin", BINARY), EXECUTABLE);
-    dirs.push(dir);
-  }
+  startPackage(root, dir, manifest, `# ${platformPackage(target)}\n\n${String(manifest.description)}\n`);
+  build(root, target, join(dir, "bin", BINARY));
+  chmodSync(join(dir, "bin", BINARY), EXECUTABLE);
 
-  return dirs;
+  return dir;
+}
+
+export function writePackages(root: string, targets: readonly Target[], build: BinaryBuilder = buildBinary): string[] {
+  return [writeMainPackage(root), ...targets.map((target) => writePlatformPackage(root, target, build))];
 }
 
 function command(argv: readonly string[], cwd: string): CommandResult {
@@ -168,7 +172,7 @@ export function packPackage(dir: string, name: string, version: string, destinat
 function parseTargets(values: readonly string[] | undefined, label: string): Target[] | undefined {
   const targets: Target[] = [];
 
-  for (const value of values ?? Targets.ALL) {
+  for (const value of values ?? [hostTarget()]) {
     if (!Targets.is(value)) {
       console.error(`${label}: unknown target ${value}; expected one of ${Targets.ALL.join(", ")}`);
 
@@ -184,22 +188,72 @@ function parseTargets(values: readonly string[] | undefined, label: string): Tar
 export function runNpmPackages(root: string, args: readonly string[]): number {
   const parsed = parseArgs({
     args: [...args],
-    options: { target: { type: "string", multiple: true }, pack: { type: "string" } },
+    options: {
+      target: { type: "string", multiple: true },
+      pack: { type: "string" },
+      "main-only": { type: "boolean" },
+      "platform-only": { type: "boolean" },
+    },
   });
+
+  const mainOnly = parsed.values["main-only"] === true;
+  const platformOnly = parsed.values["platform-only"] === true;
+
+  if (mainOnly && platformOnly) {
+    console.error("npm-packages: --main-only and --platform-only cannot be used together");
+
+    return 2;
+  }
+
+  if (mainOnly && parsed.values.target !== undefined) {
+    console.error("npm-packages: --main-only does not take --target");
+
+    return 2;
+  }
+
+  const destination = parsed.values.pack;
+
+  if (mainOnly) {
+    const main = writeMainPackage(root);
+
+    console.log(`npm-packages: ${main}`);
+
+    if (destination !== undefined) {
+      const { version } = readMeta(root);
+
+      console.log(`npm-packages: ${packPackage(main, MAIN_PACKAGE, version, destination)}`);
+    }
+
+    return 0;
+  }
 
   const targets = parseTargets(parsed.values.target, "npm-packages");
 
   if (targets === undefined) return 2;
 
-  for (const dir of writePackages(root, targets)) console.log(`npm-packages: ${dir}`);
+  const host = hostTarget();
 
-  const destination = parsed.values.pack;
+  for (const target of targets) {
+    if (target !== host) {
+      console.error(`npm-packages: cannot build ${target} on ${host}; Bun --aot compiles only for the host platform`);
+
+      return 2;
+    }
+  }
+
+  const dirs = platformOnly
+    ? targets.map((target) => writePlatformPackage(root, target))
+    : writePackages(root, targets);
+
+  for (const dir of dirs) console.log(`npm-packages: ${dir}`);
 
   if (destination === undefined) return 0;
 
   const { version } = readMeta(root);
 
-  console.log(`npm-packages: ${packPackage(packageDir(root), MAIN_PACKAGE, version, destination)}`);
+  if (!platformOnly) {
+    console.log(`npm-packages: ${packPackage(packageDir(root), MAIN_PACKAGE, version, destination)}`);
+  }
 
   for (const target of targets) {
     console.log(
@@ -208,10 +262,6 @@ export function runNpmPackages(root: string, args: readonly string[]): number {
   }
 
   return 0;
-}
-
-function hostTarget(): string {
-  return `${process.platform}-${process.arch}`;
 }
 
 function checkExecutable(tarball: string, path: string): void {

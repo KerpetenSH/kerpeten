@@ -2,14 +2,19 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { hostTarget } from "../../scripts/build/build-utils.ts";
 import { Targets } from "../../scripts/build/Targets.ts";
+import type { Target } from "../../scripts/build/types/build.ts";
 import {
   mainManifest,
   platformManifest,
   platformPackage,
   readMeta,
+  runNpmPackages,
   tarballName,
+  writeMainPackage,
   writePackages,
+  writePlatformPackage,
 } from "../../scripts/npm/npm-utils.ts";
 import type { PackageMeta } from "../../scripts/npm/types/npm.ts";
 
@@ -117,5 +122,37 @@ describe("npm packages", () => {
     expect(JSON.parse(readFileSync(join(platform, "package.json"), "utf8"))).toEqual(
       platformManifest("linux-x64", meta),
     );
+  });
+
+  test("writes the main package and a platform package separately", () => {
+    const root = project();
+    const main = writeMainPackage(root);
+
+    expect(main).toBe(join(root, "dist", "npm", "kerpeten"));
+    expect(readdirSync(join(root, "dist", "npm"))).toEqual(["kerpeten"]);
+    expect(executable(join(main, "bin", "kerpeten.cjs"))).toBe(true);
+
+    const platform = writePlatformPackage(root, "darwin-arm64", (_root, _target, outfile) => {
+      writeFileSync(outfile, "binary\n");
+    });
+
+    expect(platform).toBe(join(root, "dist", "npm", "kerpeten-darwin-arm64"));
+    expect(readdirSync(join(root, "dist", "npm")).sort()).toEqual(["kerpeten", "kerpeten-darwin-arm64"]);
+    expect(executable(join(platform, "bin", "kerpeten"))).toBe(true);
+  });
+
+  test("runNpmPackages writes only the main package with --main-only and refuses invalid flag combinations", () => {
+    const root = project();
+    const other = Targets.ALL.find((candidate) => candidate !== hostTarget()) as Target;
+
+    expect(runNpmPackages(root, ["--main-only", "--platform-only"])).toBe(2);
+    expect(runNpmPackages(root, ["--main-only", "--target", "linux-x64"])).toBe(2);
+    expect(runNpmPackages(root, ["--target", "windows-x64"])).toBe(2);
+    expect(runNpmPackages(root, ["--platform-only", "--target", other])).toBe(2);
+    expect(readdirSync(root)).not.toContain("dist");
+
+    expect(runNpmPackages(root, ["--main-only"])).toBe(0);
+    expect(readdirSync(join(root, "dist", "npm"))).toEqual(["kerpeten"]);
+    expect(executable(join(root, "dist", "npm", "kerpeten", "bin", "kerpeten.cjs"))).toBe(true);
   });
 });
