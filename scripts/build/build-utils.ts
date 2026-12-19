@@ -8,12 +8,16 @@ export function hostTarget(): string {
   return `${process.platform}-${process.arch}`;
 }
 
-export function buildBinary(root: string, target: Target, outfile: string): void {
+export function assertHostTarget(target: Target): void {
   const host = hostTarget();
 
   if (target !== host) {
     throw new Error(`cannot build ${target} on ${host}: Bun --aot compiles only for the host platform`);
   }
+}
+
+export function buildBinary(root: string, target: Target, outfile: string): void {
+  assertHostTarget(target);
 
   const result = Bun.spawnSync(
     [

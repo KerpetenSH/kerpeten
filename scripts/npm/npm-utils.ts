@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { buildBinary, hostTarget } from "../build/build-utils.ts";
+import { assertHostTarget, buildBinary, hostTarget } from "../build/build-utils.ts";
 import { Targets } from "../build/Targets.ts";
 import type { Target } from "../build/types/build.ts";
 import type { BinaryBuilder, CommandResult, Manifest, PackageMeta, Platform } from "./types/npm.ts";
@@ -125,6 +125,8 @@ export function writeMainPackage(root: string): string {
 }
 
 export function writePlatformPackage(root: string, target: Target, build: BinaryBuilder = buildBinary): string {
+  if (build === buildBinary) assertHostTarget(target);
+
   const meta = readMeta(root);
   const dir = packageDir(root, target);
   const manifest = platformManifest(target, meta);
@@ -137,6 +139,10 @@ export function writePlatformPackage(root: string, target: Target, build: Binary
 }
 
 export function writePackages(root: string, targets: readonly Target[], build: BinaryBuilder = buildBinary): string[] {
+  if (build === buildBinary) {
+    for (const target of targets) assertHostTarget(target);
+  }
+
   return [writeMainPackage(root), ...targets.map((target) => writePlatformPackage(root, target, build))];
 }
 

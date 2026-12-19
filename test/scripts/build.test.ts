@@ -36,11 +36,31 @@ describe("build scripts", () => {
 
   test("runBuild refuses an unknown target or a cross-platform target before creating dist", () => {
     const dir = mkdtempSync(join(tmpdir(), "kerpeten-build-"));
+    const errors: string[] = [];
+    const original = console.error;
 
     dirs.push(dir);
+    console.error = (...args: unknown[]) => errors.push(args.join(" "));
 
-    expect(runBuild(dir, ["--target", "windows-x64"])).toBe(2);
-    expect(runBuild(dir, ["--target", otherTarget()])).toBe(2);
+    try {
+      const foreign = otherTarget();
+
+      expect(runBuild(dir, ["--target", "windows-x64"])).toBe(2);
+      expect(errors.at(-1)).toContain("unknown target windows-x64");
+
+      expect(runBuild(dir, ["--target", foreign])).toBe(2);
+      expect(errors.at(-1)).toContain(`cannot build ${foreign} on ${hostTarget()}`);
+
+      const host = hostTarget();
+
+      if (Targets.is(host)) {
+        expect(runBuild(dir, ["--target", host, "--target", foreign])).toBe(2);
+        expect(errors.at(-1)).toContain(`cannot build ${foreign} on ${host}`);
+      }
+    } finally {
+      console.error = original;
+    }
+
     expect(existsSync(join(dir, "dist"))).toBe(false);
   });
 });
