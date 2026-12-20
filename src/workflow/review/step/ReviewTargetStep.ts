@@ -1,5 +1,6 @@
-import { Service } from "@asenajs/ioc";
+import { Inject, Service } from "@asenajs/ioc";
 import { Use } from "@kerpetensh/harness-kit";
+import { CiMergeRequest } from "../../../capability/ci/CiMergeRequest.ts";
 import { Git } from "../../../capability/git/Git.ts";
 import { HeadCommit } from "../../../capability/git/HeadCommit.ts";
 import { platformWords } from "../../../capability/platform/platform-utils.ts";
@@ -9,6 +10,9 @@ import type { ChangeBase, ReviewedMergeRequest, ReviewTargetStepNeeds } from "..
 
 @Service()
 export class ReviewTargetStep {
+  @Inject(CiMergeRequest)
+  private readonly ci!: CiMergeRequest;
+
   @Use(Git)
   private readonly git!: Git;
 
@@ -32,10 +36,17 @@ export class ReviewTargetStep {
   }
 
   private otherCommitMessage(mergeRequest: ReviewedMergeRequest, head: string): string {
-    const { number } = mergeRequest;
-    const words = platformWords(mergeRequest.kind);
+    const { kind, number } = mergeRequest;
+    const words = platformWords(kind);
+    const prefix = `HEAD is at ${head} but ${words.noun} ${number} is at ${mergeRequest.headSha}; the review is of the ${words.noun}'s last commit`;
 
-    return `HEAD is at ${head} but ${words.noun} ${number} is at ${mergeRequest.headSha}; the review is of the ${words.noun}'s last commit, so run \`${words.checkoutCommand(number)}\`, or push your commits, and run again`;
+    if (this.ci.runningIn(kind)) {
+      return kind === "github"
+        ? `${prefix}, so in GitHub Actions check out \`ref: \${{ github.event.pull_request.head.sha }}\` for pull request events (or \`ref: ${mergeRequest.headSha}\` otherwise) with \`fetch-depth: 0\``
+        : `${prefix}, and this GitLab CI pipeline checked out another commit (for example a merged results pipeline); check out ${mergeRequest.headSha}, or in a merged results pipeline run \`kerpeten review --dry-run --base "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA"\` without \`--mr\``;
+    }
+
+    return `${prefix}, so run \`${words.checkoutCommand(number)}\`, or push your commits, and run again`;
   }
 
   private async branchBase(base: string | undefined, head: string): Promise<ChangeBase> {

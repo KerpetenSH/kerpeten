@@ -27,7 +27,7 @@ function eventFile(text: string): string {
   return path;
 }
 
-async function read(env: Env): Promise<CiMergeRequestResult> {
+async function ci(env: Env): Promise<CiMergeRequest> {
   const app = await IocApplication.create({
     components: [CiMergeRequest],
     instances: { [Names.ENV]: env },
@@ -36,7 +36,11 @@ async function read(env: Env): Promise<CiMergeRequestResult> {
 
   await app.start();
 
-  return (await app.resolve(CiMergeRequest)).read();
+  return app.resolve(CiMergeRequest);
+}
+
+async function read(env: Env): Promise<CiMergeRequestResult> {
+  return (await ci(env)).read();
 }
 
 function github(event: string, path: string | undefined) {
@@ -144,6 +148,31 @@ describe("the merge request of a CI pipeline", () => {
       { GITLAB_CI: "false", CI_MERGE_REQUEST_IID: "12" },
     ]) {
       expect(await read(env)).toEqual({ ok: true, mergeRequest: undefined });
+    }
+  });
+
+  test("runningIn matches only GITHUB_ACTIONS=true for github and GITLAB_CI=true for gitlab", async () => {
+    const inGitHub = await ci({ GITHUB_ACTIONS: "true" });
+
+    expect(inGitHub.runningIn("github")).toBe(true);
+    expect(inGitHub.runningIn("gitlab")).toBe(false);
+
+    const inGitLab = await ci({ GITLAB_CI: "true" });
+
+    expect(inGitLab.runningIn("gitlab")).toBe(true);
+    expect(inGitLab.runningIn("github")).toBe(false);
+
+    for (const env of [
+      {},
+      { GITHUB_ACTIONS: "false" },
+      { GITHUB_ACTIONS: "1" },
+      { GITLAB_CI: "false" },
+      { GITLAB_CI: "1" },
+    ]) {
+      const outside = await ci(env);
+
+      expect(outside.runningIn("github")).toBe(false);
+      expect(outside.runningIn("gitlab")).toBe(false);
     }
   });
 });
