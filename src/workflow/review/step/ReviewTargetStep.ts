@@ -42,8 +42,8 @@ export class ReviewTargetStep {
 
     if (this.ci.runningIn(kind)) {
       return kind === "github"
-        ? `${prefix}, so in GitHub Actions check out \`ref: \${{ github.event.pull_request.head.sha }}\` with \`fetch-depth: 0\``
-        : `${prefix}, and this GitLab CI pipeline checked out another commit (for example a merged results pipeline), so check out the merge request's head commit or run with \`--dry-run --base "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA"\``;
+        ? `${prefix}, so in GitHub Actions check out \`ref: \${{ github.event.pull_request.head.sha }}\` for pull request events (or \`ref: ${mergeRequest.headSha}\` otherwise) with \`fetch-depth: 0\``
+        : `${prefix}, and this GitLab CI pipeline checked out another commit (for example a merged results pipeline); check out ${mergeRequest.headSha}, or in a merged results pipeline run \`kerpeten review --dry-run --base "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA"\` without \`--mr\``;
     }
 
     return `${prefix}, so run \`${words.checkoutCommand(number)}\`, or push your commits, and run again`;

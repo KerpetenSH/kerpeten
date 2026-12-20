@@ -2101,9 +2101,10 @@ describe("kerpeten review in CI without --mr", () => {
 
     expect(onGitHub.code).toBe(ExitCode.USAGE);
     expect(onGitHub.out).toBe("");
+    expect(onGitHub.err).not.toContain("gh pr checkout");
 
     expect(onGitHub.err.split("\n").at(-1)).toBe(
-      `kerpeten review: HEAD is at ${github.head} but pull request 12 is at ${github.fork}; the review is of the pull request's last commit, so in GitHub Actions check out \`ref: \${{ github.event.pull_request.head.sha }}\` with \`fetch-depth: 0\``,
+      `kerpeten review: HEAD is at ${github.head} but pull request 12 is at ${github.fork}; the review is of the pull request's last commit, so in GitHub Actions check out \`ref: \${{ github.event.pull_request.head.sha }}\` for pull request events (or \`ref: ${github.fork}\` otherwise) with \`fetch-depth: 0\``,
     );
 
     expect(onGitHub.calls.length).toBe(0);
@@ -2119,9 +2120,10 @@ describe("kerpeten review in CI without --mr", () => {
 
     expect(onGitLab.code).toBe(ExitCode.USAGE);
     expect(onGitLab.out).toBe("");
+    expect(onGitLab.err).not.toContain("glab mr checkout");
 
     expect(onGitLab.err.split("\n").at(-1)).toBe(
-      `kerpeten review: HEAD is at ${gitlab.head} but merge request 12 is at ${gitlab.fork}; the review is of the merge request's last commit, and this GitLab CI pipeline checked out another commit (for example a merged results pipeline), so check out the merge request's head commit or run with \`--dry-run --base "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA"\``,
+      `kerpeten review: HEAD is at ${gitlab.head} but merge request 12 is at ${gitlab.fork}; the review is of the merge request's last commit, and this GitLab CI pipeline checked out another commit (for example a merged results pipeline); check out ${gitlab.fork}, or in a merged results pipeline run \`kerpeten review --dry-run --base "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA"\` without \`--mr\``,
     );
 
     expect(onGitLab.calls.length).toBe(0);

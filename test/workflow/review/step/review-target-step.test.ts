@@ -121,7 +121,7 @@ describe("review target flow step", () => {
     await expect(
       targetOf(repo, undefined, pullRequest(other, "e".repeat(40), "github"), {}, { GITHUB_ACTIONS: "true" }),
     ).rejects.toThrow(
-      `HEAD is at ${head} but pull request 12 is at ${other}; the review is of the pull request's last commit, so in GitHub Actions check out \`ref: \${{ github.event.pull_request.head.sha }}\` with \`fetch-depth: 0\``,
+      `HEAD is at ${head} but pull request 12 is at ${other}; the review is of the pull request's last commit, so in GitHub Actions check out \`ref: \${{ github.event.pull_request.head.sha }}\` for pull request events (or \`ref: ${other}\` otherwise) with \`fetch-depth: 0\``,
     );
 
     for (const env of [{ GITHUB_ACTIONS: "false" }, { GITHUB_ACTIONS: "1" }, { GITLAB_CI: "true" }]) {
@@ -138,7 +138,7 @@ describe("review target flow step", () => {
     await expect(
       targetOf(repo, undefined, pullRequest(other, "e".repeat(40), "gitlab"), {}, { GITLAB_CI: "true" }),
     ).rejects.toThrow(
-      `HEAD is at ${head} but merge request 12 is at ${other}; the review is of the merge request's last commit, and this GitLab CI pipeline checked out another commit (for example a merged results pipeline), so check out the merge request's head commit or run with \`--dry-run --base "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA"\``,
+      `HEAD is at ${head} but merge request 12 is at ${other}; the review is of the merge request's last commit, and this GitLab CI pipeline checked out another commit (for example a merged results pipeline); check out ${other}, or in a merged results pipeline run \`kerpeten review --dry-run --base "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA"\` without \`--mr\``,
     );
 
     for (const env of [{ GITLAB_CI: "false" }, { GITLAB_CI: "1" }, { GITHUB_ACTIONS: "true" }]) {
