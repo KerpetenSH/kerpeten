@@ -122,8 +122,6 @@ describe("kerpeten review with provider chatgpt", () => {
     fake.responses.push(
       () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
       () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.text("done"),
       () => FakeChatGpt.limit(),
     );
 
@@ -137,7 +135,7 @@ describe("kerpeten review with provider chatgpt", () => {
 
     const calls = fake.requests("/v1/responses");
 
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(3);
 
     for (const call of calls) {
       expect(call.json).toMatchObject({ store: false, stream: true, model: "gpt-6.1-sol" });
@@ -145,7 +143,7 @@ describe("kerpeten review with provider chatgpt", () => {
       expect(call.headers.authorization).toBe("Bearer fake-access-token-1");
     }
 
-    expect(calls[4]?.json?.reasoning).toMatchObject({ effort: "low" });
+    expect(calls[2]?.json?.reasoning).toMatchObject({ effort: "low" });
     expect(leaks(result.out + result.err)).toEqual([]);
   });
 
@@ -174,8 +172,6 @@ describe("kerpeten review with provider chatgpt", () => {
         ...(stopped === "in the judge"
           ? [
               () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
-              () => FakeChatGpt.text("done"),
-              () => FakeChatGpt.text("done"),
               () => FakeChatGpt.text("done"),
             ]
           : []),
@@ -224,8 +220,6 @@ describe("kerpeten review with provider chatgpt", () => {
     fake.responses.push(
       () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
       () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.text("done"),
       () => FakeChatGpt.toolCall("write_note", { key: "finding-1", value: verdict }),
       () => FakeChatGpt.text(JSON.stringify({ hold: [] })),
     );
@@ -264,8 +258,6 @@ describe("kerpeten review with provider chatgpt", () => {
     fake.responses.push(
       () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
       () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.text("done"),
       () => FakeChatGpt.toolCall("write_note", { key: "finding-1", value: VERDICT }),
       () => FakeChatGpt.text(JSON.stringify({ hold: [] })),
       () => FakeChatGpt.limit(),
@@ -286,7 +278,7 @@ describe("kerpeten review with provider chatgpt", () => {
       `<!-- kerpeten:summary v1 head=${head} -->`,
     ]);
 
-    expect(fake.requests("/v1/responses")).toHaveLength(7);
+    expect(fake.requests("/v1/responses")).toHaveLength(5);
     expect(result.err).not.toContain("the review stopped and gave no result");
     expect(leaks(result.out + result.err)).toEqual([]);
   });
@@ -298,8 +290,6 @@ describe("kerpeten review with provider chatgpt", () => {
     fake.responses.push(
       () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
       () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.text("done"),
-      () => FakeChatGpt.text("done"),
       () => FakeChatGpt.limit(),
     );
 
@@ -308,7 +298,7 @@ describe("kerpeten review with provider chatgpt", () => {
     expect(result.code).toBe(ExitCode.FAILED);
     expect(result.out).toBe("");
     expect(result.err).toContain("the review stopped and gave no result: the ChatGPT plan usage limit is reached");
-    expect(fake.requests("/v1/responses")).toHaveLength(5);
+    expect(fake.requests("/v1/responses")).toHaveLength(3);
     expect(gitHubWrites(bin)).toEqual([]);
   });
 });

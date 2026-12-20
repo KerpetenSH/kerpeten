@@ -55,6 +55,7 @@ export class ReviewConfigStep {
       model: reviewer.model,
       base_url: reviewer.provider === "chatgpt" ? undefined : reviewer.base_url,
       effort: reviewer.effort,
+      profile: reviewer.profile,
       config_hash: hash,
       config_from: source.from,
       judge_provider: judge.provider,

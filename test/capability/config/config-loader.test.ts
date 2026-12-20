@@ -76,6 +76,38 @@ describe("config", () => {
     expect(config.platform).toBeUndefined();
   });
 
+  test("accepts normal or heavy as models.reviewer.profile and refuses it elsewhere or with another value", () => {
+    const normal = ok(
+      `models:\n  reviewer: { provider: openai, model: glm-5.4, profile: normal }\n  judge: { provider: anthropic, model: m }\n`,
+    );
+
+    const heavy = ok(
+      `models:\n  reviewer: { provider: anthropic, model: m, profile: heavy }\n  judge: { provider: anthropic, model: m }\n`,
+    );
+
+    expect(normal.models.reviewer.profile).toBe("normal");
+    expect(heavy.models.reviewer.profile).toBe("heavy");
+    expect(ok(MODELS).models.reviewer.profile).toBeUndefined();
+
+    expect(
+      errors(
+        `models:\n  reviewer: { provider: openai, model: m, profile: fast }\n  judge: { provider: anthropic, model: m }\n`,
+      ),
+    ).toContain("/models/reviewer/profile");
+
+    expect(
+      errors(
+        `models:\n  reviewer: { provider: openai, model: m }\n  judge: { provider: anthropic, model: m, profile: heavy }\n`,
+      ),
+    ).toContain("/models/judge");
+
+    expect(
+      errors(
+        `models:\n  reviewer: { provider: openai, model: m }\n  judge: { provider: anthropic, model: m }\n  guide: { provider: openai, model: m, profile: heavy }\n`,
+      ),
+    ).toContain("/models/guide");
+  });
+
   test("takes github or gitlab as the platform and refuses any other", () => {
     expect(ok(`${MODELS}platform: github\n`).platform).toBe("github");
     expect(ok(`${MODELS}platform: gitlab\n`).platform).toBe("gitlab");

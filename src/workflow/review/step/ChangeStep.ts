@@ -96,7 +96,7 @@ export class ChangeStep {
       headSha: head,
       changedFiles,
       skippedFiles: changes.skipped,
-      promptVersion: prompts.reviewer,
+      promptVersion: this.prompts.reviewerVersion(config.models.reviewer.profile),
       ...(mergeRequest === undefined ? {} : { mergeRequest }),
     };
 

@@ -34,7 +34,7 @@ describe("change flow step", () => {
       headSha: head,
       changedFiles: ["src/a.ts"],
       skippedFiles: [],
-      promptVersion: "v20",
+      promptVersion: "normal-v1",
       start: 42,
       patch: expect.stringContaining("x / y"),
       files: [{ status: "modified", path: "src/a.ts" }],
@@ -46,6 +46,28 @@ describe("change flow step", () => {
 
     expect(Object.keys(added)).toEqual(["change", "mergeRequest"]);
     expect(added.mergeRequest).toBeUndefined();
+  });
+
+  test("selects v20 promptVersion when models.reviewer.profile is heavy", async () => {
+    const { repo } = repoWithBranch();
+    const baseConfig = config();
+
+    const heavyConfig = {
+      ...baseConfig,
+      models: { ...baseConfig.models, reviewer: { ...baseConfig.models.reviewer, profile: "heavy" as const } },
+    };
+
+    const added = await runStep(await step(), {
+      repo,
+      ...branchReview(repo),
+      pathEnv: "",
+      ...runValues(),
+      config: heavyConfig,
+    });
+
+    if (added instanceof WorkflowEnd) throw new Error("the change is not empty");
+
+    expect(added.change.promptVersion).toBe("v20");
   });
 
   test("the change is between the two commits of the target, also when the base branch went on after the change left it", async () => {
@@ -109,7 +131,7 @@ describe("change flow step", () => {
         skippedFiles: [],
         dropped: {},
         clipped: 0,
-        promptVersion: "v20",
+        promptVersion: "normal-v1",
         scope: { kind: "full" },
         findings: [],
         partial: false,
@@ -194,7 +216,7 @@ describe("change flow step", () => {
         ],
         dropped: {},
         clipped: 0,
-        promptVersion: "v20",
+        promptVersion: "normal-v1",
         scope: { kind: "full" },
         findings: [],
         partial: false,

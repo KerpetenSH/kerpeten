@@ -143,7 +143,11 @@ describe("reviewer flow step", () => {
             {
               llm: recorded,
               session: () => recorded.started,
-              limits: deadlines(change.start, state.config.limits.max_duration_minutes),
+              limits: {
+                ...deadlines(change.start, state.config.limits.max_duration_minutes),
+                maxToolCalls: ReviewerStep.NORMAL_MAX_TOOL_CALLS,
+              },
+              followUp: false,
               now: () => 0,
               log,
             },
@@ -153,7 +157,7 @@ describe("reviewer flow step", () => {
     );
 
     expect(added.review.parts.length).toBe(1);
-    expect(viaStep.calls.length).toBe(4);
+    expect(viaStep.calls.length).toBe(2);
     expect(viaStep.calls.map((call) => sent(call))).toEqual(direct.calls.map((call) => sent(call)));
     expect(promptText(viaStep.calls[0])).not.toContain("This review is split");
   });
@@ -196,7 +200,7 @@ describe("reviewer flow step", () => {
     const { repo } = repoWithBranch();
 
     const body = (name: string) =>
-      `${Array.from({ length: 40 }, (_, i) => `export const ${name}${i} = ${i}; // ${"x".repeat(20)}`).join("\n")}\n`;
+      `${Array.from({ length: 65 }, (_, i) => `export const ${name}${i} = ${i}; // ${"x".repeat(20)}`).join("\n")}\n`;
 
     write(repo, { "src/one.ts": body("one"), "src/two.ts": body("two") });
     commit(repo, "two larger files");
@@ -226,8 +230,10 @@ describe("reviewer flow step", () => {
 
     const size = captured.lines.find((line) => line.message === "diff part size")?.fields;
 
-    expect(size?.start_chars).toBeGreaterThan(10_500);
-    expect([size?.part_chars, size?.cut_chars]).toEqual([3_000, 3_000]);
+    expect(size?.start_chars).toBeGreaterThan(8_000);
+    expect(size?.start_chars).toBeLessThan(10_500);
+    expect(size?.part_chars).toBeGreaterThan(4_000);
+    expect(size?.cut_chars).toBe(size?.part_chars);
     expect(added.judgeWindow).toBe(200_000);
 
     expect(added.review.parts.map((part) => [part.status, part.files])).toEqual([
@@ -235,7 +241,7 @@ describe("reviewer flow step", () => {
       ["reviewed", ["src/two.ts"]],
     ]);
 
-    expect(mock.calls.length).toBe(4);
+    expect(mock.calls.length).toBe(2);
     expect(promptText(mock.calls[1])).toContain("This is part 2 of 2 of the change");
     expect(promptText(mock.calls[1])).toContain("Review part 2 of 2 now: its diff is above.");
 
@@ -250,7 +256,7 @@ describe("reviewer flow step", () => {
     const { repo } = repoWithBranch();
 
     const body = (name: string) =>
-      `${Array.from({ length: 40 }, (_, i) => `export const ${name}${i} = ${i}; // ${"x".repeat(20)}`).join("\n")}\n`;
+      `${Array.from({ length: 65 }, (_, i) => `export const ${name}${i} = ${i}; // ${"x".repeat(20)}`).join("\n")}\n`;
 
     write(repo, { "src/one.ts": body("one"), "src/two.ts": body("two") });
     commit(repo, "two larger files");
@@ -268,7 +274,7 @@ describe("reviewer flow step", () => {
     });
 
     expect(added.judgeWindow).toBe(10_000);
-    expect(captured.lines.find((line) => line.message === "diff part size")?.fields.part_chars).toBe(3_000);
+    expect(captured.lines.find((line) => line.message === "diff part size")?.fields.part_chars).toBeGreaterThan(4_000);
     expect(added.review.parts.map((part) => part.files)).toEqual([["src/a.ts", "src/one.ts"], ["src/two.ts"]]);
 
     expect(captured.lines.find((line) => line.message === "reviewer stage started")?.fields).toEqual({
@@ -277,7 +283,7 @@ describe("reviewer flow step", () => {
       parallel: 2,
     });
 
-    expect(mock.calls).toHaveLength(6);
+    expect(mock.calls).toHaveLength(2);
 
     for (const [number, file, other] of [
       [1, "one", "two"],
@@ -285,7 +291,7 @@ describe("reviewer flow step", () => {
     ] as const) {
       const calls = mock.calls.map(promptText).filter((text) => text.includes(`This is part ${number} of 2`));
 
-      expect(calls).toHaveLength(3);
+      expect(calls).toHaveLength(1);
 
       for (const text of calls) {
         expect(text).toContain("each reviewed in a session of its own");
@@ -320,7 +326,7 @@ describe("reviewer flow step", () => {
       log: captured.log,
     });
 
-    expect(mock.calls.length).toBe(5);
+    expect(mock.calls.length).toBe(3);
     expect(mock.calls[1]?.toolChoice).toEqual({ type: "auto" });
 
     const request = promptText(mock.calls[1]);
@@ -373,5 +379,149 @@ describe("reviewer flow step", () => {
     });
 
     expect(captured.lines.find((line) => line.message === "diff part size")?.fields.part_chars).toBeLessThan(270_000);
+  });
+
+  test("default normal profile uses normal-v1 prompt, skips follow-up, and caps tool calls at 24 unless limits.max_tool_calls is set, while heavy keeps follow-up and unlimited calls", async () => {
+    const { repo } = repoWithBranch();
+    const state = await skilled(repo);
+    const normalConfig = config();
+
+    const mock = mockReviewer([
+      { toolCalls: [{ name: "write_note", input: { key: "div-zero", value: good } }] },
+      { text: "done" },
+    ]);
+
+    const captured = capturingLogger();
+
+    const added = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: normalConfig,
+      reviewerClient: mock.client,
+      log: captured.log,
+    });
+
+    expect(added.review).toMatchObject({ completed: true, findings: [good], steps: 2 });
+    expect(mock.calls).toHaveLength(2);
+    expect(promptText(mock.calls[0])).toContain("Keep repository inspection focused (typically 6–12 calls)");
+    expect(captured.lines.some((line) => line.message === "review follow-up")).toBe(false);
+
+    const manyReads = Array.from({ length: 25 }, (_, index) => ({
+      toolCalls: [{ name: "list_dir", input: { path: ".", depth: index } }],
+    }));
+
+    const budgetMock = mockReviewer([...manyReads, { text: "done" }]);
+
+    const capped = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: normalConfig,
+      reviewerClient: budgetMock.client,
+      log: capturingLogger().log,
+    });
+
+    expect(capped.review).toMatchObject({ partialReason: "tool_call_budget", toolCalls: 24 });
+
+    const overrideConfig = config("limits: { max_tool_calls: 2 }\n");
+
+    const overrideMock = mockReviewer([
+      {
+        toolCalls: [
+          { name: "list_dir", input: { path: "." } },
+          { name: "list_dir", input: { path: "src" } },
+          { name: "glob", input: { pattern: "**/*.ts" } },
+        ],
+      },
+      { text: "done" },
+    ]);
+
+    const overridden = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: overrideConfig,
+      reviewerClient: overrideMock.client,
+      log: capturingLogger().log,
+    });
+
+    expect(overridden.review).toMatchObject({ partialReason: "tool_call_budget", toolCalls: 2 });
+
+    const higherConfig = config("limits: { max_tool_calls: 30 }\n");
+    const higherMock = mockReviewer([...manyReads, { text: "done" }]);
+
+    const higher = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: higherConfig,
+      reviewerClient: higherMock.client,
+      log: capturingLogger().log,
+    });
+
+    expect(higher.review).toMatchObject({ completed: true, partialReason: undefined, toolCalls: 25 });
+
+    const heavyConfig = {
+      ...normalConfig,
+      models: { ...normalConfig.models, reviewer: { ...normalConfig.models.reviewer, profile: "heavy" as const } },
+    };
+
+    const heavyMock = mockReviewer([...manyReads, { text: "done" }, { text: "done" }, { text: "done" }]);
+
+    const heavy = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: heavyConfig,
+      change: { ...state.change, promptVersion: "v20" },
+      reviewerClient: heavyMock.client,
+      log: capturingLogger().log,
+    });
+
+    expect(heavy.review).toMatchObject({ completed: true, partialReason: undefined, toolCalls: 25 });
+    expect(heavyMock.calls).toHaveLength(28);
+  });
+
+  test("ReadGuard blocks duplicate read_file calls in active context and allows one re-read after compaction", async () => {
+    const { repo } = repoWithBranch();
+    const state = await skilled(repo);
+    const normalConfig = config();
+
+    const mock = mockReviewer([
+      [
+        {
+          toolCalls: [
+            { name: "read_file", input: { path: "src/a.ts" } },
+            { name: "read_file", input: { path: "./src/a.ts" } },
+          ],
+        },
+        { input: 175_000, output: 100 },
+      ],
+      { text: "## Reviewed so far\nsrc/a.ts" },
+      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] },
+      { text: "done" },
+    ]);
+
+    const captured = capturingLogger();
+
+    const added = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: normalConfig,
+      reviewerClient: mock.client,
+      log: captured.log,
+    });
+
+    expect(added.review).toMatchObject({ completed: true, compactions: 1 });
+
+    const events = captured.lines
+      .filter(
+        (line) =>
+          (line.message === "tool call" && line.fields.tool === "read_file") ||
+          (line.message === "tool call denied" && line.fields.tool === "read_file") ||
+          line.message === "session compacted",
+      )
+      .map((line) => ({
+        message: line.message,
+        ...(line.fields.ok === undefined ? {} : { ok: line.fields.ok }),
+        ...(line.fields.interceptor === undefined ? {} : { interceptor: line.fields.interceptor }),
+      }));
+
+    expect(events).toEqual([
+      { message: "tool call", ok: true },
+      { message: "tool call denied", interceptor: "read-guard" },
+      { message: "session compacted" },
+      { message: "tool call", ok: true },
+    ]);
   });
 });

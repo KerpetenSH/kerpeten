@@ -171,6 +171,7 @@ export type ReviewerMessage =
 export interface ReviewerHarnessOptions extends RoleHarnessOptions {
   readonly session?: () => LlmSession | undefined;
   readonly filesRead?: () => string;
+  readonly followUp?: boolean;
 }
 
 /**
@@ -219,6 +220,29 @@ export interface ReviewerStageOptions {
   readonly contextWindow?: number;
   /** Tools for every session of the stage, offered after the reviewer's own. */
   readonly tools?: readonly ToolClass[];
+  /** Runs the extra follow-up pass after the main review when true or omitted. */
+  readonly followUp?: boolean;
+}
+
+export interface ReadRequest {
+  readonly path: string;
+  readonly start: number;
+  readonly end?: number;
+}
+
+export interface OpenReadCount {
+  readonly count: number;
+  readonly span: LineSpan;
+}
+
+export interface ReadGuardFile {
+  totalLines: number | undefined;
+  emptyActive: boolean;
+  emptySessionReads: number;
+  readonly activeSpans: LineSpan[];
+  readonly activeRequests: Map<string, LineSpan>;
+  readonly sessionSpans: LineSpan[];
+  readonly sessionRequests: Map<string, OpenReadCount>;
 }
 
 /** `number` counts from 1. */

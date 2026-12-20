@@ -9,7 +9,11 @@ type DeepReadonly<T> = T extends readonly (infer Item)[]
 
 export type KerpetenConfig = DeepReadonly<z.infer<typeof configSchema>>;
 
-export type ModelConfig = KerpetenConfig["models"]["reviewer"];
+export type ReviewerModelConfig = KerpetenConfig["models"]["reviewer"];
+
+export type ReviewerProfile = NonNullable<ReviewerModelConfig["profile"]>;
+
+export type ModelConfig = KerpetenConfig["models"]["judge"];
 
 export type KeyModelConfig = Exclude<ModelConfig, { readonly provider: "chatgpt" }>;
 

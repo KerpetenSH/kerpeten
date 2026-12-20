@@ -20,15 +20,18 @@ export class RecordingSession implements LlmSession {
 
   private readonly onToolResult: ((result: LlmToolResult) => void) | undefined;
 
+  private readonly onRestart: (() => void) | undefined;
+
   private readonly tally = new UsageTally();
 
   private requestedToolCalls = 0;
 
   private pendingOverflowUsage: CallUsage | undefined;
 
-  public constructor(inner: LlmSession, onToolResult?: (result: LlmToolResult) => void) {
+  public constructor(inner: LlmSession, onToolResult?: (result: LlmToolResult) => void, onRestart?: () => void) {
     this.inner = inner;
     this.onToolResult = onToolResult;
+    this.onRestart = onRestart;
 
     if (inner.send !== undefined) {
       const send = inner.send.bind(inner);
@@ -41,6 +44,7 @@ export class RecordingSession implements LlmSession {
 
       this.restart = (messages) => {
         this.pendingOverflowUsage = undefined;
+        this.onRestart?.();
         restart(messages);
       };
     }
