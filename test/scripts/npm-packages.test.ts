@@ -2,14 +2,19 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { hostTarget } from "../../scripts/build/build-utils.ts";
 import { Targets } from "../../scripts/build/Targets.ts";
+import type { Target } from "../../scripts/build/types/build.ts";
 import {
   mainManifest,
   platformManifest,
   platformPackage,
   readMeta,
+  runNpmPackages,
   tarballName,
+  writeMainPackage,
   writePackages,
+  writePlatformPackage,
 } from "../../scripts/npm/npm-utils.ts";
 import type { PackageMeta } from "../../scripts/npm/types/npm.ts";
 
@@ -117,5 +122,72 @@ describe("npm packages", () => {
     expect(JSON.parse(readFileSync(join(platform, "package.json"), "utf8"))).toEqual(
       platformManifest("linux-x64", meta),
     );
+  });
+
+  test("writes the main package and a platform package separately", () => {
+    const mainRoot = project();
+    const main = writeMainPackage(mainRoot);
+
+    expect(main).toBe(join(mainRoot, "dist", "npm", "kerpeten"));
+    expect(readdirSync(join(mainRoot, "dist", "npm"))).toEqual(["kerpeten"]);
+    expect(executable(join(main, "bin", "kerpeten.cjs"))).toBe(true);
+
+    const platformRoot = project();
+    const built: Target[] = [];
+
+    const platform = writePlatformPackage(platformRoot, "darwin-arm64", (_root, target, outfile) => {
+      built.push(target);
+      writeFileSync(outfile, "binary\n");
+    });
+
+    expect(built).toEqual(["darwin-arm64"]);
+    expect(platform).toBe(join(platformRoot, "dist", "npm", "kerpeten-darwin-arm64"));
+    expect(readdirSync(join(platformRoot, "dist", "npm"))).toEqual(["kerpeten-darwin-arm64"]);
+    expect(executable(join(platform, "bin", "kerpeten"))).toBe(true);
+  });
+
+  test("default builder refuses a foreign target before removing or creating package directories", () => {
+    const root = project();
+    const other = Targets.ALL.find((candidate) => candidate !== hostTarget()) as Target;
+    const existing = join(root, "dist", "npm", `kerpeten-${other}`);
+
+    mkdirSync(existing, { recursive: true });
+    writeFileSync(join(existing, "sentinel.txt"), "keep\n");
+
+    expect(() => writePlatformPackage(root, other)).toThrow(`cannot build ${other} on ${hostTarget()}`);
+    expect(readFileSync(join(existing, "sentinel.txt"), "utf8")).toBe("keep\n");
+
+    const clean = project();
+
+    expect(() => writePackages(clean, [other])).toThrow(`cannot build ${other} on ${hostTarget()}`);
+    expect(readdirSync(clean)).not.toContain("dist");
+  });
+
+  test("runNpmPackages writes only the main package with --main-only and refuses invalid flag combinations", () => {
+    const root = project();
+    const other = Targets.ALL.find((candidate) => candidate !== hostTarget()) as Target;
+    const errors: string[] = [];
+    const original = console.error;
+
+    console.error = (...args: unknown[]) => errors.push(args.join(" "));
+
+    try {
+      expect(runNpmPackages(root, ["--main-only", "--platform-only"])).toBe(2);
+      expect(runNpmPackages(root, ["--main-only", "--target", "linux-x64"])).toBe(2);
+
+      expect(runNpmPackages(root, ["--target", "windows-x64"])).toBe(2);
+      expect(errors.at(-1)).toContain("unknown target windows-x64");
+
+      expect(runNpmPackages(root, ["--platform-only", "--target", other])).toBe(2);
+      expect(errors.at(-1)).toContain(`cannot build ${other} on ${hostTarget()}`);
+    } finally {
+      console.error = original;
+    }
+
+    expect(readdirSync(root)).not.toContain("dist");
+
+    expect(runNpmPackages(root, ["--main-only"])).toBe(0);
+    expect(readdirSync(join(root, "dist", "npm"))).toEqual(["kerpeten"]);
+    expect(executable(join(root, "dist", "npm", "kerpeten", "bin", "kerpeten.cjs"))).toBe(true);
   });
 });
