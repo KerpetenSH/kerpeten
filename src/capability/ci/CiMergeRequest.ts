@@ -5,13 +5,14 @@ import type { Env, Instances } from "../../app/types/app.ts";
 import { readJson } from "../../files/files-utils.ts";
 import { safeJson } from "../../text/text-utils.ts";
 import { GitHubPlatform } from "../platform/GitHubPlatform.ts";
+import type { PlatformKind } from "../platform/types/platform.ts";
 import { githubPullRequestEventSchema } from "./schemas/ci-schema.ts";
 import type { CiMergeRequestResult } from "./types/ci.ts";
 
 @Capability({
   name: "ci-merge-request",
   description:
-    "Reads the number of the pull request or merge request a CI pipeline runs for: from the event file of a GitHub Actions job for a pull request, or from CI_MERGE_REQUEST_IID of a GitLab merge request pipeline.",
+    "Detects GitHub Actions or GitLab CI and reads the pull request or merge request number a CI pipeline runs for from the GitHub event file or CI_MERGE_REQUEST_IID.",
 })
 export class CiMergeRequest {
   public static readonly EVENT_NAME_VARIABLE = "GITHUB_EVENT_NAME";
@@ -31,12 +32,18 @@ export class CiMergeRequest {
   @Inject(Names.ENV)
   private readonly env!: Instances[Names.ENV];
 
+  public runningIn(kind: PlatformKind): boolean {
+    return kind === "github"
+      ? this.env[GitHubPlatform.ACTIONS_VARIABLE] === "true"
+      : this.env[CiMergeRequest.GITLAB_VARIABLE] === "true";
+  }
+
   public read(): CiMergeRequestResult {
     return this.fromEnv(this.env);
   }
 
   private fromEnv(env: Env): CiMergeRequestResult {
-    if (env[GitHubPlatform.ACTIONS_VARIABLE] === "true") {
+    if (this.runningIn("github")) {
       const event = env[CiMergeRequest.EVENT_NAME_VARIABLE];
 
       if (event === undefined || !CiMergeRequest.PULL_REQUEST_EVENTS.includes(event)) {
@@ -48,7 +55,7 @@ export class CiMergeRequest {
 
     const iid = env[CiMergeRequest.IID_VARIABLE];
 
-    if (env[CiMergeRequest.GITLAB_VARIABLE] === "true" && iid !== undefined) return this.fromGitLab(iid);
+    if (this.runningIn("gitlab") && iid !== undefined) return this.fromGitLab(iid);
 
     return { ok: true, mergeRequest: undefined };
   }

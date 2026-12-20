@@ -2087,4 +2087,43 @@ describe("kerpeten review in CI without --mr", () => {
       }
     }
   });
+
+  test("a HEAD mismatch inside GitHub Actions or GitLab CI gives the CI fix instead of a local checkout command", async () => {
+    const github = repo();
+    const eventPath = eventFile({ action: "synchronize", pull_request: { number: 12 } });
+
+    const onGitHub = await run(
+      github.dir,
+      ["review", "--dry-run"],
+      { [PULL]: { stdout: pullJson({ headSha: github.fork, baseSha: github.base }) } },
+      { env: actions("pull_request", eventPath) },
+    );
+
+    expect(onGitHub.code).toBe(ExitCode.USAGE);
+    expect(onGitHub.out).toBe("");
+
+    expect(onGitHub.err.split("\n").at(-1)).toBe(
+      `kerpeten review: HEAD is at ${github.head} but pull request 12 is at ${github.fork}; the review is of the pull request's last commit, so in GitHub Actions check out \`ref: \${{ github.event.pull_request.head.sha }}\` with \`fetch-depth: 0\``,
+    );
+
+    expect(onGitHub.calls.length).toBe(0);
+
+    const gitlab = repo(GITLAB_ORIGIN);
+
+    const onGitLab = await run(
+      gitlab.dir,
+      ["review", "--dry-run"],
+      { [MERGE_REQUEST]: { stdout: mergeRequestJson({ sha: gitlab.fork, baseSha: gitlab.base }) } },
+      { cli: "glab", env: { GITLAB_CI: "true", CI_MERGE_REQUEST_IID: "12" } },
+    );
+
+    expect(onGitLab.code).toBe(ExitCode.USAGE);
+    expect(onGitLab.out).toBe("");
+
+    expect(onGitLab.err.split("\n").at(-1)).toBe(
+      `kerpeten review: HEAD is at ${gitlab.head} but merge request 12 is at ${gitlab.fork}; the review is of the merge request's last commit, and this GitLab CI pipeline checked out another commit (for example a merged results pipeline), so check out the merge request's head commit or run with \`--dry-run --base "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA"\``,
+    );
+
+    expect(onGitLab.calls.length).toBe(0);
+  });
 });
