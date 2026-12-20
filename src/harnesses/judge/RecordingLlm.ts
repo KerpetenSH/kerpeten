@@ -7,17 +7,19 @@ export class RecordingLlm implements ProviderLlm {
   public readonly model: string;
   private readonly inner: ProviderLlm;
   private readonly onToolResult: ((result: LlmToolResult) => void) | undefined;
+  private readonly onRestart: (() => void) | undefined;
   private latest: RecordingSession | undefined;
 
-  public constructor(inner: ProviderLlm, onToolResult?: (result: LlmToolResult) => void) {
+  public constructor(inner: ProviderLlm, onToolResult?: (result: LlmToolResult) => void, onRestart?: () => void) {
     this.inner = inner;
     this.provider = inner.provider;
     this.model = inner.model;
     this.onToolResult = onToolResult;
+    this.onRestart = onRestart;
   }
 
   public start(input: SessionInput): RecordingSession {
-    const session = new RecordingSession(this.inner.start(input), this.onToolResult);
+    const session = new RecordingSession(this.inner.start(input), this.onToolResult, this.onRestart);
 
     this.latest = session;
 

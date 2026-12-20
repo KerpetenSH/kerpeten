@@ -374,4 +374,126 @@ describe("reviewer flow step", () => {
 
     expect(captured.lines.find((line) => line.message === "diff part size")?.fields.part_chars).toBeLessThan(270_000);
   });
+
+  test("compact profile uses compact-v1 prompt, skips follow-up, and caps tool calls at 24 unless limits.max_tool_calls is set", async () => {
+    const { repo } = repoWithBranch();
+    const state = await skilled(repo);
+    const baseConfig = config();
+
+    const compactConfig = {
+      ...baseConfig,
+      models: { ...baseConfig.models, reviewer: { ...baseConfig.models.reviewer, profile: "compact" as const } },
+    };
+
+    const mock = mockReviewer([
+      { toolCalls: [{ name: "write_note", input: { key: "div-zero", value: good } }] },
+      { text: "done" },
+    ]);
+
+    const captured = capturingLogger();
+
+    const added = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: compactConfig,
+      change: { ...state.change, promptVersion: "compact-v1" },
+      reviewerClient: mock.client,
+      log: captured.log,
+    });
+
+    expect(added.review).toMatchObject({ completed: true, findings: [good], steps: 2 });
+    expect(mock.calls).toHaveLength(2);
+    expect(promptText(mock.calls[0])).toContain("Find concrete defects introduced or made worse by this change");
+    expect(captured.lines.some((line) => line.message === "review follow-up")).toBe(false);
+
+    const manyReads = Array.from({ length: 25 }, (_, index) => ({
+      toolCalls: [{ name: "list_dir", input: { path: ".", depth: index } }],
+    }));
+
+    const budgetMock = mockReviewer([...manyReads, { text: "done" }]);
+
+    const capped = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: compactConfig,
+      change: { ...state.change, promptVersion: "compact-v1" },
+      reviewerClient: budgetMock.client,
+      log: capturingLogger().log,
+    });
+
+    expect(capped.review).toMatchObject({ partialReason: "tool_call_budget", toolCalls: 24 });
+
+    const baseOverride = config("limits: { max_tool_calls: 2 }\n");
+
+    const overrideConfig = {
+      ...baseOverride,
+      models: { ...baseOverride.models, reviewer: { ...baseOverride.models.reviewer, profile: "compact" as const } },
+    };
+
+    const overrideMock = mockReviewer([
+      {
+        toolCalls: [
+          { name: "list_dir", input: { path: "." } },
+          { name: "list_dir", input: { path: "src" } },
+          { name: "glob", input: { pattern: "**/*.ts" } },
+        ],
+      },
+      { text: "done" },
+    ]);
+
+    const overridden = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: overrideConfig,
+      change: { ...state.change, promptVersion: "compact-v1" },
+      reviewerClient: overrideMock.client,
+      log: capturingLogger().log,
+    });
+
+    expect(overridden.review).toMatchObject({ partialReason: "tool_call_budget", toolCalls: 2 });
+  });
+
+  test("ReadGuard blocks duplicate read_file calls in active context and allows one re-read after compaction", async () => {
+    const { repo } = repoWithBranch();
+    const state = await skilled(repo);
+    const baseConfig = config();
+
+    const compactConfig = {
+      ...baseConfig,
+      models: { ...baseConfig.models, reviewer: { ...baseConfig.models.reviewer, profile: "compact" as const } },
+    };
+
+    const mock = mockReviewer([
+      [
+        {
+          toolCalls: [
+            { name: "read_file", input: { path: "src/a.ts" } },
+            { name: "read_file", input: { path: "./src/a.ts" } },
+          ],
+        },
+        { input: 175_000, output: 100 },
+      ],
+      { text: "## Reviewed so far\nsrc/a.ts" },
+      { toolCalls: [{ name: "read_file", input: { path: "src/a.ts" } }] },
+      { text: "done" },
+    ]);
+
+    const captured = capturingLogger();
+
+    const added = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: compactConfig,
+      change: { ...state.change, promptVersion: "compact-v1" },
+      reviewerClient: mock.client,
+      log: captured.log,
+    });
+
+    expect(added.review).toMatchObject({ completed: true, compactions: 1 });
+
+    const readLogs = captured.lines.filter((line) => line.message === "tool call" && line.fields.tool === "read_file");
+
+    const deniedLogs = captured.lines.filter(
+      (line) => line.message === "tool call denied" && line.fields.tool === "read_file",
+    );
+
+    expect(readLogs.map((line) => line.fields.ok)).toEqual([true, true]);
+    expect(deniedLogs.map((line) => line.fields.interceptor)).toEqual(["read-guard"]);
+  });
 });

@@ -144,19 +144,22 @@ const keyModel = z.strictObject({
   effort: z.enum(EFFORTS).optional(),
 });
 
-const anthropicModel = keyModel
-  .extend({
-    provider: z.literal("anthropic"),
-    effort: z.enum(CHATGPT_EFFORTS).optional(),
-  })
-  .refine(
-    (value) =>
-      (value.effort !== "xhigh" && value.effort !== "max") || /^claude-haiku-5-5(?:-\d{8})?$/.test(value.model),
-    {
-      path: ["effort"],
-      message: "Anthropic xhigh and max effort are enabled only for claude-haiku-5-5",
-    },
-  );
+const ANTHROPIC_MAX_EFFORT_MODEL = /^claude-haiku-5-5(?:-\d{8})?$/;
+
+const ANTHROPIC_MAX_EFFORT_ERROR = {
+  path: ["effort"],
+  message: "Anthropic xhigh and max effort are enabled only for claude-haiku-5-5",
+};
+
+const anthropicBase = keyModel.extend({
+  provider: z.literal("anthropic"),
+  effort: z.enum(CHATGPT_EFFORTS).optional(),
+});
+
+const anthropicModel = anthropicBase.refine(
+  (value) => (value.effort !== "xhigh" && value.effort !== "max") || ANTHROPIC_MAX_EFFORT_MODEL.test(value.model),
+  ANTHROPIC_MAX_EFFORT_ERROR,
+);
 
 const chatgptModel = z.strictObject({
   provider: z.literal("chatgpt"),
@@ -165,7 +168,24 @@ const chatgptModel = z.strictObject({
   effort: z.enum(CHATGPT_EFFORTS).optional(),
 });
 
+const REVIEWER_PROFILES = ["frontier", "compact"] as const;
+
+const reviewerProfile = z.enum(REVIEWER_PROFILES).optional();
+
+const anthropicReviewerModel = anthropicBase
+  .extend({ profile: reviewerProfile })
+  .refine(
+    (value) => (value.effort !== "xhigh" && value.effort !== "max") || ANTHROPIC_MAX_EFFORT_MODEL.test(value.model),
+    ANTHROPIC_MAX_EFFORT_ERROR,
+  );
+
 const model = z.discriminatedUnion("provider", [keyModel, anthropicModel, chatgptModel]);
+
+const reviewerModel = z.discriminatedUnion("provider", [
+  keyModel.extend({ profile: reviewerProfile }),
+  anthropicReviewerModel,
+  chatgptModel.extend({ profile: reviewerProfile }),
+]);
 
 const retired = z
   .never({
@@ -235,7 +255,7 @@ export const judgeLimitsSchema = z.strictObject({
 const guideSchema = z.strictObject({ enabled: z.boolean().default(false) }).prefault({});
 
 export const configSchema = z.strictObject({
-  models: z.strictObject({ reviewer: model, judge: model, guide: model.optional() }),
+  models: z.strictObject({ reviewer: reviewerModel, judge: model, guide: model.optional() }),
   platform: platformSchema.optional(),
   backend: z.strictObject({ url: httpUrl.optional() }).optional(),
   scoring: scoringSchema,

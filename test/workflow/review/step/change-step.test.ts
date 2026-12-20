@@ -48,6 +48,28 @@ describe("change flow step", () => {
     expect(added.mergeRequest).toBeUndefined();
   });
 
+  test("selects compact-v1 promptVersion when models.reviewer.profile is compact", async () => {
+    const { repo } = repoWithBranch();
+    const baseConfig = config();
+
+    const compactConfig = {
+      ...baseConfig,
+      models: { ...baseConfig.models, reviewer: { ...baseConfig.models.reviewer, profile: "compact" as const } },
+    };
+
+    const added = await runStep(await step(), {
+      repo,
+      ...branchReview(repo),
+      pathEnv: "",
+      ...runValues(),
+      config: compactConfig,
+    });
+
+    if (added instanceof WorkflowEnd) throw new Error("the change is not empty");
+
+    expect(added.change.promptVersion).toBe("compact-v1");
+  });
+
   test("the change is between the two commits of the target, also when the base branch went on after the change left it", async () => {
     const { repo, base, head } = repoWithBranch();
 

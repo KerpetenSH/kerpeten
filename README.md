@@ -83,7 +83,7 @@ export LOCAL_API_KEY=local   # the server does not check it, but it must not be 
 export KERPETEN_TRUSTED_ENDPOINTS=LOCAL_API_KEY=http://localhost:11434/v1
 ```
 
-The reviewer and the judge can use different models. The [ChatGPT example](examples/chatgpt.yml) pairs GPT-6.3 Astra with GPT-6 Luna at max effort. Use it as `.kerpeten.yml` after `kerpeten auth login` if your plan offers both models. Existing configurations keep their models and thresholds.
+The reviewer and the judge can use different models. The [ChatGPT example](examples/chatgpt.yml) pairs GPT-6.3 Astra with GPT-6 Luna at max effort. Use it as `.kerpeten.yml` after `kerpeten auth login` if your plan offers both models. For smaller or non-frontier reviewer models, set `profile: compact` on `models.reviewer` to use the shorter reviewer prompt, skip the follow-up pass, and apply a conservative default tool-call cap. Existing configurations keep their models and thresholds.
 
 If the reviewer runs out of time or a follow-up fails, the report marks coverage as partial and keeps earlier findings. The final check skips incomplete reviews. If that check fails or exceeds its budget, Kerpeten logs the reason and keeps the scored findings.
 

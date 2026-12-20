@@ -15,6 +15,7 @@ import { deadlines, usageEntry } from "../harnesses-utils.ts";
 import { RecordingLlm } from "../judge/RecordingLlm.ts";
 import type { Deadlines } from "../types/harnesses.ts";
 import { PartLog } from "./PartLog.ts";
+import { ReadGuard } from "./ReadGuard.ts";
 import { ReadPages } from "./ReadPages.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
 import { ReviewerHarness } from "./ReviewerHarness.ts";
@@ -156,7 +157,14 @@ export class ReviewerPool {
     const { log } = options;
     const count = jobs.length;
     const pages = new ReadPages();
-    const recorder = new RecordingLlm(options.llm, (result) => pages.record(result));
+    const guard = new ReadGuard();
+
+    const recorder = new RecordingLlm(
+      options.llm,
+      (result) => pages.record(result),
+      () => guard.onCompaction(),
+    );
+
     const usage = new UsageTally();
     const only = count === 1 ? jobs[0] : undefined;
     const stopped = options.stop?.();
@@ -190,6 +198,7 @@ export class ReviewerPool {
           recorder,
           only === undefined ? log : this.partLog(options, 1, only),
           pages,
+          guard,
         ),
       );
     } catch (error) {
@@ -234,11 +243,16 @@ export class ReviewerPool {
       log.warn("reviewer session ended early, a new session goes on", { part: open + 1, error: run.error });
 
       const nextPages = new ReadPages();
+      const nextGuard = new ReadGuard();
 
-      const again = new RecordingLlm(options.llm, (result) => {
-        pages.record(result);
-        nextPages.record(result);
-      });
+      const again = new RecordingLlm(
+        options.llm,
+        (result) => {
+          pages.record(result);
+          nextPages.record(result);
+        },
+        () => nextGuard.onCompaction(),
+      );
 
       const rest: RestOfParts = {
         jobs: jobs.slice(open),
@@ -246,7 +260,7 @@ export class ReviewerPool {
         priorFindings: run.parts.flatMap((part) => part.findings),
       };
 
-      const next = await this.goneOn(request, options, window, rest, again, nextPages);
+      const next = await this.goneOn(request, options, window, rest, again, nextPages, nextGuard);
 
       usage.add(again.started?.usage.calls ?? []);
 
@@ -309,6 +323,7 @@ export class ReviewerPool {
     rest: RestOfParts,
     llm: RecordingLlm,
     pages: ReadPages,
+    guard: ReadGuard,
   ): Promise<SessionParts | undefined> {
     const written = rest.priorFindings.map((finding) => ({ title: finding.title, file: finding.file }));
 
@@ -320,7 +335,7 @@ export class ReviewerPool {
           parts: rest.jobs.map((job) => this.diffPart(job, rest.count)),
           oneSession: rest.count > 1,
         },
-        this.sessionOptions(options, window, llm, options.log, pages),
+        this.sessionOptions(options, window, llm, options.log, pages, guard),
       );
     } catch (error) {
       RunScope.find()?.throwFailure();
@@ -384,6 +399,7 @@ export class ReviewerPool {
     llm: RecordingLlm,
     log: HarnessLogger,
     pages: ReadPages,
+    guard: ReadGuard,
   ): ReviewerHarnessOptions {
     const { limits, now } = options;
 
@@ -395,6 +411,8 @@ export class ReviewerPool {
       ...(options.nonce === undefined ? {} : { nonce: options.nonce }),
       ...(options.contextWindow === undefined ? {} : { contextWindow: options.contextWindow }),
       ...(options.tools === undefined ? {} : { tools: options.tools }),
+      ...(options.followUp === undefined ? {} : { followUp: options.followUp }),
+      interceptors: [guard],
       filesRead: () => pages.list(),
       session: () => llm.started,
     };
@@ -462,7 +480,14 @@ export class ReviewerPool {
     const { limits } = options;
     const log = this.partLog(options, count, job);
     const pages = new ReadPages();
-    const recorder = new RecordingLlm(options.llm, (result) => pages.record(result));
+    const guard = new ReadGuard();
+
+    const recorder = new RecordingLlm(
+      options.llm,
+      (result) => pages.record(result),
+      () => guard.onCompaction(),
+    );
+
     const { group } = job;
 
     log.info("reviewing part", {
@@ -477,7 +502,7 @@ export class ReviewerPool {
     try {
       run = await this.harness.review(
         this.request(request.base, job, count),
-        this.sessionOptions(options, window, recorder, log, pages),
+        this.sessionOptions(options, window, recorder, log, pages, guard),
       );
     } catch (error) {
       const { started } = recorder;

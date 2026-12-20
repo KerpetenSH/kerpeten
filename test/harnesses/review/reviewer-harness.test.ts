@@ -155,6 +155,18 @@ describe("prompt files", () => {
     expect(() => prompts.fill("{{nope}}", { comment_language: "tr" })).toThrow("unknown variable nope");
   });
 
+  test("reviewerVersion resolves frontier by default and compact to compact-v1", () => {
+    expect(prompts.reviewerVersion()).toBe(prompts.current.reviewer);
+    expect(prompts.reviewerVersion("frontier")).toBe(prompts.current.reviewer);
+    expect(prompts.reviewerVersion("compact")).toBe("compact-v1");
+
+    const rendered = prompts.render("reviewer", prompts.reviewerVersion("compact"), { comment_language: "tr" });
+
+    expect(rendered).not.toContain("{{");
+    expect(rendered).toContain("`tr`");
+    expect(rendered).not.toMatch(/judge/i);
+  });
+
   test("the judge prompt is a locked role with its own current version", () => {
     expect(prompts.roles).toEqual(["reviewer", "judge", "guide"]);
     expect(prompts.current.judge).toBe("v19");

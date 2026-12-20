@@ -2,9 +2,11 @@ import { Service } from "@asenajs/ioc";
 import guideV1 from "../../prompts/guide/v1.md" with { type: "text" };
 import judgeV15 from "../../prompts/judge/v15.md" with { type: "text" };
 import judgeV19 from "../../prompts/judge/v19.md" with { type: "text" };
+import reviewerCompactV1 from "../../prompts/reviewer/compact-v1.md" with { type: "text" };
 import reviewerV14 from "../../prompts/reviewer/v14.md" with { type: "text" };
 import reviewerV17 from "../../prompts/reviewer/v17.md" with { type: "text" };
 import reviewerV20 from "../../prompts/reviewer/v20.md" with { type: "text" };
+import type { ReviewerProfile } from "../capability/config/types/config.ts";
 import type { PromptRole, PromptVariables } from "./types/harnesses.ts";
 
 @Service("kerpeten:prompts")
@@ -15,6 +17,7 @@ export class Prompts {
 
   public readonly embedded: Readonly<Record<PromptRole, Readonly<Record<string, string>>>> = {
     reviewer: {
+      "compact-v1": reviewerCompactV1,
       v14: reviewerV14,
       v17: reviewerV17,
       v20: reviewerV20,
@@ -28,6 +31,15 @@ export class Prompts {
     judge: "v19",
     guide: "v1",
   };
+
+  public readonly profiles: Readonly<Record<ReviewerProfile, string>> = {
+    frontier: "v20",
+    compact: "compact-v1",
+  };
+
+  public reviewerVersion(profile: ReviewerProfile | undefined = "frontier"): string {
+    return this.profiles[profile];
+  }
 
   public template(role: PromptRole, version: string): string {
     const versions = this.embedded[role];

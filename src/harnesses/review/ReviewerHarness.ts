@@ -89,7 +89,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
 
     const notes = this.notebook();
 
-    const { filesRead, session: current, ...rest } = options;
+    const { filesRead, followUp, session: current, ...rest } = options;
     const session = { ...rest, nonce: options.nonce ?? crypto.randomUUID() };
     const split = this.split(request);
     const { parts, commentLanguage: _language, promptVersion: _version, ...change } = request;
@@ -105,7 +105,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     let result = first;
     const live = current?.();
 
-    if (live && first.partialReason === undefined) {
+    if (live && followUp !== false && first.partialReason === undefined) {
       if (options.now() >= options.limits.stepDeadline) {
         options.log.warn("review follow-up incomplete", { reason: "time_budget" });
         result = { ...first, partialReason: "time_budget" };
