@@ -34,10 +34,12 @@ import type {
 })
 export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, ReviewerHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {
-    tool_call_budget: "not run: the tool call budget is used up; report your findings now",
-    time_budget: "not run: the time budget is used up; report your findings now",
-    model_error: "not run: the review is ending; report your findings now",
-    cancelled: "not run: the review was cancelled; report your findings now",
+    tool_call_budget:
+      "not run: the tool call budget is used up; repository tools are disabled, but write_note still works — save every remaining finding with write_note now (plain text findings are discarded), then reply Done",
+    time_budget:
+      "not run: the time budget is used up; repository tools are disabled, but write_note still works — save any remaining findings with write_note now, then reply Done",
+    model_error: "not run: the review is ending; save any remaining findings with write_note now, then reply Done",
+    cancelled: "not run: the review was cancelled; do not call more tools",
   };
 
   protected override readonly skippedToolCall = ReviewerHarness.SKIPPED_CALL_NOTICES;

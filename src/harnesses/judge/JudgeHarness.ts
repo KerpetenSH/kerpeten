@@ -47,10 +47,13 @@ import type {
 })
 export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHarnessOptions> {
   private static readonly SKIPPED_CALL_NOTICES: Readonly<Record<PartialReason, string>> = {
-    tool_call_budget: "not run: the tool call budget is used up; decide with what you have",
-    time_budget: "not run: the time budget is used up; decide with what you have",
-    model_error: "not run: the judgement is ending; decide with what you have",
-    cancelled: "not run: the judgement was cancelled; decide with what you have",
+    tool_call_budget:
+      "not run: the tool call budget is used up; decide with what you have and save your verdict with write_note now",
+    time_budget:
+      "not run: the time budget is used up; decide with what you have and save your verdict with write_note now",
+    model_error:
+      "not run: the judgement is ending; decide with what you have and save your verdict with write_note now",
+    cancelled: "not run: the judgement was cancelled; do not call more tools",
   };
 
   private static readonly NO_VERDICT = "the judge ended without a verdict in its notebook";

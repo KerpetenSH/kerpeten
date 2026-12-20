@@ -1271,6 +1271,8 @@ describe("reviewer notebook", () => {
     });
 
     expect(mock.calls.length).toBe(2);
+    expect(promptText(mock.calls[1])).toContain("write_note still works");
+    expect(promptText(mock.calls[1])).toContain("plain text findings are discarded");
   });
 
   test("a reply cut off at the output limit before a finding is saved gives no result, with the reason", async () => {

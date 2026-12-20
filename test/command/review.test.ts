@@ -343,13 +343,13 @@ describe("kerpeten review --dry-run", () => {
           { name: "read_file", input: { path: "x" } },
         ],
       },
-      { toolCalls: [saveFinding(finding)] },
+      ...savedFindings([finding]),
     ]);
 
     expect(result.code).toBe(0);
     expect(result.out).toContain("review: PARTIAL (tool_call_budget)");
     expect(result.out).toContain("- src/a.ts:2-2 [bug] Division by zero");
-    expect(result.out).toContain("usage: reviewer anthropic/mock-model: 2 calls");
+    expect(result.out).toContain("usage: reviewer anthropic/mock-model: 3 calls");
   });
 
   test("runs every tool, logs each call, model step and the final answer and prints the summary lines", async () => {
