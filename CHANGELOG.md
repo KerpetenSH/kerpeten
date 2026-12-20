@@ -1,5 +1,16 @@
 # kerpeten
 
+## 0.16.0
+
+### Minor Changes
+
+- 94e9887: Kerpeten binaries are now compiled ahead of time with Bun 1.5 (`--aot`) on each target platform. The compiled executable is roughly half the previous size and starts several times faster, and no longer autoloads `.env` or `bunfig.toml` from the working directory.
+- a0f07a4: Add `models.reviewer.profile` (`normal` default, `heavy` for deep multi-pass review). Make the concise single-pass reviewer (`normal-v1`, no follow-up pass, 24-call default tool budget) the standard default for higher precision and lower cost across frontier and smaller models, with `profile: heavy` preserving the full `v20` prompt and follow-up pass. Block redundant `read_file` calls in active reviewer context and preserve OpenAI-compatible Chat Completions `reasoning_content` via `@kerpetensh/harness-kit`.
+
+### Patch Changes
+
+- 235bdfe: Tailor the HEAD mismatch error message in GitHub Actions and GitLab CI so CI jobs see the checkout or `--base` fix instead of a local `gh`/`glab` checkout command.
+
 ## 0.15.1
 
 ### Patch Changes
