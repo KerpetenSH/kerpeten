@@ -16,7 +16,7 @@ import type { ReviewerStepNeeds } from "../types/review-workflow.ts";
 /** A `REVIEW.md` longer than the reviewer's input stops the review; it is never cut. */
 @Service()
 export class ReviewerStep {
-  public static readonly COMPACT_MAX_TOOL_CALLS = 24;
+  public static readonly NORMAL_MAX_TOOL_CALLS = 24;
 
   @Inject(Names.NOW)
   private readonly now!: Instances[Names.NOW];
@@ -112,9 +112,9 @@ export class ReviewerStep {
 
     const groups = this.grouper.group({ files: reviewed.files, patch: reviewed.patch }, limits);
 
-    const compact = config.models.reviewer.profile === "compact";
+    const heavy = config.models.reviewer.profile === "heavy";
 
-    const maxToolCalls = config.limits.max_tool_calls ?? (compact ? ReviewerStep.COMPACT_MAX_TOOL_CALLS : undefined);
+    const maxToolCalls = config.limits.max_tool_calls ?? (heavy ? undefined : ReviewerStep.NORMAL_MAX_TOOL_CALLS);
 
     const review = await this.reviewers.review(
       { base, groups, patchLimit: limits.limitChars },
@@ -126,7 +126,7 @@ export class ReviewerStep {
           durationMinutes: config.limits.max_duration_minutes,
           start: change.start,
         },
-        ...(compact ? { followUp: false } : {}),
+        ...(heavy ? {} : { followUp: false }),
         now: this.now,
         log,
         ...(plan === undefined ? {} : { stop: () => plan.adapter.failure }),

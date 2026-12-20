@@ -213,7 +213,7 @@ describe("kerpeten review --dry-run --mr", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v20`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer normal-v1`,
       "scope: full",
     ]);
 
@@ -525,7 +525,7 @@ describe("kerpeten review --dry-run --mr", () => {
       );
 
       expect(result.code).toBe(ExitCode.OK);
-      expect(result.reviewerCalls.length).toBe(6);
+      expect(result.reviewerCalls.length).toBe(4);
       expect(result.judgeCalls.length).toBe(1);
 
       for (const call of result.calls) expect(promptText(call)).not.toContain(GH_TOKEN);
@@ -1178,7 +1178,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
 
     expect(result.out.split("\n").slice(0, 3)).toEqual([
       "merge request: #12 Add a division helper (open), gitlab gitlab.com, project 4242, tenant default",
-      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v20`,
+      `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer normal-v1`,
       "scope: full",
     ]);
 
@@ -1399,7 +1399,7 @@ describe("kerpeten review --dry-run --mr on a GitLab repository", () => {
       );
 
       expect(result.code).toBe(ExitCode.OK);
-      expect(result.reviewerCalls.length).toBe(6);
+      expect(result.reviewerCalls.length).toBe(4);
       expect(result.judgeCalls.length).toBe(1);
 
       for (const call of result.calls) expect(promptText(call)).not.toContain(GITLAB_TOKEN);
@@ -1950,7 +1950,7 @@ describe("kerpeten review in CI without --mr", () => {
 
       expect(result.out.split("\n").slice(0, 3)).toEqual([
         "merge request: #12 Add a division helper (open), github github.com, project 4242, tenant default, number from GITHUB_EVENT_PATH",
-        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer v20`,
+        `review: ${fork.slice(0, 12)}..${head.slice(0, 12)}, 1 changed files, prompt reviewer normal-v1`,
         "scope: full",
       ]);
 

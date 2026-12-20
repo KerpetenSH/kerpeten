@@ -151,20 +151,25 @@ describe("prompt files", () => {
     const rendered = prompts.fill(prompts.template("reviewer", prompts.current.reviewer), { comment_language: "tr" });
 
     expect(rendered).not.toContain("{{");
-    expect(rendered).toContain("Its tag is `tr`");
+    expect(rendered).toContain("`tr`");
     expect(() => prompts.fill("{{nope}}", { comment_language: "tr" })).toThrow("unknown variable nope");
   });
 
-  test("reviewerVersion resolves frontier by default and compact to compact-v1", () => {
+  test("reviewerVersion resolves normal by default and heavy to v20", () => {
     expect(prompts.reviewerVersion()).toBe(prompts.current.reviewer);
-    expect(prompts.reviewerVersion("frontier")).toBe(prompts.current.reviewer);
-    expect(prompts.reviewerVersion("compact")).toBe("compact-v1");
+    expect(prompts.reviewerVersion("normal")).toBe("normal-v1");
+    expect(prompts.reviewerVersion("heavy")).toBe("v20");
 
-    const rendered = prompts.render("reviewer", prompts.reviewerVersion("compact"), { comment_language: "tr" });
+    const rendered = prompts.render("reviewer", prompts.reviewerVersion("normal"), { comment_language: "tr" });
 
     expect(rendered).not.toContain("{{");
     expect(rendered).toContain("`tr`");
     expect(rendered).not.toMatch(/judge/i);
+
+    const heavy = prompts.render("reviewer", prompts.reviewerVersion("heavy"), { comment_language: "tr" });
+
+    expect(heavy).not.toContain("{{");
+    expect(heavy).toContain("Its tag is `tr`");
   });
 
   test("the judge prompt is a locked role with its own current version", () => {
@@ -1162,7 +1167,7 @@ describe("reviewer notebook", () => {
       partialReason: undefined,
       toolCalls: 1,
       steps: 3,
-      promptVersion: "v20",
+      promptVersion: "normal-v1",
     });
 
     expect(run.usage).toMatchObject({ calls: 3, input_tokens: 300, output_tokens: 30 });

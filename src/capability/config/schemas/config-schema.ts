@@ -168,7 +168,7 @@ const chatgptModel = z.strictObject({
   effort: z.enum(CHATGPT_EFFORTS).optional(),
 });
 
-const REVIEWER_PROFILES = ["frontier", "compact"] as const;
+const REVIEWER_PROFILES = ["normal", "heavy"] as const;
 
 const reviewerProfile = z.enum(REVIEWER_PROFILES).optional();
 

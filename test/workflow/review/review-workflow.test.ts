@@ -185,7 +185,7 @@ describe("local review", () => {
     expect(result.partial).toBe(false);
 
     expect(result.usage).toEqual([
-      { role: "reviewer", provider: "anthropic", model: "mock-model", input_tokens: 400, output_tokens: 40, calls: 4 },
+      { role: "reviewer", provider: "anthropic", model: "mock-model", input_tokens: 200, output_tokens: 20, calls: 2 },
       { role: "judge", provider: "openai", model: "judge-model", input_tokens: 200, output_tokens: 20, calls: 2 },
       { role: "judge", provider: "anthropic", model: "mock-model", input_tokens: 100, output_tokens: 10, calls: 1 },
     ]);
@@ -616,7 +616,7 @@ describe("local review", () => {
     ]);
 
     expect(result.partial).toBe(false);
-    expect(mock.calls.length).toBe(4);
+    expect(mock.calls.length).toBe(2);
     expect(judge.contexts.length).toBe(1);
   });
 
@@ -670,12 +670,12 @@ describe("local review", () => {
     });
 
     expect(result.usage).toEqual([
-      { role: "reviewer", provider: "anthropic", model: "mock-model", input_tokens: 400, output_tokens: 40, calls: 4 },
+      { role: "reviewer", provider: "anthropic", model: "mock-model", input_tokens: 200, output_tokens: 20, calls: 2 },
       { role: "judge", provider: "openrouter", model: "z-ai/glm-5", input_tokens: 100, output_tokens: 10, calls: 1 },
       { role: "judge", provider: "anthropic", model: "mock-model", input_tokens: 100, output_tokens: 10, calls: 1 },
     ]);
 
-    expect(mock.calls.length).toBe(5);
+    expect(mock.calls.length).toBe(3);
     expect(judge.contexts.length).toBe(1);
     expect(judge.contexts[0]).toContain("Division by zero");
   });
@@ -766,9 +766,16 @@ describe("local review", () => {
       },
     };
 
+    const baseConfig = config("limits: { max_duration_minutes: 20, max_judge_duration_minutes: 10 }\n");
+
+    const heavyConfig = {
+      ...baseConfig,
+      models: { ...baseConfig.models, reviewer: { ...baseConfig.models.reviewer, profile: "heavy" as const } },
+    };
+
     const result = await (await reviewComponent(ReviewWorkflow, () => clock.now)).run({
       dryRun: true,
-      config: config("limits: { max_duration_minutes: 20, max_judge_duration_minutes: 10 }\n"),
+      config: heavyConfig,
       reviewerClient: slowReviewer,
       judgeClient: judgeLlm(),
       log,
@@ -930,13 +937,19 @@ describe("local review", () => {
     expect(deadlines(0, 1)).toEqual({ stepDeadline: 45_000, finalizeDeadline: 60_000 });
   });
 
-  test("a failed follow-up keeps first-pass findings, reports partial coverage and skips the audit", async () => {
+  test("a failed follow-up on heavy profile keeps first-pass findings, reports partial coverage and skips the audit", async () => {
     const { repo } = repoWithBranch();
     const reviewer = mockClient([...savedFindings([good]), { error: new Error("follow-up unavailable") }]);
+    const baseConfig = config("limits: { max_reviewer_parallel: 1 }\n");
+
+    const heavyConfig = {
+      ...baseConfig,
+      models: { ...baseConfig.models, reviewer: { ...baseConfig.models.reviewer, profile: "heavy" as const } },
+    };
 
     const result = await workflow.run({
       dryRun: true,
-      config: config("limits: { max_reviewer_parallel: 1 }\n"),
+      config: heavyConfig,
       reviewerClient: reviewer.client,
       judgeClient: judgeLlm(),
       log,
@@ -953,7 +966,7 @@ describe("local review", () => {
     expect(result.usage).toHaveLength(2);
   });
 
-  test("the default review runs two follow-ups, a compact judge and a separate audit", async () => {
+  test("the heavy profile runs two follow-ups, a compact judge and a separate audit, while default normal skips follow-ups", async () => {
     const { repo } = repoWithBranch();
 
     const { app } = await startKerpeten(
@@ -969,11 +982,17 @@ describe("local review", () => {
     ]);
 
     const judge = new FakeJudgeLlm((context) => ({ name: FakeJudgeLlm.titleOf(context), labels, key: "finding-1" }));
+    const baseConfig = config();
+
+    const heavyConfig = {
+      ...baseConfig,
+      models: { ...baseConfig.models, reviewer: { ...baseConfig.models.reviewer, profile: "heavy" as const } },
+    };
 
     try {
       const result = await (await app.resolve(ReviewWorkflow)).run({
         dryRun: true,
-        config: config(),
+        config: heavyConfig,
         reviewerClient: reviewer.client,
         judgeClient: judge,
         log,
@@ -994,6 +1013,29 @@ describe("local review", () => {
 
       expect(result.usage).toHaveLength(3);
       expect(result.usage.at(-1)).toMatchObject({ model: "mock-model", role: "judge", calls: 1 });
+
+      const normalReviewer = mockClient([...savedFindings([good]), { text: JSON.stringify({ hold: [] }) }]);
+
+      const normalJudge = new FakeJudgeLlm((context) => ({
+        name: FakeJudgeLlm.titleOf(context),
+        labels,
+        key: "finding-1",
+      }));
+
+      const normalResult = await (await app.resolve(ReviewWorkflow)).run({
+        dryRun: true,
+        config: baseConfig,
+        reviewerClient: normalReviewer.client,
+        judgeClient: normalJudge,
+        log,
+        repo,
+        ...branchReview(repo),
+        pathEnv: process.env.PATH ?? "",
+      });
+
+      expect(normalResult.promptVersion).toBe("normal-v1");
+      expect(normalReviewer.calls).toHaveLength(3);
+      expect(normalResult.findings).toMatchObject([{ title: good.title, action: "summary", verdict: "verified" }]);
     } finally {
       await app.stop();
     }

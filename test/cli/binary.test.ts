@@ -36,7 +36,7 @@ describe.skipIf(!native)(`compiled ${host} binary`, () => {
 
     expect(result.stderr.toString()).toBe("");
     expect(result.exitCode).toBe(0);
-    expect(result.stdout.toString()).toMatch(/self-check: reviewer prompt v20 embedded, sha256 [0-9a-f]{64}/);
+    expect(result.stdout.toString()).toMatch(/self-check: reviewer prompt normal-v1 embedded, sha256 [0-9a-f]{64}/);
     expect(result.stdout.toString()).toContain(SDK_LINE);
   });
 

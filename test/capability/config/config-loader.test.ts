@@ -76,17 +76,17 @@ describe("config", () => {
     expect(config.platform).toBeUndefined();
   });
 
-  test("accepts frontier or compact as models.reviewer.profile and refuses it elsewhere or with another value", () => {
-    const frontier = ok(
-      `models:\n  reviewer: { provider: anthropic, model: m, profile: frontier }\n  judge: { provider: anthropic, model: m }\n`,
+  test("accepts normal or heavy as models.reviewer.profile and refuses it elsewhere or with another value", () => {
+    const normal = ok(
+      `models:\n  reviewer: { provider: openai, model: glm-5.4, profile: normal }\n  judge: { provider: anthropic, model: m }\n`,
     );
 
-    const compact = ok(
-      `models:\n  reviewer: { provider: openai, model: glm-5.4, profile: compact }\n  judge: { provider: anthropic, model: m }\n`,
+    const heavy = ok(
+      `models:\n  reviewer: { provider: anthropic, model: m, profile: heavy }\n  judge: { provider: anthropic, model: m }\n`,
     );
 
-    expect(frontier.models.reviewer.profile).toBe("frontier");
-    expect(compact.models.reviewer.profile).toBe("compact");
+    expect(normal.models.reviewer.profile).toBe("normal");
+    expect(heavy.models.reviewer.profile).toBe("heavy");
     expect(ok(MODELS).models.reviewer.profile).toBeUndefined();
 
     expect(
@@ -97,13 +97,13 @@ describe("config", () => {
 
     expect(
       errors(
-        `models:\n  reviewer: { provider: openai, model: m }\n  judge: { provider: anthropic, model: m, profile: compact }\n`,
+        `models:\n  reviewer: { provider: openai, model: m }\n  judge: { provider: anthropic, model: m, profile: heavy }\n`,
       ),
     ).toContain("/models/judge");
 
     expect(
       errors(
-        `models:\n  reviewer: { provider: openai, model: m }\n  judge: { provider: anthropic, model: m }\n  guide: { provider: openai, model: m, profile: compact }\n`,
+        `models:\n  reviewer: { provider: openai, model: m }\n  judge: { provider: anthropic, model: m }\n  guide: { provider: openai, model: m, profile: heavy }\n`,
       ),
     ).toContain("/models/guide");
   });
