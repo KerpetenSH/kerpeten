@@ -402,7 +402,7 @@ describe("reviewer flow step", () => {
 
     expect(added.review).toMatchObject({ completed: true, findings: [good], steps: 2 });
     expect(mock.calls).toHaveLength(2);
-    expect(promptText(mock.calls[0])).toContain("Find concrete defects introduced or made worse by this change");
+    expect(promptText(mock.calls[0])).toContain("Keep repository inspection focused (typically 6–12 calls)");
     expect(captured.lines.some((line) => line.message === "review follow-up")).toBe(false);
 
     const manyReads = Array.from({ length: 25 }, (_, index) => ({
@@ -448,6 +448,25 @@ describe("reviewer flow step", () => {
     });
 
     expect(overridden.review).toMatchObject({ partialReason: "tool_call_budget", toolCalls: 2 });
+
+    const baseHigher = config("limits: { max_tool_calls: 30 }\n");
+
+    const higherConfig = {
+      ...baseHigher,
+      models: { ...baseHigher.models, reviewer: { ...baseHigher.models.reviewer, profile: "compact" as const } },
+    };
+
+    const higherMock = mockReviewer([...manyReads, { text: "done" }]);
+
+    const higher = await runStep(await reviewComponent(ReviewerStep), {
+      ...state,
+      config: higherConfig,
+      change: { ...state.change, promptVersion: "compact-v1" },
+      reviewerClient: higherMock.client,
+      log: capturingLogger().log,
+    });
+
+    expect(higher.review).toMatchObject({ completed: true, partialReason: undefined, toolCalls: 25 });
   });
 
   test("ReadGuard blocks duplicate read_file calls in active context and allows one re-read after compaction", async () => {
@@ -487,13 +506,24 @@ describe("reviewer flow step", () => {
 
     expect(added.review).toMatchObject({ completed: true, compactions: 1 });
 
-    const readLogs = captured.lines.filter((line) => line.message === "tool call" && line.fields.tool === "read_file");
+    const events = captured.lines
+      .filter(
+        (line) =>
+          (line.message === "tool call" && line.fields.tool === "read_file") ||
+          (line.message === "tool call denied" && line.fields.tool === "read_file") ||
+          line.message === "session compacted",
+      )
+      .map((line) => ({
+        message: line.message,
+        ...(line.fields.ok === undefined ? {} : { ok: line.fields.ok }),
+        ...(line.fields.interceptor === undefined ? {} : { interceptor: line.fields.interceptor }),
+      }));
 
-    const deniedLogs = captured.lines.filter(
-      (line) => line.message === "tool call denied" && line.fields.tool === "read_file",
-    );
-
-    expect(readLogs.map((line) => line.fields.ok)).toEqual([true, true]);
-    expect(deniedLogs.map((line) => line.fields.interceptor)).toEqual(["read-guard"]);
+    expect(events).toEqual([
+      { message: "tool call", ok: true },
+      { message: "tool call denied", interceptor: "read-guard" },
+      { message: "session compacted" },
+      { message: "tool call", ok: true },
+    ]);
   });
 });

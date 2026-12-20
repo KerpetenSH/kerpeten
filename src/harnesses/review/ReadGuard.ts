@@ -1,4 +1,4 @@
-import { posix } from "node:path";
+import { posix, sep } from "node:path";
 import type { InterceptVerdict, LlmToolCall, LlmToolResult, ToolInterceptor } from "@kerpetensh/harness-kit";
 import { ToolLimits } from "../../tools/ToolLimits.ts";
 import type { LineSpan, ReadGuardFile, ReadRequest } from "./types/review.ts";
@@ -13,6 +13,7 @@ export class ReadGuard implements ToolInterceptor {
   public readonly name = "read-guard";
 
   private readonly files = new Map<string, ReadGuardFile>();
+  private readonly aliases = new Map<string, string>();
 
   public before(call: LlmToolCall): InterceptVerdict {
     if (call.name !== "read_file") return { allow: true };
@@ -21,17 +22,28 @@ export class ReadGuard implements ToolInterceptor {
 
     if (request === undefined) return { allow: true };
 
-    const file = this.files.get(request.path);
+    const path = this.aliases.get(request.path) ?? request.path;
+    const file = this.files.get(path);
 
     if (file === undefined) return { allow: true };
 
+    if (file.totalLines === 0) {
+      if (file.emptyActive) return { deny: `already read: ${path} is empty and already in this session` };
+
+      if (file.emptySessionReads >= ReadGuard.MAX_SESSION_READS) {
+        return { deny: `already read: ${path} is empty and was already read multiple times in this session; move on` };
+      }
+
+      return { allow: true };
+    }
+
     const active = this.coveredActive(file, request);
 
-    if (active !== undefined) return { deny: this.activeMessage(request.path, active, file.totalLines) };
+    if (active !== undefined) return { deny: this.activeMessage(path, active, file.totalLines) };
 
     const repeated = this.coveredRepeated(file, request);
 
-    if (repeated !== undefined) return { deny: this.repeatedMessage(request.path, repeated, file.totalLines) };
+    if (repeated !== undefined) return { deny: this.repeatedMessage(path, repeated, file.totalLines) };
 
     return { allow: true };
   }
@@ -50,11 +62,25 @@ export class ReadGuard implements ToolInterceptor {
 
     if (typeof rawPath !== "string" || !Number.isSafeInteger(from) || !Number.isSafeInteger(to)) return result;
 
+    const path = this.normalizePath(rawPath);
+    const request = this.parseRequest(call.input);
+
+    if (request !== undefined && request.path !== path) this.aliases.set(request.path, path);
+
+    if (total === 0 && from === 1 && to === 0) {
+      const empty = this.entry(path);
+
+      empty.totalLines = 0;
+      empty.emptyActive = true;
+      empty.emptySessionReads += 1;
+
+      return result;
+    }
+
     const span: LineSpan = { from: from as number, to: to as number };
 
     if (span.from < 1 || span.to < span.from) return result;
 
-    const path = this.normalizePath(rawPath);
     const file = this.entry(path);
 
     if (Number.isSafeInteger(total) && (total as number) >= 0) file.totalLines = total as number;
@@ -62,14 +88,14 @@ export class ReadGuard implements ToolInterceptor {
     file.activeSpans.push(span);
     file.sessionSpans.push(span);
 
-    const request = this.parseRequest(call.input);
+    if (request !== undefined) {
+      const key = this.requestKey(request);
 
-    if (request !== undefined && request.end === undefined) {
-      file.activeOpenStarts.set(request.start, span);
+      file.activeRequests.set(key, span);
 
-      const previous = file.sessionOpenCounts.get(request.start);
+      const previous = file.sessionRequests.get(key);
 
-      file.sessionOpenCounts.set(request.start, { count: (previous?.count ?? 0) + 1, span });
+      file.sessionRequests.set(key, { count: (previous?.count ?? 0) + 1, span });
     }
 
     return result;
@@ -77,8 +103,9 @@ export class ReadGuard implements ToolInterceptor {
 
   public onCompaction(): void {
     for (const file of this.files.values()) {
+      file.emptyActive = false;
       file.activeSpans.length = 0;
-      file.activeOpenStarts.clear();
+      file.activeRequests.clear();
     }
   }
 
@@ -88,10 +115,12 @@ export class ReadGuard implements ToolInterceptor {
     if (file === undefined) {
       file = {
         totalLines: undefined,
+        emptyActive: false,
+        emptySessionReads: 0,
         activeSpans: [],
-        activeOpenStarts: new Map(),
+        activeRequests: new Map(),
         sessionSpans: [],
-        sessionOpenCounts: new Map(),
+        sessionRequests: new Map(),
       };
 
       this.files.set(path, file);
@@ -100,12 +129,14 @@ export class ReadGuard implements ToolInterceptor {
     return file;
   }
 
-  private coveredActive(file: ReadGuardFile, request: ReadRequest): LineSpan | undefined {
-    if (request.end === undefined) {
-      const open = file.activeOpenStarts.get(request.start);
+  private requestKey(request: ReadRequest): string {
+    return `${request.start}:${request.end ?? ""}`;
+  }
 
-      if (open !== undefined) return open;
-    }
+  private coveredActive(file: ReadGuardFile, request: ReadRequest): LineSpan | undefined {
+    const exact = file.activeRequests.get(this.requestKey(request));
+
+    if (exact !== undefined) return exact;
 
     const span = this.effectiveSpan(file, request);
 
@@ -115,11 +146,9 @@ export class ReadGuard implements ToolInterceptor {
   }
 
   private coveredRepeated(file: ReadGuardFile, request: ReadRequest): LineSpan | undefined {
-    if (request.end === undefined) {
-      const open = file.sessionOpenCounts.get(request.start);
+    const exact = file.sessionRequests.get(this.requestKey(request));
 
-      if (open !== undefined && open.count >= ReadGuard.MAX_SESSION_READS) return open.span;
-    }
+    if (exact !== undefined && exact.count >= ReadGuard.MAX_SESSION_READS) return exact.span;
 
     const span = this.effectiveSpan(file, request);
 
@@ -129,18 +158,28 @@ export class ReadGuard implements ToolInterceptor {
   }
 
   private effectiveSpan(file: ReadGuardFile, request: ReadRequest): LineSpan | undefined {
+    if (file.totalLines !== undefined && file.totalLines >= 1 && request.start > file.totalLines) {
+      return {
+        from: Math.max(1, file.totalLines - ToolLimits.READ_FILE_TAIL_LINES + 1),
+        to: file.totalLines,
+      };
+    }
+
+    const pageEnd = request.start + ToolLimits.READ_FILE_MAX_LINES - 1;
+
     if (request.end !== undefined) {
-      const to =
-        file.totalLines !== undefined && file.totalLines > 0 ? Math.min(request.end, file.totalLines) : request.end;
+      const bounded = Math.min(request.end, pageEnd);
+
+      const to = file.totalLines !== undefined && file.totalLines > 0 ? Math.min(bounded, file.totalLines) : bounded;
 
       return request.start <= to ? { from: request.start, to } : undefined;
     }
 
-    if (file.totalLines === undefined || file.totalLines < 1 || request.start > file.totalLines) return undefined;
+    if (file.totalLines === undefined || file.totalLines < 1) return undefined;
 
     return {
       from: request.start,
-      to: Math.min(file.totalLines, request.start + ToolLimits.READ_FILE_MAX_LINES - 1),
+      to: Math.min(file.totalLines, pageEnd),
     };
   }
 
@@ -212,6 +251,8 @@ export class ReadGuard implements ToolInterceptor {
   }
 
   private normalizePath(path: string): string {
-    return posix.normalize(path.replaceAll("\\", "/")).replace(/^(?:\.\/)+/, "");
+    const unified = sep === "\\" ? path.replaceAll("\\", "/") : path;
+
+    return posix.normalize(unified).replace(/^(?:\.\/)+/, "");
   }
 }

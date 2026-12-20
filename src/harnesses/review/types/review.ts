@@ -237,10 +237,12 @@ export interface OpenReadCount {
 
 export interface ReadGuardFile {
   totalLines: number | undefined;
+  emptyActive: boolean;
+  emptySessionReads: number;
   readonly activeSpans: LineSpan[];
-  readonly activeOpenStarts: Map<number, LineSpan>;
+  readonly activeRequests: Map<string, LineSpan>;
   readonly sessionSpans: LineSpan[];
-  readonly sessionOpenCounts: Map<number, OpenReadCount>;
+  readonly sessionRequests: Map<string, OpenReadCount>;
 }
 
 /** `number` counts from 1. */
