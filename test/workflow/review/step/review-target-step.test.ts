@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import type { Env } from "../../../../src/app/types/app.ts";
 import { Git } from "../../../../src/capability/git/Git.ts";
+import type { PlatformKind } from "../../../../src/capability/platform/types/platform.ts";
 import { ReviewTargetWorkflow } from "../../../../src/workflow/review/ReviewTargetWorkflow.ts";
 import { ReviewTargetStep } from "../../../../src/workflow/review/step/ReviewTargetStep.ts";
 import type { ReviewedMergeRequest } from "../../../../src/workflow/review/types/review-workflow.ts";
@@ -17,6 +19,7 @@ async function targetOf(
   base?: string,
   mergeRequest?: ReviewedMergeRequest,
   options: TestRunOptions = {},
+  env: Env = {},
 ) {
   const state = {
     repo,
@@ -27,13 +30,13 @@ async function targetOf(
     ...(base === undefined ? {} : { base }),
   };
 
-  return runStep(await reviewComponent(ReviewTargetStep), state, options);
+  return runStep(await reviewComponent(ReviewTargetStep, undefined, env), state, options);
 }
 
-function pullRequest(headSha: string, baseSha: string): ReviewedMergeRequest {
+function pullRequest(headSha: string, baseSha: string, kind: PlatformKind = "github"): ReviewedMergeRequest {
   return {
-    kind: "github",
-    host: "github.com",
+    kind,
+    host: kind === "github" ? "github.com" : "gitlab.com",
     projectId: "4242",
     number: 12,
     title: "Add div",
@@ -103,12 +106,46 @@ describe("review target flow step", () => {
     const refusing: TestRunOptions = { give: (run) => run.give(Git, new CommitRefusingGit()) };
 
     await expect(targetOf(repo, undefined, pullRequest(other, "e".repeat(40)), refusing)).rejects.toThrow(
-      `HEAD is at ${head} but pull request 12 is at ${other}; the review is of the pull request's last commit`,
+      `HEAD is at ${head} but pull request 12 is at ${other}; the review is of the pull request's last commit, so run \`gh pr checkout 12\`, or push your commits, and run again`,
     );
 
     await expect(targetOf(repo, undefined, pullRequest(head, "e".repeat(40)), refusing)).rejects.toThrow(
       `git was asked for the commit ${"e".repeat(40)}`,
     );
+  });
+
+  test("inside GitHub Actions the HEAD error tells the workflow to check out head.sha with fetch-depth 0", async () => {
+    const { repo, head } = repoWithBranch();
+    const other = "f".repeat(40);
+
+    await expect(
+      targetOf(repo, undefined, pullRequest(other, "e".repeat(40), "github"), {}, { GITHUB_ACTIONS: "true" }),
+    ).rejects.toThrow(
+      `HEAD is at ${head} but pull request 12 is at ${other}; the review is of the pull request's last commit, so in GitHub Actions check out \`ref: \${{ github.event.pull_request.head.sha }}\` for pull request events (or \`ref: ${other}\` otherwise) with \`fetch-depth: 0\``,
+    );
+
+    for (const env of [{ GITHUB_ACTIONS: "false" }, { GITHUB_ACTIONS: "1" }, { GITLAB_CI: "true" }]) {
+      await expect(targetOf(repo, undefined, pullRequest(other, "e".repeat(40), "github"), {}, env)).rejects.toThrow(
+        `so run \`gh pr checkout 12\`, or push your commits, and run again`,
+      );
+    }
+  });
+
+  test("inside GitLab CI the HEAD error notes another checked-out commit such as a merged results pipeline and points to --base", async () => {
+    const { repo, head } = repoWithBranch();
+    const other = "f".repeat(40);
+
+    await expect(
+      targetOf(repo, undefined, pullRequest(other, "e".repeat(40), "gitlab"), {}, { GITLAB_CI: "true" }),
+    ).rejects.toThrow(
+      `HEAD is at ${head} but merge request 12 is at ${other}; the review is of the merge request's last commit, and this GitLab CI pipeline checked out another commit (for example a merged results pipeline); check out ${other}, or in a merged results pipeline run \`kerpeten review --dry-run --base "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA"\` without \`--mr\``,
+    );
+
+    for (const env of [{ GITLAB_CI: "false" }, { GITLAB_CI: "1" }, { GITHUB_ACTIONS: "true" }]) {
+      await expect(targetOf(repo, undefined, pullRequest(other, "e".repeat(40), "gitlab"), {}, env)).rejects.toThrow(
+        `so run \`glab mr checkout 12\`, or push your commits, and run again`,
+      );
+    }
   });
 
   test("a pull request whose base commit is not in the repository says to fetch it", async () => {
