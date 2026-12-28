@@ -362,6 +362,26 @@ describe("the trace of a review", () => {
     expect(milliseconds(first?.end)).toBeLessThanOrEqual(milliseconds(second?.start) + 1);
   });
 
+  test("the parts of an extra review carry its name in a shared session", async () => {
+    const filler = `// ${"x".repeat(96)}\n`.repeat(3000);
+
+    const { dir } = repo(
+      "limits: { max_reviewer_parallel: 1 }\nextra_reviews: { performance: { prompt: Look for loops. } }\n",
+      { "src/a.ts": filler, "src/b.ts": filler },
+    );
+
+    const done = { text: "done" };
+    const { kept } = await review(dir, { reviewer: [done, done, NOTHING_HELD], judge: [], extra: [[done, done], []] });
+    const parts = kept.spans.filter((span) => span.name === "reviewer.part");
+
+    expect(parts.map((span) => span.attributes["kerpeten.extra_review.name"])).toEqual([
+      undefined,
+      undefined,
+      "performance",
+      "performance",
+    ]);
+  });
+
   test("two parts reviewed at the same time, and findings judged at the same time, keep their calls apart", async () => {
     const filler = `// ${"x".repeat(96)}\n`.repeat(700);
 

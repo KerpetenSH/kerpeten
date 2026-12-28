@@ -271,7 +271,13 @@ export function assignmentSpan(call: AgentCall, { log }: Assignment): Assignment
     };
 
   if (typeof log?.part === "string" && call.part === undefined)
-    return { name: `${call.name}.part`, attributes: { "kerpeten.part.number": Number.parseInt(log.part, 10) } };
+    return {
+      name: `${call.name}.part`,
+      attributes: {
+        "kerpeten.part.number": Number.parseInt(log.part, 10),
+        "kerpeten.extra_review.name": call.extraReview,
+      },
+    };
 
   return undefined;
 }

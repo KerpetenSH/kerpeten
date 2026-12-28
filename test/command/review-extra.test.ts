@@ -402,6 +402,21 @@ describe("kerpeten review with extra_reviews", () => {
     ]);
   });
 
+  test("the same finding is written once although the check for the same defect gave no answer", async () => {
+    const { dir, base, head } = repo();
+    const github = bin(head, base);
+
+    await run(dir, {
+      bin: github,
+      reviewer: [...savedFindings([finding(2, "Normal")]), NOTHING_HELD],
+      judge: verdicts(labels),
+      extraReviewer: savedFindings([finding(2, "Extra")]),
+      extraJudge: [...verdicts(verdict("valid")), { text: "no answer" }],
+    });
+
+    expect(lineComments(github).map((comment) => comment.split("\n\n")[1])).toEqual(["**Normal**"]);
+  });
+
   test("the limits hold for the normal findings and for the extra review separately", async () => {
     const { dir, base, head } = repo(`${PERFORMANCE}limits: { max_inline_comments: 1, max_summary_comments: 1 }\n`);
     const github = bin(head, base);

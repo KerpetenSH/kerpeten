@@ -1120,7 +1120,7 @@ describe("comment planner: extra reviews", () => {
       planInput(normal, { extras: extraReviewsOf([extraFinding({ ...outside, title: "Extra" })]) }),
     );
 
-    expect(kept.summary.body.indexOf("· Low")).toBeLessThan(kept.summary.body.indexOf("### performance · Extra"));
+    expect([...kept.summary.body.matchAll(/^### .* · (.*)$/gm)].map((match) => match[1])).toEqual(["Low", "Extra"]);
   });
 
   test("the line of an extra review counts only the findings that fit in the summary", () => {

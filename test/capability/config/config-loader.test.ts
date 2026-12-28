@@ -908,6 +908,7 @@ describe("extra reviews", () => {
 
     expect(config).not.toHaveProperty("extra_reviews");
     expect(extraReviews(config)).toEqual([]);
+    expect(config.hash).toBe("df8b57ebe25ec6d5740dc40851a08f6eaedca23f36c62c943b285acb74428465");
   });
 
   test("keep their order and the text of the user, and are part of the hash", () => {

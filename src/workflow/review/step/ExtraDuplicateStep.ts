@@ -47,7 +47,10 @@ export class ExtraDuplicateStep {
 
     const extraReviews: JudgedExtraReviews = {
       reviews: judgedExtras,
-      sameDefects: same.groups.map((group) => group.map((place) => places[place] as number)),
+      sameDefects: [
+        ...same.groups.map((group) => group.map((place) => places[place] as number)),
+        ...Map.groupBy(places, (place) => all[place]?.fingerprint).values(),
+      ],
     };
 
     return {

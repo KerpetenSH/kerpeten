@@ -246,7 +246,7 @@ export class CommentPlanner {
         if (finding.action === "stored") return finding;
 
         const place = offset + index;
-        const group = sameDefects.find((places) => places.includes(place)) ?? [];
+        const group = sameDefects.filter((places) => places.includes(place)).flat();
         const earlier = group.find((other) => other < place && taken.has(other));
         const duplicateOf = earlier === undefined ? undefined : taken.get(earlier);
 

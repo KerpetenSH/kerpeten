@@ -143,7 +143,7 @@ export class CommentTexts {
         marker,
       ]);
 
-    const shown = this.shown(items.length, body);
+    const shown = this.shown(this.fitting(items), body);
     const omitted = items.length - shown;
 
     return {
@@ -287,6 +287,19 @@ export class CommentTexts {
     if (question === "") return "";
 
     return this.fitted(`${this.words.openQuestion} ${question}`, CommentTexts.MAX_QUESTION).text;
+  }
+
+  /** How many items fit in a comment that holds nothing else. */
+  private fitting(items: readonly string[]): number {
+    let length = 0;
+
+    const first = items.findIndex((item) => {
+      length += item.length;
+
+      return length > CommentTexts.MAX_COMMENT;
+    });
+
+    return first === -1 ? items.length : first;
   }
 
   private shown(count: number, body: (shown: number) => string): number {
