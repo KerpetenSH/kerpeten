@@ -116,11 +116,15 @@ export class LiveTelemetry {
         const result = await run([assignments, tools]);
 
         this.add(span, this.resultAttributes(result));
+        assignments.close(resultFailure(result));
 
         return result;
+      } catch (error) {
+        assignments.close(errorType(error));
+
+        throw error;
       } finally {
         tools.close();
-        assignments.close();
 
         this.add(span, usageAttributes(agent));
       }

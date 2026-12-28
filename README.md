@@ -123,7 +123,7 @@ Endpoint, headers and timeout can also be set for one signal, as in `OTEL_EXPORT
 | `findings` | Title, body and fix of each finding |
 | `paths` | The files and lines of findings and parts |
 
-A text over 16,384 characters is cut, and `kerpeten.truncated.<attribute>` holds its whole length. API keys, tokens and the headers of the collector are replaced with `[token]`.
+A text over 16,384 characters is cut, and `kerpeten.truncated.<attribute>` holds its whole length. API keys, tokens and the credentials in the headers of the collector are replaced with `[token]`.
 
 **Metrics** are `gen_ai.client.inference.duration`, `gen_ai.client.inference.operation.input_tokens`, `gen_ai.client.inference.operation.output_tokens`, `gen_ai.client.inference.usage.cache_read.input_tokens`, `gen_ai.client.inference.usage.cache_write.input_tokens`, `kerpeten.tool.duration`, `kerpeten.review.duration` and `kerpeten.review.findings`. Those of the model calls and the tools say which agent made the call, such as `reviewer` or `judge`. Each run is a process of its own, so they are sent with delta temporality. Prometheus expects cumulative metrics: put a collector with the `deltatocumulative` processor in front of it. `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative` changes what Kerpeten sends, but every run then starts again from zero.
 

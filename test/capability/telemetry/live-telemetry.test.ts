@@ -38,6 +38,52 @@ describe("live telemetry", () => {
     ]);
   });
 
+  test("the finding that was open when a session failed is marked, and the one before it is not", async () => {
+    const run = async (end: () => { partialReason?: string }) => {
+      const kept = new KeptTelemetry();
+      const live = new LiveTelemetry(settings, kept);
+
+      const ended = live.review(async () => {
+        await live.agent({ name: "judge", model: "m", findings: 2 }, async (events) => {
+          for (const listener of events) listener.onAssignment?.({ text: "one", log: { finding: 1 } }, 0);
+          for (const listener of events) listener.onAssignment?.({ text: "two", log: { finding: 2 } }, 1);
+
+          return end();
+        });
+
+        return 0;
+      });
+
+      await ended.catch(() => {});
+      await live.close();
+
+      return kept.spans
+        .filter((span) => span.name === "judge.finding")
+        .map((span) => [span.attributes["kerpeten.finding.number"], span.attributes["error.type"], span.status]);
+    };
+
+    const failed = await run(() => ({ partialReason: "model_error" }));
+
+    const thrown = await run(() => {
+      throw new RangeError("secret");
+    });
+
+    expect(failed).toEqual([
+      [1, undefined, 0],
+      [2, "model_error", 2],
+    ]);
+
+    expect(thrown).toEqual([
+      [1, undefined, 0],
+      [2, "RangeError", 2],
+    ]);
+
+    expect(await run(() => ({}))).toEqual([
+      [1, undefined, 0],
+      [2, undefined, 0],
+    ]);
+  });
+
   test("an answer that is a failure marks the agent and its stage, though nothing was thrown", async () => {
     const kept = new KeptTelemetry();
     const live = new LiveTelemetry(settings, kept);

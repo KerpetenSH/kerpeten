@@ -1,4 +1,5 @@
 import type { Assignment, HarnessEvents } from "@kerpetensh/harness-kit";
+import { SpanStatusCode } from "@opentelemetry/api";
 import { assignmentSpan, usageAttributes } from "./telemetry-utils.ts";
 import type { ActiveSpan, AgentCall, TelemetryAttributes } from "./types/telemetry.ts";
 
@@ -30,7 +31,8 @@ export class AssignmentSpans implements HarnessEvents {
     if (described !== undefined) this.session.assignment = this.start(described.name, described.attributes);
   }
 
-  public close(): void {
+  /** `failure` is why the session ended while the finding or part was still open. */
+  public close(failure?: string): void {
     const { assignment } = this.session;
 
     this.session.assignment = undefined;
@@ -38,6 +40,11 @@ export class AssignmentSpans implements HarnessEvents {
     if (assignment?.agent === undefined) return;
 
     assignment.span.setAttributes(usageAttributes(assignment.agent));
+
+    if (failure !== undefined) {
+      assignment.span.setAttribute("error.type", failure).setStatus({ code: SpanStatusCode.ERROR });
+    }
+
     assignment.span.end();
   }
 }
