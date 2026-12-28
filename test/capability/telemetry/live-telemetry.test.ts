@@ -54,34 +54,50 @@ describe("live telemetry", () => {
         return 0;
       });
 
-      await ended.catch(() => {});
+      const rejected = await ended.then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+
       await live.close();
 
-      return kept.spans
+      const spans = kept.spans
         .filter((span) => span.name === "judge.finding")
         .map((span) => [span.attributes["kerpeten.finding.number"], span.attributes["error.type"], span.status]);
+
+      return { rejected, spans };
     };
+
+    const error = new RangeError("secret");
 
     const failed = await run(() => ({ partialReason: "model_error" }));
 
     const thrown = await run(() => {
-      throw new RangeError("secret");
+      throw error;
     });
 
-    expect(failed).toEqual([
-      [1, undefined, 0],
-      [2, "model_error", 2],
-    ]);
+    expect(failed).toEqual({
+      rejected: undefined,
+      spans: [
+        [1, undefined, 0],
+        [2, "model_error", 2],
+      ],
+    });
 
-    expect(thrown).toEqual([
+    expect(thrown.rejected).toBe(error);
+
+    expect(thrown.spans).toEqual([
       [1, undefined, 0],
       [2, "RangeError", 2],
     ]);
 
-    expect(await run(() => ({}))).toEqual([
-      [1, undefined, 0],
-      [2, undefined, 0],
-    ]);
+    expect(await run(() => ({}))).toEqual({
+      rejected: undefined,
+      spans: [
+        [1, undefined, 0],
+        [2, undefined, 0],
+      ],
+    });
   });
 
   test("an answer that is a failure marks the agent and its stage, though nothing was thrown", async () => {
