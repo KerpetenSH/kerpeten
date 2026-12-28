@@ -431,7 +431,7 @@ export type JudgeLabelFields = JudgeFacts &
   FactSentences &
   Pick<JudgeOutput, "rationale"> &
   Scored & {
-    readonly audit_reason?: "incidental" | "preference";
+    readonly audit_reason?: NonNullable<Finding["audit_reason"]>;
   };
 
 export interface JudgeErrorFields {

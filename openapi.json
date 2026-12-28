@@ -11,6 +11,573 @@
     "bearerAuth" : [ ]
   } ],
   "paths" : {
+    "/v1/closings" : {
+      "post" : {
+        "operationId" : "createClosing",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ClosingRecord"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClosingAck"
+                }
+              }
+            },
+            "description" : "A closing with this MR identity and closed_at already exists and was re-processed"
+          },
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClosingAck"
+                }
+              }
+            },
+            "description" : "The closing is stored"
+          }
+        },
+        "tags" : [ "closing-controller" ]
+      }
+    },
+    "/v1/config-templates" : {
+      "get" : {
+        "operationId" : "listConfigTemplates",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ConfigTemplateResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "config-template-controller" ]
+      },
+      "post" : {
+        "operationId" : "createConfigTemplate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateConfigTemplateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigTemplateResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "config-template-controller" ]
+      }
+    },
+    "/v1/config-templates/{templateId}" : {
+      "delete" : {
+        "operationId" : "deleteConfigTemplate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "config-template-controller" ]
+      },
+      "patch" : {
+        "operationId" : "updateConfigTemplate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateConfigTemplateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigTemplateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "config-template-controller" ]
+      }
+    },
+    "/v1/context" : {
+      "post" : {
+        "operationId" : "getContextPack",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ContextRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContextPackResponse"
+                }
+              }
+            },
+            "description" : "Known findings ranked for the requested project and changed files"
+          }
+        },
+        "tags" : [ "memory-controller" ]
+      }
+    },
+    "/v1/group-types" : {
+      "get" : {
+        "operationId" : "listGroupTypes",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/GroupTypeResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "group-type-controller" ]
+      },
+      "post" : {
+        "operationId" : "createGroupType",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateGroupTypeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GroupTypeResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "group-type-controller" ]
+      }
+    },
+    "/v1/group-types/{groupTypeId}" : {
+      "delete" : {
+        "operationId" : "deleteGroupType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "groupTypeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "group-type-controller" ]
+      },
+      "patch" : {
+        "operationId" : "updateGroupType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "groupTypeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateGroupTypeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GroupTypeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "group-type-controller" ]
+      }
+    },
+    "/v1/groups" : {
+      "get" : {
+        "operationId" : "listGroups",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GroupHierarchyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "group-controller" ]
+      },
+      "post" : {
+        "operationId" : "createGroup",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateGroupRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GroupResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "group-controller" ]
+      }
+    },
+    "/v1/groups/{groupId}" : {
+      "delete" : {
+        "operationId" : "deleteGroup",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "groupId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "group-controller" ]
+      },
+      "patch" : {
+        "operationId" : "updateGroup",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "groupId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateGroupRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GroupResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "group-controller" ]
+      }
+    },
+    "/v1/pending-closings" : {
+      "get" : {
+        "operationId" : "listPendingClosings",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "platform_kind",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "gitlab", "github" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "platform_host",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "project_id",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 100,
+            "maximum" : 500,
+            "minimum" : 1
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PendingClosingsResponse"
+                }
+              }
+            },
+            "description" : "Merge requests with runs awaiting closing collection"
+          }
+        },
+        "tags" : [ "closing-controller" ]
+      }
+    },
+    "/v1/projects" : {
+      "get" : {
+        "operationId" : "listProjects",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "group_id",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ProjectResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "project-controller" ]
+      },
+      "post" : {
+        "operationId" : "createProject",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateProjectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProjectResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "project-controller" ]
+      }
+    },
+    "/v1/projects/{projectId}" : {
+      "delete" : {
+        "operationId" : "deleteProject",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "projectId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "project-controller" ]
+      },
+      "patch" : {
+        "operationId" : "updateProject",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "projectId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateProjectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProjectResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "project-controller" ]
+      }
+    },
+    "/v1/review-bundle" : {
+      "post" : {
+        "operationId" : "resolveReviewBundle",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResolveReviewBundleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewBundleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "review-bundle-controller" ]
+      }
+    },
     "/v1/runs" : {
       "post" : {
         "operationId" : "createRun",
@@ -48,10 +615,900 @@
         },
         "tags" : [ "run-controller" ]
       }
+    },
+    "/v1/scopes/{scopeType}/{scopeId}/config" : {
+      "delete" : {
+        "operationId" : "deleteScopeConfig",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "scopeType",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        }, {
+          "in" : "path",
+          "name" : "scopeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "scope-config-controller" ]
+      },
+      "get" : {
+        "operationId" : "getScopeConfig",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "scopeType",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        }, {
+          "in" : "path",
+          "name" : "scopeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScopeConfigResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "scope-config-controller" ]
+      },
+      "put" : {
+        "operationId" : "upsertScopeConfig",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "scopeType",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        }, {
+          "in" : "path",
+          "name" : "scopeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpsertScopeConfigRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScopeConfigResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "scope-config-controller" ]
+      }
+    },
+    "/v1/scopes/{scopeType}/{scopeId}/review-rules" : {
+      "delete" : {
+        "operationId" : "deleteScopeReviewRules",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "scopeType",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        }, {
+          "in" : "path",
+          "name" : "scopeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "scope-review-rule-controller" ]
+      },
+      "get" : {
+        "operationId" : "getScopeReviewRules",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "scopeType",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        }, {
+          "in" : "path",
+          "name" : "scopeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScopeReviewRuleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "scope-review-rule-controller" ]
+      },
+      "put" : {
+        "operationId" : "upsertScopeReviewRules",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "scopeType",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        }, {
+          "in" : "path",
+          "name" : "scopeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpsertScopeReviewRuleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScopeReviewRuleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "scope-review-rule-controller" ]
+      }
+    },
+    "/v1/scopes/{scopeType}/{scopeId}/skills" : {
+      "get" : {
+        "operationId" : "listScopeSkills",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "scopeType",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        }, {
+          "in" : "path",
+          "name" : "scopeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ScopeSkillResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "scope-skill-controller" ]
+      },
+      "post" : {
+        "operationId" : "createScopeSkill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "scopeType",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        }, {
+          "in" : "path",
+          "name" : "scopeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpsertScopeSkillRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScopeSkillResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "scope-skill-controller" ]
+      }
+    },
+    "/v1/scopes/{scopeType}/{scopeId}/skills/{skillId}" : {
+      "delete" : {
+        "operationId" : "deleteScopeSkill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "scopeType",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        }, {
+          "in" : "path",
+          "name" : "scopeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "skillId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "scope-skill-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateScopeSkill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "scopeType",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        }, {
+          "in" : "path",
+          "name" : "scopeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "skillId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpsertScopeSkillRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScopeSkillResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "scope-skill-controller" ]
+      }
+    },
+    "/v1/skills/{skillId}" : {
+      "get" : {
+        "operationId" : "getSkill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "skillId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SkillDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "skill-controller" ]
+      }
+    },
+    "/v1/skills/{skillId}/files/{path}" : {
+      "get" : {
+        "operationId" : "getSkillFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "skillId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SkillFileContentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "skill-controller" ]
+      }
+    },
+    "/v1/tokens" : {
+      "get" : {
+        "operationId" : "listTokens",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/TokenResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "token-controller" ]
+      },
+      "post" : {
+        "operationId" : "createToken",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateTokenRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreatedTokenResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "token-controller" ]
+      }
+    },
+    "/v1/tokens/{tokenId}" : {
+      "delete" : {
+        "operationId" : "revokeToken",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tokenId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "token-controller" ]
+      }
     }
   },
   "components" : {
     "schemas" : {
+      "BundleSkillSummary" : {
+        "type" : "object",
+        "properties" : {
+          "content_hash" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "files" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "scope_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "scope_type" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        },
+        "required" : [ "content_hash", "description", "files", "id", "name", "scope_id", "scope_type" ]
+      },
+      "ClosingAck" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string",
+            "enum" : [ "created", "duplicate" ]
+          }
+        },
+        "required" : [ "status" ]
+      },
+      "ClosingKnownDto" : {
+        "type" : "object",
+        "properties" : {
+          "file" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "fingerprint" : {
+            "type" : "string",
+            "pattern" : "^[0-9a-f]{64}$"
+          },
+          "marked_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "marked_by" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "file", "fingerprint", "marked_at", "marked_by", "title" ]
+      },
+      "ClosingRecord" : {
+        "type" : "object",
+        "description" : "The closing of a merge request. Threads with the same fingerprint are merged: the outcome with the highest precedence wins (fixed over known over unanswered), and threads of equal outcome combine their signals with OR, keeping the comment_ref of the first. known fingerprints must be unique and equal to the set of fingerprints whose merged outcome is known.",
+        "properties" : {
+          "closed_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "collected_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "final_head_sha" : {
+            "type" : "string",
+            "pattern" : "^[0-9a-f]{40}$"
+          },
+          "harness_version" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "identity" : {
+            "$ref" : "#/components/schemas/Identity"
+          },
+          "known" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ClosingKnownDto"
+            }
+          },
+          "merged" : {
+            "type" : "boolean"
+          },
+          "threads" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ClosingThreadDto"
+            }
+          }
+        },
+        "required" : [ "closed_at", "collected_at", "final_head_sha", "harness_version", "identity", "known", "merged", "threads" ]
+      },
+      "ClosingThreadDto" : {
+        "type" : "object",
+        "properties" : {
+          "comment_ref" : {
+            "type" : "string",
+            "maxLength" : 256,
+            "minLength" : 1
+          },
+          "fingerprint" : {
+            "type" : "string",
+            "pattern" : "^[0-9a-f]{64}$"
+          },
+          "outcome" : {
+            "type" : "string",
+            "enum" : [ "fixed", "known", "unanswered" ]
+          },
+          "signals" : {
+            "$ref" : "#/components/schemas/ClosingThreadSignalsDto"
+          }
+        },
+        "required" : [ "comment_ref", "fingerprint", "outcome", "signals" ]
+      },
+      "ClosingThreadSignalsDto" : {
+        "type" : "object",
+        "properties" : {
+          "lines_changed" : {
+            "type" : "boolean"
+          },
+          "resolved" : {
+            "type" : "boolean"
+          },
+          "thumbs_down" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "lines_changed", "resolved", "thumbs_down" ]
+      },
+      "ConfigTemplateResponse" : {
+        "type" : "object",
+        "properties" : {
+          "config" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "config_yaml" : {
+            "type" : "string"
+          },
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "config", "config_yaml", "created_at", "id", "name", "slug", "updated_at" ]
+      },
+      "ContextPackResponse" : {
+        "type" : "object",
+        "properties" : {
+          "generated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "identity" : {
+            "$ref" : "#/components/schemas/ProjectIdentity"
+          },
+          "known" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/KnownFindingDto"
+            }
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "generated_at", "identity", "known", "truncated" ]
+      },
+      "ContextRequest" : {
+        "type" : "object",
+        "properties" : {
+          "changed_files" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "identity" : {
+            "$ref" : "#/components/schemas/ProjectIdentity"
+          }
+        },
+        "required" : [ "changed_files", "identity" ]
+      },
+      "CreateConfigTemplateRequest" : {
+        "type" : "object",
+        "description" : "Exactly one of config and config_yaml must be given.",
+        "properties" : {
+          "config" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "config_yaml" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 1
+          },
+          "slug" : {
+            "type" : "string",
+            "pattern" : "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]?$"
+          }
+        },
+        "required" : [ "name", "slug" ]
+      },
+      "CreateGroupRequest" : {
+        "type" : "object",
+        "properties" : {
+          "group_type_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 1
+          },
+          "parent_group_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "slug" : {
+            "type" : "string",
+            "pattern" : "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]?$"
+          }
+        },
+        "required" : [ "name", "slug" ]
+      },
+      "CreateGroupTypeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "level_order" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 1
+          },
+          "slug" : {
+            "type" : "string",
+            "pattern" : "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]?$"
+          }
+        },
+        "required" : [ "name", "slug" ]
+      },
+      "CreateProjectRequest" : {
+        "type" : "object",
+        "properties" : {
+          "display_name" : {
+            "type" : "string",
+            "maxLength" : 256,
+            "minLength" : 1
+          },
+          "external_project_id" : {
+            "type" : "string",
+            "maxLength" : 256,
+            "minLength" : 1,
+            "pattern" : "^[^\\s\\p{Z}](?:[\\s\\S]*[^\\s\\p{Z}])?$"
+          },
+          "group_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "platform_host" : {
+            "type" : "string",
+            "maxLength" : 259,
+            "minLength" : 0,
+            "pattern" : "^[a-z0-9.-]+(:[0-9]{1,5})?$"
+          },
+          "platform_kind" : {
+            "type" : "string",
+            "enum" : [ "gitlab", "github" ]
+          }
+        },
+        "required" : [ "display_name", "external_project_id", "platform_host", "platform_kind" ]
+      },
+      "CreateTokenRequest" : {
+        "type" : "object",
+        "properties" : {
+          "expires_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 1
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "org_admin", "harness" ]
+          },
+          "scoped_group_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "scoped_project_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "name", "role" ]
+      },
+      "CreatedTokenResponse" : {
+        "type" : "object",
+        "properties" : {
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "expires_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "org_admin", "harness" ]
+          },
+          "scoped_group_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "scoped_project_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "created_at", "id", "name", "role", "token" ]
+      },
       "Evidence" : {
         "type" : "object",
         "properties" : {
@@ -71,12 +1528,16 @@
             "type" : "string",
             "enum" : [ "inline", "summary", "stored", "suppressed_known", "suppressed_duplicate" ]
           },
+          "audit_reason" : {
+            "type" : "string",
+            "enum" : [ "incidental", "preference" ]
+          },
           "body" : {
             "type" : "string"
           },
           "category" : {
             "type" : "string",
-            "enum" : [ "bug", "security", "concurrency", "error_handling", "contract", "performance" ]
+            "enum" : [ "bug", "security", "concurrency", "error_handling", "contract", "performance", "convention" ]
           },
           "comment_ref" : {
             "type" : "string",
@@ -102,20 +1563,37 @@
             "type" : "string",
             "pattern" : "^[0-9a-f]{64}$"
           },
+          "fix" : {
+            "type" : "string"
+          },
           "fix_effort" : {
             "type" : "string",
-            "enum" : [ "easy", "hard" ]
+            "enum" : [ "easy", "hard", "n/a" ]
+          },
+          "impact" : {
+            "type" : "string",
+            "enum" : [ "security_vuln", "data_loss", "broken_core", "broken", "security_hardening", "degraded", "cosmetic" ]
           },
           "judge_error" : {
             "type" : "string"
           },
-          "nature" : {
+          "judge_verdict" : {
             "type" : "string",
-            "enum" : [ "critical", "edge_case" ]
+            "enum" : [ "verified", "unverified", "refuted" ]
+          },
+          "open_question" : {
+            "type" : "string"
+          },
+          "origin" : {
+            "type" : "string",
+            "enum" : [ "introduced", "worsened", "pre_existing", "unknown" ]
+          },
+          "origin_evidence" : {
+            "type" : "string"
           },
           "priority" : {
             "type" : "string",
-            "enum" : [ "P0", "P1", "P2" ]
+            "enum" : [ "P0", "P1", "P2", "P3" ]
           },
           "rationale" : {
             "type" : "string"
@@ -134,12 +1612,123 @@
           "title" : {
             "type" : "string"
           },
+          "trigger" : {
+            "type" : "string",
+            "enum" : [ "normal", "unusual", "extreme", "unknown", "n/a" ]
+          },
+          "trigger_condition" : {
+            "type" : "string"
+          },
           "verdict" : {
             "type" : "string",
             "enum" : [ "verified", "unverified", "refuted" ]
           }
         },
         "required" : [ "action", "body", "category", "end_line", "evidence", "file", "fingerprint", "start_line", "title" ]
+      },
+      "GroupHierarchyResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/GroupResponse"
+            }
+          },
+          "tree" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/GroupTreeNodeResponse"
+            }
+          }
+        },
+        "required" : [ "items", "tree" ]
+      },
+      "GroupResponse" : {
+        "type" : "object",
+        "properties" : {
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "group_type_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "parent_group_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "created_at", "id", "name", "slug" ]
+      },
+      "GroupTreeNodeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "children" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/GroupTreeNodeResponse"
+            }
+          },
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "group_type_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "parent_group_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "children", "created_at", "id", "name", "slug" ]
+      },
+      "GroupTypeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "level_order" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "created_at", "id", "level_order", "name", "slug" ]
       },
       "Identity" : {
         "type" : "object",
@@ -154,28 +1743,81 @@
           },
           "project" : {
             "$ref" : "#/components/schemas/Project"
-          },
-          "tenant" : {
-            "type" : "string",
-            "maxLength" : 64,
-            "minLength" : 1
           }
         },
-        "required" : [ "mr", "platform", "project", "tenant" ]
+        "required" : [ "mr", "platform", "project" ]
+      },
+      "KnownFindingDto" : {
+        "type" : "object",
+        "properties" : {
+          "file" : {
+            "type" : "string"
+          },
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "marked_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "marked_by" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "source" : {
+            "$ref" : "#/components/schemas/KnownSourceDto"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "file", "fingerprint", "marked_at", "marked_by", "source", "title" ]
+      },
+      "KnownSourceDto" : {
+        "type" : "object",
+        "properties" : {
+          "mr" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "run_id" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "mr" ]
+      },
+      "LineageNodeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "scope_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "scope_type" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        },
+        "required" : [ "label", "scope_id", "scope_type" ]
       },
       "Model" : {
         "type" : "object",
         "properties" : {
           "effort" : {
             "type" : "string",
-            "enum" : [ "low", "medium", "high" ]
+            "enum" : [ "low", "medium", "high", "xhigh", "max" ]
           },
           "model" : {
             "type" : "string"
           },
           "provider" : {
             "type" : "string",
-            "enum" : [ "openrouter", "anthropic", "openai" ]
+            "enum" : [ "openrouter", "anthropic", "openai", "chatgpt" ]
           }
         },
         "required" : [ "model", "provider" ]
@@ -183,14 +1825,54 @@
       "Models" : {
         "type" : "object",
         "properties" : {
+          "guide" : {
+            "$ref" : "#/components/schemas/Model"
+          },
           "judge" : {
             "$ref" : "#/components/schemas/Model"
           },
           "reviewer" : {
-            "$ref" : "#/components/schemas/Model"
+            "$ref" : "#/components/schemas/ReviewerModel"
           }
         },
         "required" : [ "judge", "reviewer" ]
+      },
+      "PendingClosingItem" : {
+        "type" : "object",
+        "properties" : {
+          "identity" : {
+            "$ref" : "#/components/schemas/Identity"
+          },
+          "last_head_sha" : {
+            "type" : "string"
+          },
+          "last_run_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "posted" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PostedFindingDto"
+            }
+          }
+        },
+        "required" : [ "identity", "last_head_sha", "last_run_at", "posted" ]
+      },
+      "PendingClosingsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PendingClosingItem"
+            }
+          },
+          "next_cursor" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "items" ]
       },
       "Platform" : {
         "type" : "object",
@@ -208,20 +1890,108 @@
         },
         "required" : [ "host", "kind" ]
       },
+      "PostedFindingDto" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string",
+            "enum" : [ "inline", "summary" ]
+          },
+          "comment_ref" : {
+            "type" : "string"
+          },
+          "end_line" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "file" : {
+            "type" : "string"
+          },
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "head_sha" : {
+            "type" : "string"
+          },
+          "start_line" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "action", "comment_ref", "end_line", "file", "fingerprint", "head_sha", "start_line", "title" ]
+      },
       "Project" : {
         "type" : "object",
         "properties" : {
           "id" : {
             "type" : "string",
             "maxLength" : 256,
-            "minLength" : 0
+            "minLength" : 1,
+            "pattern" : "^[^\\s\\p{Z}](?:[\\s\\S]*[^\\s\\p{Z}])?$"
+          },
+          "path" : {
+            "type" : "string"
           }
         },
         "required" : [ "id" ]
       },
+      "ProjectIdentity" : {
+        "type" : "object",
+        "properties" : {
+          "mr" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          },
+          "platform" : {
+            "$ref" : "#/components/schemas/Platform"
+          },
+          "project" : {
+            "$ref" : "#/components/schemas/Project"
+          }
+        },
+        "required" : [ "platform", "project" ]
+      },
+      "ProjectResponse" : {
+        "type" : "object",
+        "properties" : {
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "display_name" : {
+            "type" : "string"
+          },
+          "external_project_id" : {
+            "type" : "string"
+          },
+          "group_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "platform_host" : {
+            "type" : "string"
+          },
+          "platform_kind" : {
+            "type" : "string",
+            "enum" : [ "gitlab", "github" ]
+          }
+        },
+        "required" : [ "created_at", "display_name", "external_project_id", "id", "platform_host", "platform_kind" ]
+      },
       "PromptVersions" : {
         "type" : "object",
         "properties" : {
+          "guide" : {
+            "type" : "string"
+          },
           "judge" : {
             "type" : "string"
           },
@@ -230,6 +2000,128 @@
           }
         },
         "required" : [ "judge", "reviewer" ]
+      },
+      "ResolveReviewBundleRequest" : {
+        "type" : "object",
+        "properties" : {
+          "external_project_id" : {
+            "type" : "string",
+            "maxLength" : 256,
+            "minLength" : 1,
+            "pattern" : "^[^\\s\\p{Z}](?:[\\s\\S]*[^\\s\\p{Z}])?$"
+          },
+          "platform_host" : {
+            "type" : "string",
+            "maxLength" : 259,
+            "minLength" : 1,
+            "pattern" : "^[a-z0-9.-]+(:[0-9]{1,5})?$"
+          },
+          "platform_kind" : {
+            "type" : "string",
+            "enum" : [ "gitlab", "github" ]
+          }
+        },
+        "required" : [ "external_project_id", "platform_host", "platform_kind" ]
+      },
+      "ReviewBundleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "config" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "config_hash" : {
+            "type" : "string"
+          },
+          "config_yaml" : {
+            "type" : "string"
+          },
+          "enforcement_mode" : {
+            "type" : "string",
+            "enum" : [ "backend_only", "allow_repo_override" ]
+          },
+          "lineage" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LineageNodeResponse"
+            }
+          },
+          "locked_paths" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "org_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "project_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "review_md" : {
+            "type" : "string"
+          },
+          "review_sections" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReviewSectionSummary"
+            }
+          },
+          "skills" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BundleSkillSummary"
+            }
+          }
+        },
+        "required" : [ "config", "config_hash", "config_yaml", "enforcement_mode", "lineage", "locked_paths", "org_id", "review_sections", "skills" ]
+      },
+      "ReviewSectionSummary" : {
+        "type" : "object",
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "locked" : {
+            "type" : "boolean"
+          },
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "append", "replace" ]
+          },
+          "scope_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "scope_type" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          }
+        },
+        "required" : [ "label", "locked", "mode", "scope_id", "scope_type" ]
+      },
+      "ReviewerModel" : {
+        "type" : "object",
+        "properties" : {
+          "effort" : {
+            "type" : "string",
+            "enum" : [ "low", "medium", "high", "xhigh", "max" ]
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "profile" : {
+            "type" : "string",
+            "enum" : [ "normal", "heavy" ]
+          },
+          "provider" : {
+            "type" : "string",
+            "enum" : [ "openrouter", "anthropic", "openai", "chatgpt" ]
+          }
+        },
+        "required" : [ "model", "provider" ]
       },
       "RunAck" : {
         "type" : "object",
@@ -247,7 +2139,7 @@
       },
       "RunRecord" : {
         "type" : "object",
-        "description" : "A review run. Conditional rules: review_scope incremental requires reviewed_from_sha; partial true requires partial_reason; a finding with judge_error has action stored; inline, summary and stored findings without judge_error carry verdict, priority, nature, fix_effort, rationale and score; comment_ref is present exactly for inline and summary.",
+        "description" : "A review run. Conditional rules: review_scope incremental requires reviewed_from_sha; partial true requires partial_reason; a finding with judge_error has action stored; inline, summary and stored findings without judge_error carry verdict, priority, fix_effort, rationale, score, impact, trigger and origin; cosmetic impact requires n/a trigger and fix_effort when present; unusual or extreme trigger requires non-blank trigger_condition; comment_ref is required for inline and summary, allowed for suppressed_known and absent otherwise.",
         "properties" : {
           "base_sha" : {
             "type" : "string",
@@ -321,6 +2213,378 @@
         },
         "required" : [ "base_sha", "config_hash", "duration_ms", "findings", "finished_at", "harness_version", "head_sha", "identity", "models", "partial", "prompt_versions", "review_scope", "run_id", "started_at", "usage" ]
       },
+      "ScopeConfigResponse" : {
+        "type" : "object",
+        "properties" : {
+          "config" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "config_yaml" : {
+            "type" : "string"
+          },
+          "enforcement_mode" : {
+            "type" : "string",
+            "enum" : [ "backend_only", "allow_repo_override" ]
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locked_paths" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "scope_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "scope_type" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          },
+          "template_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "config", "config_yaml", "enforcement_mode", "id", "locked_paths", "scope_id", "scope_type", "updated_at" ]
+      },
+      "ScopeReviewRuleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locked" : {
+            "type" : "boolean"
+          },
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "append", "replace" ]
+          },
+          "scope_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "scope_type" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "content", "id", "locked", "mode", "scope_id", "scope_type", "updated_at" ]
+      },
+      "ScopeSkillResponse" : {
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string"
+          },
+          "content_hash" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "files" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locked" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "scope_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "scope_type" : {
+            "type" : "string",
+            "enum" : [ "org", "group", "project" ]
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "body", "content_hash", "description", "files", "id", "locked", "name", "scope_id", "scope_type", "updated_at" ]
+      },
+      "SkillDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string"
+          },
+          "content_hash" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "files" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "body", "content_hash", "description", "files", "id", "name" ]
+      },
+      "SkillFileContentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "string"
+          },
+          "content_hash" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "content", "content_hash", "path" ]
+      },
+      "SkillFileInput" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string",
+            "maxLength" : 256,
+            "minLength" : 1
+          }
+        },
+        "required" : [ "content", "path" ]
+      },
+      "TokenResponse" : {
+        "type" : "object",
+        "properties" : {
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "expires_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "revoked_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "org_admin", "harness" ]
+          },
+          "scoped_group_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "scoped_project_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "created_at", "id", "name", "role" ]
+      },
+      "UpdateConfigTemplateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "config" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "config_yaml" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 1
+          }
+        }
+      },
+      "UpdateGroupRequest" : {
+        "type" : "object",
+        "properties" : {
+          "clear_group_type" : {
+            "type" : "boolean"
+          },
+          "clear_parent" : {
+            "type" : "boolean"
+          },
+          "group_type_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 1
+          },
+          "parent_group_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "slug" : {
+            "type" : "string",
+            "pattern" : "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]?$"
+          }
+        }
+      },
+      "UpdateGroupTypeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "level_order" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 1
+          },
+          "slug" : {
+            "type" : "string",
+            "pattern" : "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]?$"
+          }
+        }
+      },
+      "UpdateProjectRequest" : {
+        "type" : "object",
+        "properties" : {
+          "clear_group" : {
+            "type" : "boolean"
+          },
+          "display_name" : {
+            "type" : "string",
+            "maxLength" : 256,
+            "minLength" : 1
+          },
+          "group_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "UpsertScopeConfigRequest" : {
+        "type" : "object",
+        "description" : "At most one of config and config_yaml may be given.",
+        "properties" : {
+          "config" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "config_yaml" : {
+            "type" : "string"
+          },
+          "enforcement_mode" : {
+            "type" : "string",
+            "enum" : [ "backend_only", "allow_repo_override" ]
+          },
+          "locked_paths" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "template_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "UpsertScopeReviewRuleRequest" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "locked" : {
+            "type" : "boolean"
+          },
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "append", "replace" ]
+          }
+        },
+        "required" : [ "content" ]
+      },
+      "UpsertScopeSkillRequest" : {
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "description" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 1
+          },
+          "files" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SkillFileInput"
+            }
+          },
+          "locked" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 1,
+            "pattern" : "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
+          }
+        },
+        "required" : [ "body", "description", "name" ]
+      },
       "Usage" : {
         "type" : "object",
         "properties" : {
@@ -354,11 +2618,11 @@
           },
           "provider" : {
             "type" : "string",
-            "enum" : [ "openrouter", "anthropic", "openai" ]
+            "enum" : [ "openrouter", "anthropic", "openai", "chatgpt" ]
           },
           "role" : {
             "type" : "string",
-            "enum" : [ "reviewer", "judge" ]
+            "enum" : [ "reviewer", "judge", "guide" ]
           }
         },
         "required" : [ "calls", "input_tokens", "model", "output_tokens", "provider", "role" ]

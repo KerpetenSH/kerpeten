@@ -4,6 +4,198 @@
  */
 
 export interface paths {
+    "/v1/closings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createClosing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/config-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConfigTemplates"];
+        put?: never;
+        post: operations["createConfigTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/config-templates/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteConfigTemplate"];
+        options?: never;
+        head?: never;
+        patch: operations["updateConfigTemplate"];
+        trace?: never;
+    };
+    "/v1/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["getContextPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/group-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listGroupTypes"];
+        put?: never;
+        post: operations["createGroupType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/group-types/{groupTypeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteGroupType"];
+        options?: never;
+        head?: never;
+        patch: operations["updateGroupType"];
+        trace?: never;
+    };
+    "/v1/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listGroups"];
+        put?: never;
+        post: operations["createGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{groupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteGroup"];
+        options?: never;
+        head?: never;
+        patch: operations["updateGroup"];
+        trace?: never;
+    };
+    "/v1/pending-closings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPendingClosings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProjects"];
+        put?: never;
+        post: operations["createProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteProject"];
+        options?: never;
+        head?: never;
+        patch: operations["updateProject"];
+        trace?: never;
+    };
+    "/v1/review-bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolveReviewBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs": {
         parameters: {
             query?: never;
@@ -20,10 +212,274 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/scopes/{scopeType}/{scopeId}/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getScopeConfig"];
+        put: operations["upsertScopeConfig"];
+        post?: never;
+        delete: operations["deleteScopeConfig"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/scopes/{scopeType}/{scopeId}/review-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getScopeReviewRules"];
+        put: operations["upsertScopeReviewRules"];
+        post?: never;
+        delete: operations["deleteScopeReviewRules"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/scopes/{scopeType}/{scopeId}/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listScopeSkills"];
+        put?: never;
+        post: operations["createScopeSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/scopes/{scopeType}/{scopeId}/skills/{skillId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateScopeSkill"];
+        post?: never;
+        delete: operations["deleteScopeSkill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/skills/{skillId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSkill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/skills/{skillId}/files/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSkillFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTokens"];
+        put?: never;
+        post: operations["createToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tokens/{tokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BundleSkillSummary: {
+            content_hash: string;
+            description: string;
+            files: string[];
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            scope_id: string;
+            /** @enum {string} */
+            scope_type: "org" | "group" | "project";
+        };
+        ClosingAck: {
+            /** @enum {string} */
+            status: "created" | "duplicate";
+        };
+        ClosingKnownDto: {
+            file: string;
+            fingerprint: string;
+            /** Format: date-time */
+            marked_at: string;
+            marked_by: string;
+            reason?: string;
+            title: string;
+        };
+        /** @description The closing of a merge request. Threads with the same fingerprint are merged: the outcome with the highest precedence wins (fixed over known over unanswered), and threads of equal outcome combine their signals with OR, keeping the comment_ref of the first. known fingerprints must be unique and equal to the set of fingerprints whose merged outcome is known. */
+        ClosingRecord: {
+            /** Format: date-time */
+            closed_at: string;
+            /** Format: date-time */
+            collected_at: string;
+            final_head_sha: string;
+            harness_version: string;
+            identity: components["schemas"]["Identity"];
+            known: components["schemas"]["ClosingKnownDto"][];
+            merged: boolean;
+            threads: components["schemas"]["ClosingThreadDto"][];
+        };
+        ClosingThreadDto: {
+            comment_ref: string;
+            fingerprint: string;
+            /** @enum {string} */
+            outcome: "fixed" | "known" | "unanswered";
+            signals: components["schemas"]["ClosingThreadSignalsDto"];
+        };
+        ClosingThreadSignalsDto: {
+            lines_changed: boolean;
+            resolved: boolean;
+            thumbs_down: boolean;
+        };
+        ConfigTemplateResponse: {
+            config: {
+                [key: string]: unknown;
+            };
+            config_yaml: string;
+            /** Format: date-time */
+            created_at: string;
+            description?: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ContextPackResponse: {
+            /** Format: date-time */
+            generated_at: string;
+            identity: components["schemas"]["ProjectIdentity"];
+            known: components["schemas"]["KnownFindingDto"][];
+            truncated: boolean;
+        };
+        ContextRequest: {
+            changed_files: string[];
+            identity: components["schemas"]["ProjectIdentity"];
+        };
+        /** @description Exactly one of config and config_yaml must be given. */
+        CreateConfigTemplateRequest: {
+            config?: {
+                [key: string]: unknown;
+            };
+            config_yaml?: string;
+            description?: string;
+            name: string;
+            slug: string;
+        };
+        CreateGroupRequest: {
+            /** Format: uuid */
+            group_type_id?: string;
+            name: string;
+            /** Format: uuid */
+            parent_group_id?: string;
+            slug: string;
+        };
+        CreateGroupTypeRequest: {
+            /** Format: int32 */
+            level_order?: number;
+            name: string;
+            slug: string;
+        };
+        CreateProjectRequest: {
+            display_name: string;
+            external_project_id: string;
+            /** Format: uuid */
+            group_id?: string;
+            platform_host: string;
+            /** @enum {string} */
+            platform_kind: "gitlab" | "github";
+        };
+        CreateTokenRequest: {
+            /** Format: date-time */
+            expires_at?: string;
+            name: string;
+            /** @enum {string} */
+            role: "org_admin" | "harness";
+            /** Format: uuid */
+            scoped_group_id?: string;
+            /** Format: uuid */
+            scoped_project_id?: string;
+        };
+        CreatedTokenResponse: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at?: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "org_admin" | "harness";
+            /** Format: uuid */
+            scoped_group_id?: string;
+            /** Format: uuid */
+            scoped_project_id?: string;
+            token: string;
+        };
         Evidence: {
             location: string;
             note?: string;
@@ -31,22 +487,31 @@ export interface components {
         Finding: {
             /** @enum {string} */
             action: "inline" | "summary" | "stored" | "suppressed_known" | "suppressed_duplicate";
+            /** @enum {string} */
+            audit_reason?: "incidental" | "preference";
             body: string;
             /** @enum {string} */
-            category: "bug" | "security" | "concurrency" | "error_handling" | "contract" | "performance";
+            category: "bug" | "security" | "concurrency" | "error_handling" | "contract" | "performance" | "convention";
             comment_ref?: string;
             /** Format: int32 */
             end_line: number;
             evidence: components["schemas"]["Evidence"][];
             file: string;
             fingerprint: string;
+            fix?: string;
             /** @enum {string} */
-            fix_effort?: "easy" | "hard";
+            fix_effort?: "easy" | "hard" | "n/a";
+            /** @enum {string} */
+            impact?: "security_vuln" | "data_loss" | "broken_core" | "broken" | "security_hardening" | "degraded" | "cosmetic";
             judge_error?: string;
             /** @enum {string} */
-            nature?: "critical" | "edge_case";
+            judge_verdict?: "verified" | "unverified" | "refuted";
+            open_question?: string;
             /** @enum {string} */
-            priority?: "P0" | "P1" | "P2";
+            origin?: "introduced" | "worsened" | "pre_existing" | "unknown";
+            origin_evidence?: string;
+            /** @enum {string} */
+            priority?: "P0" | "P1" | "P2" | "P3";
             rationale?: string;
             /** Format: double */
             score?: number;
@@ -54,44 +519,196 @@ export interface components {
             start_line: number;
             title: string;
             /** @enum {string} */
+            trigger?: "normal" | "unusual" | "extreme" | "unknown" | "n/a";
+            trigger_condition?: string;
+            /** @enum {string} */
             verdict?: "verified" | "unverified" | "refuted";
+        };
+        GroupHierarchyResponse: {
+            items: components["schemas"]["GroupResponse"][];
+            tree: components["schemas"]["GroupTreeNodeResponse"][];
+        };
+        GroupResponse: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            group_type_id?: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            parent_group_id?: string;
+            slug: string;
+        };
+        GroupTreeNodeResponse: {
+            children: components["schemas"]["GroupTreeNodeResponse"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            group_type_id?: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            parent_group_id?: string;
+            slug: string;
+        };
+        GroupTypeResponse: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            level_order: number;
+            name: string;
+            slug: string;
         };
         Identity: {
             /** Format: int32 */
             mr: number;
             platform: components["schemas"]["Platform"];
             project: components["schemas"]["Project"];
-            tenant: string;
+        };
+        KnownFindingDto: {
+            file: string;
+            fingerprint: string;
+            /** Format: date-time */
+            marked_at: string;
+            marked_by: string;
+            reason?: string;
+            source: components["schemas"]["KnownSourceDto"];
+            title: string;
+        };
+        KnownSourceDto: {
+            /** Format: int32 */
+            mr: number;
+            run_id?: string;
+        };
+        LineageNodeResponse: {
+            label: string;
+            /** Format: uuid */
+            scope_id: string;
+            /** @enum {string} */
+            scope_type: "org" | "group" | "project";
         };
         Model: {
             /** @enum {string} */
-            effort?: "low" | "medium" | "high";
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
             model: string;
             /** @enum {string} */
-            provider: "openrouter" | "anthropic" | "openai";
+            provider: "openrouter" | "anthropic" | "openai" | "chatgpt";
         };
         Models: {
+            guide?: components["schemas"]["Model"];
             judge: components["schemas"]["Model"];
-            reviewer: components["schemas"]["Model"];
+            reviewer: components["schemas"]["ReviewerModel"];
+        };
+        PendingClosingItem: {
+            identity: components["schemas"]["Identity"];
+            last_head_sha: string;
+            /** Format: date-time */
+            last_run_at: string;
+            posted: components["schemas"]["PostedFindingDto"][];
+        };
+        PendingClosingsResponse: {
+            items: components["schemas"]["PendingClosingItem"][];
+            next_cursor?: string;
         };
         Platform: {
             host: string;
             /** @enum {string} */
             kind: "gitlab" | "github";
         };
+        PostedFindingDto: {
+            /** @enum {string} */
+            action: "inline" | "summary";
+            comment_ref: string;
+            /** Format: int32 */
+            end_line: number;
+            file: string;
+            fingerprint: string;
+            head_sha: string;
+            /** Format: int32 */
+            start_line: number;
+            title: string;
+        };
         Project: {
             id: string;
+            path?: string;
+        };
+        ProjectIdentity: {
+            /** Format: int32 */
+            mr?: number;
+            platform: components["schemas"]["Platform"];
+            project: components["schemas"]["Project"];
+        };
+        ProjectResponse: {
+            /** Format: date-time */
+            created_at: string;
+            display_name: string;
+            external_project_id: string;
+            /** Format: uuid */
+            group_id?: string;
+            /** Format: uuid */
+            id: string;
+            platform_host: string;
+            /** @enum {string} */
+            platform_kind: "gitlab" | "github";
         };
         PromptVersions: {
+            guide?: string;
             judge: string;
             reviewer: string;
+        };
+        ResolveReviewBundleRequest: {
+            external_project_id: string;
+            platform_host: string;
+            /** @enum {string} */
+            platform_kind: "gitlab" | "github";
+        };
+        ReviewBundleResponse: {
+            config: {
+                [key: string]: unknown;
+            };
+            config_hash: string;
+            config_yaml: string;
+            /** @enum {string} */
+            enforcement_mode: "backend_only" | "allow_repo_override";
+            lineage: components["schemas"]["LineageNodeResponse"][];
+            locked_paths: string[];
+            /** Format: uuid */
+            org_id: string;
+            /** Format: uuid */
+            project_id?: string;
+            review_md?: string;
+            review_sections: components["schemas"]["ReviewSectionSummary"][];
+            skills: components["schemas"]["BundleSkillSummary"][];
+        };
+        ReviewSectionSummary: {
+            label: string;
+            locked: boolean;
+            /** @enum {string} */
+            mode: "append" | "replace";
+            /** Format: uuid */
+            scope_id: string;
+            /** @enum {string} */
+            scope_type: "org" | "group" | "project";
+        };
+        ReviewerModel: {
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
+            model: string;
+            /** @enum {string} */
+            profile?: "normal" | "heavy";
+            /** @enum {string} */
+            provider: "openrouter" | "anthropic" | "openai" | "chatgpt";
         };
         RunAck: {
             run_id: string;
             /** @enum {string} */
             status: "created" | "duplicate";
         };
-        /** @description A review run. Conditional rules: review_scope incremental requires reviewed_from_sha; partial true requires partial_reason; a finding with judge_error has action stored; inline, summary and stored findings without judge_error carry verdict, priority, nature, fix_effort, rationale and score; comment_ref is present exactly for inline and summary. */
+        /** @description A review run. Conditional rules: review_scope incremental requires reviewed_from_sha; partial true requires partial_reason; a finding with judge_error has action stored; inline, summary and stored findings without judge_error carry verdict, priority, fix_effort, rationale, score, impact, trigger and origin; cosmetic impact requires n/a trigger and fix_effort when present; unusual or extreme trigger requires non-blank trigger_condition; comment_ref is required for inline and summary, allowed for suppressed_known and absent otherwise. */
         RunRecord: {
             base_sha: string;
             config_hash: string;
@@ -116,6 +733,145 @@ export interface components {
             started_at: string;
             usage: components["schemas"]["Usage"][];
         };
+        ScopeConfigResponse: {
+            config: {
+                [key: string]: unknown;
+            };
+            config_yaml: string;
+            /** @enum {string} */
+            enforcement_mode: "backend_only" | "allow_repo_override";
+            /** Format: uuid */
+            id: string;
+            locked_paths: string[];
+            /** Format: uuid */
+            scope_id: string;
+            /** @enum {string} */
+            scope_type: "org" | "group" | "project";
+            /** Format: uuid */
+            template_id?: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ScopeReviewRuleResponse: {
+            content: string;
+            /** Format: uuid */
+            id: string;
+            locked: boolean;
+            /** @enum {string} */
+            mode: "append" | "replace";
+            /** Format: uuid */
+            scope_id: string;
+            /** @enum {string} */
+            scope_type: "org" | "group" | "project";
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ScopeSkillResponse: {
+            body: string;
+            content_hash: string;
+            description: string;
+            files: string[];
+            /** Format: uuid */
+            id: string;
+            locked: boolean;
+            name: string;
+            /** Format: uuid */
+            scope_id: string;
+            /** @enum {string} */
+            scope_type: "org" | "group" | "project";
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SkillDetailResponse: {
+            body: string;
+            content_hash: string;
+            description: string;
+            files: string[];
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        SkillFileContentResponse: {
+            content: string;
+            content_hash: string;
+            path: string;
+        };
+        SkillFileInput: {
+            content: string;
+            path: string;
+        };
+        TokenResponse: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at?: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            revoked_at?: string;
+            /** @enum {string} */
+            role: "org_admin" | "harness";
+            /** Format: uuid */
+            scoped_group_id?: string;
+            /** Format: uuid */
+            scoped_project_id?: string;
+        };
+        UpdateConfigTemplateRequest: {
+            config?: {
+                [key: string]: unknown;
+            };
+            config_yaml?: string;
+            description?: string;
+            name?: string;
+        };
+        UpdateGroupRequest: {
+            clear_group_type?: boolean;
+            clear_parent?: boolean;
+            /** Format: uuid */
+            group_type_id?: string;
+            name?: string;
+            /** Format: uuid */
+            parent_group_id?: string;
+            slug?: string;
+        };
+        UpdateGroupTypeRequest: {
+            /** Format: int32 */
+            level_order?: number;
+            name?: string;
+            slug?: string;
+        };
+        UpdateProjectRequest: {
+            clear_group?: boolean;
+            display_name?: string;
+            /** Format: uuid */
+            group_id?: string;
+        };
+        /** @description At most one of config and config_yaml may be given. */
+        UpsertScopeConfigRequest: {
+            config?: {
+                [key: string]: unknown;
+            };
+            config_yaml?: string;
+            /** @enum {string} */
+            enforcement_mode?: "backend_only" | "allow_repo_override";
+            locked_paths?: string[];
+            /** Format: uuid */
+            template_id?: string;
+        };
+        UpsertScopeReviewRuleRequest: {
+            content: string;
+            locked?: boolean;
+            /** @enum {string} */
+            mode?: "append" | "replace";
+        };
+        UpsertScopeSkillRequest: {
+            body: string;
+            description: string;
+            files?: components["schemas"]["SkillFileInput"][];
+            locked?: boolean;
+            name: string;
+        };
         Usage: {
             /** Format: int64 */
             cache_read_tokens?: number;
@@ -129,9 +885,9 @@ export interface components {
             /** Format: int64 */
             output_tokens: number;
             /** @enum {string} */
-            provider: "openrouter" | "anthropic" | "openai";
+            provider: "openrouter" | "anthropic" | "openai" | "chatgpt";
             /** @enum {string} */
-            role: "reviewer" | "judge";
+            role: "reviewer" | "judge" | "guide";
         };
     };
     responses: never;
@@ -140,19 +896,533 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type BundleSkillSummary = components['schemas']['BundleSkillSummary'];
+export type ClosingAck = components['schemas']['ClosingAck'];
+export type ClosingKnownDto = components['schemas']['ClosingKnownDto'];
+export type ClosingRecord = components['schemas']['ClosingRecord'];
+export type ClosingThreadDto = components['schemas']['ClosingThreadDto'];
+export type ClosingThreadSignalsDto = components['schemas']['ClosingThreadSignalsDto'];
+export type ConfigTemplateResponse = components['schemas']['ConfigTemplateResponse'];
+export type ContextPackResponse = components['schemas']['ContextPackResponse'];
+export type ContextRequest = components['schemas']['ContextRequest'];
+export type CreateConfigTemplateRequest = components['schemas']['CreateConfigTemplateRequest'];
+export type CreateGroupRequest = components['schemas']['CreateGroupRequest'];
+export type CreateGroupTypeRequest = components['schemas']['CreateGroupTypeRequest'];
+export type CreateProjectRequest = components['schemas']['CreateProjectRequest'];
+export type CreateTokenRequest = components['schemas']['CreateTokenRequest'];
+export type CreatedTokenResponse = components['schemas']['CreatedTokenResponse'];
 export type Evidence = components['schemas']['Evidence'];
 export type Finding = components['schemas']['Finding'];
+export type GroupHierarchyResponse = components['schemas']['GroupHierarchyResponse'];
+export type GroupResponse = components['schemas']['GroupResponse'];
+export type GroupTreeNodeResponse = components['schemas']['GroupTreeNodeResponse'];
+export type GroupTypeResponse = components['schemas']['GroupTypeResponse'];
 export type Identity = components['schemas']['Identity'];
+export type KnownFindingDto = components['schemas']['KnownFindingDto'];
+export type KnownSourceDto = components['schemas']['KnownSourceDto'];
+export type LineageNodeResponse = components['schemas']['LineageNodeResponse'];
 export type Model = components['schemas']['Model'];
 export type Models = components['schemas']['Models'];
+export type PendingClosingItem = components['schemas']['PendingClosingItem'];
+export type PendingClosingsResponse = components['schemas']['PendingClosingsResponse'];
 export type Platform = components['schemas']['Platform'];
+export type PostedFindingDto = components['schemas']['PostedFindingDto'];
 export type Project = components['schemas']['Project'];
+export type ProjectIdentity = components['schemas']['ProjectIdentity'];
+export type ProjectResponse = components['schemas']['ProjectResponse'];
 export type PromptVersions = components['schemas']['PromptVersions'];
+export type ResolveReviewBundleRequest = components['schemas']['ResolveReviewBundleRequest'];
+export type ReviewBundleResponse = components['schemas']['ReviewBundleResponse'];
+export type ReviewSectionSummary = components['schemas']['ReviewSectionSummary'];
+export type ReviewerModel = components['schemas']['ReviewerModel'];
 export type RunAck = components['schemas']['RunAck'];
 export type RunRecord = components['schemas']['RunRecord'];
+export type ScopeConfigResponse = components['schemas']['ScopeConfigResponse'];
+export type ScopeReviewRuleResponse = components['schemas']['ScopeReviewRuleResponse'];
+export type ScopeSkillResponse = components['schemas']['ScopeSkillResponse'];
+export type SkillDetailResponse = components['schemas']['SkillDetailResponse'];
+export type SkillFileContentResponse = components['schemas']['SkillFileContentResponse'];
+export type SkillFileInput = components['schemas']['SkillFileInput'];
+export type TokenResponse = components['schemas']['TokenResponse'];
+export type UpdateConfigTemplateRequest = components['schemas']['UpdateConfigTemplateRequest'];
+export type UpdateGroupRequest = components['schemas']['UpdateGroupRequest'];
+export type UpdateGroupTypeRequest = components['schemas']['UpdateGroupTypeRequest'];
+export type UpdateProjectRequest = components['schemas']['UpdateProjectRequest'];
+export type UpsertScopeConfigRequest = components['schemas']['UpsertScopeConfigRequest'];
+export type UpsertScopeReviewRuleRequest = components['schemas']['UpsertScopeReviewRuleRequest'];
+export type UpsertScopeSkillRequest = components['schemas']['UpsertScopeSkillRequest'];
 export type Usage = components['schemas']['Usage'];
 export type $defs = Record<string, never>;
 export interface operations {
+    createClosing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosingRecord"];
+            };
+        };
+        responses: {
+            /** @description A closing with this MR identity and closed_at already exists and was re-processed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosingAck"];
+                };
+            };
+            /** @description The closing is stored */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosingAck"];
+                };
+            };
+        };
+    };
+    listConfigTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigTemplateResponse"][];
+                };
+            };
+        };
+    };
+    createConfigTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConfigTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigTemplateResponse"];
+                };
+            };
+        };
+    };
+    deleteConfigTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateConfigTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateConfigTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigTemplateResponse"];
+                };
+            };
+        };
+    };
+    getContextPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContextRequest"];
+            };
+        };
+        responses: {
+            /** @description Known findings ranked for the requested project and changed files */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextPackResponse"];
+                };
+            };
+        };
+    };
+    listGroupTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupTypeResponse"][];
+                };
+            };
+        };
+    };
+    createGroupType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGroupTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupTypeResponse"];
+                };
+            };
+        };
+    };
+    deleteGroupType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupTypeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateGroupType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupTypeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGroupTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupTypeResponse"];
+                };
+            };
+        };
+    };
+    listGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupHierarchyResponse"];
+                };
+            };
+        };
+    };
+    createGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupResponse"];
+                };
+            };
+        };
+    };
+    deleteGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupResponse"];
+                };
+            };
+        };
+    };
+    listPendingClosings: {
+        parameters: {
+            query?: {
+                platform_kind?: "gitlab" | "github";
+                platform_host?: string;
+                project_id?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Merge requests with runs awaiting closing collection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingClosingsResponse"];
+                };
+            };
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: {
+                group_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"][];
+                };
+            };
+        };
+    };
+    createProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+        };
+    };
+    deleteProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+        };
+    };
+    resolveReviewBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveReviewBundleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewBundleResponse"];
+                };
+            };
+        };
+    };
     createRun: {
         parameters: {
             query?: never;
@@ -183,6 +1453,357 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RunAck"];
                 };
+            };
+        };
+    };
+    getScopeConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scopeType: "org" | "group" | "project";
+                scopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeConfigResponse"];
+                };
+            };
+        };
+    };
+    upsertScopeConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scopeType: "org" | "group" | "project";
+                scopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertScopeConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeConfigResponse"];
+                };
+            };
+        };
+    };
+    deleteScopeConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scopeType: "org" | "group" | "project";
+                scopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getScopeReviewRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scopeType: "org" | "group" | "project";
+                scopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeReviewRuleResponse"];
+                };
+            };
+        };
+    };
+    upsertScopeReviewRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scopeType: "org" | "group" | "project";
+                scopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertScopeReviewRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeReviewRuleResponse"];
+                };
+            };
+        };
+    };
+    deleteScopeReviewRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scopeType: "org" | "group" | "project";
+                scopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listScopeSkills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scopeType: "org" | "group" | "project";
+                scopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeSkillResponse"][];
+                };
+            };
+        };
+    };
+    createScopeSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scopeType: "org" | "group" | "project";
+                scopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertScopeSkillRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeSkillResponse"];
+                };
+            };
+        };
+    };
+    updateScopeSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scopeType: "org" | "group" | "project";
+                scopeId: string;
+                skillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertScopeSkillRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeSkillResponse"];
+                };
+            };
+        };
+    };
+    deleteScopeSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scopeType: "org" | "group" | "project";
+                scopeId: string;
+                skillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillDetailResponse"];
+                };
+            };
+        };
+    };
+    getSkillFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skillId: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillFileContentResponse"];
+                };
+            };
+        };
+    };
+    listTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"][];
+                };
+            };
+        };
+    };
+    createToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedTokenResponse"];
+                };
+            };
+        };
+    };
+    revokeToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tokenId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
