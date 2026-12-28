@@ -278,8 +278,48 @@ function checkExecutable(tarball: string, path: string): void {
   if (!line.startsWith("-rwx")) throw new Error(`${path} in ${tarball} is not executable: ${line}`);
 }
 
+/** A review that ends before it calls a model still sends its trace and its metrics, so this needs no key. */
+async function checkTelemetry(installed: string, cwd: string): Promise<void> {
+  const received = new Set<string>();
+
+  const collector = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: async (request) => {
+      if ((await request.text()).includes("kerpeten.review")) received.add(new URL(request.url).pathname);
+
+      return new Response();
+    },
+  });
+
+  try {
+    const child = Bun.spawn([installed, "review", "--dry-run", "--base", "main"], {
+      cwd,
+      env: {
+        PATH: process.env.PATH ?? "",
+        GIT_CEILING_DIRECTORIES: cwd,
+        KERPETEN_TELEMETRY: "otlp",
+        OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collector.port}`,
+      },
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "pipe",
+    });
+
+    const [code, err] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+
+    if (code !== 2) throw new Error(`a review outside a repository ended with ${code}, expected 2: ${err.trim()}`);
+
+    for (const path of ["/v1/traces", "/v1/metrics"]) {
+      if (!received.has(path)) throw new Error(`the review sent no telemetry to ${path}: ${err.trim()}`);
+    }
+  } finally {
+    await collector.stop(true);
+  }
+}
+
 /** Without `tarballs` the packages are packed from `dist/npm` first. */
-export function smokeTest(root: string, target: Target, tarballs: string | undefined): void {
+export async function smokeTest(root: string, target: Target, tarballs: string | undefined): Promise<void> {
   const { version } = readMeta(root);
   const work = mkdtempSync(join(tmpdir(), "kerpeten-npm-smoke-"));
 
@@ -315,12 +355,14 @@ export function smokeTest(root: string, target: Target, tarballs: string | undef
 
     must([installed, "self-check"], work);
     must([installed, "no-such-command"], work, 2);
+
+    await checkTelemetry(installed, work);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
-export function runNpmSmoke(root: string, args: readonly string[]): number {
+export async function runNpmSmoke(root: string, args: readonly string[]): Promise<number> {
   const parsed = parseArgs({ args: [...args], options: { target: { type: "string" }, tarballs: { type: "string" } } });
   const targets = parseTargets([parsed.values.target ?? hostTarget()], "npm-smoke");
 
@@ -328,7 +370,7 @@ export function runNpmSmoke(root: string, args: readonly string[]): number {
 
   for (const target of targets) {
     try {
-      smokeTest(root, target, parsed.values.tarballs);
+      await smokeTest(root, target, parsed.values.tarballs);
     } catch (error) {
       console.error(`npm-smoke: ${error instanceof Error ? error.message : String(error)}`);
 

@@ -2,7 +2,9 @@ import { Inject, Service } from "@asenajs/ioc";
 import { ExitCode, type StepContext } from "@kerpetensh/harness-kit";
 import { CiMergeRequest } from "../../../capability/ci/CiMergeRequest.ts";
 import type { CiMergeRequestNumber } from "../../../capability/ci/types/ci.ts";
+import { Telemetry } from "../../../capability/telemetry/Telemetry.ts";
 import { Logger } from "../../../log/Logger.ts";
+import { reviewMode } from "../review-command-utils.ts";
 import type { ReviewFlags } from "../types/review-command.ts";
 
 @Service()
@@ -13,8 +15,11 @@ export class ReviewFlagStep {
   @Inject(CiMergeRequest)
   private readonly ciMergeRequests!: CiMergeRequest;
 
+  @Inject(Telemetry)
+  private readonly telemetry!: Telemetry;
+
   public execute(state: ReviewFlags, context: StepContext) {
-    const log = this.logger.child({ command: context.command.name });
+    const log = this.logger.copiedTo(this.telemetry.log).child({ command: context.command.name });
     let ciMergeRequest: CiMergeRequestNumber | undefined;
 
     if (state.mrFlag === undefined && state.base === undefined) {
@@ -33,6 +38,8 @@ export class ReviewFlagStep {
     }
 
     const mr = state.mrFlag ?? ciMergeRequest?.number;
+
+    this.telemetry.describe({ "kerpeten.review.mode": reviewMode(mr), "kerpeten.review.dry_run": state.dryRun });
 
     if (!state.dryRun && mr === undefined) {
       return context.end(

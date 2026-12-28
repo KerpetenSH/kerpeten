@@ -9,6 +9,8 @@ import {
   UsageTally,
 } from "@kerpetensh/harness-kit";
 import { reviewerLimitsSchema } from "../../capability/config/schemas/config-schema.ts";
+import { Telemetry } from "../../capability/telemetry/Telemetry.ts";
+import type { AgentCall } from "../../capability/telemetry/types/telemetry.ts";
 import type { DiffGroup } from "../../layer/change/types/group.ts";
 import { cut, errorMessage } from "../../text/text-utils.ts";
 import { deadlines, usageEntry } from "../harnesses-utils.ts";
@@ -57,6 +59,9 @@ export class ReviewerPool {
 
   @Inject(ReviewerHarness)
   private readonly harness!: ReviewerHarness;
+
+  @Inject(Telemetry)
+  private readonly telemetry!: Telemetry;
 
   /**
    * The size in characters of what every session of a review of `base` starts with before any diff. The parts of the
@@ -190,15 +195,20 @@ export class ReviewerPool {
     let run: SessionParts;
 
     try {
-      run = await this.harness.reviewParts(
-        { ...request.base, parts: jobs.map((job) => this.diffPart(job, count)) },
-        this.sessionOptions(
-          options,
-          window,
-          recorder,
-          only === undefined ? log : this.partLog(options, 1, only),
-          pages,
-          guard,
+      run = await this.telemetry.agent(this.agent(request, options, count, jobs), (events) =>
+        this.harness.reviewParts(
+          { ...request.base, parts: jobs.map((job) => this.diffPart(job, count)) },
+          {
+            ...this.sessionOptions(
+              options,
+              window,
+              recorder,
+              only === undefined ? log : this.partLog(options, 1, only),
+              pages,
+              guard,
+            ),
+            events,
+          },
         ),
       );
     } catch (error) {
@@ -328,14 +338,16 @@ export class ReviewerPool {
     const written = rest.priorFindings.map((finding) => ({ title: finding.title, file: finding.file }));
 
     try {
-      return await this.harness.reviewParts(
-        {
-          ...request.base,
-          known: [...request.base.known, ...written],
-          parts: rest.jobs.map((job) => this.diffPart(job, rest.count)),
-          oneSession: rest.count > 1,
-        },
-        this.sessionOptions(options, window, llm, options.log, pages, guard),
+      return await this.telemetry.agent(this.agent(request, options, rest.count, rest.jobs), (events) =>
+        this.harness.reviewParts(
+          {
+            ...request.base,
+            known: [...request.base.known, ...written],
+            parts: rest.jobs.map((job) => this.diffPart(job, rest.count)),
+            oneSession: rest.count > 1,
+          },
+          { ...this.sessionOptions(options, window, llm, options.log, pages, guard), events },
+        ),
       );
     } catch (error) {
       RunScope.find()?.throwFailure();
@@ -415,6 +427,24 @@ export class ReviewerPool {
       interceptors: [guard],
       filesRead: () => pages.list(),
       session: () => llm.started,
+    };
+  }
+
+  private agent(
+    request: ReviewerStageRequest,
+    options: ReviewerStageOptions,
+    count: number,
+    jobs: readonly ReviewerJob[],
+  ): AgentCall {
+    const only = jobs.length === 1 ? jobs[0] : undefined;
+
+    return {
+      name: "reviewer",
+      model: options.llm.model,
+      promptVersion: request.base.promptVersion,
+      parts: count,
+      files: jobs.flatMap((job) => this.paths(job.group)),
+      ...(only === undefined ? {} : { part: only.number }),
     };
   }
 
@@ -500,9 +530,11 @@ export class ReviewerPool {
     let run: ReviewerRun;
 
     try {
-      run = await this.harness.review(
-        this.request(request.base, job, count),
-        this.sessionOptions(options, window, recorder, log, pages, guard),
+      run = await this.telemetry.agent(this.agent(request, options, count, [job]), (events) =>
+        this.harness.review(this.request(request.base, job, count), {
+          ...this.sessionOptions(options, window, recorder, log, pages, guard),
+          events,
+        }),
       );
     } catch (error) {
       const { started } = recorder;

@@ -75,6 +75,32 @@
       }
     },
     {
+      "includes": ["src/capability/telemetry/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["ai/**", "@ai-sdk/**", "@openrouter/**"],
+                    "message": "Model SDK packages are imported only by the kit: take a model through @kerpetensh/harness-kit/ai-sdk."
+                  }
+                ],
+                "paths": {
+                  "ai": {
+                    "allowImportNames": ["registerTelemetry", "Telemetry"],
+                    "message": "Telemetry only listens to the model calls the kit makes; it calls no model itself."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["src/tools/**", "src/capability/repo/**"],
       "linter": {
         "rules": {

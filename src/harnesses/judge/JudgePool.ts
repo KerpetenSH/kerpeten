@@ -8,6 +8,7 @@ import {
   UsageTally,
 } from "@kerpetensh/harness-kit";
 import { judgeLimitsSchema } from "../../capability/config/schemas/config-schema.ts";
+import { Telemetry } from "../../capability/telemetry/Telemetry.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { deadlines, usageEntry } from "../harnesses-utils.ts";
 import type { ChangeInput, ReviewerFinding } from "../review/types/review.ts";
@@ -41,6 +42,9 @@ export class JudgePool {
 
   @Inject(JudgeHarness)
   private readonly harness!: JudgeHarness;
+
+  @Inject(Telemetry)
+  private readonly telemetry!: Telemetry;
 
   public async judge(request: JudgeStepRequest, options: JudgeStepOptions): Promise<JudgeStepResult> {
     this.checkLimits(options.limits);
@@ -136,17 +140,25 @@ export class JudgePool {
       let run: JudgeSessionRun;
 
       try {
-        run = await this.harness.judgeAll(
+        const only = remaining.length === 1 ? (remaining[0] as JudgeEntry).index + 1 : undefined;
+        const items = remaining.map((entry) => entry.item);
+
+        run = await this.telemetry.agent(
           {
-            items: remaining.map((entry) => entry.item),
-            commentLanguage: request.commentLanguage,
+            name: "judge",
+            model: llm.model,
             promptVersion: request.promptVersion,
+            findings: items.length,
+            ...(only === undefined ? {} : { finding: only }),
           },
-          this.sessionOptions(
-            state,
-            recorder,
-            remaining.length === 1 ? new FindingLog(log, (remaining[0] as JudgeEntry).index + 1) : log,
-          ),
+          (events) =>
+            this.harness.judgeAll(
+              { items, commentLanguage: request.commentLanguage, promptVersion: request.promptVersion },
+              {
+                ...this.sessionOptions(state, recorder, only === undefined ? log : new FindingLog(log, only)),
+                events,
+              },
+            ),
         );
       } catch (error) {
         RunScope.find()?.throwFailure();
@@ -327,14 +339,15 @@ export class JudgePool {
     let run: JudgeRun;
 
     try {
-      run = await this.harness.judge(
-        {
-          finding,
-          change: request.changes[index] as ChangeInput,
-          commentLanguage: request.commentLanguage,
-          promptVersion: request.promptVersion,
-        },
-        this.sessionOptions(state, recorder, log),
+      const { commentLanguage, promptVersion } = request;
+
+      run = await this.telemetry.agent(
+        { name: "judge", model: options.llm.model, promptVersion, finding: index + 1, findings: 1 },
+        (events) =>
+          this.harness.judge(
+            { finding, change: request.changes[index] as ChangeInput, commentLanguage, promptVersion },
+            { ...this.sessionOptions(state, recorder, log), events },
+          ),
       );
     } catch (error) {
       state.toolCalls += Math.min(recorder.started?.toolCalls ?? 0, limits.maxToolCalls ?? Number.POSITIVE_INFINITY);

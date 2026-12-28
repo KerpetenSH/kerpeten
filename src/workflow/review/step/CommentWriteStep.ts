@@ -8,10 +8,11 @@ import type {
   PlatformLineComment,
   PlatformWriter,
 } from "../../../capability/platform/types/platform.ts";
+import { Telemetry } from "../../../capability/telemetry/Telemetry.ts";
 import { CommentPlanner } from "../../../layer/comment/CommentPlanner.ts";
 import { readCommentMarker } from "../../../layer/comment/comment-utils.ts";
 import { GuideTexts } from "../../../layer/comment/GuideTexts.ts";
-import type { CommentPlan, LineComment } from "../../../layer/comment/types/comment.ts";
+import type { CommentPlan, LineComment, WrittenComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
 import {
@@ -28,6 +29,9 @@ import type { CommentWrite, CommentWriteNeeds, ReviewedMergeRequest } from "../t
 export class CommentWriteStep {
   @Inject(CommentPlanner)
   private readonly planner!: CommentPlanner;
+
+  @Inject(Telemetry)
+  private readonly telemetry!: Telemetry;
 
   @Use(PlatformChoice)
   private readonly platforms!: PlatformChoice;
@@ -81,7 +85,7 @@ export class CommentWriteStep {
   }
 
   public async execute(state: CommentWriteNeeds) {
-    const { commentPlan, mergeRequest, written, change, review, judged, log } = state;
+    const { commentPlan, mergeRequest, written, log } = state;
 
     if (state.dryRun || mergeRequest === undefined || written === undefined) return { commentWrite: undefined };
 
@@ -93,6 +97,26 @@ export class CommentWriteStep {
         : { commentWrite: undefined };
     }
 
+    return this.telemetry.span("review.comments", {}, async () => {
+      const done = await this.write(state, commentPlan, mergeRequest, written);
+      const { failures } = done.commentWrite;
+
+      this.telemetry.describe({
+        "kerpeten.comments.failed": failures.length,
+        ...(failures.length === 0 ? {} : { "error.type": "comments_not_written" }),
+      });
+
+      return done;
+    });
+  }
+
+  private async write(
+    state: CommentWriteNeeds,
+    commentPlan: CommentPlan,
+    mergeRequest: ReviewedMergeRequest,
+    written: readonly WrittenComment[],
+  ) {
+    const { change, review, judged, log } = state;
     const writer = await this.platforms.writer();
     const { number } = mergeRequest;
     const partialReason = review.partialReason ?? judged?.partialReason;

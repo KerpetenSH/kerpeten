@@ -1,4 +1,8 @@
 import { type Class, IocApplication } from "@asenajs/ioc";
+import { KitNames } from "@kerpetensh/harness-kit";
+import { Names } from "../../src/app/Names.ts";
+import { Telemetry } from "../../src/capability/telemetry/Telemetry.ts";
+import { otlpExporters } from "../../src/capability/telemetry/telemetry-utils.ts";
 import { JudgeContext } from "../../src/harnesses/judge/JudgeContext.ts";
 import { patchChangesFile } from "../../src/harnesses/judge/judge-utils.ts";
 import type { JudgeRequest } from "../../src/harnesses/judge/types/judge.ts";
@@ -20,7 +24,12 @@ export function capturingLogger(): { readonly log: Logger; readonly lines: Captu
 
 export async function component<T>(target: Class<T>, components: readonly Class[]): Promise<T> {
   const app = await IocApplication.create({
-    components: [Prompts, ...components],
+    components: [Prompts, Logger, Telemetry, ...components],
+    instances: {
+      [Names.ENV]: {},
+      [Names.TELEMETRY_EXPORTERS]: otlpExporters,
+      [KitNames.IO]: { out: () => {}, err: () => {} },
+    },
     logger: quietLogger(),
   });
 

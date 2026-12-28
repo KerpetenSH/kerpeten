@@ -1,3 +1,4 @@
+import { Inject } from "@asenajs/ioc";
 import {
   type CommandArgs,
   ExitCode,
@@ -10,6 +11,8 @@ import {
 import { GitTimeoutError } from "../../capability/git/GitTimeoutError.ts";
 import { assertRevision } from "../../capability/git/git-utils.ts";
 import { PermissionGroups } from "../../capability/PermissionGroups.ts";
+import { Telemetry } from "../../capability/telemetry/Telemetry.ts";
+import { errorType } from "../../capability/telemetry/telemetry-utils.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { planStopMessage, reviewCommandFlow } from "./review-command-utils.ts";
@@ -46,6 +49,9 @@ import type { ReviewFlags } from "./types/review-command.ts";
 })
 export class ReviewCommand extends FlowWorkflowBase<ReturnType<typeof reviewCommandFlow>> {
   private static readonly MR_NUMBER = /^[1-9][0-9]*$/;
+
+  @Inject(Telemetry)
+  private readonly telemetry!: Telemetry;
 
   private mergeRequestNumber(value: string): number {
     const number = Number(value);
@@ -99,6 +105,19 @@ export class ReviewCommand extends FlowWorkflowBase<ReturnType<typeof reviewComm
     };
   }
 
+  /** The trace of the review begins here, before the merge request and the configuration are read. */
+  public override async run(input: ReviewFlags): Promise<number> {
+    try {
+      await this.telemetry.open();
+    } catch (error) {
+      if (!(error instanceof UsageError)) throw error;
+
+      return this.command.fail(ExitCode.USAGE, error.message);
+    }
+
+    return this.telemetry.review(() => super.run(input));
+  }
+
   protected override group(input: ReviewFlags): string {
     return input.group;
   }
@@ -107,6 +126,8 @@ export class ReviewCommand extends FlowWorkflowBase<ReturnType<typeof reviewComm
     error: unknown,
     state: ReviewFlags & Partial<FlowState<ReturnType<typeof reviewCommandFlow>>>,
   ): number {
+    this.telemetry.describe({ "error.type": errorType(error) });
+
     if (error instanceof GitTimeoutError) return this.command.fail(ExitCode.FAILED, errorMessage(error));
 
     if (state.repo === undefined || state.findings !== undefined) throw error;

@@ -1,15 +1,22 @@
-import { Service } from "@asenajs/ioc";
+import { Inject, Service } from "@asenajs/ioc";
 import { type After, ExitCode, type StepContext } from "@kerpetensh/harness-kit";
+import { Telemetry } from "../../../capability/telemetry/Telemetry.ts";
 import { changedFilesBlock } from "../../../harnesses/review/review-utils.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
 import type { ReviewResult } from "../../review/types/review-workflow.ts";
-import { planStopMessage } from "../review-command-utils.ts";
+import { planStopMessage, resultAttributes } from "../review-command-utils.ts";
 import type { ReviewConfigStep } from "./ReviewConfigStep.ts";
 
 @Service()
 export class ReviewOutcomeStep {
+  @Inject(Telemetry)
+  private readonly telemetry!: Telemetry;
+
   public execute(state: After<typeof ReviewConfigStep> & ReviewResult, context: StepContext) {
     const { plan, log } = state;
+
+    this.telemetry.describe(resultAttributes(state));
+    this.telemetry.findings(state.findings);
 
     for (const entry of state.usage) log.info("usage", { ...entry });
 

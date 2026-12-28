@@ -48,6 +48,7 @@ describe("capabilities", () => {
       "ripgrep (permission: repo:search)",
       "search-timer (permission: repo:read)",
       "skills (permission: skills:read)",
+      "telemetry",
       "",
       "permission groups",
       "",
@@ -104,6 +105,7 @@ describe("capabilities", () => {
       ripgrep: "repo:search",
       "search-timer": "repo:read",
       skills: "skills:read",
+      telemetry: undefined,
     });
   });
 
@@ -112,7 +114,7 @@ describe("capabilities", () => {
       /^@Capability\(/m.test(readFileSync(join(root, path), "utf8")),
     );
 
-    expect(marked.length).toBe(22);
+    expect(marked.length).toBe(23);
     expect((await registered()).length).toBe(marked.length);
   });
 });

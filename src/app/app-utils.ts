@@ -3,6 +3,7 @@ import { createCli, ExitCode, HarnessApplication } from "@kerpetensh/harness-kit
 import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 import { ChatGptOAuth } from "../capability/chatgpt/ChatGptOAuth.ts";
 import { PermissionGroups } from "../capability/PermissionGroups.ts";
+import { otlpExporters } from "../capability/telemetry/telemetry-utils.ts";
 import type { CliOptions } from "../cli/types/cli.ts";
 import { KerpetenApp } from "./KerpetenApp.ts";
 import { Names } from "./Names.ts";
@@ -69,6 +70,7 @@ function kerpetenInstances(options: CliOptions): Instances {
     [Names.CHATGPT_ENDPOINTS]: options.chatgpt ?? ChatGptOAuth.PRODUCTION,
     [Names.MODEL_CLIENTS]: options.createClient ?? AiSdkAdapter.fromSettings,
     [Names.STDIN]: options.stdin ?? (() => Bun.stdin.stream()),
+    [Names.TELEMETRY_EXPORTERS]: options.createExporters ?? otlpExporters,
   };
 }
 
