@@ -1427,7 +1427,7 @@
             "type" : "string",
             "maxLength" : 256,
             "minLength" : 1,
-            "pattern" : "^\\S(?:[\\s\\S]*\\S)?$"
+            "pattern" : "^[^\\s\\p{Z}](?:[\\s\\S]*[^\\s\\p{Z}])?$"
           },
           "group_id" : {
             "type" : "string",
@@ -1930,7 +1930,7 @@
             "type" : "string",
             "maxLength" : 256,
             "minLength" : 1,
-            "pattern" : "^\\S(?:[\\s\\S]*\\S)?$"
+            "pattern" : "^[^\\s\\p{Z}](?:[\\s\\S]*[^\\s\\p{Z}])?$"
           },
           "path" : {
             "type" : "string"
@@ -2008,7 +2008,7 @@
             "type" : "string",
             "maxLength" : 256,
             "minLength" : 1,
-            "pattern" : "^\\S(?:[\\s\\S]*\\S)?$"
+            "pattern" : "^[^\\s\\p{Z}](?:[\\s\\S]*[^\\s\\p{Z}])?$"
           },
           "platform_host" : {
             "type" : "string",
