@@ -18,6 +18,8 @@ export class ChatGptPlan {
 
   private guide: ChatGptAdapter | undefined;
 
+  private extra: ChatGptAdapter | undefined;
+
   public get adapter(): ChatGptAdapter {
     this.shared ??= this.newAdapter();
 
@@ -29,6 +31,13 @@ export class ChatGptPlan {
     this.guide ??= this.newAdapter();
 
     return this.guide;
+  }
+
+  /** The adapter of the extra reviews: a plan failure in one stops them, never the normal review before them. */
+  public get extraAdapter(): ChatGptAdapter {
+    this.extra ??= this.newAdapter();
+
+    return this.extra;
   }
 
   private newAdapter(): ChatGptAdapter {

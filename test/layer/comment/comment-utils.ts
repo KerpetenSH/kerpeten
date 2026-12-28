@@ -1,8 +1,11 @@
+import type { JudgedExtraFinding, ValidExtraFields } from "../../../src/harnesses/review/types/extra-review.ts";
 import type { CandidateFinding, JudgedFinding, JudgeErrorFields } from "../../../src/harnesses/review/types/review.ts";
 import { CommentableLines } from "../../../src/layer/comment/CommentableLines.ts";
 import { findingCommentMarker } from "../../../src/layer/comment/comment-utils.ts";
 import type {
   CommentPlanInput,
+  ExtraReviewReport,
+  JudgedExtraReviews,
   KnownFinding,
   PlannedFinding,
   RankedFinding,
@@ -118,6 +121,28 @@ export function finding(fields: Partial<Exclude<JudgedFinding, JudgeErrorFields>
 
 export function known(fields: Partial<CandidateFinding> = {}, ref = "github:review_comment/77"): KnownFinding {
   return { ...reviewed, ...fields, action: "suppressed_known", comment_ref: ref };
+}
+
+export function extraFinding(fields: Partial<ValidExtraFields & CandidateFinding> = {}): JudgedExtraFinding {
+  return {
+    ...reviewed,
+    extra_review: "performance",
+    verdict: "valid",
+    rationale: "it holds",
+    action: "inline",
+    ...fields,
+  };
+}
+
+export function extraReviewsOf(
+  findings: readonly JudgedExtraFinding[],
+  sameDefects: JudgedExtraReviews["sameDefects"] = [],
+  report: Partial<ExtraReviewReport> = {},
+): JudgedExtraReviews {
+  return {
+    reviews: [{ report: { name: "performance", status: "completed", ...report }, findings, known: [] }],
+    sameDefects,
+  };
 }
 
 export function unjudged(fields: Partial<CandidateFinding> = {}): JudgedFinding {

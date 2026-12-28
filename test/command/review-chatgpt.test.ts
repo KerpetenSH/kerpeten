@@ -116,6 +116,39 @@ describe("kerpeten review with provider chatgpt", () => {
     expect(fake.requests("/v1/responses")).toHaveLength(0);
   });
 
+  test("a plan limit in an extra review stops the extra reviews and keeps the normal findings", async () => {
+    const home = await signedInHome();
+
+    const cwd = repo(
+      `${CONFIG}extra_reviews:\n  performance: { prompt: Look at speed. }\n  security: { prompt: Look at access. }\n`,
+    );
+
+    fake.responses.push(
+      () => FakeChatGpt.toolCall("write_note", { key: "division-by-zero", value: FINDING }),
+      () => FakeChatGpt.text("done"),
+      () => FakeChatGpt.toolCall("write_note", { key: "finding-1", value: VERDICT }),
+      () => FakeChatGpt.text(JSON.stringify({ hold: [] })),
+      () => FakeChatGpt.limit(),
+    );
+
+    const result = await review(home, undefined, { cwd });
+
+    expect(result.code).toBe(ExitCode.OK);
+    expect(fake.requests("/v1/responses")).toHaveLength(5);
+
+    const output = JSON.parse(result.out);
+
+    expect(output.findings).toMatchObject([{ title: "Division by zero", verdict: "verified", action: "inline" }]);
+
+    expect(output.extra_reviews).toMatchObject([
+      { name: "performance", status: "failed", reviewer_reason: "model_error" },
+      { name: "security", status: "failed", reviewer_reason: "model_error" },
+    ]);
+
+    expect(result.err).toContain("failed extra review performance (model_error)");
+    expect(leaks(result.out + result.err)).toEqual([]);
+  });
+
   test("a plan limit in the judge flow step ends the review with an error and prints no findings", async () => {
     const home = await signedInHome();
 

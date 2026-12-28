@@ -3,16 +3,27 @@ import type { JudgedFinding } from "../../harnesses/review/types/review.ts";
 import type { Priority } from "../scoring/types/scoring.ts";
 import type { CommentableLines } from "./CommentableLines.ts";
 import { CommentTexts } from "./CommentTexts.ts";
+import { extraReviewCounts } from "./comment-utils.ts";
 import type {
   CommentPlan,
   CommentPlanInput,
+  ExtraReviewFacts,
+  ExtraReviewReport,
   IndexedFinding,
+  JudgedExtraReviews,
+  JudgedPlannedExtraFinding,
   JudgedPlannedFinding,
   LineCommentResult,
   LineWriteInput,
+  PlaceableFinding,
+  PlacedFindings,
+  PlaceRules,
   PlannedAction,
   PlannedFinding,
   RankedFinding,
+  ScoredFinding,
+  ShownDefect,
+  WritableFinding,
 } from "./types/comment.ts";
 import { WrittenFindings } from "./WrittenFindings.ts";
 
@@ -21,7 +32,7 @@ export class CommentPlanner {
   private static readonly PRIORITY_ORDER: Readonly<Record<Priority, number>> = { P0: 0, P1: 1, P2: 2, P3: 3 };
 
   public plan(input: CommentPlanInput): CommentPlan {
-    const { findings, lines, headSha, maxInlineComments, maxSummaryComments } = input;
+    const { findings, extras, lines, headSha, maxInlineComments, maxSummaryComments } = input;
 
     this.checkLimit("line", maxInlineComments);
     this.checkLimit("summary", maxSummaryComments);
@@ -29,33 +40,25 @@ export class CommentPlanner {
     const texts = new CommentTexts(headSha, input.reviewed);
     const written = new WrittenFindings(input.written);
 
-    const first = findings.map((finding) => ({
-      finding,
-      action: this.first(finding, written.has(headSha, finding), lines),
-    }));
+    const rules: PlaceRules = {
+      place: (finding) => this.first(finding, written.has(headSha, finding), lines),
+      maxInlineComments,
+      maxSummaryComments,
+    };
 
-    const overInlineLimit = new Set(
-      first
-        .filter((entry) => entry.action === "inline")
-        .sort((one, other) => this.byRank(one.finding, other.finding))
-        .slice(maxInlineComments),
-    );
+    const normal = this.placed(findings, rules);
 
-    const afterInline = first.map((entry) =>
-      this.planned(entry.finding, overInlineLimit.has(entry) ? "summary" : entry.action),
-    );
+    const extra: PlacedFindings =
+      extras === undefined ? { findings: [], limited: 0 } : this.placedExtras(normal.findings, extras, rules);
 
-    const overSummaryLimit = this.overSummaryLimit(afterInline, maxSummaryComments);
-
-    const planned = [
-      ...afterInline.map((finding, index) => (overSummaryLimit.has(index) ? this.planned(finding, "stored") : finding)),
-      ...input.known,
-    ];
+    const planned = [...normal.findings, ...input.known, ...extra.findings];
+    const summaryLimited = normal.limited + extra.limited;
+    const reports = extras?.reviews.map((review) => review.report);
 
     const inline = this.ranked(planned, "inline");
     const listed = this.ranked(planned, "summary");
     const duplicate = planned.filter((finding) => finding.action === "suppressed_duplicate").length;
-    const known = input.known.length;
+    const known = planned.filter((finding) => finding.action === "suppressed_known").length;
 
     return {
       findings: planned,
@@ -65,10 +68,11 @@ export class CommentPlanner {
         alreadyWritten: duplicate,
         known,
         unjudged: this.unjudged(planned),
-        ...(overSummaryLimit.size > 0 ? { summaryLimited: overSummaryLimit.size } : {}),
+        ...(summaryLimited > 0 ? { summaryLimited } : {}),
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
         ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
         ...(input.config === undefined ? {} : { config: input.config }),
+        ...(reports === undefined ? {} : { extras: this.extraFacts(planned, reports) }),
       }),
       counts: {
         inline: inline.length,
@@ -77,7 +81,22 @@ export class CommentPlanner {
         known,
         stored: planned.filter((finding) => finding.action === "stored").length,
       },
+      ...(reports === undefined ? {} : { extraReviews: reports }),
     };
+  }
+
+  /** The findings of the extra reviews when there is no comment to plan: no limit holds, and a defect is there once. */
+  public extrasWithoutComments(
+    findings: readonly JudgedFinding[],
+    extras: JudgedExtraReviews,
+  ): readonly PlannedFinding[] {
+    const rules: PlaceRules = {
+      place: (finding) => (finding.action === "stored" ? "stored" : "inline"),
+      maxInlineComments: Number.POSITIVE_INFINITY,
+      maxSummaryComments: Number.POSITIVE_INFINITY,
+    };
+
+    return this.placedExtras(findings, extras, rules).findings;
   }
 
   /**
@@ -143,6 +162,7 @@ export class CommentPlanner {
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
         ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
         ...(input.config === undefined ? {} : { config: input.config }),
+        ...(plan.extraReviews === undefined ? {} : { extras: this.extraFacts(findings, plan.extraReviews) }),
       }),
       counts: {
         inline: lineComments.length,
@@ -151,6 +171,7 @@ export class CommentPlanner {
         known: plan.counts.known,
         stored: findings.filter((finding) => finding.action === "stored").length,
       },
+      ...(plan.extraReviews === undefined ? {} : { extraReviews: plan.extraReviews }),
     };
   }
 
@@ -160,7 +181,7 @@ export class CommentPlanner {
     const shown = ref === undefined ? new Set<number>() : this.shown(plan);
 
     const findings = plan.findings.map((finding, index) => {
-      if ("judge_error" in finding || finding.action !== "summary") return finding;
+      if (!this.isWritable(finding) || finding.action !== "summary") return finding;
 
       return ref !== undefined && shown.has(index) ? { ...finding, comment_ref: ref } : this.planned(finding, "stored");
     });
@@ -179,6 +200,108 @@ export class CommentPlanner {
     return plan.findings.map((finding, index) => finding.action === "inline" || shown.has(index));
   }
 
+  /** Gives the findings of one review their places: what is over the line limit goes to the summary. */
+  private placed(findings: readonly PlaceableFinding[], rules: PlaceRules): PlacedFindings {
+    const first = findings.map((finding) => ({ finding, action: rules.place(finding) }));
+
+    const overInlineLimit = new Set(
+      first
+        .filter((entry) => entry.action === "inline")
+        .sort((one, other) => this.byRank(one.finding, other.finding))
+        .slice(rules.maxInlineComments),
+    );
+
+    const afterInline = first.map((entry) =>
+      this.planned(entry.finding, overInlineLimit.has(entry) ? "summary" : entry.action),
+    );
+
+    const overSummaryLimit = this.overSummaryLimit(afterInline, rules.maxSummaryComments);
+
+    return {
+      findings: afterInline.map((finding, index) =>
+        overSummaryLimit.has(index) ? this.planned(finding, "stored") : finding,
+      ),
+      limited: overSummaryLimit.size,
+    };
+  }
+
+  /**
+   * Places one extra review after the other, each within limits of its own. A finding whose defect is already shown
+   * by the normal review, or by an extra finding before it, is stored.
+   */
+  private placedExtras(
+    normal: readonly (JudgedFinding | PlannedFinding)[],
+    { reviews, sameDefects }: JudgedExtraReviews,
+    rules: PlaceRules,
+  ): PlacedFindings {
+    const shown = this.shownDefects(normal, 0);
+    const findings: PlannedFinding[] = [];
+    let limited = 0;
+    let offset = normal.length;
+
+    for (const review of reviews) {
+      const taken = new Map(shown);
+
+      const once = review.findings.map((finding, index): PlaceableFinding => {
+        if (finding.action === "stored") return finding;
+
+        const place = offset + index;
+        const group = sameDefects.find((places) => places.includes(place)) ?? [];
+        const earlier = group.find((other) => other < place && taken.has(other));
+        const duplicateOf = earlier === undefined ? undefined : taken.get(earlier);
+
+        if (duplicateOf !== undefined) return { ...finding, action: "stored", duplicate_of: duplicateOf };
+
+        taken.set(place, this.defect(finding));
+
+        return finding;
+      });
+
+      const placed = this.placed(once, rules);
+
+      for (const [place, defect] of this.shownDefects(placed.findings, offset)) shown.set(place, defect);
+
+      findings.push(...placed.findings, ...review.known);
+      limited += placed.limited;
+      offset += review.findings.length;
+    }
+
+    return { findings, limited };
+  }
+
+  /** The findings that are on the merge request after this run, by their place in the list that starts at `offset`. */
+  private shownDefects(
+    findings: readonly (JudgedFinding | PlannedFinding)[],
+    offset: number,
+  ): Map<number, ShownDefect> {
+    return new Map(
+      findings.flatMap((finding, index) =>
+        finding.action === "stored" || finding.action === "suppressed_known"
+          ? []
+          : [[offset + index, this.defect(finding)] as const],
+      ),
+    );
+  }
+
+  private defect(finding: PlaceableFinding | PlannedFinding): ShownDefect {
+    const { file, start_line, end_line, title } = finding;
+
+    return {
+      file,
+      start_line,
+      end_line,
+      title,
+      ...("extra_review" in finding ? { extra_review: finding.extra_review } : {}),
+    };
+  }
+
+  private extraFacts(
+    findings: readonly PlannedFinding[],
+    reports: readonly ExtraReviewReport[],
+  ): readonly ExtraReviewFacts[] {
+    return reports.map((report) => ({ report, counts: extraReviewCounts(findings, report.name) }));
+  }
+
   private shown(plan: CommentPlan): Set<number> {
     const listed = this.indexed(plan.findings, "summary");
 
@@ -192,12 +315,12 @@ export class CommentPlanner {
       .sort((one, other) => this.byRank(one.finding, other.finding));
   }
 
-  private isJudged(finding: PlannedFinding): finding is JudgedPlannedFinding {
+  private isJudged(finding: PlannedFinding): finding is JudgedPlannedFinding | JudgedPlannedExtraFinding {
     return finding.action !== "suppressed_known";
   }
 
   private written(finding: PlannedFinding, result: LineCommentResult | undefined): PlannedFinding {
-    if (result === undefined || "judge_error" in finding || !this.isJudged(finding)) return finding;
+    if (result === undefined || !this.isWritable(finding)) return finding;
 
     if (result.kind === "written") return { ...finding, comment_ref: result.ref };
 
@@ -205,10 +328,10 @@ export class CommentPlanner {
   }
 
   private unjudged(findings: readonly PlannedFinding[]): number {
-    return findings.filter((finding) => "judge_error" in finding).length;
+    return findings.filter((finding) => "judge_error" in finding && !("extra_review" in finding)).length;
   }
 
-  private first(finding: JudgedFinding, written: boolean, lines: CommentableLines): PlannedAction {
+  private first(finding: PlaceableFinding, written: boolean, lines: CommentableLines): PlannedAction {
     if (finding.action === "stored") return "stored";
 
     if (written) return "suppressed_duplicate";
@@ -218,11 +341,15 @@ export class CommentPlanner {
     return lines.holds(finding.file, finding.start_line, finding.end_line) ? "inline" : "summary";
   }
 
-  private planned(finding: JudgedFinding | PlannedFinding, action: PlannedAction): PlannedFinding {
-    return "judge_error" in finding || finding.action === "suppressed_known" ? finding : { ...finding, action };
+  private planned(finding: PlaceableFinding | PlannedFinding, action: PlannedAction): PlannedFinding {
+    return this.isWritable(finding) ? { ...finding, action } : finding;
   }
 
-  private ranked(findings: readonly PlannedFinding[], action: PlannedAction): JudgedPlannedFinding[] {
+  private isWritable(finding: PlaceableFinding | PlannedFinding): finding is WritableFinding {
+    return !("judge_error" in finding) && finding.action !== "suppressed_known" && finding.verdict !== "not_valid";
+  }
+
+  private ranked(findings: readonly PlannedFinding[], action: PlannedAction): IndexedFinding["finding"][] {
     return this.indexed(findings, action).map((entry) => entry.finding);
   }
 
@@ -232,15 +359,28 @@ export class CommentPlanner {
     }
   }
 
+  /** The limit holds for the normal findings and for each extra review on its own. */
   private overSummaryLimit(findings: readonly PlannedFinding[], maxSummaryComments: number): Set<number> {
-    return new Set(
-      this.indexed(findings, "summary")
-        .slice(maxSummaryComments)
-        .map((entry) => entry.index),
-    );
+    const listed = new Map<string | undefined, number>();
+
+    const over = this.indexed(findings, "summary").filter(({ finding }) => {
+      const review = "extra_review" in finding ? finding.extra_review : undefined;
+      const count = (listed.get(review) ?? 0) + 1;
+
+      listed.set(review, count);
+
+      return count > maxSummaryComments;
+    });
+
+    return new Set(over.map((entry) => entry.index));
   }
 
-  private byRank(first: RankedFinding, second: RankedFinding): number {
+  /** Extra findings have no score: they come after the normal ones and keep the order they are given in. */
+  private byRank(first: PlaceableFinding | RankedFinding, second: PlaceableFinding | RankedFinding): number {
+    if ("extra_review" in first || "extra_review" in second) {
+      return Number("extra_review" in first) - Number("extra_review" in second);
+    }
+
     return (
       this.score(second) - this.score(first) ||
       this.priorityRank(first) - this.priorityRank(second) ||
@@ -254,11 +394,11 @@ export class CommentPlanner {
     );
   }
 
-  private score(finding: RankedFinding): number {
+  private score(finding: ScoredFinding): number {
     return "judge_error" in finding ? 0 : finding.score;
   }
 
-  private priorityRank(finding: RankedFinding): number {
+  private priorityRank(finding: ScoredFinding): number {
     return "judge_error" in finding ? 4 : CommentPlanner.PRIORITY_ORDER[finding.priority];
   }
 

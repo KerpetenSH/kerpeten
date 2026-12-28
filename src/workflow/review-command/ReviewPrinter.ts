@@ -8,7 +8,15 @@ import { CandidateFilter } from "../../harnesses/review/CandidateFilter.ts";
 import type { JudgeLabelFields, NotReviewedFile, ReviewPart } from "../../harnesses/review/types/review.ts";
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../layer/change/types/change.ts";
-import type { CommentPlan, PlannedFinding } from "../../layer/comment/types/comment.ts";
+import { extraReviewCounts } from "../../layer/comment/comment-utils.ts";
+import type {
+  CommentPlan,
+  ExtraReviewReport,
+  NotValidExtraFinding,
+  PlaceableExtraFinding,
+  PlannedExtraFinding,
+  PlannedFinding,
+} from "../../layer/comment/types/comment.ts";
 import { safeJson, terminalLine, wholePath } from "../../text/text-utils.ts";
 import type {
   ConfigSource,
@@ -23,6 +31,7 @@ import type {
 import type {
   CommentPlanJson,
   ConfigJson,
+  ExtraReviewJson,
   GuideJson,
   McpServerJson,
   MergeRequestJson,
@@ -65,6 +74,9 @@ export class ReviewPrinter {
       not_reviewed_files: result.notReviewed.map((file) => this.notReviewedFields(file)),
       skipped_files: result.skippedFiles.map((file) => this.skippedFileFields(file)),
       ...(result.skills === undefined ? {} : this.skillFields(result.skills)),
+      ...(result.extraReviews === undefined
+        ? {}
+        : { extra_reviews: result.extraReviews.map((report) => this.extraReviewFields(report, result.findings)) }),
       findings: result.findings.map((finding) => this.outputFields(finding)),
       ...(result.commentPlan === undefined ? {} : { comment_plan: this.commentPlanFields(result.commentPlan) }),
       ...(result.thumbsDownsUnread === undefined ? {} : { thumbs_downs_unread: result.thumbsDownsUnread }),
@@ -78,6 +90,8 @@ export class ReviewPrinter {
   private outputFields(finding: PlannedFinding): PlannedFinding {
     const { file, start_line, end_line, category, fingerprint, title, body, fix, evidence } = finding;
     const reviewer = { file, start_line, end_line, category, fingerprint, title, body, fix, evidence };
+
+    if ("extra_review" in finding) return { ...reviewer, ...this.extraFindingFields(finding) };
 
     if ("judge_error" in finding) return { ...reviewer, judge_error: finding.judge_error, action: finding.action };
 
@@ -108,8 +122,65 @@ export class ReviewPrinter {
     return comment_ref === undefined ? judged : { ...judged, comment_ref };
   }
 
+  private extraFindingFields(finding: PlannedExtraFinding) {
+    const { extra_review } = finding;
+
+    if ("judge_error" in finding) return { extra_review, judge_error: finding.judge_error, action: finding.action };
+
+    if (finding.action === "suppressed_known")
+      return { extra_review, action: finding.action, comment_ref: finding.comment_ref };
+
+    const { verdict, rationale } = finding;
+
+    if (verdict === "not_valid") return { extra_review, verdict, rationale, action: finding.action };
+
+    const { action, duplicate_of, comment_ref } = finding;
+
+    return {
+      extra_review,
+      verdict,
+      rationale,
+      action,
+      ...(duplicate_of === undefined ? {} : { duplicate_of }),
+      ...(comment_ref === undefined ? {} : { comment_ref }),
+    };
+  }
+
+  private extraReviewFields(report: ExtraReviewReport, findings: readonly PlannedFinding[]): ExtraReviewJson {
+    const { name, status, reviewerReason, judgeReason, error } = report;
+    const counts = extraReviewCounts(findings, name);
+
+    return {
+      name,
+      status,
+      ...(reviewerReason === undefined ? {} : { reviewer_reason: reviewerReason }),
+      ...(judgeReason === undefined ? {} : { judge_reason: judgeReason }),
+      ...(error === undefined ? {} : { error }),
+      findings: Object.values(counts).reduce((total, count) => total + count, 0),
+      counts,
+    };
+  }
+
+  private extraReviewLine(report: ExtraReviewReport, findings: readonly PlannedFinding[]): string {
+    const shown = this.extraReviewFields(report, findings);
+
+    const reasons = [
+      shown.reviewer_reason === undefined ? undefined : `reviewer ${shown.reviewer_reason}`,
+      shown.judge_reason === undefined ? undefined : `judge ${shown.judge_reason}`,
+      shown.error === undefined ? undefined : terminalLine(shown.error),
+    ].filter((reason) => reason !== undefined);
+
+    const status = `${shown.status}${reasons.length === 0 ? "" : ` (${reasons.join("; ")})`}`;
+
+    const counts = Object.entries(shown.counts)
+      .filter(([, count]) => count > 0)
+      .map(([outcome, count]) => `${outcome} ${count}`);
+
+    return `extra review ${shown.name}: ${status}, findings: ${shown.findings}${counts.length === 0 ? "" : ` (${counts.join(", ")})`}`;
+  }
+
   private factSentences(finding: PlannedFinding): string[] {
-    if ("judge_error" in finding || finding.action === "suppressed_known") return [];
+    if ("judge_error" in finding || "extra_review" in finding || finding.action === "suppressed_known") return [];
 
     const { trigger_condition, open_question, origin_evidence } = finding;
 
@@ -435,11 +506,29 @@ export class ReviewPrinter {
       return `not judged, action ${finding.action}, comment_ref ${terminalLine(finding.comment_ref)}`;
     }
 
+    if ("extra_review" in finding) return this.extraJudgeSummary(finding);
+
     const ref = finding.comment_ref === undefined ? "" : `, comment_ref ${terminalLine(finding.comment_ref)}`;
 
     const facts = `verdict ${this.verdict(finding)}, impact ${finding.impact}, trigger ${finding.trigger}, fix_effort ${finding.fix_effort}, origin ${finding.origin}`;
 
     return `${facts}, priority ${finding.priority}, score ${finding.score}, action ${finding.action}${ref}`;
+  }
+
+  private extraJudgeSummary(finding: PlaceableExtraFinding | NotValidExtraFinding): string {
+    const verdict = `verdict ${finding.verdict}, action ${finding.action}`;
+
+    if (finding.verdict === "not_valid") return verdict;
+
+    const { comment_ref, duplicate_of } = finding;
+    const ref = comment_ref === undefined ? "" : `, comment_ref ${terminalLine(comment_ref)}`;
+
+    const same =
+      duplicate_of === undefined
+        ? ""
+        : `, same defect as ${terminalLine(duplicate_of.file)}:${duplicate_of.start_line}-${duplicate_of.end_line} ${terminalLine(duplicate_of.title)}`;
+
+    return `${verdict}${ref}${same}`;
   }
 
   private verdict(finding: Pick<JudgeLabelFields, "verdict" | "judge_verdict" | "trigger">): string {
@@ -517,6 +606,8 @@ export class ReviewPrinter {
       for (const file of result.notReviewed) io.out(this.notReviewedLine(file));
     }
 
+    for (const report of result.extraReviews ?? []) io.out(this.extraReviewLine(report, result.findings));
+
     io.out(`findings: ${result.findings.length}`);
 
     if (result.commentPlan !== undefined) io.out(this.commentPlanSummary(result.commentPlan));
@@ -528,8 +619,10 @@ export class ReviewPrinter {
     }
 
     for (const finding of result.findings) {
+      const review = "extra_review" in finding ? `[${finding.extra_review}] ` : "";
+
       io.out(
-        `- ${terminalLine(finding.file)}:${finding.start_line}-${finding.end_line} [${finding.category}] ${terminalLine(finding.title)}`,
+        `- ${terminalLine(finding.file)}:${finding.start_line}-${finding.end_line} ${review}[${finding.category}] ${terminalLine(finding.title)}`,
       );
 
       io.out(`  ${this.judgeSummary(finding)}`);

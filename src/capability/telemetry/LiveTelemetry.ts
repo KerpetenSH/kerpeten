@@ -134,6 +134,7 @@ export class LiveTelemetry {
   public findings(findings: readonly ReportedFinding[]): void {
     for (const finding of findings) {
       const { span } = this.started("finding", {
+        "kerpeten.extra_review.name": finding.extra_review,
         "kerpeten.finding.category": finding.category,
         "kerpeten.finding.action": finding.action,
         "kerpeten.finding.priority": finding.priority,
@@ -228,6 +229,7 @@ export class LiveTelemetry {
       "gen_ai.agent.name": call.name,
       "gen_ai.request.model": call.model,
       "kerpeten.prompt.version": call.promptVersion,
+      "kerpeten.extra_review.name": call.extraReview,
       "kerpeten.part.number": call.part,
       "kerpeten.part.count": call.parts,
       "kerpeten.finding.number": call.finding,

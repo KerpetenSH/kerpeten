@@ -95,8 +95,9 @@ export class ReviewInstruments {
     this.reviewDuration.record(seconds, definedAttributes(attributes));
   }
 
-  public finding({ category, priority, action }: ReportedFinding): void {
+  public finding({ category, priority, action, extra_review }: ReportedFinding): void {
     this.findings.add(1, {
+      ...(extra_review === undefined ? {} : { "kerpeten.extra_review.name": extra_review }),
       "kerpeten.finding.category": category,
       "kerpeten.finding.priority": priority ?? "none",
       "kerpeten.finding.action": action,

@@ -8,6 +8,8 @@ import { findingCommentMarker, safeBlock, safeCode, safeLine, summaryCommentMark
 import type {
   CommentWordSet,
   ConfigNotice,
+  ExtraReviewCounts,
+  ExtraReviewFacts,
   LineComment,
   RankedFinding,
   ReviewedCommits,
@@ -97,13 +99,22 @@ export class CommentTexts {
     const unjudged = facts.unjudged ?? 0;
     const limited = facts.summaryLimited ?? 0;
     const known = facts.known ?? 0;
+    const extras = facts.extras ?? [];
 
     const empty =
       listed.length === 0 && facts.lineComments === 0 && facts.alreadyWritten === 0 && known === 0 && limited === 0;
 
-    const quiet = empty && unwritten === 0 && unjudged === 0;
+    const quiet = empty && unwritten === 0 && unjudged === 0 && extras.every((extra) => extra.counts.unjudged === 0);
+
     const notReviewed = facts.notReviewed ?? 0;
-    const whole = unwritten === 0 && unjudged === 0 && facts.partialReason === undefined && notReviewed === 0;
+
+    const whole =
+      unwritten === 0 &&
+      unjudged === 0 &&
+      facts.partialReason === undefined &&
+      notReviewed === 0 &&
+      extras.every((extra) => extra.report.status === "completed");
+
     const marker = whole ? this.wholeMarker : this.heldMarker;
 
     const intro = [
@@ -115,7 +126,9 @@ export class CommentTexts {
       ...(unjudged > 0 ? [words.unjudged(unjudged)] : []),
       ...(facts.partialReason === undefined ? [] : [words.partial(this.reason(facts.partialReason))]),
       ...(notReviewed > 0 ? [words.notReviewed(notReviewed)] : []),
+      ...extras.flatMap((extra) => this.extraWarnings(extra)),
       ...(quiet ? [words.nothing] : []),
+      ...extras.flatMap((extra) => this.extraLine(extra)),
     ];
 
     const limitedNote = limited > 0 ? this.limitedNote(limited) : "";
@@ -134,6 +147,37 @@ export class CommentTexts {
       omitted,
       ...(limited > 0 ? { limited } : {}),
     };
+  }
+
+  private extraWarnings({ report, counts }: ExtraReviewFacts): string[] {
+    const name = safeCode(report.name);
+    const { reviewerReason, judgeReason } = report;
+
+    const reviewer =
+      reviewerReason === undefined
+        ? []
+        : [
+            report.status === "failed"
+              ? this.words.extraFailed(name, this.reason(reviewerReason))
+              : this.words.extraPartial(name, this.reason(reviewerReason)),
+          ];
+
+    const judge =
+      judgeReason === undefined ? [] : [this.words.extraUnjudged(name, counts.unjudged, this.reason(judgeReason))];
+
+    return [...reviewer, ...judge];
+  }
+
+  private extraLine({ report, counts }: ExtraReviewFacts): string[] {
+    if (report.status === "failed") return [];
+
+    const outcomes = (Object.keys(this.words.extraOutcomes) as (keyof ExtraReviewCounts)[])
+      .filter((outcome) => counts[outcome] > 0)
+      .map((outcome) => this.words.extraOutcomes[outcome](counts[outcome]));
+
+    const outcome = outcomes.length === 0 ? this.words.extraNothing : outcomes.join(", ");
+
+    return [this.words.extraReview(safeCode(report.name), outcome)];
   }
 
   private configLine(notice: ConfigNotice): string {
@@ -163,6 +207,9 @@ export class CommentTexts {
 
     if ("judge_error" in finding) return category;
 
+    if ("extra_review" in finding)
+      return [`**${safeLine(finding.extra_review)}**`, category].join(CommentTexts.LABEL_SEPARATOR);
+
     const priority = `${this.priorityBadge(finding.priority)} **${finding.priority}**`;
 
     return [priority, category].join(CommentTexts.LABEL_SEPARATOR);
@@ -170,6 +217,9 @@ export class CommentTexts {
 
   private summaryHeading(finding: RankedFinding, title: string): string {
     if ("judge_error" in finding) return `### ${title}`;
+
+    if ("extra_review" in finding)
+      return `### ${[safeLine(finding.extra_review), title].join(CommentTexts.LABEL_SEPARATOR)}`;
 
     const priority = `${this.priorityBadge(finding.priority)} ${finding.priority}`;
 
@@ -220,7 +270,7 @@ export class CommentTexts {
   }
 
   private question(finding: RankedFinding): string {
-    if ("judge_error" in finding || finding.open_question === undefined) return "";
+    if ("judge_error" in finding || "extra_review" in finding || finding.open_question === undefined) return "";
 
     if (countedVerdict(finding) !== "unverified") return "";
 

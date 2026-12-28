@@ -68,6 +68,7 @@ const SAFE_LOG_FIELDS: ReadonlySet<string> = new Set([
   "duplicate",
   "effort",
   "errors",
+  "extra_review",
   "failed",
   "fallback",
   "files",
@@ -261,7 +262,13 @@ export function assignmentSpan(call: AgentCall, { log }: Assignment): Assignment
   if (log?.follow_up === true) return { name: `${call.name}.follow_up`, attributes: {} };
 
   if (typeof log?.finding === "number" && call.finding === undefined)
-    return { name: `${call.name}.finding`, attributes: { "kerpeten.finding.number": log.finding } };
+    return {
+      name: `${call.name}.finding`,
+      attributes: {
+        "kerpeten.finding.number": log.finding,
+        "kerpeten.extra_review.name": typeof log.extra_review === "string" ? log.extra_review : undefined,
+      },
+    };
 
   if (typeof log?.part === "string" && call.part === undefined)
     return { name: `${call.name}.part`, attributes: { "kerpeten.part.number": Number.parseInt(log.part, 10) } };

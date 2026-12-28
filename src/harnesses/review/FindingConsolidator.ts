@@ -1,5 +1,5 @@
 import { Inject, Service } from "@asenajs/ioc";
-import type { CallUsage, HarnessLogger } from "@kerpetensh/harness-kit";
+import type { HarnessLogger } from "@kerpetensh/harness-kit";
 import { Telemetry } from "../../capability/telemetry/Telemetry.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { ConsolidateContext } from "./ConsolidateContext.ts";
@@ -9,7 +9,10 @@ import type {
   ConsolidatedCandidates,
   ConsolidateOptions,
   ConsolidateRequest,
+  GroupedFindings,
   MergeGroup,
+  SameDefectRequest,
+  SameDefects,
 } from "./types/consolidate.ts";
 import type { CandidateFinding, Candidates, DropReason, ReviewerFinding } from "./types/review.ts";
 
@@ -27,21 +30,47 @@ export class FindingConsolidator {
   private readonly telemetry!: Telemetry;
 
   public async consolidate(request: ConsolidateRequest, options: ConsolidateOptions): Promise<ConsolidatedCandidates> {
-    const { candidates, commentLanguage } = request;
+    const { candidates, ...change } = request;
+
+    const { groups, usage } = await this.grouped(
+      "review.consolidate",
+      { ...change, findings: candidates.kept },
+      options,
+    );
+
+    return { ...this.apply(candidates, groups, options.log), usage };
+  }
+
+  /**
+   * The groups of `findings` that name the same defect, each as places in the list from first to last. The texts the
+   * model writes for a group are not used, so no finding changes.
+   */
+  public async sameDefects(request: SameDefectRequest, options: ConsolidateOptions): Promise<SameDefects> {
+    const { groups, usage } = await this.grouped("review.extra_consolidate", request, options);
+
+    return {
+      groups: groups.map((group) => [group.keep, ...group.merge].map((number) => number - 1).sort((a, b) => a - b)),
+      usage,
+    };
+  }
+
+  private async grouped(
+    stage: string,
+    request: SameDefectRequest,
+    options: ConsolidateOptions,
+  ): Promise<GroupedFindings> {
+    const { findings, commentLanguage } = request;
     const { llm, deadlineMs, now, log, stop } = options;
 
-    if (candidates.kept.length <= 1 || stop?.() !== undefined) return this.unchanged(candidates, []);
+    if (findings.length <= 1 || stop?.() !== undefined) return { groups: [], usage: [] };
 
     const remainingMs = deadlineMs - now();
 
-    if (remainingMs <= 0) return this.unchanged(candidates, []);
+    if (remainingMs <= 0) return { groups: [], usage: [] };
 
     const nonce = options.nonce ?? crypto.randomUUID();
 
-    const context = new ConsolidateContext(
-      { title: request.title, description: request.description, findings: candidates.kept },
-      nonce,
-    );
+    const context = new ConsolidateContext({ title: request.title, description: request.description, findings }, nonce);
 
     for (const note of context.notes) log.warn("consolidation input shortened", { note });
 
@@ -51,30 +80,25 @@ export class FindingConsolidator {
     );
 
     try {
-      const outcome = await this.telemetry.span(
-        "review.consolidate",
-        { "kerpeten.finding.count": candidates.kept.length },
-        () =>
-          this.telemetry.agent({ name: "consolidator", model: llm.model, findings: candidates.kept.length }, () =>
-            llm
-              .start({ instructions: this.instructions(commentLanguage), context: context.text, tools: [] })
-              .finalize(FindingConsolidator.FINALIZE_REQUEST, consolidateOutput, AbortSignal.timeout(timeoutMs)),
-          ),
+      const outcome = await this.telemetry.span(stage, { "kerpeten.finding.count": findings.length }, () =>
+        this.telemetry.agent({ name: "consolidator", model: llm.model, findings: findings.length }, () =>
+          llm
+            .start({ instructions: this.instructions(commentLanguage), context: context.text, tools: [] })
+            .finalize(FindingConsolidator.FINALIZE_REQUEST, consolidateOutput, AbortSignal.timeout(timeoutMs)),
+        ),
       );
 
       if (!outcome.ok) {
         log.warn("finding consolidation skipped", { kind: outcome.kind, error: outcome.error });
 
-        return this.unchanged(candidates, outcome.usage);
+        return { groups: [], usage: outcome.usage };
       }
 
-      const applied = this.apply(candidates, outcome.value.groups, log);
-
-      return { ...applied, usage: outcome.usage };
+      return { groups: this.validGroups(outcome.value.groups, findings.length, log), usage: outcome.usage };
     } catch (error) {
       log.warn("finding consolidation skipped", { error: errorMessage(error) });
 
-      return this.unchanged(candidates, []);
+      return { groups: [], usage: [] };
     }
   }
 
@@ -92,25 +116,14 @@ export class FindingConsolidator {
     ].join("\n\n");
   }
 
-  private unchanged(candidates: Candidates, usage: readonly CallUsage[]): ConsolidatedCandidates {
-    return { candidates, usage, merged: 0 };
-  }
-
   private apply(candidates: Candidates, groups: readonly MergeGroup[], log: HarnessLogger): AppliedConsolidation {
     if (groups.length === 0) return { candidates, merged: 0 };
 
-    const count = candidates.kept.length;
-    const claimed = new Set<number>();
     const replacements = new Map<number, CandidateFinding>();
     const absorbed = new Set<number>();
 
     for (const group of groups) {
       const indices = [group.keep, ...group.merge];
-
-      if (!this.validGroup(group, indices, count, claimed, log)) continue;
-
-      for (const index of indices) claimed.add(index);
-
       const primary = candidates.kept[group.keep - 1] as CandidateFinding;
       const mergedItems = indices.map((index) => candidates.kept[index - 1] as ReviewerFinding);
 
@@ -172,6 +185,20 @@ export class FindingConsolidator {
       evidence: finding.evidence
         .map((item) => (item.note === undefined ? item.location : `${item.location}: ${item.note}`))
         .join("; "),
+    });
+  }
+
+  private validGroups(groups: readonly MergeGroup[], count: number, log: HarnessLogger): MergeGroup[] {
+    const claimed = new Set<number>();
+
+    return groups.filter((group) => {
+      const indices = [group.keep, ...group.merge];
+
+      if (!this.validGroup(group, indices, count, claimed, log)) return false;
+
+      for (const index of indices) claimed.add(index);
+
+      return true;
     });
   }
 

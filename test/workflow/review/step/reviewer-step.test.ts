@@ -38,7 +38,7 @@ describe("reviewer flow step", () => {
       { grant: PermissionGroups.SET.grant("read") },
     );
 
-    expect(Object.keys(added)).toEqual(["review", "judgeWindow"]);
+    expect(Object.keys(added)).toEqual(["review", "reviewerCall", "judgeWindow"]);
     expect(added.review).toMatchObject({ completed: true, findings: [good], toolCalls: 0 });
 
     expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual([

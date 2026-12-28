@@ -1,6 +1,6 @@
 import type { SkillCatalog, SkillUse, SkippedSkill, ToolClass, UnlistedSource } from "@kerpetensh/harness-kit";
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
-import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
+import type { ExtraReview, KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
 import type { LeftOutMcpTool, McpToolUse } from "../../../capability/mcp/types/mcp.ts";
 import type {
@@ -10,8 +10,8 @@ import type {
   PlatformReaction,
 } from "../../../capability/platform/types/platform.ts";
 import type { GuideOutcome, ReviewGuide } from "../../../harnesses/guide/types/guide.ts";
-import type { JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
-import type { ConsolidatedCandidates } from "../../../harnesses/review/types/consolidate.ts";
+import type { JudgeStepOptions, JudgeStepResult } from "../../../harnesses/judge/types/judge.ts";
+import type { ConsolidatedCandidates, SameDefects } from "../../../harnesses/review/types/consolidate.ts";
 import type {
   Candidates,
   DiscussedFinding,
@@ -19,12 +19,17 @@ import type {
   LocalReviewResult,
   ReviewComment,
   ReviewerStage,
+  ReviewerStageOptions,
+  ReviewerStageRequest,
 } from "../../../harnesses/review/types/review.ts";
 import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
 import type {
   CommentPlan,
+  ExtraReviewReport,
   FindingMark,
+  JudgedExtraReview,
+  JudgedExtraReviews,
   KnownFinding,
   PlannedFinding,
   WrittenComment,
@@ -47,8 +52,16 @@ export interface ReviewInput {
   readonly judgeClient: ProviderLlm;
   /** There when the guide is on: the model of `models.guide`, or the reviewer's. */
   readonly guideClient?: ProviderLlm | undefined;
+  /** There when the configuration has extra reviews. */
+  readonly extraClients?: ExtraClients | undefined;
   readonly plan?: ChatGptPlan | undefined;
   readonly log: Logger;
+}
+
+/** The models of the normal review again, for the extra reviews: a provider that stops these stops no other call. */
+export interface ExtraClients {
+  readonly reviewer: ProviderLlm;
+  readonly judge: ProviderLlm;
 }
 
 /**
@@ -124,6 +137,8 @@ export interface ReviewResult extends Omit<LocalReviewResult, "findings"> {
   readonly thumbsDownsUnread?: string;
   /** There only when the guide is on. */
   readonly guide?: ReportedGuide;
+  /** There only when extra reviews ran. */
+  readonly extraReviews?: readonly ExtraReviewReport[];
 }
 
 /**
@@ -220,6 +235,7 @@ export interface ReviewOutcome {
   readonly findings: readonly JudgedFinding[];
   readonly commentPlan?: CommentPlan | undefined;
   readonly commentWrite?: CommentWrite | undefined;
+  readonly extras?: ExtraReviewsOutcome | undefined;
   readonly skills: SkillReport;
   readonly judgeClient: Pick<ProviderLlm, "provider" | "model">;
 }
@@ -270,6 +286,12 @@ export interface ReviewerStepNeeds {
   readonly thumbsDowns?: ThumbsDownRead | undefined;
 }
 
+/** How the normal review called its reviewer, so that an extra review can do the same with a prompt of its own. */
+export interface ReviewerCall {
+  readonly request: ReviewerStageRequest;
+  readonly options: ReviewerStageOptions;
+}
+
 export interface CandidateStepNeeds {
   readonly review: ReviewerStage;
   readonly thumbsDowns?: ThumbsDownRead | undefined;
@@ -305,6 +327,57 @@ export interface ScoreStepNeeds extends Pick<ReviewerStepNeeds, "reviewerClient"
   readonly config: KerpetenConfig;
 }
 
+export interface ExtraPipelineNeeds {
+  readonly config: KerpetenConfig;
+  readonly change: ReviewChange;
+  readonly extraClients?: ExtraClients | undefined;
+  readonly reviewerCall: ReviewerCall;
+  readonly judgeWindow: number;
+  readonly mcpTools: readonly ToolClass[];
+  readonly thumbsDowns?: ThumbsDownRead | undefined;
+  readonly findings: readonly JudgedFinding[];
+  readonly plan?: ChatGptPlan | undefined;
+  readonly log: Logger;
+}
+
+export interface ExtraReviewerStepNeeds extends Pick<ExtraPipelineNeeds, "extraClients" | "plan" | "log"> {
+  readonly item: ExtraReview;
+  readonly reviewerCall: ReviewerCall;
+}
+
+/** What the reviewer of an extra review gave, before the judge. `error` is what it threw; the rest is then missing. */
+export interface ExtraReviewRun {
+  readonly review: ExtraReview;
+  readonly stage?: ReviewerStage | undefined;
+  readonly candidates?: Candidates | undefined;
+  readonly known?: readonly KnownFinding[] | undefined;
+  readonly error?: string | undefined;
+}
+
+export interface ExtraJudgeStepNeeds
+  extends Pick<ExtraPipelineNeeds, "config" | "extraClients" | "judgeWindow" | "mcpTools" | "plan" | "log"> {
+  readonly extraRuns: readonly ExtraReviewRun[];
+}
+
+/** What the extra reviews gave together; `extraFindings` have their places for a review that plans no comment. */
+export interface ExtraReviewsOutcome {
+  readonly extraRuns: readonly ExtraReviewRun[];
+  readonly extraJudged: ExtraJudgeUse | undefined;
+  readonly extraReviews: JudgedExtraReviews;
+  readonly extraFindings: readonly PlannedFinding[];
+  readonly duplicateUsage: SameDefects["usage"];
+}
+
+export type ExtraJudgeUse = Pick<JudgeStepResult, "usage" | "toolCalls">;
+
+export interface ExtraDuplicateStepNeeds
+  extends Pick<ExtraPipelineNeeds, "config" | "change" | "extraClients" | "findings" | "plan" | "log"> {
+  readonly judgedExtras: readonly JudgedExtraReview[];
+}
+
+export type JudgeStepOptionNeeds = Pick<JudgeStepNeeds, "config" | "log" | "judgeWindow" | "mcpTools"> &
+  Pick<JudgeStepOptions, "llm" | "now"> & { readonly stop?: JudgeStepOptions["stop"] };
+
 export interface GuideStepNeeds {
   readonly config: KerpetenConfig;
   readonly guideClient?: ProviderLlm | undefined;
@@ -332,6 +405,7 @@ export interface CommentPlanNeeds {
   readonly judged?: JudgeStepResult | undefined;
   readonly findings: readonly JudgedFinding[];
   readonly known: readonly KnownFinding[];
+  readonly extras?: Pick<ExtraReviewsOutcome, "extraReviews"> | undefined;
   readonly dryRun: boolean;
   readonly plan?: ChatGptPlan | undefined;
   readonly log: Logger;

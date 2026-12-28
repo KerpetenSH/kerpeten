@@ -6,8 +6,13 @@ import type { NotReviewedReason, ReviewPartStatus } from "../../../harnesses/rev
 import type { ProviderLlm, UsageEntry } from "../../../harnesses/types/harnesses.ts";
 import type { SkipRule } from "../../../layer/change/types/change.ts";
 import type { GroupFit } from "../../../layer/change/types/group.ts";
-import type { PlannedFinding } from "../../../layer/comment/types/comment.ts";
-import type { ConfigSource, FullFallbackReason, ReviewScope } from "../../review/types/review-workflow.ts";
+import type { ExtraReviewCounts, ExtraReviewReport, PlannedFinding } from "../../../layer/comment/types/comment.ts";
+import type {
+  ConfigSource,
+  ExtraClients,
+  FullFallbackReason,
+  ReviewScope,
+} from "../../review/types/review-workflow.ts";
 
 export interface ReviewFlags {
   readonly dryRun: boolean;
@@ -117,6 +122,17 @@ export interface SkippedSkillJson {
   readonly reason: string;
 }
 
+/** `findings` is the sum of `counts`. */
+export interface ExtraReviewJson {
+  readonly name: string;
+  readonly status: ExtraReviewReport["status"];
+  readonly reviewer_reason?: string;
+  readonly judge_reason?: string;
+  readonly error?: string;
+  readonly findings: number;
+  readonly counts: ExtraReviewCounts;
+}
+
 export interface ConfigJson {
   readonly file: string;
   readonly from: "base" | "change";
@@ -136,6 +152,8 @@ export interface ReviewJson extends ReviewScopeJson {
   readonly skipped_skills?: readonly SkippedSkillJson[];
   readonly unlisted_skill_sources?: readonly UnlistedSkillSourceJson[];
   readonly mcp_servers?: readonly McpServerJson[];
+  /** There only when extra reviews ran. */
+  readonly extra_reviews?: readonly ExtraReviewJson[];
   readonly findings: readonly PlannedFinding[];
   readonly comment_plan?: CommentPlanJson;
   readonly thumbs_downs_unread?: string;
@@ -171,6 +189,8 @@ export interface ReviewModels {
   readonly judgeClient: ProviderLlm;
   /** There when the guide is on. */
   readonly guideClient?: ProviderLlm;
+  /** There when the configuration has extra reviews. */
+  readonly extraClients?: ExtraClients;
   readonly plan: ChatGptPlan | undefined;
 }
 

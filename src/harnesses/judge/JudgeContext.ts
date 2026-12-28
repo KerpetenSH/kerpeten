@@ -41,11 +41,19 @@ export class JudgeContext {
   }
 
   private findingSections(message: JudgeFindingMessage, fence: DataFence, notes: string[]): readonly string[] {
-    const { finding, key } = message;
+    const { finding, key, extraReview } = message;
+    const flag = extraReview === undefined ? "" : `extra_review: ${extraReview.name}\n`;
 
     return [
+      ...(extraReview === undefined
+        ? []
+        : [
+            `The request of the extra review ${extraReview.name}, what the project asked it to look for:`,
+            fence.block("request", extraReview.prompt),
+            "",
+          ]),
       "The finding to label:",
-      fence.block("finding", this.findingText(finding, notes)),
+      fence.block("finding", `${flag}${this.findingText(finding, notes)}`),
       "",
       ...(message.diffShowsFile
         ? []

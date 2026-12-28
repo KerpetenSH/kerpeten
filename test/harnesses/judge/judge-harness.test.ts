@@ -87,14 +87,18 @@ function judge(options: {
   readonly now?: () => number;
   readonly log?: Logger;
 }) {
-  return judges.judge(options.request ?? request, {
-    llm: options.client,
-    run: noRun(),
-    limits: options.limits ?? limits(),
-    now: options.now ?? (() => 0),
-    log: options.log ?? log,
-    nonce: "N1",
-  });
+  return judges.judge(
+    options.request ?? request,
+    {
+      llm: options.client,
+      run: noRun(),
+      limits: options.limits ?? limits(),
+      now: options.now ?? (() => 0),
+      log: options.log ?? log,
+      nonce: "N1",
+    },
+    judgeOutput,
+  );
 }
 
 describe("judge input", () => {
@@ -528,8 +532,8 @@ describe("judge run", () => {
       log: captured.log,
     };
 
-    const first = await judges.judge(request, options);
-    const second = await judges.judge({ ...request, finding: { ...finding, file: "src/b.ts" } }, options);
+    const first = await judges.judge(request, options, judgeOutput);
+    const second = await judges.judge({ ...request, finding: { ...finding, file: "src/b.ts" } }, options, judgeOutput);
 
     expect(first.completed).toBe(false);
     expect(second).toMatchObject({ completed: true, labels });

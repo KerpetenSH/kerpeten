@@ -252,6 +252,43 @@ export const judgeLimitsSchema = z.strictObject({
   max_judge_duration_minutes: z.int().min(1).max(360).default(60),
 });
 
+const EXTRA_REVIEW_NAME = /^[a-z][a-z0-9-]{0,31}$/;
+
+const MAX_EXTRA_REVIEWS = 3;
+
+const extraReview = z.strictObject({
+  prompt: z
+    .string()
+    .max(20_000)
+    .refine((text) => text.trim() !== "", "must not be blank; write what this review looks for"),
+});
+
+/** The reviews run in the order of the keys. */
+const extraReviewsSchema = z
+  .record(z.string(), extraReview)
+  .superRefine((reviews, context) => {
+    const names = Object.keys(reviews);
+
+    if (names.length > MAX_EXTRA_REVIEWS) {
+      context.addIssue({
+        code: "custom",
+        message: `at most ${MAX_EXTRA_REVIEWS} extra reviews can be set, not ${names.length}`,
+      });
+    }
+
+    for (const name of names) {
+      if (EXTRA_REVIEW_NAME.test(name)) continue;
+
+      context.addIssue({
+        code: "custom",
+        path: [name],
+        message:
+          "the name of an extra review must be a lowercase word of at most 32 letters, digits and hyphens that starts with a letter",
+      });
+    }
+  })
+  .optional();
+
 /** Without `models.guide` the guide is written by the reviewer's model. */
 const guideSchema = z.strictObject({ enabled: z.boolean().default(false) }).prefault({});
 
@@ -275,6 +312,7 @@ export const configSchema = z.strictObject({
   skills: skillsSchema,
   mcp: mcpSchema,
   guide: guideSchema,
+  extra_reviews: extraReviewsSchema,
   comment_language: z
     .string()
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/)
