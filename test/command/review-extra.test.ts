@@ -423,6 +423,19 @@ describe("kerpeten review with extra_reviews", () => {
     expect(summary).toContain("Findings left out of the summary by the summary comment limit: 2.");
   });
 
+  test("extra findings that point at no real line or at too many lines are counted in the output", async () => {
+    const { dir, base, head } = repo(PERFORMANCE, { "src/a.ts": `${[...LINES, ...LINES].join("\n")}\n` });
+
+    const result = await run(dir, {
+      bin: bin(head, base),
+      extraReviewer: savedFindings([{ ...finding(1, "Too long"), end_line: 80 }, finding(500, "No such line")]),
+      extraJudge: verdicts(verdict("valid")),
+    });
+
+    expect(result.out).toContain("dropped: line_outside 1");
+    expect(result.out).toContain("clipped to 50 lines: 1");
+  });
+
   test("a line comment the platform refuses goes to the summary, within the limit of its own review", async () => {
     const { dir, base, head } = repo(`${PERFORMANCE}limits: { max_summary_comments: 1 }\n`);
     const github = bin(head, base, { refusedLines: [2, 3] });

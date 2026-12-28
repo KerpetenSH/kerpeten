@@ -117,7 +117,7 @@ export class CommentTexts {
 
     const marker = whole ? this.wholeMarker : this.heldMarker;
 
-    const intro = [
+    const intro = (left: readonly RankedFinding[]) => [
       words.heading,
       words.reviewed(this.headSha, facts.lineComments, facts.alreadyWritten, known),
       ...(reviewed.incremental ? [words.since(reviewed.fromSha.slice(0, CommentTexts.SHORT_COMMIT))] : []),
@@ -128,22 +128,26 @@ export class CommentTexts {
       ...(notReviewed > 0 ? [words.notReviewed(notReviewed)] : []),
       ...extras.flatMap((extra) => this.extraWarnings(extra)),
       ...(quiet ? [words.nothing] : []),
-      ...extras.flatMap((extra) => this.extraLine(extra)),
+      ...extras.flatMap((extra) => this.extraLine(extra, left)),
     ];
 
     const limitedNote = limited > 0 ? this.limitedNote(limited) : "";
     const items = listed.map((finding) => this.joined(this.ruled(this.summaryItem(finding))));
-    const shown = this.shown(this.joined([...intro, limitedNote, marker]).length, items);
+
+    const body = (shown: number) =>
+      this.joined([
+        ...intro(listed.slice(shown)),
+        ...items.slice(0, shown),
+        ...(shown < items.length ? [this.omittedNote(items.length - shown)] : []),
+        limitedNote,
+        marker,
+      ]);
+
+    const shown = this.shown(items.length, body);
     const omitted = items.length - shown;
 
     return {
-      body: this.joined([
-        ...intro,
-        ...items.slice(0, shown),
-        ...(omitted > 0 ? [this.omittedNote(omitted)] : []),
-        limitedNote,
-        marker,
-      ]),
+      body: body(shown),
       omitted,
       ...(limited > 0 ? { limited } : {}),
     };
@@ -168,8 +172,12 @@ export class CommentTexts {
     return [...reviewer, ...judge];
   }
 
-  private extraLine({ report, counts }: ExtraReviewFacts): string[] {
+  /** `left` holds the findings that the length of the comment leaves out. */
+  private extraLine({ report, counts: planned }: ExtraReviewFacts, left: readonly RankedFinding[]): string[] {
     if (report.status === "failed") return [];
+
+    const cutOff = left.filter((finding) => "extra_review" in finding && finding.extra_review === report.name).length;
+    const counts = { ...planned, summary: planned.summary - cutOff, not_written: planned.not_written + cutOff };
 
     const outcomes = (Object.keys(this.words.extraOutcomes) as (keyof ExtraReviewCounts)[])
       .filter((outcome) => counts[outcome] > 0)
@@ -281,17 +289,9 @@ export class CommentTexts {
     return this.fitted(`${this.words.openQuestion} ${question}`, CommentTexts.MAX_QUESTION).text;
   }
 
-  private shown(fixed: number, items: readonly string[]): number {
-    const gap = CommentTexts.PARAGRAPH.length;
-    let length = items.reduce((sum, item) => sum + item.length + gap, fixed);
-
-    for (let shown = items.length; shown >= 0; shown--) {
-      const omitted = items.length - shown;
-      const note = omitted === 0 ? 0 : this.omittedNote(omitted).length + gap;
-
-      if (length + note <= CommentTexts.MAX_COMMENT) return shown;
-
-      length -= (items[shown - 1]?.length ?? 0) + gap;
+  private shown(count: number, body: (shown: number) => string): number {
+    for (let shown = count; shown >= 0; shown--) {
+      if (body(shown).length <= CommentTexts.MAX_COMMENT) return shown;
     }
 
     throw new RangeError("the summary comment has no room for its own text");

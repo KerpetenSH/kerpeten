@@ -1123,6 +1123,21 @@ describe("comment planner: extra reviews", () => {
     expect(kept.summary.body.indexOf("· Low")).toBeLessThan(kept.summary.body.indexOf("### performance · Extra"));
   });
 
+  test("the line of an extra review counts only the findings that fit in the summary", () => {
+    const outside = { start_line: 900, end_line: 900, body: "word ".repeat(1_900) };
+    const found = Array.from({ length: 10 }, (_, index) => extraFinding({ ...outside, title: `Extra ${index + 1}` }));
+    const { summary } = planner.plan(planInput([], { extras: extraReviewsOf(found) }));
+    const shown = [...summary.body.matchAll(/^### performance · /gm)].length;
+
+    expect(summary.omitted).toBe(10 - shown);
+    expect(shown).toBeGreaterThan(0);
+    expect(summary.omitted).toBeGreaterThan(0);
+
+    expect(summary.body).toContain(
+      `Extra review \`performance\`: ${shown} in this summary, ${10 - shown} not written.`,
+    );
+  });
+
   test("two findings of one extra review that name the same defect are written once", () => {
     const extras = extraReviewsOf([extraFinding({ title: "A" }), extraFinding({ title: "B" })], [[0, 1]]);
 

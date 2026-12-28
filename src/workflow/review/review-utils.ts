@@ -8,7 +8,14 @@ import type { GuideOutcome } from "../../harnesses/guide/types/guide.ts";
 import { usageEntry } from "../../harnesses/harnesses-utils.ts";
 import type { JudgeError, JudgeStepOptions } from "../../harnesses/judge/types/judge.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
-import type { ChangeInput, JudgedFinding, ReviewComment, ReviewerStage } from "../../harnesses/review/types/review.ts";
+import type {
+  Candidates,
+  ChangeInput,
+  DropReason,
+  JudgedFinding,
+  ReviewComment,
+  ReviewerStage,
+} from "../../harnesses/review/types/review.ts";
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
 import { CommentMarker } from "../../layer/comment/CommentMarker.ts";
 import { CommentTexts } from "../../layer/comment/CommentTexts.ts";
@@ -313,6 +320,8 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
   const commentPlan = commentWrite?.plan ?? outcome.commentPlan;
   const extraReports = extras?.extraReviews.reviews.map((extra) => extra.report);
   const extraStages = (extras?.extraRuns ?? []).flatMap((run) => (run.stage === undefined ? [] : [run.stage]));
+  const extraCandidates = (extras?.extraRuns ?? []).flatMap((run) => run.candidates ?? []);
+  const filtered = [consolidated.candidates, ...extraCandidates];
   const extraJudgeUsage = combinedJudgeUsage(extras?.extraJudged?.usage, extras?.duplicateUsage ?? [], judgeClient);
 
   const partialReason = review.partialReason ?? judged?.partialReason;
@@ -324,8 +333,8 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
     ...(commentPlan === undefined ? {} : { commentPlan }),
     ...(outcome.thumbsDowns?.problem === undefined ? {} : { thumbsDownsUnread: outcome.thumbsDowns.problem }),
     ...(commentWrite === undefined ? {} : { unwritten: commentWrite.failures }),
-    dropped: consolidated.candidates.dropped,
-    clipped: consolidated.candidates.clipped,
+    dropped: droppedTotals(filtered.map((candidates) => candidates.dropped)),
+    clipped: filtered.reduce((total, candidates) => total + candidates.clipped, 0),
     partial:
       partialReason !== undefined ||
       review.notReviewed.length > 0 ||
@@ -350,6 +359,18 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
     ...(reportsSkills(skills) ? { skills } : {}),
     ...(outcome.guide === undefined ? {} : { guide: reportedGuide(outcome.guide, commentWrite?.guideRef) }),
   };
+}
+
+function droppedTotals(parts: readonly Candidates["dropped"][]): Candidates["dropped"] {
+  const totals: Partial<Record<DropReason, number>> = {};
+
+  for (const part of parts) {
+    for (const [reason, count] of Object.entries(part) as [DropReason, number][]) {
+      totals[reason] = (totals[reason] ?? 0) + count;
+    }
+  }
+
+  return totals;
 }
 
 function reportedGuide(guide: GuideOutcome, commentRef: string | undefined): ReportedGuide {
