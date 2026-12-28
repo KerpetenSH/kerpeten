@@ -3,7 +3,14 @@ import { SpanKind, SpanStatusCode, type Tracer } from "@opentelemetry/api";
 import type { Telemetry as AiTelemetry } from "ai";
 import type { Capture } from "./Capture.ts";
 import type { ReviewInstruments } from "./ReviewInstruments.ts";
-import { errorType, inputMessages, outputMessages, systemInstructions } from "./telemetry-utils.ts";
+import {
+  countTokens,
+  errorType,
+  inputMessages,
+  openSpan,
+  outputMessages,
+  systemInstructions,
+} from "./telemetry-utils.ts";
 import type { ActiveSpan, CallTokens, ModelCallEnd, ModelCallStart, OpenModelCall } from "./types/telemetry.ts";
 
 /**
@@ -30,9 +37,11 @@ export class ModelCallSpans implements AiTelemetry {
   }
 
   public onLanguageModelCallStart(event: ModelCallStart): void {
-    const parent = this.active.getStore();
+    const active = this.active.getStore();
 
-    if (parent === undefined) return;
+    if (active === undefined) return;
+
+    const parent = openSpan(active);
 
     const metric = {
       "gen_ai.operation.name": "chat",
@@ -147,10 +156,7 @@ export class ModelCallSpans implements AiTelemetry {
 
     span.end();
 
-    if (parent.agent !== undefined) {
-      parent.agent.tokens.input += tokens.input ?? 0;
-      parent.agent.tokens.output += tokens.output ?? 0;
-    }
+    if (parent.agent !== undefined) countTokens(parent.agent, tokens);
 
     this.instruments.modelCall((performance.now() - start) / 1000, tokens, { ...metric, ...failed });
   }

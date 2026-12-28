@@ -3,14 +3,22 @@ import { ExitCode, type HarnessEvents } from "@kerpetensh/harness-kit";
 import { type Logger, ROOT_CONTEXT, SeverityNumber, SpanStatusCode, type Tracer, trace } from "@opentelemetry/api";
 import { registerTelemetry } from "ai";
 import type { LogFields, LogLevel } from "../../log/types/log.ts";
+import { AssignmentSpans } from "./AssignmentSpans.ts";
 import { Capture } from "./Capture.ts";
 import { ModelCallSpans } from "./ModelCallSpans.ts";
 import { ReviewInstruments } from "./ReviewInstruments.ts";
 import { SignalPipelines } from "./SignalPipelines.ts";
 import { ToolCallSpans } from "./ToolCallSpans.ts";
-import { definedAttributes, errorType, logAttributes } from "./telemetry-utils.ts";
+import {
+  definedAttributes,
+  errorType,
+  logAttributes,
+  newAgent,
+  openSpan,
+  resultFailure,
+  usageAttributes,
+} from "./telemetry-utils.ts";
 import type {
-  ActiveAgent,
   ActiveSpan,
   AgentCall,
   AgentResult,
@@ -94,24 +102,27 @@ export class LiveTelemetry {
     call: AgentCall,
     run: (events: readonly HarnessEvents[]) => Promise<T>,
   ): Promise<T> {
-    const agent: ActiveAgent = { name: call.name, tokens: { input: 0, output: 0 } };
-    const span = { ...this.started(`invoke_agent ${call.name}`, this.agentAttributes(call)), agent };
+    const agent = newAgent(call.name);
+    const span: ActiveSpan = { ...this.started(`invoke_agent ${call.name}`, this.agentAttributes(call)), agent };
     const tools = new ToolCallSpans(this.tracer, this.instruments, this.capture, span);
+
+    const assignments = new AssignmentSpans(call, span, (name, attributes) => ({
+      ...this.started(name, { "gen_ai.agent.name": call.name, ...attributes }, span.context),
+      agent: newAgent(call.name, agent),
+    }));
 
     return this.within(span, async () => {
       try {
-        const result = await run([tools]);
+        const result = await run([assignments, tools]);
 
         this.add(span, this.resultAttributes(result));
 
         return result;
       } finally {
         tools.close();
+        assignments.close();
 
-        this.add(span, {
-          "gen_ai.usage.input_tokens": agent.tokens.input,
-          "gen_ai.usage.output_tokens": agent.tokens.output,
-        });
+        this.add(span, usageAttributes(agent));
       }
     });
   }
@@ -152,7 +163,7 @@ export class LiveTelemetry {
       severityText: level.toUpperCase(),
       body: message,
       attributes: logAttributes(fields, this.capture),
-      ...(active === undefined ? {} : { context: active.context }),
+      ...(active === undefined ? {} : { context: openSpan(active).context }),
     });
   }
 
@@ -171,7 +182,11 @@ export class LiveTelemetry {
 
   private async within<T>(active: ActiveSpan, run: () => Promise<T>): Promise<T> {
     try {
-      return await this.active.run(active, run);
+      const result = await this.active.run(active, run);
+
+      this.add(active, { "error.type": resultFailure(result) });
+
+      return result;
     } catch (error) {
       this.add(active, { "error.type": errorType(error) });
 
@@ -225,7 +240,6 @@ export class LiveTelemetry {
       "kerpeten.agent.tool_calls": toolCalls,
       "kerpeten.agent.compactions": compactions,
       "kerpeten.agent.partial_reason": partialReason,
-      ...(partialReason === "model_error" ? { "error.type": partialReason } : {}),
     };
   }
 }

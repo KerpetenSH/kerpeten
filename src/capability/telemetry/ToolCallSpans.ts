@@ -2,6 +2,7 @@ import type { HarnessEvents, LlmToolCall, LlmToolResult } from "@kerpetensh/harn
 import { SpanStatusCode, type Tracer } from "@opentelemetry/api";
 import type { Capture } from "./Capture.ts";
 import type { ReviewInstruments } from "./ReviewInstruments.ts";
+import { openSpan } from "./telemetry-utils.ts";
 import type { ActiveSpan, OpenToolCall } from "./types/telemetry.ts";
 
 export class ToolCallSpans implements HarnessEvents {
@@ -37,7 +38,7 @@ export class ToolCallSpans implements HarnessEvents {
           ...this.capture.attributes("tools", { "gen_ai.tool.call.arguments": call.input }),
         },
       },
-      this.parent.context,
+      openSpan(this.parent).context,
     );
 
     this.open.set(call.id, { span, start: performance.now(), tool: call.name });

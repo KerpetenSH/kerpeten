@@ -20,8 +20,8 @@ describe("live telemetry", () => {
     const live = new LiveTelemetry(settings, kept);
 
     await live.review(async () => {
-      await live.agent({ name: "reviewer", model: "m" }, async ([events]) => {
-        events?.onToolStart?.(call);
+      await live.agent({ name: "reviewer", model: "m" }, async (events) => {
+        for (const listener of events) listener.onToolStart?.(call);
 
         return {};
       });
@@ -35,6 +35,27 @@ describe("live telemetry", () => {
       ["execute_tool grep", "unfinished"],
       ["invoke_agent reviewer", undefined],
       ["kerpeten review", undefined],
+    ]);
+  });
+
+  test("an answer that is a failure marks the agent and its stage, though nothing was thrown", async () => {
+    const kept = new KeptTelemetry();
+    const live = new LiveTelemetry(settings, kept);
+
+    await live.review(async () => {
+      await live.span("review.audit", {}, () =>
+        live.agent({ name: "publication_audit", model: "m" }, async () => ({ ok: false, kind: "invalid_output" })),
+      );
+
+      return 0;
+    });
+
+    await live.close();
+
+    expect(kept.spans.map((span) => [span.name, span.attributes["error.type"], span.status])).toEqual([
+      ["invoke_agent publication_audit", "invalid_output", 2],
+      ["review.audit", "invalid_output", 2],
+      ["kerpeten review", undefined, 0],
     ]);
   });
 

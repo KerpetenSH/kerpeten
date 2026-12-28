@@ -1,11 +1,17 @@
-import { UsageError } from "@kerpetensh/harness-kit";
+import { type Assignment, UsageError } from "@kerpetensh/harness-kit";
 import pkg from "../../../package.json" with { type: "json" };
 import type { Env } from "../../app/types/app.ts";
 import type { LogFields } from "../../log/types/log.ts";
 import { shortLine } from "../../text/text-utils.ts";
 import type { Capture } from "./Capture.ts";
 import type {
+  ActiveAgent,
+  ActiveSpan,
+  AgentCall,
+  AgentResult,
+  AssignmentSpan,
   AttributeValue,
+  CallTokens,
   CaptureGroup,
   ModelCallEnd,
   ModelCallStart,
@@ -32,6 +38,10 @@ const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const HEADER_VALUE = /^[\t\x20-\x7e]*$/;
 
 const SECRET_NAME = /KEY|TOKEN|SECRET|PASSW|CREDENTIAL/i;
+
+const CREDENTIAL_ENV = /_(API_KEY|TOKEN)$/;
+
+const CREDENTIAL_HEADER = /auth|key|token|secret|passw|credential/i;
 
 const MIN_SECRET_CHARS = 8;
 
@@ -220,6 +230,56 @@ export function errorType(error: unknown): string {
   return name === "" || name === "Error" ? "_OTHER" : name;
 }
 
+export function newAgent(name: AgentCall["name"], session?: ActiveAgent): ActiveAgent {
+  return { name, tokens: { input: 0, output: 0, unknown: 0 }, ...(session === undefined ? {} : { session }) };
+}
+
+export function countTokens(agent: ActiveAgent, { input, output }: CallTokens): void {
+  for (let each: ActiveAgent | undefined = agent; each !== undefined; each = each.session) {
+    each.tokens.input += input ?? 0;
+    each.tokens.output += output ?? 0;
+
+    if (input === undefined || output === undefined) each.tokens.unknown++;
+  }
+}
+
+export function usageAttributes({ tokens }: ActiveAgent): Record<string, AttributeValue> {
+  return definedAttributes({
+    "gen_ai.usage.input_tokens": tokens.input,
+    "gen_ai.usage.output_tokens": tokens.output,
+    "kerpeten.agent.calls_without_usage": tokens.unknown === 0 ? undefined : tokens.unknown,
+  });
+}
+
+/** The span that what is done now belongs to: that of the open finding or part, else that of the session or stage. */
+export function openSpan(active: ActiveSpan): ActiveSpan {
+  return active.assignment ?? active;
+}
+
+/** Undefined for an assignment the span of its session already stands for. */
+export function assignmentSpan(call: AgentCall, { log }: Assignment): AssignmentSpan | undefined {
+  if (log?.follow_up === true) return { name: `${call.name}.follow_up`, attributes: {} };
+
+  if (typeof log?.finding === "number" && call.finding === undefined)
+    return { name: `${call.name}.finding`, attributes: { "kerpeten.finding.number": log.finding } };
+
+  if (typeof log?.part === "string" && call.part === undefined)
+    return { name: `${call.name}.part`, attributes: { "kerpeten.part.number": Number.parseInt(log.part, 10) } };
+
+  return undefined;
+}
+
+/** Why a run gave no answer although it threw nothing: the kind of a failed call, or a run its model failed. */
+export function resultFailure(result: unknown): string | undefined {
+  if (typeof result !== "object" || result === null) return undefined;
+
+  const { ok, kind, partialReason } = result as AgentResult;
+
+  if (ok === false) return kind ?? "_OTHER";
+
+  return partialReason === "model_error" ? partialReason : undefined;
+}
+
 export function definedAttributes(attributes: TelemetryAttributes): Record<string, AttributeValue> {
   const defined: Record<string, AttributeValue> = {};
 
@@ -360,7 +420,26 @@ function endpoint(env: Env, signal: Signal, exporterName: string): string {
     throw new UsageError(`${name} is no http or https address; set it to one, such as ${EXAMPLE_ENDPOINT}`);
   }
 
-  return name === own ? value : `${value.replace(/\/+$/, "")}/v1/${signal}`;
+  if (urlPassword(url) === undefined) {
+    throw new UsageError(
+      `the password in ${name} cannot be read; write a % in it as %25, and any other special character percent-encoded`,
+    );
+  }
+
+  if (name === own) return value;
+
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/v1/${signal}`;
+
+  return url.href;
+}
+
+/** The password of `url` as it is, empty without one; undefined when its percent-encoding is broken. */
+function urlPassword(url: URL): string | undefined {
+  try {
+    return decodeURIComponent(url.password);
+  } catch {
+    return undefined;
+  }
 }
 
 function headers(env: Env, signal: Signal): Record<string, string> {
@@ -458,7 +537,7 @@ function captureGroups(env: Env): ReadonlySet<CaptureGroup> {
   );
 }
 
-/** The values of the variables that hold a credential, by their name or because KERPETEN_TRUSTED_ENDPOINTS names them. */
+/** The values of the variables that hold a credential. One known only by a loose name needs a length, so that a setting such as TOKEN_LIMIT=5 masks nothing. */
 function secrets(env: Env): readonly string[] {
   const trusted = (env.KERPETEN_TRUSTED_ENDPOINTS ?? "").split(/[\s,]+/).map((entry) => entry.split("=")[0] ?? "");
   const found = new Set<string>();
@@ -468,15 +547,18 @@ function secrets(env: Env): readonly string[] {
 
     if (value === "") continue;
 
-    if (trusted.includes(name) || (SECRET_NAME.test(name) && value.length >= MIN_SECRET_CHARS)) found.add(value);
+    const credential = trusted.includes(name) || CREDENTIAL_ENV.test(name);
+
+    if (credential || (SECRET_NAME.test(name) && value.length >= MIN_SECRET_CHARS)) found.add(value);
   }
 
   for (const signal of SIGNALS) {
     for (const name of otlpNames(signal, "HEADERS")) {
-      for (const [, value] of pairs(env, name)) {
+      for (const [header, value] of pairs(env, name)) {
         const bare = value.replace(/^(?:Bearer|Basic)\s+/i, "");
 
-        if (bare.length >= MIN_SECRET_CHARS) found.add(value).add(bare);
+        if (bare !== "" && (CREDENTIAL_HEADER.test(header) || bare.length >= MIN_SECRET_CHARS))
+          found.add(value).add(bare);
       }
     }
 
@@ -485,9 +567,9 @@ function secrets(env: Env): readonly string[] {
 
       if (value === undefined || !URL.canParse(value)) continue;
 
-      const { password } = new URL(value);
+      const url = new URL(value);
 
-      if (password !== "") found.add(password).add(decodeURIComponent(password));
+      if (url.password !== "") found.add(url.password).add(urlPassword(url) ?? url.password);
     }
   }
 

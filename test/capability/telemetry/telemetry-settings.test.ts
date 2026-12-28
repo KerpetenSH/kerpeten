@@ -102,11 +102,22 @@ describe("telemetry settings", () => {
     expect(telemetrySettings({ ...labels, OTEL_SERVICE_NAME: "reviews" })?.resource["service.name"]).toBe("reviews");
   });
 
+  test("the path of a signal goes before the query of the general endpoint", () => {
+    const settings = telemetrySettings({
+      ...ON,
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector.example.com/ingest/?tenant=ci",
+    });
+
+    expect(settings?.signals.traces?.url).toBe("https://collector.example.com/ingest/v1/traces?tenant=ci");
+    expect(settings?.signals.metrics?.url).toBe("https://collector.example.com/ingest/v1/metrics?tenant=ci");
+  });
+
   test("the credentials are the headers, the password of an endpoint, trusted keys and variables named like one", () => {
     const settings = telemetrySettings({
       ...ON,
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://me:pa%24s@collector.example.com/v1/traces",
-      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer%20head-secret,x-team=core",
+      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer%20head-secret,x-team=core,x-api-key=k1",
+      LOCAL_API_KEY: "k2",
       KERPETEN_TRUSTED_ENDPOINTS: "ACME=https://mcp.acme.dev/",
       ACME: "short",
       GITHUB_TOKEN: "ghp_0123456789",
@@ -118,6 +129,8 @@ describe("telemetry settings", () => {
       "Bearer head-secret",
       "ghp_0123456789",
       "head-secret",
+      "k1",
+      "k2",
       "pa$s",
       "pa%24s",
       "short",
@@ -164,6 +177,11 @@ describe("telemetry settings", () => {
       "an endpoint without http",
       { ...ON, OTEL_EXPORTER_OTLP_ENDPOINT: "secret-host:4317" },
       "OTEL_EXPORTER_OTLP_ENDPOINT is no http or https address; set it to one, such as https://collector.example.com:4318",
+    ],
+    [
+      "a password with a % that encodes nothing",
+      { ...ON, OTEL_EXPORTER_OTLP_ENDPOINT: "https://me:pa%ss@collector.example.com" },
+      "the password in OTEL_EXPORTER_OTLP_ENDPOINT cannot be read; write a % in it as %25, and any other special character percent-encoded",
     ],
     [
       "a header without a value",

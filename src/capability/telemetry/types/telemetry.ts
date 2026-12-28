@@ -69,6 +69,8 @@ export interface AgentCall {
 
 /** What `agent` reads of the result of a run when the result has it. */
 export interface AgentResult {
+  readonly ok?: boolean;
+  readonly kind?: string;
   readonly partialReason?: string | undefined;
   readonly toolCalls?: number;
   readonly steps?: number;
@@ -92,14 +94,17 @@ export interface ReportedFinding {
   readonly end_line: number;
 }
 
+/** `unknown` counts the calls whose usage the provider did not give, which the sums miss. */
 export interface TokenCounts {
   input: number;
   output: number;
+  unknown: number;
 }
 
 export interface ActiveAgent {
   readonly name: AgentCall["name"];
   readonly tokens: TokenCounts;
+  readonly session?: ActiveAgent;
 }
 
 export interface ActiveSpan {
@@ -107,6 +112,13 @@ export interface ActiveSpan {
   readonly context: Context;
   readonly described: Map<string, AttributeValue>;
   readonly agent?: ActiveAgent;
+  /** The finding or part a session of several is at; what it does belongs below this span. */
+  assignment?: ActiveSpan | undefined;
+}
+
+export interface AssignmentSpan {
+  readonly name: string;
+  readonly attributes: TelemetryAttributes;
 }
 
 export interface OpenModelCall {

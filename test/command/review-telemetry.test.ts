@@ -182,10 +182,12 @@ describe("the trace of a review", () => {
       "      chat mock-model",
       "  review.judge",
       "    invoke_agent judge",
-      "      chat mock-model",
-      "      execute_tool write_note",
-      "      chat mock-model",
-      "      execute_tool write_note",
+      "      judge.finding",
+      "        chat mock-model",
+      "        execute_tool write_note",
+      "      judge.finding",
+      "        chat mock-model",
+      "        execute_tool write_note",
       "  review.audit",
       "    invoke_agent publication_audit",
       "      chat mock-model",
@@ -229,6 +231,46 @@ describe("the trace of a review", () => {
     expect(
       kept.spans.filter((span) => span.name === "finding").map((span) => span.attributes["kerpeten.finding.impact"]),
     ).toEqual(["broken_core", "degraded"]);
+  });
+
+  test("one session that reviews two parts gives each part a span with its own calls and tokens", async () => {
+    const filler = `// ${"x".repeat(96)}\n`.repeat(3000);
+
+    const { dir } = repo("limits: { max_reviewer_parallel: 1 }\n", { "src/a.ts": filler, "src/b.ts": filler });
+
+    const { kept } = await review(dir, {
+      reviewer: [
+        { toolCalls: [{ name: "grep", input: { pattern: "const" } }] },
+        { text: "part one is done" },
+        { text: "part two is done" },
+      ],
+    });
+
+    expect(names(kept.spans).slice(0, 9)).toEqual([
+      "kerpeten review",
+      "  review.reviewer",
+      "    invoke_agent reviewer",
+      "      reviewer.part",
+      "        chat mock-model",
+      "        execute_tool grep",
+      "        chat mock-model",
+      "      reviewer.part",
+      "        chat mock-model",
+    ]);
+
+    const [first, second] = kept.spans
+      .filter((span) => span.name === "reviewer.part")
+      .sort((one, other) => one.start - other.start);
+
+    const session = kept.spans.find((span) => span.name === "invoke_agent reviewer");
+
+    expect(first?.attributes).toMatchObject({ "kerpeten.part.number": 1, "gen_ai.usage.input_tokens": 200 });
+    expect(second?.attributes).toMatchObject({ "kerpeten.part.number": 2, "gen_ai.usage.input_tokens": 100 });
+    expect(session?.attributes).toMatchObject({ "kerpeten.part.count": 2, "gen_ai.usage.input_tokens": 300 });
+
+    const milliseconds = (nanoseconds = 0) => Math.floor(nanoseconds / 1e6);
+
+    expect(milliseconds(first?.end)).toBeLessThanOrEqual(milliseconds(second?.start));
   });
 
   test("two parts reviewed at the same time, and findings judged at the same time, keep their calls apart", async () => {
@@ -282,12 +324,12 @@ describe("the trace of a review", () => {
 
     expect(names(kept.spans)).toEqual([
       "kerpeten review !failed",
-      "  review.reviewer",
+      "  review.reviewer !model_error",
       "    invoke_agent reviewer !model_error",
       "      chat mock-model !TypeError",
     ]);
 
-    expect(kept.spans.map((span) => span.status).sort()).toEqual([0, 2, 2, 2]);
+    expect(kept.spans.map((span) => span.status)).toEqual([2, 2, 2, 2]);
     expect(root(kept).attributes["kerpeten.review.outcome"]).toBe("failed");
     expect(JSON.stringify([kept.spans, kept.points, kept.lines])).not.toContain("MARKERERROR");
 
@@ -300,6 +342,12 @@ describe("the trace of a review", () => {
     });
 
     expect(kept.points.filter((point) => /tokens$/.test(point.metric))).toEqual([]);
+
+    expect(
+      kept.spans.find((span) => span.name === "invoke_agent reviewer")?.attributes[
+        "kerpeten.agent.calls_without_usage"
+      ],
+    ).toBe(1);
   });
 
   test("a denied call, a failed one and one the model got wrong each have a span that ends as an error", async () => {

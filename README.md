@@ -98,7 +98,7 @@ export OTEL_RESOURCE_ATTRIBUTES=team=payments,deployment.environment.name=ci
 kerpeten review --dry-run
 ```
 
-One review is one trace: a span for the review, one for each stage, one for each reviewer part and judged finding, and below them every model call and tool call.
+One review is one trace: a span for the review, one for each stage, one for each reviewer part and judged finding, and below them every model call and tool call. Parts or findings that share one model session are spans inside the span of that session.
 
 | Variable | What it does |
 | --- | --- |
