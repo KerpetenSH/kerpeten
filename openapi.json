@@ -412,7 +412,9 @@
           "schema" : {
             "type" : "integer",
             "format" : "int32",
-            "default" : 100
+            "default" : 100,
+            "maximum" : 500,
+            "minimum" : 1
           }
         }, {
           "in" : "query",
@@ -1195,6 +1197,7 @@
       },
       "ClosingRecord" : {
         "type" : "object",
+        "description" : "The closing of a merge request. Threads with the same fingerprint are merged: the outcome with the highest precedence wins (fixed over known over unanswered), and threads of equal outcome combine their signals with OR, keeping the comment_ref of the first. known fingerprints must be unique and equal to the set of fingerprints whose merged outcome is known.",
         "properties" : {
           "closed_at" : {
             "type" : "string",
@@ -1343,6 +1346,7 @@
       },
       "CreateConfigTemplateRequest" : {
         "type" : "object",
+        "description" : "Exactly one of config and config_yaml must be given.",
         "properties" : {
           "config" : {
             "type" : "object",
@@ -1359,7 +1363,7 @@
           "name" : {
             "type" : "string",
             "maxLength" : 128,
-            "minLength" : 0
+            "minLength" : 1
           },
           "slug" : {
             "type" : "string",
@@ -1378,7 +1382,7 @@
           "name" : {
             "type" : "string",
             "maxLength" : 128,
-            "minLength" : 0
+            "minLength" : 1
           },
           "parent_group_id" : {
             "type" : "string",
@@ -1402,7 +1406,7 @@
           "name" : {
             "type" : "string",
             "maxLength" : 128,
-            "minLength" : 0
+            "minLength" : 1
           },
           "slug" : {
             "type" : "string",
@@ -1417,12 +1421,13 @@
           "display_name" : {
             "type" : "string",
             "maxLength" : 256,
-            "minLength" : 0
+            "minLength" : 1
           },
           "external_project_id" : {
             "type" : "string",
             "maxLength" : 256,
-            "minLength" : 0
+            "minLength" : 1,
+            "pattern" : "^\\S(?:[\\s\\S]*\\S)?$"
           },
           "group_id" : {
             "type" : "string",
@@ -1451,7 +1456,7 @@
           "name" : {
             "type" : "string",
             "maxLength" : 128,
-            "minLength" : 0
+            "minLength" : 1
           },
           "role" : {
             "type" : "string",
@@ -1924,7 +1929,8 @@
           "id" : {
             "type" : "string",
             "maxLength" : 256,
-            "minLength" : 1
+            "minLength" : 1,
+            "pattern" : "^\\S(?:[\\s\\S]*\\S)?$"
           },
           "path" : {
             "type" : "string"
@@ -2001,12 +2007,13 @@
           "external_project_id" : {
             "type" : "string",
             "maxLength" : 256,
-            "minLength" : 0
+            "minLength" : 1,
+            "pattern" : "^\\S(?:[\\s\\S]*\\S)?$"
           },
           "platform_host" : {
             "type" : "string",
             "maxLength" : 259,
-            "minLength" : 0,
+            "minLength" : 1,
             "pattern" : "^[a-z0-9.-]+(:[0-9]{1,5})?$"
           },
           "platform_kind" : {
@@ -2376,7 +2383,7 @@
           "path" : {
             "type" : "string",
             "maxLength" : 256,
-            "minLength" : 0
+            "minLength" : 1
           }
         },
         "required" : [ "content", "path" ]
@@ -2506,6 +2513,7 @@
       },
       "UpsertScopeConfigRequest" : {
         "type" : "object",
+        "description" : "At most one of config and config_yaml may be given.",
         "properties" : {
           "config" : {
             "type" : "object",
@@ -2557,7 +2565,7 @@
           "description" : {
             "type" : "string",
             "maxLength" : 1000,
-            "minLength" : 0
+            "minLength" : 1
           },
           "files" : {
             "type" : "array",
@@ -2571,7 +2579,7 @@
           "name" : {
             "type" : "string",
             "maxLength" : 128,
-            "minLength" : 0,
+            "minLength" : 1,
             "pattern" : "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
           }
         },

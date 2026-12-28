@@ -369,6 +369,7 @@ export interface components {
             reason?: string;
             title: string;
         };
+        /** @description The closing of a merge request. Threads with the same fingerprint are merged: the outcome with the highest precedence wins (fixed over known over unanswered), and threads of equal outcome combine their signals with OR, keeping the comment_ref of the first. known fingerprints must be unique and equal to the set of fingerprints whose merged outcome is known. */
         ClosingRecord: {
             /** Format: date-time */
             closed_at: string;
@@ -419,6 +420,7 @@ export interface components {
             changed_files: string[];
             identity: components["schemas"]["ProjectIdentity"];
         };
+        /** @description Exactly one of config and config_yaml must be given. */
         CreateConfigTemplateRequest: {
             config?: {
                 [key: string]: unknown;
@@ -845,6 +847,7 @@ export interface components {
             /** Format: uuid */
             group_id?: string;
         };
+        /** @description At most one of config and config_yaml may be given. */
         UpsertScopeConfigRequest: {
             config?: {
                 [key: string]: unknown;
