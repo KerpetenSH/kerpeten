@@ -1,6 +1,6 @@
 import type { Effort, KeyProvider } from "@kerpetensh/harness-kit/ai-sdk";
 import { z } from "zod";
-import type { Model } from "../../../api/types/api.generated.ts";
+import type { Model, ReviewerModel } from "../../../api/types/api.generated.ts";
 import { RepoSkillSource } from "../../skills/RepoSkillSource.ts";
 import { noControlCharacters, skillFolderFault } from "../config-utils.ts";
 import { platformSchema } from "./platform-schema.ts";
@@ -9,7 +9,8 @@ const PROVIDERS = ["openrouter", "openai"] as const satisfies readonly (Model["p
 
 const EFFORTS = ["low", "medium", "high"] as const satisfies readonly (NonNullable<Model["effort"]> & Effort)[];
 
-const CHATGPT_EFFORTS = [...EFFORTS, "xhigh", "max"] as const satisfies readonly Effort[];
+const CHATGPT_EFFORTS = [...EFFORTS, "xhigh", "max"] as const satisfies readonly (NonNullable<Model["effort"]> &
+  Effort)[];
 
 const RESERVED_KEY_ENV = /^(CI_|GITHUB_|GITLAB_|GLAB_|GH_|KERPETEN_|ACTIONS_|RUNNER_)/;
 
@@ -168,7 +169,7 @@ const chatgptModel = z.strictObject({
   effort: z.enum(CHATGPT_EFFORTS).optional(),
 });
 
-const REVIEWER_PROFILES = ["normal", "heavy"] as const;
+const REVIEWER_PROFILES = ["normal", "heavy"] as const satisfies readonly NonNullable<ReviewerModel["profile"]>[];
 
 const reviewerProfile = z.enum(REVIEWER_PROFILES).optional();
 

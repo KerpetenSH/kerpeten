@@ -8,12 +8,9 @@ export interface PromptVariables {
   readonly comment_language: string;
 }
 
-export type RunProvider = Model["provider"] | "chatgpt";
+export type RunProvider = Model["provider"];
 
-/** The backend's usage record knows the reviewer and the judge; the guide's usage is only in the output. */
-export type UsageEntry = Readonly<
-  Omit<Usage, "provider" | "role"> & { readonly provider: RunProvider; readonly role: Usage["role"] | "guide" }
->;
+export type UsageEntry = Readonly<Usage>;
 
 export type ProviderLlm = LlmAdapter & {
   readonly provider: RunProvider;
