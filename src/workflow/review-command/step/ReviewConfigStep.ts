@@ -3,20 +3,19 @@ import { type After, ExitCode, type StepContext, Use } from "@kerpetensh/harness
 import { ConfigLoader } from "../../../capability/config/ConfigLoader.ts";
 import type { ConfigResult } from "../../../capability/config/types/config.ts";
 import { Git } from "../../../capability/git/Git.ts";
+import { OriginProject } from "../../../capability/platform/OriginProject.ts";
+import { Telemetry } from "../../../capability/telemetry/Telemetry.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { utf8Text } from "../../../text/text-utils.ts";
 import type { ConfigSource, ReviewTargetResult } from "../../review/types/review-workflow.ts";
 import { McpTrust } from "../McpTrust.ts";
 import { ReviewSetup } from "../ReviewSetup.ts";
+import { configAttributes, mergeRequestAttributes, reviewMode } from "../review-command-utils.ts";
 import type { ChosenConfig } from "../types/review-command.ts";
 import type { ReviewSetupStep } from "./ReviewSetupStep.ts";
 
 @Service()
 export class ReviewConfigStep {
-  public static readonly LOCAL_BRANCH_MODE = "local-branch";
-
-  public static readonly MERGE_REQUEST_MODE = "merge-request";
-
   @Inject(ConfigLoader)
   private readonly loader!: ConfigLoader;
 
@@ -26,11 +25,23 @@ export class ReviewConfigStep {
   @Inject(McpTrust)
   private readonly trust!: McpTrust;
 
+  @Inject(Telemetry)
+  private readonly telemetry!: Telemetry;
+
+  @Use(OriginProject)
+  private readonly origin!: OriginProject;
+
   @Use(Git)
   private readonly git!: Git;
 
   public async execute(state: After<typeof ReviewSetupStep> & ReviewTargetResult, context: StepContext) {
     const { log } = state;
+    const { mergeRequest } = state.target;
+
+    if (mergeRequest !== undefined) {
+      this.telemetry.describe(mergeRequestAttributes(mergeRequest, await this.origin.project()));
+    }
+
     const chosen = await this.chosen(state.changeConfig, state.target.targetSha);
 
     if (!chosen.ok) return this.stop(chosen.problems, context);
@@ -38,6 +49,7 @@ export class ReviewConfigStep {
     const { config, hash, source } = chosen;
 
     this.logSource(log, source);
+    this.telemetry.describe(configAttributes(config, hash));
 
     const untrusted = this.trust.problems(config.mcp);
 
@@ -50,7 +62,7 @@ export class ReviewConfigStep {
     const { reviewer, judge } = config.models;
 
     log.info("review started", {
-      mode: state.mr === undefined ? ReviewConfigStep.LOCAL_BRANCH_MODE : ReviewConfigStep.MERGE_REQUEST_MODE,
+      mode: reviewMode(state.mr),
       provider: reviewer.provider,
       model: reviewer.model,
       base_url: reviewer.provider === "chatgpt" ? undefined : reviewer.base_url,

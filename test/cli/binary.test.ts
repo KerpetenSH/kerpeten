@@ -6,6 +6,9 @@ import pkg from "../../package.json" with { type: "json" };
 import { buildBinary, hostTarget } from "../../scripts/build/build-utils.ts";
 import { Targets } from "../../scripts/build/Targets.ts";
 import type { Target } from "../../scripts/build/types/build.ts";
+import { FakeModelServer } from "../capability/telemetry/FakeModelServer.ts";
+import { OtlpReceiver } from "../capability/telemetry/OtlpReceiver.ts";
+import { reviewEnv, runProcess, spanTree, twoPartRepo } from "../capability/telemetry/telemetry-utils.ts";
 
 const root = join(import.meta.dir, "..", "..");
 
@@ -50,6 +53,55 @@ describe.skipIf(!native)(`compiled ${host} binary`, () => {
 
     expect(result.exitCode).toBe(2);
     expect(result.stderr.toString()).toContain("not inside a git work tree");
+  });
+
+  test("sends the trace, the metrics and the logs of a review to a collector", async () => {
+    const finding = {
+      file: "src/a.ts",
+      start_line: 1,
+      end_line: 1,
+      category: "bug",
+      title: "Wrong value",
+      body: "a is 2",
+      fix: "Set it to 1.",
+      evidence: [{ location: "src/a.ts:1" }],
+    };
+
+    const models = new FakeModelServer([finding]).start();
+    const receiver = new OtlpReceiver().start();
+    const repo = twoPartRepo(models.url);
+
+    try {
+      const result = await runProcess(
+        [binary, "review", "--dry-run", "--base", "main"],
+        repo,
+        reviewEnv(models.url, {
+          KERPETEN_TELEMETRY: "otlp",
+          OTEL_EXPORTER_OTLP_ENDPOINT: receiver.url,
+          OTEL_LOGS_EXPORTER: "otlp",
+        }),
+      );
+
+      expect(result.code).toBe(0);
+      expect(result.err).not.toContain("telemetry");
+
+      expect(spanTree(receiver.spans, (span) => span.name).filter((line) => /^ {4}\S|^\S/.test(line))).toEqual([
+        "kerpeten review",
+        "    invoke_agent reviewer",
+        "    invoke_agent reviewer",
+        "    invoke_agent judge",
+        "    invoke_agent publication_audit",
+      ]);
+
+      expect(receiver.spans.filter((span) => span.name.startsWith("chat ")).length).toBe(6);
+      expect(receiver.points.length).toBeGreaterThan(0);
+      expect(receiver.logs.length).toBeGreaterThan(0);
+    } finally {
+      await receiver.stop();
+      await models.stop();
+
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 
   test("reports its version and refuses bad arguments with exit 2", () => {

@@ -2,6 +2,7 @@ import { Inject, Service } from "@asenajs/ioc";
 import { RunScope, UsageTally } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
+import { Telemetry } from "../../../capability/telemetry/Telemetry.ts";
 import { ContextWindows } from "../../../harnesses/ContextWindows.ts";
 import { GuideHarness } from "../../../harnesses/guide/GuideHarness.ts";
 import { placedGuide, publishedFindings } from "../../../harnesses/guide/guide-utils.ts";
@@ -31,6 +32,9 @@ export class GuideStep {
   @Inject(Prompts)
   private readonly prompts!: Prompts;
 
+  @Inject(Telemetry)
+  private readonly telemetry!: Telemetry;
+
   public async execute(state: GuideStepNeeds): Promise<GuideStepResult> {
     const skipped = this.skipReason(state);
 
@@ -53,26 +57,33 @@ export class GuideStep {
 
     log.info("guide started", { files: input.changedFiles.length, findings: findings.length });
 
+    const promptVersion = this.prompts.current.guide;
+
     let run: GuideRun;
 
     try {
-      run = await this.harness.guide(
-        {
-          change: input,
-          findings: publishedFindings(findings),
-          commentLanguage: config.comment_language,
-          promptVersion: this.prompts.current.guide,
-        },
-        {
-          llm: recorder,
-          limits: {
-            ...(config.limits.max_tool_calls === undefined ? {} : { maxToolCalls: config.limits.max_tool_calls }),
-            ...deadlines(start, config.limits.max_duration_minutes),
-          },
-          now: this.now,
-          log,
-          contextWindow,
-        },
+      run = await this.telemetry.span("review.guide", {}, () =>
+        this.telemetry.agent({ name: "guide", model: guideClient.model, promptVersion }, (events) =>
+          this.harness.guide(
+            {
+              change: input,
+              findings: publishedFindings(findings),
+              commentLanguage: config.comment_language,
+              promptVersion,
+            },
+            {
+              llm: recorder,
+              limits: {
+                ...(config.limits.max_tool_calls === undefined ? {} : { maxToolCalls: config.limits.max_tool_calls }),
+                ...deadlines(start, config.limits.max_duration_minutes),
+              },
+              now: this.now,
+              log,
+              contextWindow,
+              events,
+            },
+          ),
+        ),
       );
     } catch (error) {
       RunScope.find()?.throwFailure();

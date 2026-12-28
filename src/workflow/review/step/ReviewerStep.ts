@@ -2,6 +2,7 @@ import { Inject, Service } from "@asenajs/ioc";
 import { HarnessWiring, type StepContext, toolSpec, Use } from "@kerpetensh/harness-kit";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
+import { Telemetry } from "../../../capability/telemetry/Telemetry.ts";
 import { ContextWindows } from "../../../harnesses/ContextWindows.ts";
 import { toolChars } from "../../../harnesses/harnesses-utils.ts";
 import { ReviewerContext } from "../../../harnesses/review/ReviewerContext.ts";
@@ -29,6 +30,9 @@ export class ReviewerStep {
 
   @Inject(ContextWindows)
   private readonly windows!: ContextWindows;
+
+  @Inject(Telemetry)
+  private readonly telemetry!: Telemetry;
 
   @Use(RuleFiles)
   private readonly ruleFiles!: RuleFiles;
@@ -116,23 +120,25 @@ export class ReviewerStep {
 
     const maxToolCalls = config.limits.max_tool_calls ?? (heavy ? undefined : ReviewerStep.NORMAL_MAX_TOOL_CALLS);
 
-    const review = await this.reviewers.review(
-      { base, groups, patchLimit: limits.limitChars },
-      {
-        llm: reviewerClient,
-        limits: {
-          parallel: config.limits.max_reviewer_parallel,
-          ...(maxToolCalls === undefined ? {} : { maxToolCalls }),
-          durationMinutes: config.limits.max_duration_minutes,
-          start: change.start,
+    const review = await this.telemetry.span("review.reviewer", { "kerpeten.part.count": groups.length }, () =>
+      this.reviewers.review(
+        { base, groups, patchLimit: limits.limitChars },
+        {
+          llm: reviewerClient,
+          limits: {
+            parallel: config.limits.max_reviewer_parallel,
+            ...(maxToolCalls === undefined ? {} : { maxToolCalls }),
+            durationMinutes: config.limits.max_duration_minutes,
+            start: change.start,
+          },
+          ...(heavy ? {} : { followUp: false }),
+          now: this.now,
+          log,
+          ...(plan === undefined ? {} : { stop: () => plan.adapter.failure }),
+          contextWindow,
+          ...(mcpTools.length === 0 ? {} : { tools: mcpTools }),
         },
-        ...(heavy ? {} : { followUp: false }),
-        now: this.now,
-        log,
-        ...(plan === undefined ? {} : { stop: () => plan.adapter.failure }),
-        contextWindow,
-        ...(mcpTools.length === 0 ? {} : { tools: mcpTools }),
-      },
+      ),
     );
 
     log.info("reviewer ended", {

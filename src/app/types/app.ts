@@ -1,6 +1,7 @@
 import type { Cli, HarnessApplication } from "@kerpetensh/harness-kit";
 import type { AiSdkSettings, ProviderAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 import type { ChatGptEndpoints } from "../../capability/chatgpt/types/chatgpt.ts";
+import type { TelemetryExporters } from "../../capability/telemetry/types/telemetry.ts";
 import type { ProviderLlm } from "../../harnesses/types/harnesses.ts";
 import type { Names } from "../Names.ts";
 
@@ -17,6 +18,7 @@ export interface Instances {
   readonly [Names.CHATGPT_ENDPOINTS]: ChatGptEndpoints;
   readonly [Names.MODEL_CLIENTS]: ModelClients;
   readonly [Names.STDIN]: Stdin;
+  readonly [Names.TELEMETRY_EXPORTERS]: TelemetryExporters;
 }
 
 export interface StartedApp {

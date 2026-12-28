@@ -1,5 +1,6 @@
-import { Service } from "@asenajs/ioc";
+import { Inject, Service } from "@asenajs/ioc";
 import { DataFence, UsageTally } from "@kerpetensh/harness-kit";
+import { Telemetry } from "../../capability/telemetry/Telemetry.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { usageEntry } from "../harnesses-utils.ts";
 import type { JudgedFinding } from "../review/types/review.ts";
@@ -20,6 +21,9 @@ Set a report aside only for a specific reason:
 - preference: a suggestion about style, polish, extra hardening or a hypothetical extension without a broken promise.
 Do not discard a real defect because it is inconvenient to fix, concerns a rare case or occurs in a file with many issues. There is no quota. If no reason applies leave the item alone.
 `;
+
+  @Inject(Telemetry)
+  private readonly telemetry!: Telemetry;
 
   public async audit(request: AuditRequest): Promise<AuditResult> {
     const { findings, change, llm, log, timeoutMs, outcomes } = request;
@@ -59,16 +63,20 @@ Do not discard a real defect because it is inconvenient to fix, concerns a rare 
     const fence = new DataFence(crypto.randomUUID());
 
     try {
-      const session = llm.start({
-        instructions: PublicationAudit.INSTRUCTIONS,
-        context: fence.render([fence.block("review", data)]),
-        tools: [],
-      });
-
-      const result = await session.finalize(
-        "Return hold entries only for reports to set aside. Use each original id at most once. Return an empty hold list if every report should remain.",
-        publicationAudit,
-        AbortSignal.timeout(Math.min(360_000, timeoutMs)),
+      const result = await this.telemetry.span("review.audit", { "kerpeten.finding.count": reports.length }, () =>
+        this.telemetry.agent({ name: "publication_audit", model: llm.model, findings: reports.length }, () =>
+          llm
+            .start({
+              instructions: PublicationAudit.INSTRUCTIONS,
+              context: fence.render([fence.block("review", data)]),
+              tools: [],
+            })
+            .finalize(
+              "Return hold entries only for reports to set aside. Use each original id at most once. Return an empty hold list if every report should remain.",
+              publicationAudit,
+              AbortSignal.timeout(Math.min(360_000, timeoutMs)),
+            ),
+        ),
       );
 
       const totals = new UsageTally(result.usage).totals;

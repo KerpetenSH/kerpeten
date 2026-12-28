@@ -1,5 +1,6 @@
-import { Service } from "@asenajs/ioc";
+import { Inject, Service } from "@asenajs/ioc";
 import type { CallUsage, HarnessLogger } from "@kerpetensh/harness-kit";
+import { Telemetry } from "../../capability/telemetry/Telemetry.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { ConsolidateContext } from "./ConsolidateContext.ts";
 import { consolidateOutput } from "./schemas/consolidate-output-schema.ts";
@@ -21,6 +22,9 @@ export class FindingConsolidator {
 
   private static readonly FINALIZE_REQUEST =
     "Return the JSON groups object merging only findings with the exact same root cause and fix.";
+
+  @Inject(Telemetry)
+  private readonly telemetry!: Telemetry;
 
   public async consolidate(request: ConsolidateRequest, options: ConsolidateOptions): Promise<ConsolidatedCandidates> {
     const { candidates, commentLanguage } = request;
@@ -47,12 +51,15 @@ export class FindingConsolidator {
     );
 
     try {
-      const session = llm.start({ instructions: this.instructions(commentLanguage), context: context.text, tools: [] });
-
-      const outcome = await session.finalize(
-        FindingConsolidator.FINALIZE_REQUEST,
-        consolidateOutput,
-        AbortSignal.timeout(timeoutMs),
+      const outcome = await this.telemetry.span(
+        "review.consolidate",
+        { "kerpeten.finding.count": candidates.kept.length },
+        () =>
+          this.telemetry.agent({ name: "consolidator", model: llm.model, findings: candidates.kept.length }, () =>
+            llm
+              .start({ instructions: this.instructions(commentLanguage), context: context.text, tools: [] })
+              .finalize(FindingConsolidator.FINALIZE_REQUEST, consolidateOutput, AbortSignal.timeout(timeoutMs)),
+          ),
       );
 
       if (!outcome.ok) {

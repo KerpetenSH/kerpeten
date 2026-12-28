@@ -80,6 +80,27 @@ describe("log", () => {
     expect(lines).toEqual(['2026-11-21T10:15:00.000Z INFO "m" command=review step=b']);
   });
 
+  test("a copy gets each line that is written with all its fields, and the written line stays the same", () => {
+    const lines: string[] = [];
+    const copies: unknown[] = [];
+    const log = new Logger({ level: "info", write: (line) => lines.push(line), now: () => at });
+
+    const copied = log
+      .copiedTo((level, message, fields) => copies.push([level, message, fields]))
+      .child({ command: "review" });
+
+    copied.debug("hidden");
+    copied.warn("m", { file: "a.ts", missing: undefined });
+    log.info("not copied");
+
+    expect(copies).toEqual([["warn", "m", { command: "review", file: "a.ts" }]]);
+
+    expect(lines).toEqual([
+      '2026-11-21T10:15:00.000Z WARN "m" command=review file=a.ts',
+      '2026-11-21T10:15:00.000Z INFO "not copied"',
+    ]);
+  });
+
   test("the container's logger takes its level from KERPETEN_LOG_LEVEL and refuses any other name for info", async () => {
     expect(await levelOf(" WARN ")).toBe("warn");
     expect(await levelOf("debug")).toBe("debug");

@@ -3,7 +3,7 @@ import { type KitInstances, KitNames } from "@kerpetensh/harness-kit";
 import { Names } from "../app/Names.ts";
 import type { Instances } from "../app/types/app.ts";
 import { safeJson } from "../text/text-utils.ts";
-import type { LogFields, LoggerOptions, LogLevel, LogValue } from "./types/log.ts";
+import type { LogCopy, LogFields, LoggerOptions, LogLevel, LogValue } from "./types/log.ts";
 
 @Service("kerpeten:logger")
 export class Logger {
@@ -69,6 +69,10 @@ export class Logger {
     return new Logger(this.settings, { ...this.bound, ...fields });
   }
 
+  public copiedTo(copy: LogCopy): Logger {
+    return new Logger({ ...this.settings, copy }, this.bound);
+  }
+
   private formatValue(value: Exclude<LogValue, undefined>): string {
     if (typeof value === "number") return Number.isFinite(value) ? String(value) : safeJson(String(value));
     if (typeof value === "boolean") return String(value);
@@ -91,10 +95,13 @@ export class Logger {
   }
 
   private emit(level: LogLevel, message: string, fields: LogFields = {}): void {
-    const { level: least, write, now } = this.settings;
+    const { level: least, write, now, copy } = this.settings;
 
     if (Logger.RANK[level] < Logger.RANK[least]) return;
 
-    write(this.formatLine(now === undefined ? new Date() : now(), level, message, { ...this.bound, ...fields }));
+    const all = { ...this.bound, ...fields };
+
+    write(this.formatLine(now === undefined ? new Date() : now(), level, message, all));
+    copy?.(level, message, all);
   }
 }
