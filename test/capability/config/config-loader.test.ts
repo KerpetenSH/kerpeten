@@ -620,7 +620,6 @@ describe("config", () => {
     ],
     ["a skills.paths that is no list", `${MODELS}skills: { paths: ".kerpeten/skills" }\n`, "/skills/paths"],
     ["a skills key the schema does not have", `${MODELS}skills: { remote: [] }\n`, '/skills: unknown key "remote"'],
-    ["a backend URL without a scheme", `${MODELS}backend: { url: kerpeten.internal }\n`, "/backend/url"],
     ["zdr as a string", `${MODELS}openrouter: { zdr: "yes" }\n`, "/openrouter/zdr"],
     ["a list at the root", "- a\n- b\n", "must be a mapping"],
     ["a scalar at the root", "hello\n", "must be a mapping"],
@@ -774,9 +773,9 @@ describe("config", () => {
     });
   }
 
-  test("accepts an http backend URL with a port and path", () => {
-    expect(ok(`${MODELS}backend: { url: "http://kerpeten.internal:8080/base" }\n`).backend?.url).toBe(
-      "http://kerpeten.internal:8080/base",
+  test("a backend key is refused with the place its address moved to", () => {
+    expect(errors(`${MODELS}backend: { url: "http://kerpeten.internal:8080" }\n`)).toContain(
+      "/backend: this key is no longer read; the address of the backend goes with its token into KERPETEN_BACKEND_URL",
     );
   });
 });

@@ -201,6 +201,13 @@ const retiredTests = z
   })
   .optional();
 
+const retiredBackend = z
+  .never({
+    error:
+      "this key is no longer read; the address of the backend goes with its token into KERPETEN_BACKEND_URL and KERPETEN_BACKEND_TOKEN, or into backend.json under ~/.config/kerpeten, so remove the key",
+  })
+  .optional();
+
 /** The impacts `security_vuln`, `data_loss` and `broken_core` never get the hard fix penalty. */
 export const scoringSchema = z
   .strictObject({
@@ -295,7 +302,7 @@ const guideSchema = z.strictObject({ enabled: z.boolean().default(false) }).pref
 export const configSchema = z.strictObject({
   models: z.strictObject({ reviewer: reviewerModel, judge: model, guide: model.optional() }),
   platform: platformSchema.optional(),
-  backend: z.strictObject({ url: httpUrl.optional() }).optional(),
+  backend: retiredBackend,
   scoring: scoringSchema,
   thresholds: thresholdsSchema,
   limits: z

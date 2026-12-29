@@ -173,7 +173,7 @@ async function run(
   const code = await runKerpeten(
     {
       io: { out: (line) => out.push(line), err: (line) => err.push(line) },
-      env: { ...ENV, ...options.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+      env: { ...ENV, HOME: bin, ...options.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
       cwd,
       now: () => 0,
       createClient: () => (created++ === 0 ? reviewerMock.client : judgeMock.client),

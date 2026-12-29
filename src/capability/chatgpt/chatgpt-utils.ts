@@ -1,6 +1,6 @@
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Env } from "../../app/types/app.ts";
-import { exists } from "../../files/files-utils.ts";
+import { exists, userConfigDir } from "../../files/files-utils.ts";
 import { ChatGptAuthError } from "./ChatGptAuthError.ts";
 import type { PkcePair, StoredTokens, TokenResponse } from "./types/chatgpt.ts";
 
@@ -47,19 +47,15 @@ export function authFilePath(env: Env): string {
 }
 
 function configFilePath(env: Env): string {
-  const xdg = env.XDG_CONFIG_HOME;
+  const dir = userConfigDir(env);
 
-  if (xdg !== undefined && xdg !== "" && isAbsolute(xdg)) return join(xdg, "kerpeten", "auth.json");
-
-  const home = env.HOME;
-
-  if (home === undefined || home === "" || !isAbsolute(home)) {
+  if (dir === undefined) {
     throw new ChatGptAuthError(
       "cannot find the config directory: neither XDG_CONFIG_HOME nor HOME is an absolute path",
     );
   }
 
-  return join(home, ".config", "kerpeten", "auth.json");
+  return join(dir, "auth.json");
 }
 
 function gitWorkTree(dir: string): string | undefined {

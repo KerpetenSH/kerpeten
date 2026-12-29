@@ -1,0 +1,138 @@
+import type { Finding, RunRecord } from "../../api/types/api.generated.ts";
+import type {
+  JudgedPlannedFinding,
+  KnownFinding,
+  PlannedExtraFinding,
+  PlannedFinding,
+} from "../../layer/comment/types/comment.ts";
+import type { ReviewResult } from "../review/types/review-workflow.ts";
+import type { RunFacts } from "./types/run-record.ts";
+
+const UNSTORABLE = "\u0000";
+
+const REPLACEMENT = "\uFFFD";
+
+/** The record of a review of a merge request, as the contract of the backend has it; extra findings have no place there. */
+export function runRecord(result: ReviewResult, facts: RunFacts): RunRecord {
+  const { mergeRequest, scope } = result;
+
+  if (mergeRequest === undefined) throw new Error("a run record needs a merge request");
+
+  const { reviewer, judge, guide = reviewer } = facts.config.models;
+  const guided = result.usage.some((entry) => entry.role === "guide");
+  const reason = partialReason(result);
+
+  return storable({
+    run_id: facts.runId,
+    identity: {
+      platform: { kind: mergeRequest.kind, host: mergeRequest.host.toLowerCase() },
+      project: { id: mergeRequest.projectId, path: facts.projectPath },
+      mr: mergeRequest.number,
+    },
+    base_sha: result.baseSha,
+    head_sha: result.headSha,
+    review_scope: scope.kind,
+    ...(scope.kind === "incremental"
+      ? { reviewed_from_sha: scope.fromSha }
+      : scope.fallback === undefined
+        ? {}
+        : { full_fallback_reason: scope.fallback }),
+    started_at: new Date(facts.startedAt).toISOString(),
+    finished_at: new Date(facts.finishedAt).toISOString(),
+    duration_ms: Math.max(0, Math.round(facts.finishedAt - facts.startedAt)),
+    harness_version: facts.version,
+    prompt_versions: {
+      reviewer: result.promptVersion,
+      judge: facts.prompts.judge,
+      ...(guided ? { guide: facts.prompts.guide } : {}),
+    },
+    config_hash: facts.configHash,
+    models: {
+      reviewer: {
+        ...recordModel(reviewer),
+        ...(reviewer.profile === undefined ? {} : { profile: reviewer.profile }),
+      },
+      judge: recordModel(judge),
+      ...(guided ? { guide: recordModel(guide) } : {}),
+    },
+    usage: result.usage.map((entry) => ({ ...entry })),
+    partial: reason !== undefined,
+    ...(reason === undefined ? {} : { partial_reason: reason }),
+    findings: result.findings.flatMap((finding) => (isExtra(finding) ? [] : [recordFinding(finding)])),
+  });
+}
+
+export function isExtra(finding: PlannedFinding): finding is PlannedExtraFinding {
+  return "extra_review" in finding;
+}
+
+function recordModel(model: RunFacts["config"]["models"]["judge"]): RunRecord["models"]["judge"] {
+  const { provider, model: name, effort } = model;
+
+  return { provider, model: name, ...(effort === undefined ? {} : { effort }) };
+}
+
+function partialReason(result: ReviewResult): string | undefined {
+  if (!result.partial) return undefined;
+
+  const extra = result.extraReviews?.find((report) => report.status !== "completed");
+
+  return (
+    result.partialReason ??
+    result.notReviewed[0]?.reason ??
+    (extra === undefined ? "unknown" : `extra review ${extra.name}: ${extra.status}`)
+  );
+}
+
+function recordFinding(finding: JudgedPlannedFinding | KnownFinding): Finding {
+  const { fingerprint, file, start_line, end_line, category, title, body, fix, action } = finding;
+
+  const evidence = finding.evidence.map(({ location, note }) => ({
+    location,
+    ...(note === undefined ? {} : { note }),
+  }));
+
+  const claim = { fingerprint, file, start_line, end_line, category, title, body, fix, evidence };
+
+  if (finding.action === "suppressed_known") return { ...claim, action, comment_ref: finding.comment_ref };
+
+  if ("judge_error" in finding) return { ...claim, action, judge_error: finding.judge_error };
+
+  const { verdict, impact, trigger, fix_effort, origin, rationale, priority, score, comment_ref } = finding;
+  const { judge_verdict, trigger_condition, open_question, origin_evidence, audit_reason } = finding;
+  const posted = action === "inline" || action === "summary";
+
+  if (posted && comment_ref === undefined) {
+    throw new Error(`the finding on ${file}:${start_line} counts as ${action} and has no comment`);
+  }
+
+  return {
+    ...claim,
+    action,
+    verdict,
+    impact,
+    trigger,
+    fix_effort,
+    origin,
+    rationale,
+    priority,
+    score,
+    ...(judge_verdict === undefined ? {} : { judge_verdict }),
+    ...(trigger_condition === undefined ? {} : { trigger_condition }),
+    ...(open_question === undefined ? {} : { open_question }),
+    ...(origin_evidence === undefined ? {} : { origin_evidence }),
+    ...(audit_reason === undefined ? {} : { audit_reason }),
+    ...(posted && comment_ref !== undefined ? { comment_ref } : {}),
+  };
+}
+
+/** The database of the backend holds no U+0000 and no lone surrogate, and the backend refuses a text with one. */
+export function storable<T>(value: T): T {
+  if (typeof value === "string") return value.toWellFormed().replaceAll(UNSTORABLE, REPLACEMENT) as T;
+
+  if (Array.isArray(value)) return value.map((item) => storable(item)) as T;
+
+  if (typeof value !== "object" || value === null) return value;
+
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, storable(item)])) as T;
+}

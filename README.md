@@ -87,6 +87,23 @@ The reviewer and the judge can use different models. The [ChatGPT example](examp
 
 If the reviewer runs out of time or a follow-up fails, the report marks coverage as partial and keeps earlier findings. The final check skips incomplete reviews. If that check fails or exceeds its budget, Kerpeten logs the reason and keeps the scored findings.
 
+## Run records and the backend
+
+A review that writes its comments keeps a record of the run in `~/.config/kerpeten/runs/`. To send each record to a Kerpeten backend as well, set its address and a token of the role `harness`:
+
+```sh
+export KERPETEN_BACKEND_URL="http://localhost:8080"
+export KERPETEN_BACKEND_TOKEN="<your token>"
+```
+
+In CI, set both as secrets. On your own machine you can write them into `~/.config/kerpeten/backend.json` instead, readable only by you (`chmod 600`):
+
+```json
+{ "url": "http://localhost:8080", "token": "<your token>" }
+```
+
+Both always come from the same place, and never from the repository. If the backend cannot be reached, the review ends as usual and the record stays in its file.
+
 ## Extra reviews
 
 You can add up to three reviews of your own to the normal one. You write what a review looks for, in `.kerpeten.yml`, and nothing else:

@@ -12,6 +12,7 @@ import { ReviewFlagStep } from "./step/ReviewFlagStep.ts";
 import { ReviewOutcomeStep } from "./step/ReviewOutcomeStep.ts";
 import { ReviewPrintStep } from "./step/ReviewPrintStep.ts";
 import { ReviewSetupStep } from "./step/ReviewSetupStep.ts";
+import { RunRecordStep } from "./step/RunRecordStep.ts";
 import type { ReviewFlags, ReviewModels } from "./types/review-command.ts";
 
 export function reviewCommandFlow() {
@@ -23,6 +24,7 @@ export function reviewCommandFlow() {
     .step(ReviewWorkflow)
     .step(ReviewOutcomeStep)
     .step(ReviewPrintStep)
+    .step(RunRecordStep)
     .finish((state) => ((state.unwritten?.length ?? 0) > 0 ? ExitCode.FAILED : ExitCode.OK));
 }
 
