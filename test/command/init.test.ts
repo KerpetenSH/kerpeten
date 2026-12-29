@@ -103,7 +103,7 @@ function configText(dir: string): string {
 }
 
 function loaded(dir: string) {
-  const result = new ConfigLoader().load(join(dir, ".kerpeten.yml"));
+  const result = new ConfigLoader().load(join(dir, ".kerpeten.yml")).config;
 
   if (!result.ok) throw new Error(result.errors.join("\n"));
 

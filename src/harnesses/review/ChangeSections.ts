@@ -292,9 +292,7 @@ export class ChangeSections {
 
     const details = [
       ...(organization
-        ? [
-            "set by the organization; they say what to emphasize, always report or leave out, and hold where another file disagrees",
-          ]
+        ? ["set by the organization for all its projects; it holds where another rule file disagrees"]
         : []),
       ...(review ? ["as on the branch the change goes into"] : []),
       ...(file.sameText.length === 0 ? [] : [`${file.sameText.join(" and ")} has the same text`]),
@@ -308,11 +306,7 @@ export class ChangeSections {
         : []),
     ];
 
-    const kind = organization
-      ? "Review instructions of the organization"
-      : review
-        ? "Project review instructions"
-        : "Project rule file";
+    const kind = review || organization ? "Project review instructions" : "Project rule file";
 
     return [
       `${kind} ${file.name} (${details.join("; ")}):`,

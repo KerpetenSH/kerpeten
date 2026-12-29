@@ -35,4 +35,10 @@ export type ConfigData =
   | { readonly ok: true; readonly data: Readonly<Record<string, unknown>> }
   | { readonly ok: false; readonly errors: readonly string[] };
 
+/** The configuration of a file with its text, both from one read; `text` is missing when the file cannot be read. */
+export interface LoadedConfig {
+  readonly config: ConfigResult;
+  readonly text?: string;
+}
+
 export type ConfiguredPlatform = NonNullable<KerpetenConfig["platform"]>;

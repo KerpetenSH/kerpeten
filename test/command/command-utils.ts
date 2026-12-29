@@ -102,6 +102,7 @@ export async function review(
   env: Record<string, string> = {},
   script: Parameters<typeof mockReviewer>[0] = savedFindings([finding]),
   committed: Readonly<Record<string, string | undefined>> = {},
+  changed: Readonly<Record<string, string>> = {},
 ) {
   const dir = tempRepo("kerpeten-cli-record-repo-");
   const bin = tempDir();
@@ -126,7 +127,7 @@ export async function review(
   const base = commit(dir, "base");
 
   sh(dir, ["checkout", "-q", "-b", "feature", base]);
-  write(dir, { "src/a.ts": `export const a = 1;\n${DIV}\n` });
+  write(dir, { "src/a.ts": `export const a = 1;\n${DIV}\n`, ...changed });
 
   const head = commit(dir, "add div");
 

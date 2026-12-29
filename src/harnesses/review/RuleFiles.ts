@@ -18,7 +18,9 @@ export class RuleFiles {
   public static readonly REVIEW = "REVIEW.md";
 
   /** The name the review rules of the organization have in the input of a model. */
-  public static readonly ORGANIZATION = "ORGANIZATION-REVIEW.md";
+  public static readonly ORGANIZATION = "org:REVIEW.md";
+
+  private static readonly NONE: RuleFileSet = { files: [], skipped: [], reviewChanged: false };
 
   @Use(RepoJail)
   private readonly jail!: RepoJail;
@@ -33,21 +35,19 @@ export class RuleFiles {
 
   /**
    * `reviewLimit` is the most characters of a `REVIEW.md` the reviewer's input takes. The rules of the organization,
-   * when it has some, come first; with `alone` they are the only ones.
+   * when it has some, come first; with `alone` those of the repository are not read.
    */
   public async read(target: string, reviewLimit: number, central?: CentralRules): Promise<RuleFileSet> {
     const text = central?.text;
+    const own = central?.alone === true ? RuleFiles.NONE : await this.own(target, reviewLimit);
 
-    if (text === undefined) return this.own(target, reviewLimit);
+    if (text === undefined) return own;
 
     if (text.length > reviewLimit) {
       throw new ReviewInputError(
         `the review rules of the organization are ${text.length} characters long and a review takes at most ${reviewLimit}; shorten them in the backend`,
       );
     }
-
-    const own: RuleFileSet =
-      central?.alone === true ? { files: [], skipped: [], reviewChanged: false } : await this.own(target, reviewLimit);
 
     return { ...own, files: [{ name: RuleFiles.ORGANIZATION, sameText: [], text }, ...own.files] };
   }

@@ -121,15 +121,16 @@ export class ReviewConfigStep {
   }
 
   /**
-   * The settings of the organization with those of the repository over them. The file of the change counts only when
-   * the base commit has one that cannot be used.
+   * The settings of the organization with those of the repository over them. As without a backend, the file of the
+   * change counts only when the base commit has none that can be used.
    */
   private async merged(central: Central, change: string | undefined, targetSha: string): Promise<ChosenConfig> {
+    if (central.enforcement_mode === "backend_only") return this.organizationOnly(central, targetSha);
+
     const base = await this.baseText(targetSha);
     const missing = !base.ok && base.missing;
     const ofBase = base.ok || missing ? this.over(central, base.ok ? base.text : undefined) : undefined;
     const ofChange = this.over(central, change);
-    const together = `the settings of the organization with ${ConfigLoader.CONFIG_FILE}`;
 
     if (ofBase?.config.ok === true) {
       const { config, hash } = ofBase.config;
@@ -139,31 +140,53 @@ export class ReviewConfigStep {
       return { ok: true, config, hash, source: { from, targetSha, changed, organization: ofBase.organization } };
     }
 
-    const errors = ofBase === undefined ? (base.ok ? [] : base.errors) : ofBase.config.ok ? [] : ofBase.config.errors;
+    const errors = this.errorsOf(ofBase?.config ?? base);
+    const conflict = base.ok && this.loader.parse(base.text).ok;
 
-    if (!missing && change !== undefined && ofChange.config.ok) {
+    if (!conflict && change !== undefined && ofChange.config.ok) {
       const { config, hash } = ofChange.config;
+      const reason = errors.join("; ");
       const { organization } = ofChange;
 
-      return {
-        ok: true,
-        config,
-        hash,
-        source: { from: "change", targetSha, changed: true, reason: errors.join("; "), organization },
-      };
+      return { ok: true, config, hash, source: { from: "change", targetSha, changed: true, reason, organization } };
     }
+
+    const together = `invalid configuration, the settings of the organization with ${ConfigLoader.CONFIG_FILE}`;
+    const ofFile = conflict || change === undefined ? [] : this.errorsOf(ofChange.config);
 
     return {
       ok: false,
-      problems: errors.map((problem) => `invalid configuration, ${together} at ${targetSha}: ${problem}`),
+      problems: [
+        ...ofFile.map((problem) => `${together} of the change: ${problem}`),
+        ...errors.map((problem) => `${together} at ${targetSha}: ${problem}`),
+      ],
     };
+  }
+
+  private organizationOnly({ config, enforcement_mode }: Central, targetSha: string): ChosenConfig {
+    const checked = this.loader.checked(config);
+
+    if (!checked.ok) {
+      const reason = `the backend lets only the settings of the organization count (${enforcement_mode}); fix them there`;
+
+      return { ok: false, problems: checked.errors.map((error) => `invalid configuration: ${error}; ${reason}`) };
+    }
+
+    const organization = { mode: enforcement_mode, ignored: [] };
+    const source: ConfigSource = { from: "organization", targetSha, changed: false, organization };
+
+    return { ok: true, config: checked.config, hash: checked.hash, source };
+  }
+
+  private errorsOf(result: ConfigResult | BaseText): readonly string[] {
+    return result.ok ? [] : result.errors;
   }
 
   private over(central: Central, text: string | undefined): OverCentral {
     const { config, enforcement_mode: mode, locked_paths: locked } = central;
     const organization = { mode, ignored: [] };
 
-    if (mode === "backend_only" || text === undefined) return { config: this.loader.checked(config), organization };
+    if (text === undefined) return { config: this.loader.checked(config), organization };
 
     const own = this.loader.data(text);
 

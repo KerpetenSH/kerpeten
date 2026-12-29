@@ -75,7 +75,45 @@ describe("the settings of the organization", () => {
     const result = await review(DRY, env);
 
     expect(result.models).toEqual(["central-reviewer", "central-judge"]);
-    expect(configOf(result.out).organization.mode).toBe("backend_only");
+    expect(configOf(result.out)).toMatchObject({ from: "organization", organization: { mode: "backend_only" } });
+
+    const broken = await review(DRY, env, undefined, { ".kerpeten.yml": "models: [\n" });
+
+    expect(broken.models).toEqual(["central-reviewer", "central-judge"]);
+  });
+
+  test("that need the repository's file to be complete take that of the change when the base commit has none", async () => {
+    const { env } = set({ config: { ignore: ["dist/**"] } });
+    const result = await review(DRY, env, undefined, { ".kerpeten.yml": undefined }, { ".kerpeten.yml": CONFIG });
+
+    expect(result.models).toEqual(["some-reviewer", "some-judge"]);
+    expect(configOf(result.out).from).toBe("change");
+  });
+
+  test("that do not go with a usable file of the base commit stop the review, and the change does not count", async () => {
+    const { env } = set({ config: { thresholds: { summary: 90 } }, locked_paths: ["thresholds.summary"] });
+    const base = `${CONFIG}thresholds: { inline: 80 }\n`;
+
+    const result = await review(
+      DRY,
+      env,
+      undefined,
+      { ".kerpeten.yml": base },
+      { ".kerpeten.yml": `${CONFIG}thresholds: { inline: 95 }\n` },
+    );
+
+    expect(result.code).toBe(ExitCode.USAGE);
+    expect(result.models).toEqual([]);
+  });
+
+  test("name the errors of both files when neither the base commit nor the change has one that can be used", async () => {
+    const { env } = set({});
+    const files = [{ ".kerpeten.yml": "ignore: 1\n" }, { ".kerpeten.yml": "ignore: 2\n" }] as const;
+    const result = await review(DRY, env, undefined, ...files);
+
+    expect(result.code).toBe(ExitCode.USAGE);
+    expect(result.err).toContain("with .kerpeten.yml of the change: ");
+    expect(result.err).toContain(`with .kerpeten.yml at ${result.base}: `);
   });
 
   test("are enough for a repository without a file of its own", async () => {
@@ -93,7 +131,7 @@ describe("the settings of the organization", () => {
 
     expect(result.code).toBe(ExitCode.USAGE);
     expect(result.models).toEqual([]);
-    expect(result.err).toContain("the settings of the organization with .kerpeten.yml");
+    expect(result.err).toContain("the backend lets only the settings of the organization count");
   });
 
   test("that cannot be read stop the review before a model is called", async () => {
@@ -115,7 +153,7 @@ describe("the review rules of the organization", () => {
     const { env } = set({ review_md: RULES });
     const [prompt = ""] = (await review(DRY, env, undefined, REPO)).reviewerPrompts;
 
-    expect(prompt).toContain("Review instructions of the organization ORGANIZATION-REVIEW.md");
+    expect(prompt).toContain("Project review instructions org:REVIEW.md (set by the organization");
     expect(prompt.indexOf("Never pass a query")).toBeLessThan(prompt.indexOf("Look at the names."));
 
     const [agents = ""] = (await review(DRY, env, undefined, { "AGENTS.md": "Use tabs.\n" })).reviewerPrompts;
@@ -124,7 +162,7 @@ describe("the review rules of the organization", () => {
     expect(agents).toContain("Use tabs.");
   });
 
-  test("are the only ones with backend_only, and without any the repository keeps its own", async () => {
+  test("are the only ones with backend_only, also when the organization has none", async () => {
     const only = set({ config: { models: MODELS }, enforcement_mode: "backend_only", review_md: RULES });
     const [prompt = ""] = (await review(DRY, only.env, undefined, REPO)).reviewerPrompts;
 
@@ -133,7 +171,7 @@ describe("the review rules of the organization", () => {
 
     const none = set({ config: { models: MODELS }, enforcement_mode: "backend_only" });
 
-    expect((await review(DRY, none.env, undefined, REPO)).reviewerPrompts[0]).toContain("Look at the names.");
+    expect((await review(DRY, none.env, undefined, REPO)).reviewerPrompts[0]).not.toContain("Look at the names.");
   });
 });
 
