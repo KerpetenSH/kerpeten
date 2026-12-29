@@ -160,8 +160,52 @@ describe("the record of a run", () => {
     expect(() => runRecord({ ...result, findings: [lost as PlannedFinding] }, facts)).toThrow("has no comment");
   });
 
-  test("leaves the findings of extra reviews out: the contract has no verdict for them", () => {
-    expect(runRecord({ ...result, findings: [inline, extra] }, facts).findings).toHaveLength(1);
+  test("holds the findings of extra reviews with their name and the two answers of their judge", () => {
+    const { comment_ref: _ref, ...unposted } = extra as typeof extra & { comment_ref: string };
+
+    const findings: PlannedFinding[] = [
+      extra,
+      { ...unposted, action: "stored", verdict: "not_valid" } as PlannedFinding,
+      { ...claim, extra_review: "performance", action: "stored", judge_error: "time_budget: no time left" },
+      { ...known, extra_review: "performance" },
+    ];
+
+    const record = runRecord({ ...result, findings }, facts);
+
+    expect(contractProblems(record)).toEqual([]);
+
+    expect(record.findings).toEqual([
+      {
+        ...claim,
+        extra_review: "performance",
+        action: "inline",
+        verdict: "valid",
+        rationale: "a query in a loop",
+        comment_ref: "github:review_comment/3",
+      },
+      {
+        ...claim,
+        extra_review: "performance",
+        action: "stored",
+        verdict: "not_valid",
+        rationale: "a query in a loop",
+      },
+      { ...claim, extra_review: "performance", action: "stored", judge_error: "time_budget: no time left" },
+      {
+        ...claim,
+        extra_review: "performance",
+        action: "suppressed_known",
+        comment_ref: "github:review_comment/2",
+      },
+    ]);
+  });
+
+  test("a finding known from an earlier merge request has no comment of this one", () => {
+    const { comment_ref: _ref, ...remembered } = known;
+    const record = runRecord({ ...result, findings: [remembered] }, facts);
+
+    expect(record.findings).toEqual([{ ...claim, action: "suppressed_known" }]);
+    expect(contractProblems(record)).toEqual([]);
   });
 
   test("says from which commit an incremental run started and why a full one fell back", () => {

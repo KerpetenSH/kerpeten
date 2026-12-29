@@ -40,6 +40,7 @@ import { ExtraJudgeStep } from "./step/ExtraJudgeStep.ts";
 import { ExtraReviewerStep } from "./step/ExtraReviewerStep.ts";
 import { GuideStep } from "./step/GuideStep.ts";
 import { JudgeStep } from "./step/JudgeStep.ts";
+import { KnownMemoryStep } from "./step/KnownMemoryStep.ts";
 import { McpToolStep } from "./step/McpToolStep.ts";
 import { MergeRequestStep } from "./step/MergeRequestStep.ts";
 import { ReviewerStep } from "./step/ReviewerStep.ts";
@@ -95,9 +96,10 @@ export function extraReviewPipeline() {
           "its reviewer",
           (step) =>
             step.step(ExtraReviewerStep).step(CandidateStep, {
-              input: ({ item, stage, thumbsDowns, log }) => ({
+              input: ({ item, stage, thumbsDowns, memory, log }) => ({
                 review: stage,
                 thumbsDowns,
+                memory,
                 log: log.child({ extra_review: item.name }),
               }),
               as: "filtered",
@@ -128,6 +130,7 @@ export function reviewFlow() {
     .step(ChangeStep)
     .whenHas("mergeRequest", (branch) => branch.step(WrittenCommentStep))
     .step(ReviewScopeStep)
+    .whenHas("mergeRequest", (branch) => branch.step(KnownMemoryStep))
     .step(SkillStep)
     .step(McpToolStep)
     .step(ReviewerStep)
@@ -332,6 +335,7 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
     findings: commentPlan?.findings ?? [...findings, ...(outcome.known ?? []), ...(extras?.extraFindings ?? [])],
     ...(commentPlan === undefined ? {} : { commentPlan }),
     ...(outcome.thumbsDowns?.problem === undefined ? {} : { thumbsDownsUnread: outcome.thumbsDowns.problem }),
+    ...(outcome.memory?.problem === undefined ? {} : { memoryProblem: outcome.memory.problem }),
     ...(commentWrite === undefined ? {} : { unwritten: commentWrite.failures }),
     dropped: droppedTotals(filtered.map((candidates) => candidates.dropped)),
     clipped: filtered.reduce((total, candidates) => total + candidates.clipped, 0),

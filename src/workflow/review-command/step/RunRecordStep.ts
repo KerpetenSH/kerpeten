@@ -9,7 +9,7 @@ import { OriginProject } from "../../../capability/platform/OriginProject.ts";
 import { RunRecordFile } from "../../../capability/run-record/RunRecordFile.ts";
 import { Prompts } from "../../../harnesses/Prompts.ts";
 import { errorMessage } from "../../../text/text-utils.ts";
-import { isExtra, runRecord } from "../../run-record/run-record-utils.ts";
+import { runRecord } from "../../run-record/run-record-utils.ts";
 import type { RunRecordNeeds } from "../../run-record/types/run-record.ts";
 
 /**
@@ -49,10 +49,6 @@ export class RunRecordStep {
 
       return {};
     }
-
-    const extra = state.findings.filter(isExtra).length;
-
-    if (extra > 0) state.log.warn("findings of extra reviews are not in the run record", { findings: extra });
 
     this.keep(state, context, runId, record);
 

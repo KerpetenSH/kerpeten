@@ -1,4 +1,5 @@
 import type { SkillCatalog, SkillUse, SkippedSkill, ToolClass, UnlistedSource } from "@kerpetensh/harness-kit";
+import type { RememberedFinding } from "../../../capability/backend/types/backend.ts";
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { ExtraReview, KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
@@ -135,6 +136,7 @@ export interface ReviewResult extends Omit<LocalReviewResult, "findings"> {
   readonly unwritten?: readonly string[];
   readonly skills?: SkillReport;
   readonly thumbsDownsUnread?: string;
+  readonly memoryProblem?: string;
   /** There only when the guide is on. */
   readonly guide?: ReportedGuide;
   /** There only when extra reviews ran. */
@@ -157,6 +159,22 @@ export interface ThumbedComment {
 export interface OwnLineComment {
   readonly comment: PlatformComment;
   readonly mark: FindingMark;
+}
+
+/** The findings the team turned down on earlier merge requests; `problem` says why some or all are missing. */
+export interface KnownMemory {
+  readonly known: readonly RememberedFinding[];
+  readonly problem?: string;
+}
+
+export interface KnownMemoryResult {
+  readonly memory: KnownMemory | undefined;
+}
+
+export interface KnownMemoryNeeds {
+  readonly mergeRequest: ReviewedMergeRequest | undefined;
+  readonly reviewed: ReviewedChange;
+  readonly log: Logger;
 }
 
 /** `problem` says why the 👎 of `unread` Kerpeten line comments could not be read. */
@@ -229,6 +247,7 @@ export interface ReviewOutcome {
   readonly guideUsage?: UsageEntry | undefined;
   readonly known?: readonly KnownFinding[] | undefined;
   readonly thumbsDowns?: ThumbsDownRead | undefined;
+  readonly memory?: KnownMemory | undefined;
   readonly review: ReviewerStage;
   readonly consolidated: ConsolidatedCandidates;
   readonly judged?: JudgeStepResult | undefined;
@@ -284,6 +303,7 @@ export interface ReviewerStepNeeds {
   readonly mcpTools: readonly ToolClass[];
   readonly comments?: readonly ReviewComment[] | undefined;
   readonly thumbsDowns?: ThumbsDownRead | undefined;
+  readonly memory?: KnownMemory | undefined;
 }
 
 /** How the normal review called its reviewer, so that an extra review can do the same with a prompt of its own. */
@@ -295,6 +315,7 @@ export interface ReviewerCall {
 export interface CandidateStepNeeds {
   readonly review: ReviewerStage;
   readonly thumbsDowns?: ThumbsDownRead | undefined;
+  readonly memory?: KnownMemory | undefined;
   readonly log: Logger;
 }
 
@@ -335,6 +356,7 @@ export interface ExtraPipelineNeeds {
   readonly judgeWindow: number;
   readonly mcpTools: readonly ToolClass[];
   readonly thumbsDowns?: ThumbsDownRead | undefined;
+  readonly memory?: KnownMemory | undefined;
   readonly findings: readonly JudgedFinding[];
   readonly plan?: ChatGptPlan | undefined;
   readonly log: Logger;

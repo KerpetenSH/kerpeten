@@ -1,10 +1,5 @@
 import type { Finding, RunRecord } from "../../api/types/api.generated.ts";
-import type {
-  JudgedPlannedFinding,
-  KnownFinding,
-  PlannedExtraFinding,
-  PlannedFinding,
-} from "../../layer/comment/types/comment.ts";
+import type { PlannedFinding } from "../../layer/comment/types/comment.ts";
 import type { ReviewResult } from "../review/types/review-workflow.ts";
 import type { RunFacts } from "./types/run-record.ts";
 
@@ -12,7 +7,7 @@ const UNSTORABLE = "\u0000";
 
 const REPLACEMENT = "\uFFFD";
 
-/** The record of a review of a merge request, as the contract of the backend has it; extra findings have no place there. */
+/** The record of a review of a merge request, as the contract of the backend has it. */
 export function runRecord(result: ReviewResult, facts: RunFacts): RunRecord {
   const { mergeRequest, scope } = result;
 
@@ -58,12 +53,8 @@ export function runRecord(result: ReviewResult, facts: RunFacts): RunRecord {
     usage: result.usage.map((entry) => ({ ...entry })),
     partial: reason !== undefined,
     ...(reason === undefined ? {} : { partial_reason: reason }),
-    findings: result.findings.flatMap((finding) => (isExtra(finding) ? [] : [recordFinding(finding)])),
+    findings: result.findings.map((finding) => recordFinding(finding)),
   });
-}
-
-export function isExtra(finding: PlannedFinding): finding is PlannedExtraFinding {
-  return "extra_review" in finding;
 }
 
 function recordModel(model: RunFacts["config"]["models"]["judge"]): RunRecord["models"]["judge"] {
@@ -84,7 +75,7 @@ function partialReason(result: ReviewResult): string | undefined {
   );
 }
 
-function recordFinding(finding: JudgedPlannedFinding | KnownFinding): Finding {
+function recordFinding(finding: PlannedFinding): Finding {
   const { fingerprint, file, start_line, end_line, category, title, body, fix, action } = finding;
 
   const evidence = finding.evidence.map(({ location, note }) => ({
@@ -94,21 +85,25 @@ function recordFinding(finding: JudgedPlannedFinding | KnownFinding): Finding {
 
   const claim = { fingerprint, file, start_line, end_line, category, title, body, fix, evidence };
 
-  if (finding.action === "suppressed_known") return { ...claim, action, comment_ref: finding.comment_ref };
+  const base = { ...claim, action, ...("extra_review" in finding ? { extra_review: finding.extra_review } : {}) };
 
-  if ("judge_error" in finding) return { ...claim, action, judge_error: finding.judge_error };
-
-  const { verdict, impact, trigger, fix_effort, origin, rationale, priority, score, comment_ref } = finding;
-  const { judge_verdict, trigger_condition, open_question, origin_evidence, audit_reason } = finding;
-  const posted = action === "inline" || action === "summary";
-
-  if (posted && comment_ref === undefined) {
-    throw new Error(`the finding on ${file}:${start_line} counts as ${action} and has no comment`);
+  if (finding.action === "suppressed_known") {
+    return { ...base, ...(finding.comment_ref === undefined ? {} : { comment_ref: finding.comment_ref }) };
   }
 
+  if ("judge_error" in finding) return { ...base, judge_error: finding.judge_error };
+
+  const comment = action === "inline" || action === "summary" ? { comment_ref: postedRef(finding) } : {};
+
+  if ("extra_review" in finding) {
+    return { ...base, verdict: finding.verdict, rationale: finding.rationale, ...comment };
+  }
+
+  const { verdict, impact, trigger, fix_effort, origin, rationale, priority, score } = finding;
+  const { judge_verdict, trigger_condition, open_question, origin_evidence, audit_reason } = finding;
+
   return {
-    ...claim,
-    action,
+    ...base,
     verdict,
     impact,
     trigger,
@@ -122,8 +117,16 @@ function recordFinding(finding: JudgedPlannedFinding | KnownFinding): Finding {
     ...(open_question === undefined ? {} : { open_question }),
     ...(origin_evidence === undefined ? {} : { origin_evidence }),
     ...(audit_reason === undefined ? {} : { audit_reason }),
-    ...(posted && comment_ref !== undefined ? { comment_ref } : {}),
+    ...comment,
   };
+}
+
+function postedRef(finding: PlannedFinding): string {
+  if ("comment_ref" in finding && finding.comment_ref !== undefined) return finding.comment_ref;
+
+  throw new Error(
+    `the finding on ${finding.file}:${finding.start_line} counts as ${finding.action} and has no comment`,
+  );
 }
 
 /** The database of the backend holds no U+0000 and no lone surrogate, and the backend refuses a text with one. */
