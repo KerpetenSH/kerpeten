@@ -4,10 +4,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
 import { runKerpeten } from "../../src/app/app-utils.ts";
+import { contractProblems } from "../workflow/run-record/run-record-utils.ts";
 
 const RUN_ID = "01936f3e-7b1a-7cde-8f01-23456789abcd";
 
-const RECORD = JSON.stringify({ run_id: RUN_ID, identity: { mr: 12 }, head_sha: "a".repeat(40), findings: [] });
+const RECORD = JSON.stringify({
+  run_id: RUN_ID,
+  identity: { platform: { kind: "github", host: "github.com" }, project: { id: "4242" }, mr: 12 },
+  base_sha: "b".repeat(40),
+  head_sha: "a".repeat(40),
+  review_scope: "full",
+  started_at: "2026-12-29T16:00:00.000Z",
+  finished_at: "2026-12-29T16:01:00.000Z",
+  duration_ms: 60_000,
+  harness_version: "0.18.0",
+  prompt_versions: { reviewer: "v20", judge: "v19" },
+  config_hash: "c",
+  models: { reviewer: { provider: "openai", model: "r" }, judge: { provider: "openai", model: "j" } },
+  usage: [],
+  partial: false,
+  findings: [],
+});
 
 const cleanups: (() => void)[] = [];
 
@@ -54,6 +71,8 @@ async function send(text: string | undefined, url?: string) {
 }
 
 test("a kept run record is sent as it is, and a second time is fine", async () => {
+  expect(contractProblems(JSON.parse(RECORD))).toEqual([]);
+
   const first = backend(201);
   const sent = await send(RECORD, first.url);
 

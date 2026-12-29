@@ -1,9 +1,8 @@
 import { Capability } from "@kerpetensh/harness-kit";
-import { z } from "zod";
 import { terminalLine } from "../../text/text-utils.ts";
 import { GitLabCli } from "./GitLabCli.ts";
 import { PlatformError } from "./PlatformError.ts";
-import { gitlabFailure, gitlabSaid, gitlabStopped } from "./platform-utils.ts";
+import { gitlabFailure, gitlabSaid, gitlabStopped, parsedAnswer } from "./platform-utils.ts";
 import type { RemoteProject } from "./RemoteProject.ts";
 import { gitlabDiscussionSchema, gitlabFileSchema, gitlabProjectSchema } from "./schemas/gitlab-schema.ts";
 import type { PlatformClosing, PlatformFile, PlatformList, PlatformProject, PlatformRead } from "./types/platform.ts";
@@ -24,7 +23,7 @@ export class GitLabClosing extends GitLabCli implements PlatformClosing {
   public async project(): Promise<PlatformProject> {
     const project = await this.repository();
     const answer = this.answered(await this.get(project, [`projects/${project.segment}`]), "the project", project);
-    const { id, web_url } = this.parsed(answer, gitlabProjectSchema, "the project");
+    const { id, web_url } = parsedAnswer("glab", answer, gitlabProjectSchema, "the project");
 
     return { kind: "gitlab", host: new URL(web_url).host.toLowerCase(), id: String(id) };
   }
@@ -64,7 +63,7 @@ export class GitLabClosing extends GitLabCli implements PlatformClosing {
       if (read.stderr.includes(GitLabClosing.NO_FILE)) return { kind: "missing" };
     }
 
-    const { content } = this.parsed(this.answered(read, what, project), gitlabFileSchema, what);
+    const { content } = parsedAnswer("glab", this.answered(read, what, project), gitlabFileSchema, what);
 
     return { kind: "text", text: Buffer.from(content, "base64").toString("utf8") };
   }
@@ -78,21 +77,5 @@ export class GitLabClosing extends GitLabCli implements PlatformClosing {
     if (failure.kind === "signed_out") throw failure;
 
     throw new PlatformError("failed", `${what}: glab api failed: ${gitlabSaid(read)}`);
-  }
-
-  private parsed<T>(text: string, schema: z.ZodType<T>, what: string): T {
-    let value: unknown;
-
-    try {
-      value = JSON.parse(text);
-    } catch {
-      throw new PlatformError("failed", `${what}: the answer of glab is no JSON`);
-    }
-
-    const parsed = schema.safeParse(value);
-
-    if (parsed.success) return parsed.data;
-
-    throw new PlatformError("failed", `${what}: the answer of glab cannot be read: ${z.prettifyError(parsed.error)}`);
   }
 }

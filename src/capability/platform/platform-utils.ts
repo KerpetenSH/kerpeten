@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { shortLine, terminalLine } from "../../text/text-utils.ts";
 import { CommentRef } from "./CommentRef.ts";
 import { GitHubWriteAnswer } from "./GitHubWriteAnswer.ts";
@@ -370,4 +370,24 @@ export async function readThumbsDowns(
   }
 
   return { read: done, unread, problems };
+}
+
+/** The JSON `answer` of `cli` about `what`; an answer that is something else throws a `PlatformError`. */
+export function parsedAnswer<T>(cli: "gh" | "glab", answer: string, schema: z.ZodType<T>, what: string): T {
+  let value: unknown;
+
+  try {
+    value = JSON.parse(answer);
+  } catch {
+    throw new PlatformError("failed", `${what}: the answer of ${cli} is no JSON`);
+  }
+
+  const parsed = schema.safeParse(value);
+
+  if (parsed.success) return parsed.data;
+
+  throw new PlatformError(
+    "failed",
+    `${what}: the answer of ${cli} cannot be read: ${terminalLine(z.prettifyError(parsed.error))}`,
+  );
 }

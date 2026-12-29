@@ -9,6 +9,7 @@ describe("whether the lines of a finding changed", () => {
 
   test("lines that moved, or changed only in their spaces or line ends, are still there", () => {
     expect(linesChanged(written, "new\nnew\na\nif (x) {\n  y();\n}\nb\n")).toBe(false);
+    expect(linesChanged(written, "a\nif(x){\n  y( );\n}\nb\n")).toBe(false);
     expect(linesChanged(written, "a\r\n\tif (x)  {\r\n\t\ty();\r\n\t}\r\n")).toBe(false);
   });
 

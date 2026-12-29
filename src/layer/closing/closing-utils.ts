@@ -50,5 +50,5 @@ export function closingThreads(findings: readonly EndedFinding[]): Pick<ClosingR
 }
 
 function plainLines(text: string): string[] {
-  return splitLines(text).map((line) => line.replace(/\s+/g, " ").trim());
+  return splitLines(text).map((line) => line.replace(/\s+/g, ""));
 }

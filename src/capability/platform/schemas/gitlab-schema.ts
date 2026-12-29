@@ -22,8 +22,8 @@ export const gitlabMergeRequestSchema = z.object({
   sha: sha.nullable(),
   target_branch: z.string(),
   diff_refs: z.object({ start_sha: sha }).nullable(),
-  merged_at: z.string().nullish(),
-  closed_at: z.string().nullish(),
+  merged_at: z.iso.datetime({ offset: true }).nullish(),
+  closed_at: z.iso.datetime({ offset: true }).nullish(),
 });
 
 export const gitlabProjectSchema = z.object({ id, web_url: z.string() });

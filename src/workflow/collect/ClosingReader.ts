@@ -37,6 +37,8 @@ export class ClosingReader {
       if (!(error instanceof PlatformError) || error.kind === "cli_missing" || error.kind === "signed_out") throw error;
 
       return { kind: "incomplete", reason: error.message };
+    } finally {
+      this.files.clear();
     }
   }
 

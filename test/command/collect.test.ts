@@ -120,6 +120,8 @@ function backend(pending: ReturnType<typeof pendingOf>, status = 201) {
         });
       }
 
+      if (`${request.method} ${url.pathname}` !== "POST /v1/closings") return new Response("", { status: 404 });
+
       closings.push((await request.json()) as Record<string, unknown>);
 
       return Response.json({ status: "created" }, { status });
@@ -261,11 +263,12 @@ describe("kerpeten collect on GitHub", () => {
 
   test("skips an open one, follows every page, and says when there is nothing", async () => {
     const bin = onGitHub();
-    const open = backend(pendingOf(12, 12));
+    const open = backend(pendingOf(12, 13));
     const result = await run(["--pending"], bin, open.url);
 
-    expect(result.code).toBe(ExitCode.OK);
+    expect(result.code).toBe(ExitCode.FAILED);
     expect(result.out).toEqual(["#12 still open, nothing to collect yet"]);
+    expect(result.reported).toEqual([expect.stringMatching(/#13 not collected: .*it is pull request 12$/)]);
     expect(open.closings).toEqual([]);
     expect(open.queries).toHaveLength(2);
 

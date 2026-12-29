@@ -15,7 +15,7 @@ export const githubPullRequestSchema = z.object({
   number: id,
   state: z.enum(["open", "closed"]),
   merged: z.boolean(),
-  closed_at: z.string().nullish(),
+  closed_at: z.iso.datetime({ offset: true }).nullish(),
   title: z.string(),
   body: z.string().nullable(),
   head: z.object({ sha }),

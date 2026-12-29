@@ -4,7 +4,7 @@ import { terminalLine } from "../../text/text-utils.ts";
 import { GitHubCli } from "./GitHubCli.ts";
 import { LimitedOutput } from "./LimitedOutput.ts";
 import { PlatformError } from "./PlatformError.ts";
-import { githubFailure, githubStopped } from "./platform-utils.ts";
+import { githubFailure, githubStopped, parsedAnswer } from "./platform-utils.ts";
 import type { RemoteProject } from "./RemoteProject.ts";
 import { githubRepositorySchema, githubThreadPageSchema } from "./schemas/github-schema.ts";
 import type { PlatformClosing, PlatformFile, PlatformList, PlatformProject, PlatformRead } from "./types/platform.ts";
@@ -29,7 +29,7 @@ export class GitHubClosing extends GitHubCli implements PlatformClosing {
   public async project(): Promise<PlatformProject> {
     const project = await this.repository();
     const answer = this.answered(await this.get(project, [`repos/${project.path}`]), "the repository", project);
-    const { id, html_url } = this.parsed(answer, githubRepositorySchema, "the repository");
+    const { id, html_url } = parsedAnswer("gh", answer, githubRepositorySchema, "the repository");
 
     return { kind: "github", host: new URL(html_url).host.toLowerCase(), id: String(id) };
   }
@@ -40,7 +40,7 @@ export class GitHubClosing extends GitHubCli implements PlatformClosing {
     const what = `the threads of pull request ${number}`;
     const project = await this.repository();
     const answer = this.answered(await this.threads(project, number), what, project, number);
-    const pages = this.parsed(answer, z.array(githubThreadPageSchema), what);
+    const pages = parsedAnswer("gh", answer, z.array(githubThreadPageSchema), what);
     const threads = pages.flatMap((page) => page.data.repository.pullRequest.reviewThreads.nodes);
 
     return {
@@ -90,21 +90,5 @@ export class GitHubClosing extends GitHubCli implements PlatformClosing {
     if (failure.kind === "signed_out") throw failure;
 
     throw new PlatformError("failed", `${what}: gh api failed: ${terminalLine(read.stderr)}`);
-  }
-
-  private parsed<T>(text: string, schema: z.ZodType<T>, what: string): T {
-    let value: unknown;
-
-    try {
-      value = JSON.parse(text);
-    } catch {
-      throw new PlatformError("failed", `${what}: the answer of gh is no JSON`);
-    }
-
-    const parsed = schema.safeParse(value);
-
-    if (parsed.success) return parsed.data;
-
-    throw new PlatformError("failed", `${what}: the answer of gh cannot be read: ${z.prettifyError(parsed.error)}`);
   }
 }
