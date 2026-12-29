@@ -161,7 +161,7 @@ describe("the review rules of the organization", () => {
     const [prompt = ""] = (await review(DRY, env, undefined, REPO)).reviewerPrompts;
 
     expect(prompt).toContain(
-      "Project review instructions org:REVIEW.md (set by the organization for all its projects; beside written rules it says what to emphasize",
+      "Project review instructions org:REVIEW.md (set by the organization for all its projects; it counts as a base REVIEW.md",
     );
 
     expect(prompt.indexOf("Never pass a query")).toBeLessThan(prompt.indexOf("Look at the names."));
@@ -243,6 +243,15 @@ describe("the skills of the organization", () => {
     expect(JSON.parse(result.out).skipped_skills).toEqual([
       { origin: "repo", path: "errors", reason: "the organization has a skill of this name" },
     ]);
+  });
+
+  test("stop the review when two of them have the same name", async () => {
+    const { env } = set({ skills: [SKILL, { ...SKILL, id: "7b0c8c5e-6f0c-4d0e-9a53-0c1f2f3f4a5c" }] });
+    const result = await review(DRY, env);
+
+    expect(result.code).toBe(ExitCode.FAILED);
+    expect(result.models).toEqual([]);
+    expect(result.err).toContain("two skills have the same name");
   });
 
   test("changed in the backend during the review are not read", async () => {

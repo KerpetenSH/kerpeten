@@ -64,7 +64,12 @@ export const centralAnswer = z.object({
   enforcement_mode: z.enum(["backend_only", "allow_repo_override"]),
   locked_paths: z.array(z.string()),
   review_md: z.string().exactOptional(),
-  skills: z.array(centralSkill),
+  skills: z
+    .array(centralSkill)
+    .refine(
+      (skills) => new Set(skills.map(({ name }) => name)).size === skills.length,
+      "two skills have the same name",
+    ),
 });
 
 export const skillAnswer = z.object({ body: z.string(), content_hash: z.string() }) satisfies z.ZodType<

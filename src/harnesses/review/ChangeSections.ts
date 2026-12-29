@@ -293,7 +293,7 @@ export class ChangeSections {
     const details = [
       ...(organization
         ? [
-            "set by the organization for all its projects; beside written rules it says what to emphasize, always report or leave out, and it holds where another rule file disagrees",
+            "set by the organization for all its projects; it counts as a base REVIEW.md and holds where another rule file disagrees",
           ]
         : []),
       ...(review ? ["as on the branch the change goes into"] : []),
