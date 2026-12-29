@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IocApplication } from "@asenajs/ioc";
@@ -125,6 +125,13 @@ describe("sending a run record", () => {
       reason: "HTTP 403: <h1>Forbidden</h1> by the proxy",
     });
 
+    const other = server([problem(403, { message: "quota exceeded" })]);
+
+    expect(await backend.sendRun({ url: other.url, token: TOKEN }, "{}")).toEqual({
+      ok: false,
+      reason: 'HTTP 403: {"message":"quota exceeded"}',
+    });
+
     const long = server([problem(400, { detail: "x".repeat(5_000) })]);
     const sent = await backend.sendRun({ url: long.url, token: TOKEN }, "{}");
 
@@ -237,6 +244,19 @@ describe("the address and the token of the backend", () => {
     expect(await settings({ XDG_CONFIG_HOME: home("{") })).toMatchObject({
       kind: "invalid",
       problem: expect.stringContaining("not valid JSON"),
+    });
+  });
+
+  test("a backend.json that is a link to nothing is a problem, not a missing setting", async () => {
+    const dir = home(access);
+    const path = join(dir, "kerpeten", "backend.json");
+
+    rmSync(path);
+    symlinkSync(join(dir, "gone.json"), path);
+
+    expect(await settings({ XDG_CONFIG_HOME: dir })).toEqual({
+      kind: "invalid",
+      problem: `${path}: cannot be read (ENOENT)`,
     });
   });
 

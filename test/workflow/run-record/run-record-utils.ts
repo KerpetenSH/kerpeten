@@ -1,5 +1,6 @@
 import { z } from "zod";
 import openapi from "../../../openapi.json" with { type: "json" };
+import type { RunRecord } from "../../../src/api/types/api.generated.ts";
 
 function strict(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(strict);
@@ -18,7 +19,7 @@ function strict(value: unknown): unknown {
 }
 
 const {
-  RunRecord,
+  RunRecord: runRecord,
   ProjectIdentity: _identity,
   Project,
   ...others
@@ -30,7 +31,7 @@ const PROJECT_ID = new RegExp(idPattern, "u");
 
 const project = { ...Project, properties: { id, path: { type: "string" } } };
 
-const schema = z.fromJSONSchema({ ...RunRecord, $defs: { ...others, Project: project } } as Parameters<
+const schema = z.fromJSONSchema({ ...runRecord, $defs: { ...others, Project: project } } as Parameters<
   typeof z.fromJSONSchema
 >[0]);
 
@@ -43,7 +44,7 @@ export function contractProblems(record: unknown): string[] {
 
   if (!parsed.success) return parsed.error.issues.map((issue) => `${issue.path.join("/")}: ${issue.message}`);
 
-  const { identity } = parsed.data as { identity: { project: { id: string } } };
+  const { identity } = parsed.data as Pick<RunRecord, "identity">;
 
   return PROJECT_ID.test(identity.project.id) ? [] : ["identity/project/id: does not match the pattern"];
 }

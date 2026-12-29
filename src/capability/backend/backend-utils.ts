@@ -51,14 +51,15 @@ export function answerText(status: number, body: string): string {
   const { code, detail, errors = [] } = parsed.data;
   const listed = errors.slice(0, SHOWN_ERRORS).map((error) => `${error.path} ${error.message}`);
   const more = errors.length > listed.length ? [`and ${errors.length - listed.length} more`] : [];
-  const parts = [head, code, detail, [...listed, ...more].join("; ")];
+  const parts = [code, detail, [...listed, ...more].join("; ")].filter((part) => part !== undefined && part !== "");
 
-  return parts.filter((part) => part !== undefined && part !== "").join(": ");
+  return `${head}: ${parts.length === 0 ? body : parts.join(": ")}`;
 }
 
 /** One line of outside text without the token; a text that is cut says so. */
 export function shownAnswer(text: string, token: string): string {
-  const shown = cut(terminalLine(text.replaceAll(token, "[token]")), SHOWN_CHARS);
+  const shown = cut(text.replaceAll(token, "[token]"), SHOWN_CHARS);
+  const line = terminalLine(shown.text);
 
-  return shown.cut ? `${shown.text} [cut at ${SHOWN_CHARS} characters]` : shown.text;
+  return shown.cut ? `${line} [cut at ${SHOWN_CHARS} characters]` : line;
 }

@@ -3,7 +3,7 @@ import { Inject } from "@asenajs/ioc";
 import { Capability } from "@kerpetensh/harness-kit";
 import { Names } from "../../app/Names.ts";
 import type { Instances } from "../../app/types/app.ts";
-import { readText, regularFile, userConfigDir } from "../../files/files-utils.ts";
+import { exists, readText, regularFile, userConfigDir } from "../../files/files-utils.ts";
 import { accessFromFile, checkedAccess } from "./backend-utils.ts";
 import type { BackendSettingsResult } from "./types/backend.ts";
 
@@ -59,7 +59,11 @@ export class BackendSettings {
 
     const file = readText(path, BackendSettings.MAX_BYTES);
 
-    if (!file.ok) return file.reason === "missing" ? { kind: "none" } : { kind: "invalid", problem: file.error };
+    if (!file.ok) {
+      const absent = file.reason === "missing" && !exists(path);
+
+      return absent ? { kind: "none" } : { kind: "invalid", problem: file.error };
+    }
 
     const mode = regularFile(path)?.mode;
 
