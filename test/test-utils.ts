@@ -66,6 +66,11 @@ export function saveFinding(finding: unknown, key?: string): ScriptedCall {
   return { name: "write_note", input: { key: key ?? `finding-${noteKeys.next}`, value: finding } };
 }
 
+/** The step in which the reviewer reads the known findings on `file`. */
+export function readKnown(file: string): { readonly toolCalls: readonly ScriptedCall[] } {
+  return { toolCalls: [{ name: "read_known_findings", input: { file } }] };
+}
+
 export function savedFindings(findings: readonly unknown[]): Scripted[] {
   const closing: Scripted = { text: "done" };
 

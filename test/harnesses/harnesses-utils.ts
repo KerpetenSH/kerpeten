@@ -8,6 +8,7 @@ import { patchChangesFile } from "../../src/harnesses/judge/judge-utils.ts";
 import type { JudgeRequest } from "../../src/harnesses/judge/types/judge.ts";
 import { Prompts } from "../../src/harnesses/Prompts.ts";
 import { ReviewerContext } from "../../src/harnesses/review/ReviewerContext.ts";
+import { knownByFile } from "../../src/harnesses/review/review-utils.ts";
 import type { ChangeInput } from "../../src/harnesses/review/types/review.ts";
 import { Logger } from "../../src/log/Logger.ts";
 import { quietLogger } from "../test-utils.ts";
@@ -69,6 +70,7 @@ export function judgeInput(request: JudgeRequest, nonce: string): SessionInputTe
         finding,
         key: "finding-1",
         diffShowsFile: patchChangesFile(change.patch.slice(0, limit), finding.file),
+        known: knownByFile(change.known).get(finding.file) ?? [],
       },
       nonce,
     ),

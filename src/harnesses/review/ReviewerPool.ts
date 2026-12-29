@@ -323,7 +323,7 @@ export class ReviewerPool {
   }
 
   /**
-   * A new session from the open part. Earlier parts' findings are given as known so they are not written again;
+   * A new session from the open part. Earlier parts' findings are given to it so they are not written again;
    * a session that throws gives nothing.
    */
   private async goneOn(
@@ -342,7 +342,7 @@ export class ReviewerPool {
         this.harness.reviewParts(
           {
             ...request.base,
-            known: [...request.base.known, ...written],
+            written,
             parts: rest.jobs.map((job) => this.diffPart(job, rest.count)),
             oneSession: rest.count > 1,
           },

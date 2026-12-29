@@ -72,6 +72,33 @@ export function discussedBlock(known: readonly DiscussedFinding[]): ListBlock {
   return { text: lines.length === 0 ? "(none)" : lines.join("\n"), omitted: known.length - lines.length };
 }
 
+/** The known findings of each file, in the order given; a path that is no path of the repository stays as it is. */
+export function knownByFile(known: readonly DiscussedFinding[]): ReadonlyMap<string, readonly DiscussedFinding[]> {
+  return Map.groupBy(known, (item) => normalizeFindingPath(item.file) ?? item.file);
+}
+
+/** The changed files with known findings, each with its count; `omitted` counts those over the limit. */
+export function knownFilesBlock(known: readonly DiscussedFinding[], changedFiles: readonly string[]): ListBlock {
+  const spec = ReviewerContext.SPEC;
+  const byFile = knownByFile(known);
+  const changed = changedFiles.filter((file) => byFile.has(file));
+  const lines: string[] = [];
+  let size = 0;
+
+  for (const file of changed) {
+    if (lines.length >= spec.MAX_DISCUSSED_ITEMS) break;
+
+    const line = `- ${terminalLine(file)}: ${byFile.get(file)?.length}`;
+
+    if (size + line.length + 1 > spec.MAX_DISCUSSED_CHARS) break;
+
+    lines.push(line);
+    size += line.length + 1;
+  }
+
+  return { text: lines.length === 0 ? "(none)" : lines.join("\n"), omitted: changed.length - lines.length };
+}
+
 /**
  * The comments as threads, a reply under the comment it answers. Over the count or the character limit the newest
  * comments are kept; a text over its own limit is cut, and its line says so.

@@ -129,6 +129,21 @@ describe("reviewer flow step: what the sessions of a review share", () => {
     expect(new Set(one.contexts.map(head)).size).toBe(1);
   });
 
+  test("in parallel sessions each one refuses a finding on a file whose known findings it has not read", async () => {
+    const known = [{ file: "src/a.ts", title: "Known" }];
+    const llm = byPart({ 1: { findings: [finding("src/a.ts")] }, 2: { findings: [finding("src/b.ts")] } });
+
+    const stage = await RunScope.enter(noRun(), () =>
+      pool.review(
+        { base: { ...base, known }, groups: [group(["src/a.ts"]), group(["src/b.ts"])] },
+        options(llm, { parallel: 2 }, { followUp: false }),
+      ),
+    );
+
+    expect(llm.contexts.length).toBe(2);
+    expect(stage.parts.map((part) => part.findings.length)).toEqual([0, 1]);
+  });
+
   test("a session gets its diff and then the line that tells it to review it, each in a message of its own", async () => {
     const llm = byPart({});
 
