@@ -19,6 +19,7 @@ import type {
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
 import { CommentMarker } from "../../layer/comment/CommentMarker.ts";
 import { CommentTexts } from "../../layer/comment/CommentTexts.ts";
+import { CommentWords } from "../../layer/comment/CommentWords.ts";
 import { readCommentMarker } from "../../layer/comment/comment-utils.ts";
 import type {
   ConfigNotice,
@@ -56,6 +57,7 @@ import type {
   ExtraPipelineNeeds,
   ExtraReviewRun,
   JudgeStepOptionNeeds,
+  OwnLineComment,
   ReportBasis,
   ReportedGuide,
   ReportHead,
@@ -66,7 +68,12 @@ import type {
   ReviewTargetInput,
   ReviewTargetResult,
   SkillReport,
+  ThumbedComment,
 } from "./types/review-workflow.ts";
+
+const COMMENT_TITLE = /^\*\*(.+)\*\*$/;
+
+const REPLY_SEPARATOR = " / ";
 
 export function reviewTargetFlow() {
   return flow<ReviewTargetInput, ReviewTargetResult>()
@@ -263,6 +270,36 @@ export function reviewComments(comments: readonly PlatformComment[]): ReviewComm
       },
     ];
   });
+}
+
+/** The line comments of Kerpeten with a finding, known by their marker alone. */
+export function ownLineComments(comments: readonly PlatformComment[]): OwnLineComment[] {
+  return comments.flatMap((comment) => {
+    const mark = readCommentMarker(comment.body)?.mark;
+
+    return comment.kind === "line" && mark?.kind === "finding" ? [{ comment, mark }] : [];
+  });
+}
+
+/** The title of the finding in a line comment of Kerpeten, and what people answered to it. */
+export function findingThread(
+  comment: PlatformComment,
+  comments: readonly PlatformComment[],
+): Pick<ThumbedComment, "title" | "reason"> {
+  const replies = comments
+    .filter((reply) => reply.replyTo === comment.id && readCommentMarker(reply.body) === undefined)
+    .map((reply) => reply.body.trim())
+    .filter((body) => body !== "");
+
+  const title = comment.body
+    .split("\n")
+    .map((line) => COMMENT_TITLE.exec(line.trim())?.[1])
+    .find((found) => found !== undefined);
+
+  return {
+    title: title ?? CommentWords.ENGLISH.untitled,
+    ...(replies.length === 0 ? {} : { reason: replies.join(REPLY_SEPARATOR) }),
+  };
 }
 
 function ownCommentText(body: string): string {

@@ -14,6 +14,29 @@ export interface MergeRequest {
   readonly headSha: string;
   readonly baseSha: string;
   readonly baseRef: string;
+  /** When it was merged or closed; null while it is open. */
+  readonly closedAt: string | null;
+}
+
+/** The project of the origin remote as the platform names it, whatever the project is called now. */
+export interface PlatformProject {
+  readonly kind: PlatformKind;
+  readonly host: string;
+  readonly id: string;
+}
+
+/** `no_commit`: the platform does not have the commit. `missing`: the commit has no such file. */
+export type PlatformFile =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "missing" }
+  | { readonly kind: "no_commit" };
+
+/** What is read of a merge request that ended. A read that fails throws a `PlatformError`. */
+export interface PlatformClosing {
+  project(): Promise<PlatformProject>;
+  /** The ids of the comments that start a thread marked as resolved. */
+  resolved(number: number): Promise<PlatformList<string>>;
+  file(path: string, sha: string): Promise<PlatformFile>;
 }
 
 export type PlatformCommentKind = "line" | "general";

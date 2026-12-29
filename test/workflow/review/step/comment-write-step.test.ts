@@ -81,6 +81,7 @@ async function planned(
     headSha: head,
     baseSha: "b".repeat(40),
     baseRef: "main",
+    closedAt: null,
     tenant: "default",
   };
 

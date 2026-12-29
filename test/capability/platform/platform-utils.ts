@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { sh } from "../git/git-utils.ts";
 import { FakeGitHub } from "./FakeGitHub.ts";
 import { FakeGitLab } from "./FakeGitLab.ts";
-import type { FakeGitHubCall, FakeGitHubStart, FakeGitHubState } from "./types/fake-github.ts";
+import type { FakeEnding, FakeGitHubCall, FakeGitHubStart, FakeGitHubState } from "./types/fake-github.ts";
 import type {
   FakeDiffFields,
   FakeDiffFile,
@@ -178,6 +178,41 @@ export function replyOnGitHub(dir: string, id: number, body: string, login: stri
   writeFileSync(
     join(dir, FakeGitHub.STATE_FILE),
     JSON.stringify({ ...state, lineComments: [...state.lineComments, reply] }),
+  );
+}
+
+/** Merges or closes the pull request, with `headSha` as its last commit. */
+export function endOnGitHub(dir: string, headSha: string, ending: FakeEnding, merged = true): void {
+  const state = gitHub(dir);
+  const pull = JSON.parse(state.pull);
+
+  const ended = {
+    ...pull,
+    head: { ...pull.head, sha: headSha },
+    state: "closed",
+    merged,
+    closed_at: "2026-12-01T12:00:00Z",
+  };
+
+  writeFileSync(join(dir, FakeGitHub.STATE_FILE), JSON.stringify({ ...state, pull: JSON.stringify(ended), ending }));
+}
+
+/** Merges the merge request, with `headSha` as its last commit; `ending.resolved` names the resolved notes. */
+export function endOnGitLab(dir: string, headSha: string, ending: FakeEnding): void {
+  const state = gitLab(dir);
+  const mergeRequest = JSON.parse(state.mergeRequest);
+  const ended = { ...mergeRequest, sha: headSha, state: "merged", merged_at: "2026-12-01T15:00:00.000+03:00" };
+
+  const discussions = state.discussions.map((discussion) => ({
+    ...discussion,
+    notes: discussion.notes.map((note) =>
+      note.resolvable ? { ...note, resolved: ending.resolved.includes(note.id) } : note,
+    ),
+  }));
+
+  writeFileSync(
+    join(dir, FakeGitLab.STATE_FILE),
+    JSON.stringify({ ...state, mergeRequest: `${JSON.stringify(ended)}\n`, discussions, ending }),
   );
 }
 

@@ -41,8 +41,10 @@ describe("capabilities", () => {
       "git",
       "git-diff",
       "git-root",
+      "github-closing",
       "github-comment-writer",
       "github-platform",
+      "gitlab-closing",
       "gitlab-comment-writer",
       "gitlab-platform",
       "mcp-servers (permission: mcp-servers:read)",
@@ -102,8 +104,10 @@ describe("capabilities", () => {
       git: undefined,
       "git-diff": undefined,
       "git-root": undefined,
+      "github-closing": undefined,
       "github-comment-writer": undefined,
       "github-platform": undefined,
+      "gitlab-closing": undefined,
       "gitlab-comment-writer": undefined,
       "gitlab-platform": undefined,
       "mcp-servers": "mcp-servers:read",
@@ -122,7 +126,7 @@ describe("capabilities", () => {
       /^@Capability\(/m.test(readFileSync(join(root, path), "utf8")),
     );
 
-    expect(marked.length).toBe(27);
+    expect(marked.length).toBe(29);
     expect((await registered()).length).toBe(marked.length);
   });
 });

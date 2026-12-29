@@ -15,6 +15,7 @@ export const githubPullRequestSchema = z.object({
   number: id,
   state: z.enum(["open", "closed"]),
   merged: z.boolean(),
+  closed_at: z.iso.datetime({ offset: true }).nullish(),
   title: z.string(),
   body: z.string().nullable(),
   head: z.object({ sha }),
@@ -77,4 +78,24 @@ export const githubWriteErrorSchema = z.object({
   message: z.string().optional(),
   errors: z.unknown().optional(),
   status: z.string().optional(),
+});
+
+export const githubRepositorySchema = z.object({ id, html_url: z.string() });
+
+/** One page of the review threads; `fullDatabaseId` is the id the REST API gives the comment, as a text. */
+export const githubThreadPageSchema = z.object({
+  data: z.object({
+    repository: z.object({
+      pullRequest: z.object({
+        reviewThreads: z.object({
+          nodes: z.array(
+            z.object({
+              isResolved: z.boolean(),
+              comments: z.object({ nodes: z.array(z.object({ fullDatabaseId: z.string() })) }),
+            }),
+          ),
+        }),
+      }),
+    }),
+  }),
 });

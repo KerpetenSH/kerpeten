@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { KnownFinding, PlannedFinding } from "../../../src/layer/comment/types/comment.ts";
+import { storable } from "../../../src/text/text-utils.ts";
 import type { ReviewResult } from "../../../src/workflow/review/types/review-workflow.ts";
-import { runRecord, storable } from "../../../src/workflow/run-record/run-record-utils.ts";
+import { runRecord } from "../../../src/workflow/run-record/run-record-utils.ts";
 import type { RunFacts } from "../../../src/workflow/run-record/types/run-record.ts";
 import { contractProblems } from "./run-record-utils.ts";
 
@@ -82,6 +83,7 @@ const result: ReviewResult = {
     headSha: HEAD,
     baseSha: BASE,
     baseRef: "main",
+    closedAt: null,
     tenant: "default",
   },
   findings: [inline],

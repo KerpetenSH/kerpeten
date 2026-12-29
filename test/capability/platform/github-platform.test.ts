@@ -115,6 +115,7 @@ describe("GitHub platform: the pull request", () => {
       headSha: SHA_A,
       baseSha: SHA_B,
       baseRef: "main",
+      closedAt: null,
     });
 
     expect(ghCalls(dir)).toEqual([[...READ, "repos/Acme/Shop/pulls/12"]]);

@@ -22,7 +22,13 @@ export const gitlabMergeRequestSchema = z.object({
   sha: sha.nullable(),
   target_branch: z.string(),
   diff_refs: z.object({ start_sha: sha }).nullable(),
+  merged_at: z.iso.datetime({ offset: true }).nullish(),
+  closed_at: z.iso.datetime({ offset: true }).nullish(),
 });
+
+export const gitlabProjectSchema = z.object({ id, web_url: z.string() });
+
+export const gitlabFileSchema = z.object({ content: z.base64() });
 
 export const gitlabAccountSchema = z.object({ username: z.string().min(1) });
 
@@ -44,6 +50,7 @@ export const gitlabNoteSchema = z.object({
   author: z.object({ username: z.string() }).nullish(),
   created_at: z.string(),
   system: z.boolean(),
+  resolved: z.boolean().nullish(),
   position: gitlabPositionSchema.nullish(),
 });
 

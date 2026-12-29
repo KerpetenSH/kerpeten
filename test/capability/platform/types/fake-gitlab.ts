@@ -1,3 +1,4 @@
+import type { FakeEnding } from "./fake-github.ts";
 import type { CliAnswer } from "./platform.ts";
 
 export interface FakeDiffFile {
@@ -44,6 +45,7 @@ export interface FakeNote {
   readonly system: boolean;
   readonly noteable_type: string;
   readonly resolvable: boolean;
+  readonly resolved?: boolean;
   readonly position?: unknown;
 }
 
@@ -92,6 +94,7 @@ export interface FakeGitLabState {
   readonly discussions: FakeDiscussion[];
   readonly awards: Record<string, FakeAward[]>;
   rules: FakeGitLabRules;
+  readonly ending?: FakeEnding;
   readonly calls: FakeGitLabCall[];
 }
 
@@ -107,4 +110,5 @@ export interface FakeGitLabRequest {
   readonly method: string;
   readonly path: string;
   readonly input: string | undefined;
+  readonly ref: string;
 }

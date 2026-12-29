@@ -152,7 +152,7 @@ export class GitLabPlatform extends GitLabCli implements Platform {
   public async mergeRequest(number: number): Promise<MergeRequest> {
     this.assertNumber(number);
 
-    const project = await this.project();
+    const project = await this.repository();
     const result = await this.get(project, [`projects/${project.segment}/merge_requests/${number}`]);
 
     if (result.kind !== "exited") {
@@ -215,11 +215,12 @@ export class GitLabPlatform extends GitLabCli implements Platform {
       headSha: mergeRequest.sha,
       baseSha: mergeRequest.diff_refs.start_sha,
       baseRef: mergeRequest.target_branch,
+      closedAt: mergeRequest.merged_at ?? mergeRequest.closed_at ?? null,
     };
   }
 
   public async account(): Promise<string> {
-    return this.signedIn(await this.project());
+    return this.signedIn(await this.repository());
   }
 
   /**
@@ -229,7 +230,7 @@ export class GitLabPlatform extends GitLabCli implements Platform {
   public async comments(number: number): Promise<PlatformComments> {
     this.assertNumber(number);
 
-    const project = await this.project();
+    const project = await this.repository();
 
     const discussions = await this.list(
       project,
@@ -249,7 +250,7 @@ export class GitLabPlatform extends GitLabCli implements Platform {
   public async thumbsDowns(number: number, comments: readonly PlatformComment[]): Promise<PlatformThumbsDowns> {
     this.assertNumber(number);
 
-    const project = await this.project();
+    const project = await this.repository();
 
     return readThumbsDowns(comments, (comment) => this.awards(project, number, comment));
   }

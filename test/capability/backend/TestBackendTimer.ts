@@ -7,10 +7,6 @@ export class TestBackendTimer extends BackendTimer {
     return 200;
   }
 
-  public override get contextTimeoutMs(): number {
-    return 100;
-  }
-
   public override get waitsMs(): readonly number[] {
     return [1, 2];
   }

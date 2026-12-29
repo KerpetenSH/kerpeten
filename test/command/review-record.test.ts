@@ -202,7 +202,7 @@ describe("the record of a review that writes its comments", () => {
     ]);
   });
 
-  test("is still sent when it cannot be kept, and half a backend setting is said", async () => {
+  test("is still sent when it cannot be kept", async () => {
     const { url, requests } = backend(201);
     const blocked = join(tempDir(), "file");
 
@@ -214,16 +214,6 @@ describe("the record of a review that writes its comments", () => {
     expect(unkept.code).toBe(ExitCode.OK);
     expect(requests).toHaveLength(1);
     expect(reported(unkept.err)).toEqual([expect.stringContaining("the run record was not written to a file: ")]);
-
-    const half = await review(REVIEW, { KERPETEN_BACKEND_URL: url });
-
-    expect(half.code).toBe(ExitCode.OK);
-    expect(requests).toHaveLength(1);
-    expect(half.out).toContain("known findings: could not be read from the backend");
-
-    expect(reported(half.err)).toEqual([
-      "kerpeten review: the run record was not sent to the backend: KERPETEN_BACKEND_URL is set without KERPETEN_BACKEND_TOKEN; set both or none",
-    ]);
   });
 
   test("is not made for a dry run", async () => {
@@ -314,27 +304,38 @@ describe("the known findings of the project", () => {
     expect(without.out).not.toContain("known findings: ");
   });
 
-  test("that cannot be read, or not all, never stop the review, and the output says so", async () => {
-    const failing = backend(201, { status: 500, body: { code: "internal" } });
-    const failed = await review([...REVIEW, "--json"], env(failing.url));
+  test("that cannot be read stop the review before any model is called: its result would not reach the backend", async () => {
+    const failing = backend(201, { status: 403, body: { code: "forbidden" } });
+    const refused = await review(REVIEW, env(failing.url));
 
-    expect(failed.code).toBe(ExitCode.OK);
-    expect(failed.comments).toBe(1);
+    expect(refused.code).toBe(ExitCode.FAILED);
+    expect(refused.reviewerPrompts).toEqual([]);
+    expect(refused.comments).toBe(0);
+    expect(refused.files).toEqual([]);
+    expect(failing.requests).toEqual([]);
 
-    expect(JSON.parse(failed.out).known_findings_problem).toBe(
-      "could not be read from the backend, so a finding the team turned down before may come back: HTTP 500: internal",
-    );
+    expect(reported(refused.err)).toEqual([
+      `kerpeten review: the backend at ${failing.url} cannot be used, so the review did not start and no model was called: HTTP 403: forbidden; check its address and token and run again, or unset both to review without a backend`,
+    ]);
 
-    expect(failed.err).toContain('WARN "known findings of the project not read" command=review');
+    const odd = await review(REVIEW, env(backend(201, { status: 200, body: { known: [{ title: 1 }] } }).url));
 
-    const odd = backend(201, { status: 200, body: { known: [{ title: 1 }] } });
+    expect(odd.reviewerPrompts).toEqual([]);
+    expect(odd.err).toContain("the answer is no list of known findings");
 
-    expect((await review(REVIEW, env(odd.url))).out).toContain("the answer is no list of known findings");
+    const half = await review(REVIEW, { KERPETEN_BACKEND_URL: failing.url });
 
-    const cut = backend(201, { status: 200, body: { known: [elsewhere], truncated: true } });
+    expect(half.code).toBe(ExitCode.USAGE);
+    expect(half.reviewerPrompts).toEqual([]);
+    expect(half.err).toContain("KERPETEN_BACKEND_URL is set without KERPETEN_BACKEND_TOKEN; set both or none");
+  });
 
-    expect((await review(REVIEW, env(cut.url))).out).toContain(
-      "known findings: the backend gave only the first 1; the project has more",
-    );
+  test("that the backend cut are used, and the output says that there are more", async () => {
+    const { url } = backend(201, { status: 200, body: { known: [elsewhere], truncated: true } });
+    const cut = await review([...REVIEW, "--json"], env(url));
+
+    expect(cut.comments).toBe(1);
+
+    expect(JSON.parse(cut.out).known_findings_problem).toBe("the backend gave only the first 1; the project has more");
   });
 });

@@ -3,9 +3,11 @@ import { discoverComponents } from "@kerpetensh/harness-kit";
 import pkg from "../../package.json" with { type: "json" };
 import { AuthCommand } from "../workflow/auth/AuthCommand.ts";
 import { CapabilitiesCommand } from "../workflow/capabilities/CapabilitiesCommand.ts";
+import { CollectCommand } from "../workflow/collect/CollectCommand.ts";
 import { InitCommand } from "../workflow/init/InitCommand.ts";
 import { ReviewCommand } from "../workflow/review-command/ReviewCommand.ts";
 import { SelfCheckCommand } from "../workflow/self-check/SelfCheckCommand.ts";
+import { SendRunCommand } from "../workflow/send-run/SendRunCommand.ts";
 
 export class KerpetenApp {
   public static readonly NAME = "kerpeten";
@@ -15,6 +17,8 @@ export class KerpetenApp {
   public static readonly COMMANDS = [
     InitCommand,
     ReviewCommand,
+    CollectCommand,
+    SendRunCommand,
     AuthCommand,
     SelfCheckCommand,
     CapabilitiesCommand,

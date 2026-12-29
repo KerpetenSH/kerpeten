@@ -75,7 +75,9 @@ export class FakeGitLab {
       else if (!word.startsWith("--")) words.push(word);
     }
 
-    return { method, path: (words[0] ?? "").replace(/^projects\/[^/]+\//, "").replace(/\?.*$/, ""), input };
+    const ref = /\?ref=(.*)$/.exec(words[0] ?? "")?.[1] ?? "";
+
+    return { method, path: (words[0] ?? "").replace(/^projects\/[^/]+\//, "").replace(/\?.*$/, ""), input, ref };
   }
 
   private static lines(items: readonly unknown[]): CliAnswer {
@@ -89,7 +91,13 @@ export class FakeGitLab {
     const id = Number(/([0-9]+)$/.exec(request.path)?.[1]);
     const body = request.input === undefined ? undefined : JSON.parse(request.input);
 
+    if (request.path.startsWith("repository/files/")) {
+      return this.file(request.ref, decodeURIComponent(request.path.slice("repository/files/".length)));
+    }
+
     switch (route) {
+      case "GET projects/acme%NFshop":
+        return { stdout: `${JSON.stringify({ id: 4242, web_url: "https://gitlab.com/acme/shop" })}\n` };
       case "GET user":
         return rules.account ?? { stdout: `${JSON.stringify({ id: 1, username: FakeGitLab.USER })}\n` };
       case "GET merge_requests/N":
@@ -117,6 +125,17 @@ export class FakeGitLab {
       default:
         return { stderr: `the fake glab has no answer for: ${route}\n`, exitCode: FakeGitLab.UNKNOWN_EXIT };
     }
+  }
+
+  private file(sha: string, path: string): CliAnswer {
+    const files = this.state.ending?.files ?? {};
+    const text = files[`${sha}:${path}`];
+
+    if (text !== undefined) return { stdout: `${JSON.stringify({ content: Buffer.from(text).toString("base64") })}\n` };
+
+    const known = Object.keys(files).some((key) => key.startsWith(`${sha}:`));
+
+    return FakeGitLab.refusal(404, known ? "File Not Found" : "Commit Not Found");
   }
 
   private mergeRequest(): string {

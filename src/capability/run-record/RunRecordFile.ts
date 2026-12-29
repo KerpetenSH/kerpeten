@@ -4,15 +4,19 @@ import { Inject } from "@asenajs/ioc";
 import { Capability } from "@kerpetensh/harness-kit";
 import { Names } from "../../app/Names.ts";
 import type { Instances } from "../../app/types/app.ts";
-import { userConfigDir } from "../../files/files-utils.ts";
+import { readText, userConfigDir } from "../../files/files-utils.ts";
+import { readRunRecord } from "./run-record-utils.ts";
+import type { RunRecordRead } from "./types/run-record.ts";
 
 @Capability({
   name: "run-record-file",
   description:
-    "Writes the record of a review that wrote its comments to runs/<run id>.json under the user's config directory, readable by the owner only.",
+    "Writes the record of a review that wrote its comments to runs/<run id>.json under the user's config directory, readable by the owner only, and reads the one the user names.",
 })
 export class RunRecordFile {
   private static readonly FOLDER = "runs";
+
+  private static readonly MAX_BYTES = 20_000_000;
 
   private static readonly DIR_MODE = 0o700;
 
@@ -20,6 +24,12 @@ export class RunRecordFile {
 
   @Inject(Names.ENV)
   private readonly env!: Instances[Names.ENV];
+
+  public read(path: string): RunRecordRead {
+    const file = readText(path, RunRecordFile.MAX_BYTES);
+
+    return file.ok ? readRunRecord(file.text, path) : { ok: false, error: file.error };
+  }
 
   /** Gives the path of the file. */
   public write(runId: string, record: string): string {

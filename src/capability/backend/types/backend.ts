@@ -1,4 +1,4 @@
-import type { KnownFindingDto } from "../../../api/types/api.generated.ts";
+import type { KnownFindingDto, PostedFindingDto } from "../../../api/types/api.generated.ts";
 
 export interface BackendAccess {
   readonly url: string;
@@ -16,10 +16,41 @@ export type SendOutcome =
   | { readonly ok: true; readonly duplicate: boolean }
   | { readonly ok: false; readonly reason: string };
 
+export interface BackendRequest {
+  readonly method: "GET" | "POST";
+  readonly path: string;
+  readonly body?: string;
+}
+
+export interface FailedAnswer {
+  readonly ok: false;
+  readonly reason: string;
+}
+
+export interface GivenAnswer {
+  readonly ok: true;
+  readonly status: number;
+  readonly body: string;
+}
+
 /** What the backend answers a request with: its status and body, or the reason why there is none. */
-export type BackendAnswer =
-  | { readonly ok: true; readonly status: number; readonly body: string }
-  | { readonly ok: false; readonly reason: string };
+export type BackendAnswer = GivenAnswer | FailedAnswer;
+
+export type AnswerOf<T> = { readonly ok: true; readonly value: T } | FailedAnswer;
+
+/** A finding that a review wrote to a merge request, with the commit and the lines it was written on. */
+export type PostedFinding = Pick<
+  PostedFindingDto,
+  "fingerprint" | "comment_ref" | "file" | "start_line" | "end_line" | "head_sha"
+>;
+
+/** A merge request with a run after its last closing record. */
+export interface PendingMergeRequest {
+  readonly mr: number;
+  readonly posted: readonly PostedFinding[];
+}
+
+export type PendingOutcome = { readonly ok: true; readonly items: readonly PendingMergeRequest[] } | FailedAnswer;
 
 /** A finding the team turned down on an earlier merge request. The texts are outside data. */
 export type RememberedFinding = Pick<KnownFindingDto, "fingerprint" | "title" | "file" | "reason">;
@@ -28,5 +59,3 @@ export type RememberedFinding = Pick<KnownFindingDto, "fingerprint" | "title" | 
 export type ContextOutcome =
   | { readonly ok: true; readonly known: readonly RememberedFinding[]; readonly truncated: boolean }
   | { readonly ok: false; readonly reason: string };
-
-export type SendAttempt = SendOutcome & { readonly again?: boolean };

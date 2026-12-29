@@ -45,6 +45,7 @@ function pullRequest(headSha: string, baseSha: string, kind: PlatformKind = "git
     headSha,
     baseSha,
     baseRef: "main",
+    closedAt: null,
     tenant: "default",
   };
 }

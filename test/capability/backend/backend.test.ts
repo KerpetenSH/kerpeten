@@ -165,7 +165,6 @@ describe("sending a run record", () => {
     const timer = new BackendTimer();
 
     expect(timer.timeoutMs).toBe(10_000);
-    expect(timer.contextTimeoutMs).toBe(5_000);
     expect(timer.waitsMs).toEqual([1_000, 3_000]);
   });
 });
@@ -176,7 +175,7 @@ describe("reading the known findings", () => {
     changed_files: [],
   };
 
-  test("asks once, also when there is no answer or a 5xx", async () => {
+  test("asks again after no answer and a 5xx, at most twice", async () => {
     const silent = server(["hang"]);
 
     expect(await backend.context({ url: silent.url, token: TOKEN }, request)).toMatchObject({
@@ -184,7 +183,7 @@ describe("reading the known findings", () => {
       reason: expect.stringContaining("no answer: "),
     });
 
-    expect(silent.requests).toHaveLength(1);
+    expect(silent.requests).toHaveLength(3);
 
     const down = server([problem(503, {})]);
 
@@ -193,7 +192,8 @@ describe("reading the known findings", () => {
       reason: "HTTP 503: {}",
     });
 
-    expect(down.requests).toMatchObject([{ path: "/v1/context", authorization: `Bearer ${TOKEN}` }]);
+    expect(down.requests).toHaveLength(3);
+    expect(down.requests[0]).toMatchObject({ path: "/v1/context", authorization: `Bearer ${TOKEN}` });
   });
 
   test("gives what the review needs of each finding", async () => {

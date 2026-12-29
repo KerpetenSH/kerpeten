@@ -70,7 +70,7 @@ export abstract class GitLabCli extends ProcessCapability {
     return { bytes: PlatformLimits.READ_BYTES, ms: PlatformLimits.READ_MS };
   }
 
-  protected async project(): Promise<RemoteProject> {
+  protected async repository(): Promise<RemoteProject> {
     const project = await this.origin.project();
 
     if (project.names.length < GitLabCli.PROJECT_NAMES) {
