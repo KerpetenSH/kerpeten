@@ -2,6 +2,7 @@ import { DataFence } from "@kerpetensh/harness-kit";
 import { cut, shortLine } from "../../text/text-utils.ts";
 import { ChangeSections } from "../review/ChangeSections.ts";
 import { ReviewerContext } from "../review/ReviewerContext.ts";
+import { discussedBlock } from "../review/review-utils.ts";
 import type { ReviewerFinding } from "../review/types/review.ts";
 import type { JudgeContextSpec, JudgeFindingMessage, JudgeMessage } from "./types/judge.ts";
 
@@ -43,6 +44,9 @@ export class JudgeContext {
   private findingSections(message: JudgeFindingMessage, fence: DataFence, notes: string[]): readonly string[] {
     const { finding, key, extraReview } = message;
     const flag = extraReview === undefined ? "" : `extra_review: ${extraReview.name}\n`;
+    const known = discussedBlock(message.known);
+
+    if (known.omitted > 0) notes.push(`${known.omitted} known findings left out`);
 
     return [
       ...(extraReview === undefined
@@ -55,6 +59,9 @@ export class JudgeContext {
       "The finding to label:",
       fence.block("finding", `${flag}${this.findingText(finding, notes)}`),
       "",
+      ...(message.known.length === 0
+        ? []
+        : ["Already discussed or known findings on this file:", fence.block("discussed", known.text), ""]),
       ...(message.diffShowsFile
         ? []
         : ["The diff above holds no change of the finding's file: read the file with the tools.", ""]),

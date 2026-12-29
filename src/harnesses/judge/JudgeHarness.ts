@@ -20,6 +20,7 @@ import { ReadSkillTool } from "../../tools/read-skill/ReadSkillTool.ts";
 import { usageEntry } from "../harnesses-utils.ts";
 import { Prompts } from "../Prompts.ts";
 import { ReviewerContext } from "../review/ReviewerContext.ts";
+import { knownByFile } from "../review/review-utils.ts";
 import { reviewerFinding } from "../review/schemas/reviewer-output-schema.ts";
 import type { ChangeSplit, ReviewerFinding } from "../review/types/review.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
@@ -272,6 +273,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
           finding,
           key,
           diffShowsFile: this.diffShowsFile(change.patch.slice(0, limit), finding.file),
+          known: knownByFile(change.known).get(finding.file) ?? [],
           ...(extraReview === undefined ? {} : { extraReview }),
         },
         options,

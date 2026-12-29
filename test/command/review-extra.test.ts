@@ -16,7 +16,7 @@ import {
   thumbsDownOnGitHub,
 } from "../capability/platform/platform-utils.ts";
 import type { FakeGitHubRules } from "../capability/platform/types/fake-github.ts";
-import { mockClient, promptText, savedFindings, saveFinding, submitVerdict } from "../test-utils.ts";
+import { mockClient, promptText, readKnown, savedFindings, saveFinding, submitVerdict } from "../test-utils.ts";
 import type { LanguageModelV4CallOptions, Scripted } from "../types/mock.ts";
 import type { ExtraRunOptions } from "./types/extra.ts";
 
@@ -544,6 +544,7 @@ describe("a later run with extra_reviews", () => {
 
     const second = await run(dir, {
       ...first,
+      extraReviewer: [readKnown("src/a.ts"), ...first.extraReviewer],
       extraJudge: [],
       bin: github,
       argv: ["review", "--mr", "12", "--full", "--json"],

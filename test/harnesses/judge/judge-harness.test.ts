@@ -139,12 +139,15 @@ describe("judge input", () => {
     expect(notes).toEqual([]);
   });
 
-  test("the judge gets every block of the change that the reviewer of the part gets", () => {
+  test("the judge gets every block of the change that the reviewer of the part gets, and the known findings of the finding's file", () => {
     const full: ChangeInput = {
       ...change,
       since: { sha: "a".repeat(40), commitMessages: "fix: y" },
       skippedFiles: [{ path: "bun.lock", rule: "lockfile" }],
-      known: [{ file: "src/a.ts", title: "An old problem" }],
+      known: [
+        { file: "src/a.ts", title: "An old problem" },
+        { file: "src/b.ts", title: "A problem elsewhere" },
+      ],
       rules: [{ name: "AGENTS.md", text: "Never divide.", sameText: [] }],
       skills: { text: "repo:x: How errors are handled.", listed: ["repo:x"], leftOut: 0 },
       extraContext: "Ticket 7.",
@@ -162,8 +165,10 @@ describe("judge input", () => {
     const ofJudge = blocks(judged).map(([, name, body]) => `${name}\n${body}`);
 
     expect(ofReviewer.length).toBe(10);
-    expect(ofJudge.slice(0, -1)).toEqual(ofReviewer);
-    expect(ofJudge.at(-1)?.startsWith("finding\n")).toBe(true);
+    expect(ofJudge.slice(0, -2)).toEqual(ofReviewer.filter((block) => !block.startsWith("known-files\n")));
+    expect(ofJudge.at(-2)?.startsWith("finding\n")).toBe(true);
+    expect(ofJudge.at(-1)).toBe("discussed\n- known: src/a.ts: An old problem");
+    expect(judged).not.toContain("A problem elsewhere");
   });
 
   test("the notes to the judge speak of the finding, never of reviewing or of a reviewer", () => {
@@ -182,7 +187,7 @@ describe("judge input", () => {
 
     expect(text).toContain("The change is split into 3 parts by files. The finding comes from part 2 of 3:");
     expect(text).toContain("on lines 10 to 20 of the file at the head commit: read the lines you need with read_file.");
-    expect(text).toContain("Already discussed or known findings:\n");
+    expect(text).toContain("Already discussed or known findings on this file:\n");
     expect(text).not.toContain("do not report these again");
     expect(text).not.toContain("review what these commits change");
     expect(text).not.toContain("not reviewed whole");

@@ -38,6 +38,12 @@ export interface DiscussedFinding {
   readonly reason?: string;
 }
 
+/** `step` is the number of model steps that had ended when the finding was refused. */
+export interface RefusedFinding {
+  readonly finding: ReviewerFinding;
+  readonly step: number;
+}
+
 export interface RuleFile {
   readonly name: string;
   readonly sameText: readonly string[];
@@ -111,9 +117,9 @@ export interface ReviewComment {
 }
 
 /**
- * With `part` the review is split and `patch` is the diff of that part alone, while `changedFiles` still lists every
- * reviewed file. `comments` is there for a merge request, for the reviewer only; `extraReview` replaces the normal
- * review.
+ * `known` are findings the team does not want, `written` those of an earlier session of this review. With `part` the
+ * review is split and `patch` is the diff of that part alone. `comments` is there for a merge request, for the reviewer
+ * only.
  */
 export interface ReviewerRequest {
   readonly title: string;
@@ -123,6 +129,7 @@ export interface ReviewerRequest {
   readonly since?: ReviewedSince;
   readonly skippedFiles: readonly SkippedFile[];
   readonly known: readonly DiscussedFinding[];
+  readonly written?: readonly DiscussedFinding[];
   readonly comments?: readonly ReviewComment[];
   readonly rules: readonly RuleFile[];
   readonly skills?: SkillCatalog;

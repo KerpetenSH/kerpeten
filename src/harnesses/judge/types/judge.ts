@@ -5,6 +5,7 @@ import type {
   ChangeHead,
   ChangeInput,
   ChangeSplit,
+  DiscussedFinding,
   JudgedFinding,
   ReviewerFinding,
 } from "../../review/types/review.ts";
@@ -85,6 +86,7 @@ export interface JudgeFindingMessage {
   readonly finding: ReviewerFinding;
   readonly key: string;
   readonly diffShowsFile: boolean;
+  readonly known: readonly DiscussedFinding[];
   readonly extraReview?: ExtraReview;
 }
 
