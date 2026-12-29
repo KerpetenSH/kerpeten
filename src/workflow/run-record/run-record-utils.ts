@@ -1,4 +1,5 @@
-import type { Finding, RunRecord } from "../../api/types/api.generated.ts";
+import type { SkillUse } from "@kerpetensh/harness-kit";
+import type { Finding, RunRecord, RunSkill } from "../../api/types/api.generated.ts";
 import type { PlannedFinding } from "../../layer/comment/types/comment.ts";
 import { storable } from "../../text/text-utils.ts";
 import type { ReviewResult } from "../review/types/review-workflow.ts";
@@ -51,6 +52,7 @@ export function runRecord(result: ReviewResult, facts: RunFacts): RunRecord {
     partial: reason !== undefined,
     ...(reason === undefined ? {} : { partial_reason: reason }),
     findings: result.findings.map((finding) => recordFinding(finding)),
+    ...(result.skills === undefined ? {} : { skills: result.skills.uses.map((use) => recordSkill(use)) }),
   });
 }
 
@@ -58,6 +60,10 @@ function recordModel(model: RunFacts["config"]["models"]["judge"]): RunRecord["m
   const { provider, model: name, effort } = model;
 
   return { provider, model: name, ...(effort === undefined ? {} : { effort }) };
+}
+
+function recordSkill({ id, digest, read }: SkillUse): RunSkill {
+  return { id, ...(digest === undefined ? {} : { digest }), read };
 }
 
 function partialReason(result: ReviewResult): string | undefined {

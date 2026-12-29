@@ -2224,6 +2224,12 @@
             "type" : "string",
             "pattern" : "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
           },
+          "skills" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RunSkill"
+            }
+          },
           "started_at" : {
             "type" : "string",
             "format" : "date-time"
@@ -2236,6 +2242,22 @@
           }
         },
         "required" : [ "base_sha", "config_hash", "duration_ms", "findings", "finished_at", "harness_version", "head_sha", "identity", "models", "partial", "prompt_versions", "review_scope", "run_id", "started_at", "usage" ]
+      },
+      "RunSkill" : {
+        "type" : "object",
+        "properties" : {
+          "digest" : {
+            "type" : "string",
+            "pattern" : "^sha256:[0-9a-f]{64}$"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "read" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "id", "read" ]
       },
       "ScopeConfigResponse" : {
         "type" : "object",

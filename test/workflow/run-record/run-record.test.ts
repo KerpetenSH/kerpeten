@@ -237,6 +237,25 @@ describe("the record of a run", () => {
     );
   });
 
+  test("names the skills of the review with their digest and whether a model read them", () => {
+    const uses = [
+      { id: "org:money", origin: "org", digest: `sha256:${"e".repeat(64)}`, read: true },
+      { id: "acme:deploy", origin: "acme", read: false, closed: "the server went away" },
+    ];
+
+    const skills = { uses, skipped: [], unlisted: [], servers: [] };
+    const record = runRecord({ ...result, skills }, facts);
+
+    expect(contractProblems(record)).toEqual([]);
+
+    expect(record.skills).toEqual([
+      { id: "org:money", digest: `sha256:${"e".repeat(64)}`, read: true },
+      { id: "acme:deploy", read: false },
+    ]);
+
+    expect(runRecord(result, facts)).not.toHaveProperty("skills");
+  });
+
   test("names the model and the prompt of the guide when it was called", () => {
     const usage = [{ ...result.usage[0], role: "guide" }] as ReviewResult["usage"];
     const record = runRecord({ ...result, usage }, facts);
