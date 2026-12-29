@@ -496,6 +496,7 @@ export interface components {
             /** Format: int32 */
             end_line: number;
             evidence: components["schemas"]["Evidence"][];
+            extra_review?: string;
             file: string;
             fingerprint: string;
             fix?: string;
@@ -522,7 +523,7 @@ export interface components {
             trigger?: "normal" | "unusual" | "extreme" | "unknown" | "n/a";
             trigger_condition?: string;
             /** @enum {string} */
-            verdict?: "verified" | "unverified" | "refuted";
+            verdict?: "verified" | "unverified" | "refuted" | "valid" | "not_valid";
         };
         GroupHierarchyResponse: {
             items: components["schemas"]["GroupResponse"][];
@@ -708,7 +709,7 @@ export interface components {
             /** @enum {string} */
             status: "created" | "duplicate";
         };
-        /** @description A review run. Conditional rules: review_scope incremental requires reviewed_from_sha; partial true requires partial_reason; a finding with judge_error has action stored; inline, summary and stored findings without judge_error carry verdict, priority, fix_effort, rationale, score, impact, trigger and origin; cosmetic impact requires n/a trigger and fix_effort when present; unusual or extreme trigger requires non-blank trigger_condition; comment_ref is required for inline and summary, allowed for suppressed_known and absent otherwise. */
+        /** @description A review run. Conditional rules: review_scope incremental requires reviewed_from_sha; partial true requires partial_reason; a finding with judge_error has action stored; inline, summary and stored findings without judge_error carry verdict, priority, fix_effort, rationale, score, impact, trigger and origin; with extra_review such a finding carries only verdict and rationale, and its verdict is valid or not_valid, which no other finding has; not_valid has action stored; cosmetic impact requires n/a trigger and fix_effort when present; unusual or extreme trigger requires non-blank trigger_condition; comment_ref is required for inline and summary, allowed for suppressed_known and absent otherwise. */
         RunRecord: {
             base_sha: string;
             config_hash: string;

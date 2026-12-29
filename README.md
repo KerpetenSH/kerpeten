@@ -102,6 +102,8 @@ In CI, set both as secrets. On your own machine you can write them into `~/.conf
 { "url": "http://localhost:8080", "token": "<your token>" }
 ```
 
+Kerpeten also asks the backend what your team turned down with a 👎 on earlier merge requests of the project, and does not write it again.
+
 Both always come from the same place, and never from the repository. If the backend cannot be reached, the review ends as usual and the record stays in its file.
 
 ## Extra reviews

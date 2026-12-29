@@ -165,7 +165,49 @@ describe("sending a run record", () => {
     const timer = new BackendTimer();
 
     expect(timer.timeoutMs).toBe(10_000);
+    expect(timer.contextTimeoutMs).toBe(5_000);
     expect(timer.waitsMs).toEqual([1_000, 3_000]);
+  });
+});
+
+describe("reading the known findings", () => {
+  const request = {
+    identity: { platform: { kind: "github" as const, host: "github.com" }, project: { id: "1" } },
+    changed_files: [],
+  };
+
+  test("asks once, also when there is no answer or a 5xx", async () => {
+    const silent = server(["hang"]);
+
+    expect(await backend.context({ url: silent.url, token: TOKEN }, request)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("no answer: "),
+    });
+
+    expect(silent.requests).toHaveLength(1);
+
+    const down = server([problem(503, {})]);
+
+    expect(await backend.context({ url: down.url, token: TOKEN }, request)).toEqual({
+      ok: false,
+      reason: "HTTP 503: {}",
+    });
+
+    expect(down.requests).toMatchObject([{ path: "/v1/context", authorization: `Bearer ${TOKEN}` }]);
+  });
+
+  test("gives what the review needs of each finding", async () => {
+    const known = { fingerprint: "f", title: "t", file: "a.ts" };
+
+    const { url } = server([
+      problem(200, { known: [{ ...known, marked_by: "ada", source: { mr: 1 } }], truncated: true, more: 1 }),
+    ]);
+
+    expect(await backend.context({ url, token: TOKEN }, request)).toEqual({
+      ok: true,
+      known: [known],
+      truncated: true,
+    });
   });
 });
 

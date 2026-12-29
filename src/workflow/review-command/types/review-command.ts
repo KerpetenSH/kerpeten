@@ -157,6 +157,7 @@ export interface ReviewJson extends ReviewScopeJson {
   readonly findings: readonly PlannedFinding[];
   readonly comment_plan?: CommentPlanJson;
   readonly thumbs_downs_unread?: string;
+  readonly known_findings_problem?: string;
   readonly guide?: GuideJson;
   readonly usage: readonly UsageEntry[];
 }

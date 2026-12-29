@@ -61,6 +61,14 @@ export class ReviewerStep {
       });
     }
 
+    const thumbed = state.thumbsDowns?.thumbed ?? [];
+    const onThisRequest = new Set(thumbed.map((comment) => comment.fingerprint));
+    const changedFiles = new Set(reviewed.changedFiles);
+
+    const remembered = (state.memory?.known ?? []).filter(
+      (item) => changedFiles.has(item.file) && !onThisRequest.has(item.fingerprint),
+    );
+
     const base = {
       title: change.title,
       description: change.description,
@@ -71,7 +79,7 @@ export class ReviewerStep {
         : {}),
       known: [
         ...change.known,
-        ...(state.thumbsDowns?.thumbed ?? []).map(({ title, file, reason }) => ({
+        ...[...thumbed, ...remembered].map(({ title, file, reason }) => ({
           title,
           file,
           ...(reason === undefined ? {} : { reason }),

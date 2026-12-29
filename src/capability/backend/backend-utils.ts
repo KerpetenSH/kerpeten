@@ -1,6 +1,7 @@
+import { z } from "zod";
 import { cut, terminalLine } from "../../text/text-utils.ts";
-import { backendAccess, problemBody } from "./schemas/backend-schema.ts";
-import type { BackendSettingsResult } from "./types/backend.ts";
+import { backendAccess, contextAnswer, problemBody } from "./schemas/backend-schema.ts";
+import type { BackendSettingsResult, ContextOutcome } from "./types/backend.ts";
 
 const SHOWN_ERRORS = 5;
 
@@ -63,4 +64,21 @@ export function shownAnswer(text: string, token: string): string {
   const line = terminalLine(shown.text);
 
   return shown.cut ? `${line} [cut at ${SHOWN_CHARS} characters]` : line;
+}
+
+/** The known findings in a successful answer of the backend. */
+export function contextOf(body: string): ContextOutcome {
+  let value: unknown;
+
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return { ok: false, reason: "the answer is not valid JSON" };
+  }
+
+  const parsed = contextAnswer.safeParse(value);
+
+  if (parsed.success) return { ok: true, ...parsed.data };
+
+  return { ok: false, reason: `the answer is no list of known findings: ${z.prettifyError(parsed.error)}` };
 }

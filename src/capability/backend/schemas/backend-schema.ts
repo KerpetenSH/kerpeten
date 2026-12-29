@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ContextPackResponse } from "../../../api/types/api.generated.ts";
 
 const ORGANIZATION_TOKEN = /^kpt_[A-Za-z0-9_-]+$/;
 
@@ -19,3 +20,12 @@ export const problemBody = z.object({
   detail: z.string().optional(),
   errors: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
 });
+
+const remembered = z.object({
+  fingerprint: z.string(),
+  title: z.string(),
+  file: z.string(),
+  reason: z.string().exactOptional(),
+}) satisfies z.ZodType<Omit<ContextPackResponse["known"][number], "marked_at" | "marked_by" | "source">>;
+
+export const contextAnswer = z.object({ known: z.array(remembered), truncated: z.boolean() });

@@ -35,17 +35,22 @@ export class CandidateStep {
       }
     }
 
+    const remembered = new Set((state.memory?.known ?? []).map((item) => item.fingerprint));
     const known: KnownFinding[] = [];
 
-    const kept = found.filter((item) => {
-      const ref = thumbed.get(item.finding.fingerprint);
+    const kept = found.filter(({ finding }) => {
+      const ref = thumbed.get(finding.fingerprint);
 
-      if (ref !== undefined) known.push({ ...item.finding, action: "suppressed_known", comment_ref: ref });
+      if (ref === undefined && !remembered.has(finding.fingerprint)) return true;
 
-      return ref === undefined;
+      known.push({ ...finding, action: "suppressed_known", ...(ref === undefined ? {} : { comment_ref: ref }) });
+
+      return false;
     });
 
-    if (state.thumbsDowns !== undefined) state.log.info("findings known from a thumbs-down", { known: known.length });
+    if (state.thumbsDowns !== undefined || state.memory !== undefined) {
+      state.log.info("findings known from a thumbs-down", { known: known.length });
+    }
 
     const candidates: Candidates = {
       kept: kept.map((item) => item.finding),

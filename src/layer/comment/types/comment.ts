@@ -23,11 +23,11 @@ export type JudgedPlannedFinding =
 
 /**
  * A finding whose fingerprint is the one of a Kerpeten line comment with a thumbs-down: it is neither judged nor
- * written, and `comment_ref` is that comment.
+ * written. `comment_ref` is that comment, and is missing when it is on an earlier merge request.
  */
 export type KnownFinding = CandidateFinding & {
   readonly action: Extract<Finding["action"], "suppressed_known">;
-  readonly comment_ref: string;
+  readonly comment_ref?: string;
 };
 
 export type KnownExtraFinding = KnownFinding & ExtraReviewFlag;

@@ -12,6 +12,7 @@ import { extraReviewCounts } from "../../layer/comment/comment-utils.ts";
 import type {
   CommentPlan,
   ExtraReviewReport,
+  KnownFinding,
   NotValidExtraFinding,
   PlaceableExtraFinding,
   PlannedExtraFinding,
@@ -80,6 +81,7 @@ export class ReviewPrinter {
       findings: result.findings.map((finding) => this.outputFields(finding)),
       ...(result.commentPlan === undefined ? {} : { comment_plan: this.commentPlanFields(result.commentPlan) }),
       ...(result.thumbsDownsUnread === undefined ? {} : { thumbs_downs_unread: result.thumbsDownsUnread }),
+      ...(result.memoryProblem === undefined ? {} : { known_findings_problem: result.memoryProblem }),
       ...(result.guide === undefined ? {} : { guide: this.guideFields(result.guide) }),
       usage: result.usage,
     };
@@ -95,8 +97,7 @@ export class ReviewPrinter {
 
     if ("judge_error" in finding) return { ...reviewer, judge_error: finding.judge_error, action: finding.action };
 
-    if (finding.action === "suppressed_known")
-      return { ...reviewer, action: finding.action, comment_ref: finding.comment_ref };
+    if (finding.action === "suppressed_known") return { ...reviewer, ...this.knownFields(finding) };
 
     const { verdict, impact, trigger, fix_effort, origin, rationale, priority, score, action, comment_ref } = finding;
     const { judge_verdict, trigger_condition, open_question, origin_evidence } = finding;
@@ -122,13 +123,16 @@ export class ReviewPrinter {
     return comment_ref === undefined ? judged : { ...judged, comment_ref };
   }
 
+  private knownFields({ action, comment_ref }: KnownFinding): Pick<KnownFinding, "action" | "comment_ref"> {
+    return { action, ...(comment_ref === undefined ? {} : { comment_ref }) };
+  }
+
   private extraFindingFields(finding: PlannedExtraFinding) {
     const { extra_review } = finding;
 
     if ("judge_error" in finding) return { extra_review, judge_error: finding.judge_error, action: finding.action };
 
-    if (finding.action === "suppressed_known")
-      return { extra_review, action: finding.action, comment_ref: finding.comment_ref };
+    if (finding.action === "suppressed_known") return { extra_review, ...this.knownFields(finding) };
 
     const { verdict, rationale } = finding;
 
@@ -503,7 +507,12 @@ export class ReviewPrinter {
     if ("judge_error" in finding) return `judge_error ${terminalLine(finding.judge_error)}, action ${finding.action}`;
 
     if (finding.action === "suppressed_known") {
-      return `not judged, action ${finding.action}, comment_ref ${terminalLine(finding.comment_ref)}`;
+      const from =
+        finding.comment_ref === undefined
+          ? "known from an earlier merge request"
+          : `comment_ref ${terminalLine(finding.comment_ref)}`;
+
+      return `not judged, action ${finding.action}, ${from}`;
     }
 
     if ("extra_review" in finding) return this.extraJudgeSummary(finding);
@@ -613,6 +622,8 @@ export class ReviewPrinter {
     if (result.commentPlan !== undefined) io.out(this.commentPlanSummary(result.commentPlan));
 
     if (result.thumbsDownsUnread !== undefined) io.out(`thumbs-downs: ${terminalLine(result.thumbsDownsUnread)}`);
+
+    if (result.memoryProblem !== undefined) io.out(`known findings: ${terminalLine(result.memoryProblem)}`);
 
     if (result.commentPlan !== undefined && result.unwritten !== undefined) {
       io.out(this.writtenSummary(result.commentPlan));
