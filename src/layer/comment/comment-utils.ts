@@ -377,3 +377,7 @@ function closingBacktickRun(line: string, from: number, length: number, limit: n
 
   return -1;
 }
+
+export function isOwnComment(text: string): boolean {
+  return readCommentMarker(text) !== undefined;
+}

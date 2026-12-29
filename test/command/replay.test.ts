@@ -41,8 +41,14 @@ function onGitLab(sha: string, baseSha: string): string {
   return bin;
 }
 
-async function replay(place: { readonly dir: string; readonly gitlab: string }, record: unknown, more: string[] = []) {
-  const { run_id: runId = "019a8f2e-7c41-7b3d-9a10-3f5e2c1d4b6a" } = (record ?? {}) as { run_id?: string };
+async function replay(
+  place: { readonly dir: string; readonly gitlab: string },
+  record: unknown,
+  more: readonly string[] = [],
+  asked?: string,
+) {
+  const { run_id: held = "019a8f2e-7c41-7b3d-9a10-3f5e2c1d4b6a" } = (record ?? {}) as { run_id?: string };
+  const runId = asked ?? held;
   const { url, requests } = backend(201, undefined, record === undefined ? {} : { [`/v1/runs/${runId}`]: record });
   const out: string[] = [];
   const err: string[] = [];
@@ -133,6 +139,7 @@ describe("kerpeten replay", () => {
     const again = await replay(place, place.record);
 
     expect(again.code).toBe(ExitCode.OK);
+    expect(again.sent).toHaveLength(1);
     expect(again.out).toContain("comments: 0 line comments, 0 in the summary, 1 already written");
     expect(lineNotes(place.gitlab)).toHaveLength(1);
     expect(summaries(place.gitlab)).toHaveLength(1);
@@ -145,6 +152,10 @@ describe("kerpeten replay", () => {
     expect(result.code).toBe(ExitCode.OK);
     expect(result.out).toContain("replay, nothing written (dry run)");
     expect(result.out).toContain("- src/a.ts:2 Division by zero (line comment)");
+
+    for (const line of place.body.split("\n").filter((text) => text !== "")) expect(result.out).toContain(line);
+
+    expect(result.out).toContain(`Reviewed commit ${place.head}. Line comments in this run: 1.`);
     expect(gitLabWrites(place.gitlab)).toEqual([]);
     expect(result.sent).toEqual([]);
   });
@@ -189,6 +200,12 @@ describe("kerpeten replay", () => {
 
     expect(odd.code).toBe(ExitCode.FAILED);
     expect(odd.err).toContain("the answer is no run record");
+
+    const { run_id: id } = place.record;
+    const other = await replay(place, { ...place.record, run_id: "019a8f2e-7c41-7b3d-9a10-3f5e2c1d4b6b" }, [], id);
+
+    expect(other.code).toBe(ExitCode.FAILED);
+    expect(other.err).toContain(`gave the run 019a8f2e-7c41-7b3d-9a10-3f5e2c1d4b6b for ${id}, so nothing was written`);
     expect(gitLabWrites(place.gitlab)).toEqual([]);
   });
 

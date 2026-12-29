@@ -9,7 +9,7 @@ import type {
   PlatformWriter,
 } from "../../capability/platform/types/platform.ts";
 import { CommentPlanner } from "../../layer/comment/CommentPlanner.ts";
-import { readCommentMarker } from "../../layer/comment/comment-utils.ts";
+import { isOwnComment, readCommentMarker } from "../../layer/comment/comment-utils.ts";
 import { GuideTexts } from "../../layer/comment/GuideTexts.ts";
 import type { CommentPlan, LineComment } from "../../layer/comment/types/comment.ts";
 import type { Logger } from "../../log/Logger.ts";
@@ -89,7 +89,7 @@ export class CommentPublisher {
       number,
       commit,
       planned.map((comment) => this.lineComment(comment)),
-      (text) => readCommentMarker(text) !== undefined,
+      isOwnComment,
     );
 
     for (const [index, outcome] of lines.outcomes.entries()) {

@@ -38,15 +38,16 @@ export class ReplayPlanStep {
     const { head_sha: headSha, identity } = record;
     const { patch } = await this.diff.between(target.baseSha, mergeRequest.headSha);
     const later = await this.diff.between(headSha, mergeRequest.headSha);
+    const incremental = record.review_scope === "incremental";
     const noun = platformWords(identity.platform.kind).noun;
 
     const basis: CommentPublication["basis"] = {
       headSha,
       reviewed: {
-        fromSha: record.reviewed_from_sha ?? record.base_sha,
-        incremental: record.review_scope === "incremental",
+        fromSha: incremental ? this.given(record.reviewed_from_sha, "reviewed_from_sha") : record.base_sha,
+        incremental,
       },
-      ...(record.partial ? { partialReason: record.partial_reason ?? "unknown" } : {}),
+      ...(record.partial ? { partialReason: this.given(record.partial_reason, "partial_reason") } : {}),
       replay: {
         runId: record.run_id,
         finishedAt: record.finished_at,
@@ -66,5 +67,11 @@ export class ReplayPlanStep {
     log.info("comment plan", { ...commentPlan.counts });
 
     return { commentPlan, basis, startedAt };
+  }
+
+  private given(value: string | undefined, field: string): string {
+    if (value === undefined) throw new Error(`the run record has no ${field}, which a record like it must have`);
+
+    return value;
   }
 }

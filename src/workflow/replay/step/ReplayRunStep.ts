@@ -22,6 +22,15 @@ export class ReplayRunStep {
 
     const { value: record } = read;
 
+    if (record.run_id !== run) {
+      return context.end(
+        context.command.fail(
+          ExitCode.FAILED,
+          `the backend at ${access.url} gave the run ${record.run_id} for ${run}, so nothing was written`,
+        ),
+      );
+    }
+
     log.info("run read", {
       run_id: record.run_id,
       platform: record.identity.platform.kind,

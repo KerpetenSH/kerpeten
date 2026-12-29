@@ -40,9 +40,9 @@ export class ReplayWriteStep {
       log,
     });
 
-    const findings = write.plan?.findings ?? [];
+    const { plan } = write;
 
-    if (findings.some((finding) => "comment_ref" in finding && finding.comment_ref !== undefined)) {
+    if (plan !== undefined && (plan.summary.ref !== undefined || plan.lineComments.length > 0)) {
       const { path } = await this.origin.project();
 
       const replayed = replayRecord(record, {
@@ -52,7 +52,7 @@ export class ReplayWriteStep {
         finishedAt: this.now(),
         version: pkg.version,
         mergeRequest,
-        findings,
+        findings: plan.findings,
       });
 
       await this.delivery.deliver(replayed, context, log);
