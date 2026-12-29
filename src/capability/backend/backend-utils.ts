@@ -31,10 +31,11 @@ export function accessFromFile(text: string, path: string): BackendSettingsResul
 }
 
 /** What an answer that is no success says: the fields of the backend's problem, or the text as it came. */
-export function answerText(status: number, body: string): string {
+export function answerText(status: number, answer: string): string {
   const head = `HTTP ${status}`;
+  const body = answer.trim();
 
-  if (body.trim() === "") return head;
+  if (body === "") return head;
 
   let value: unknown;
 

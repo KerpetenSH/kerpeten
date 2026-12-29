@@ -118,7 +118,7 @@ describe("sending a run record", () => {
   });
 
   test("an answer that is no problem document is shown as it came, on one line, and says when it was cut", async () => {
-    const proxy = server([new Response("<h1>Forbidden</h1>\nby the proxy", { status: 403 })]);
+    const proxy = server([new Response(`${"\n".repeat(2_000)}<h1>Forbidden</h1>\nby the proxy`, { status: 403 })]);
 
     expect(await backend.sendRun({ url: proxy.url, token: TOKEN }, "{}")).toEqual({
       ok: false,
@@ -226,7 +226,7 @@ describe("the address and the token of the backend", () => {
     expect(wrong).toEqual({
       kind: "invalid",
       problem:
-        "KERPETEN_BACKEND_URL must be an http or https address without credentials and query; KERPETEN_BACKEND_TOKEN must be the token alone, without spaces",
+        "KERPETEN_BACKEND_URL must be an http or https address without credentials and query; KERPETEN_BACKEND_TOKEN must be a token of an organization, which starts with kpt_",
     });
 
     const open = home(access, 0o644);
