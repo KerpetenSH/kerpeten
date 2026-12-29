@@ -1,6 +1,7 @@
 import { Inject, Service } from "@asenajs/ioc";
 import { Backend } from "../../../capability/backend/Backend.ts";
 import { BackendSettings } from "../../../capability/backend/BackendSettings.ts";
+import { unusableBackend } from "../../../capability/backend/backend-utils.ts";
 import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
 import type { KnownMemoryNeeds, KnownMemoryResult } from "../types/review-workflow.ts";
 
@@ -33,11 +34,7 @@ export class KnownMemoryStep {
       changed_files: [...reviewed.changedFiles],
     });
 
-    if (!read.ok) {
-      throw new Error(
-        `the backend at ${settings.access.url} cannot be used, so the review did not start and no model was called: ${read.reason}; check its address and token and run again, or unset both to review without a backend`,
-      );
-    }
+    if (!read.ok) throw new Error(unusableBackend(settings.access.url, read.reason));
 
     const { known, truncated } = read;
 

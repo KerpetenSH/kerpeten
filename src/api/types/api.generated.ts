@@ -344,10 +344,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BundleSkillFile: {
+            content_hash: string;
+            path: string;
+            /** Format: int32 */
+            size: number;
+        };
         BundleSkillSummary: {
+            /** Format: int32 */
+            body_size: number;
             content_hash: string;
             description: string;
-            files: string[];
+            files: components["schemas"]["BundleSkillFile"][];
             /** Format: uuid */
             id: string;
             name: string;
@@ -897,6 +905,7 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type BundleSkillFile = components['schemas']['BundleSkillFile'];
 export type BundleSkillSummary = components['schemas']['BundleSkillSummary'];
 export type ClosingAck = components['schemas']['ClosingAck'];
 export type ClosingKnownDto = components['schemas']['ClosingKnownDto'];

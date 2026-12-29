@@ -57,8 +57,10 @@ async function chosen(
     repo: dir,
     pathEnv: "",
     changeConfig: new ConfigLoader().parse(change),
+    changeText: change,
     platform: undefined,
     target: { mergeRequest: undefined, targetSha, baseSha: targetSha },
+    central: undefined,
   };
 
   const added = await runStep(await app.resolve(ReviewConfigStep), state, options);

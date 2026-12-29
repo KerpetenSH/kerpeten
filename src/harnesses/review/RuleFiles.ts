@@ -6,7 +6,7 @@ import type { TreeEntry } from "../../capability/git/types/git.ts";
 import { RepoJail } from "../../capability/repo/RepoJail.ts";
 import { RepoLimits } from "../../capability/repo/RepoLimits.ts";
 import { ReviewInputError } from "./ReviewInputError.ts";
-import type { RuleFile, RuleFileSet, RuleFileText, SkippedRuleFile } from "./types/review.ts";
+import type { CentralRules, RuleFile, RuleFileSet, RuleFileText, SkippedRuleFile } from "./types/review.ts";
 
 /**
  * Reads `AGENTS.md` and `CLAUDE.md` at HEAD. `REVIEW.md` is read from the commit the change goes into, never from HEAD.
@@ -16,6 +16,9 @@ export class RuleFiles {
   public static readonly NAMES: readonly string[] = ["AGENTS.md", "CLAUDE.md"];
 
   public static readonly REVIEW = "REVIEW.md";
+
+  /** The name the review rules of the organization have in the input of a model. */
+  public static readonly ORGANIZATION = "ORGANIZATION-REVIEW.md";
 
   @Use(RepoJail)
   private readonly jail!: RepoJail;
@@ -28,8 +31,28 @@ export class RuleFiles {
 
   private readonly decoder = new TextDecoder("utf-8", { fatal: true });
 
-  /** `reviewLimit` is the most characters of a `REVIEW.md` the reviewer's input takes. */
-  public async read(target: string, reviewLimit: number): Promise<RuleFileSet> {
+  /**
+   * `reviewLimit` is the most characters of a `REVIEW.md` the reviewer's input takes. The rules of the organization,
+   * when it has some, come first; with `alone` they are the only ones.
+   */
+  public async read(target: string, reviewLimit: number, central?: CentralRules): Promise<RuleFileSet> {
+    const text = central?.text;
+
+    if (text === undefined) return this.own(target, reviewLimit);
+
+    if (text.length > reviewLimit) {
+      throw new ReviewInputError(
+        `the review rules of the organization are ${text.length} characters long and a review takes at most ${reviewLimit}; shorten them in the backend`,
+      );
+    }
+
+    const own: RuleFileSet =
+      central?.alone === true ? { files: [], skipped: [], reviewChanged: false } : await this.own(target, reviewLimit);
+
+    return { ...own, files: [{ name: RuleFiles.ORGANIZATION, sameText: [], text }, ...own.files] };
+  }
+
+  private async own(target: string, reviewLimit: number): Promise<RuleFileSet> {
     const entry = await this.git.treeEntry(target, RuleFiles.REVIEW);
     const atHead = await this.git.treeEntry(this.head.sha, RuleFiles.REVIEW);
     const reviewChanged = entry?.kind !== atHead?.kind || entry?.id !== atHead?.id;

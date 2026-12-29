@@ -31,6 +31,11 @@ export function accessFromFile(text: string, path: string): BackendSettingsResul
   return checkedAccess(value, (key) => (key === "" ? path : `${path}: ${key}`));
 }
 
+/** Why a review does not start with a backend that cannot be used. */
+export function unusableBackend(url: string, reason: string): string {
+  return `the backend at ${url} cannot be used, so the review did not start and no model was called: ${reason}; check its address and token and run again, or unset both to review without a backend`;
+}
+
 /** What an answer that is no success says: the fields of the backend's problem, or the text as it came. */
 export function answerText(status: number, answer: string): string {
   const head = `HTTP ${status}`;

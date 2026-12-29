@@ -113,7 +113,13 @@ kerpeten collect --pending
 
 It reads the merged and closed ones, and sends which findings were fixed and which your team turned down. `--mr 12` does it for one. A run record that could not be sent goes later with `kerpeten send-run --file <path>`.
 
-Both always come from the same place, and never from the repository. A backend that is set has to answer: when it cannot be reached, the review does not start, so no model is paid for a result that would be lost. If it goes away during the review, the record stays in its file.
+Your organization can also set the configuration, review rules and skills of all its projects in the backend:
+
+- The `.kerpeten.yml` of the repository stands over the organization's settings, except for the ones the organization locked. With `backend_only` only the organization's settings and rules count.
+- The review rules of the organization come before the `REVIEW.md` of the repository.
+- The skills of both are there for the reviewer. When both have a skill of the same name, the organization's holds.
+
+The address and the token always come from the same place, and never from the repository. A backend that is set has to answer: when it cannot be reached, the review does not start, so no model is paid for a result that would be lost. If it goes away during the review, the record stays in its file.
 
 ## Extra reviews
 

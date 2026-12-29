@@ -7,14 +7,15 @@ import type { ConfigResult } from "../../../capability/config/types/config.ts";
 import { Git } from "../../../capability/git/Git.ts";
 import { OriginProject } from "../../../capability/platform/OriginProject.ts";
 import { Telemetry } from "../../../capability/telemetry/Telemetry.ts";
+import { mergedSettings } from "../../../layer/settings/settings-utils.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { utf8Text } from "../../../text/text-utils.ts";
-import type { ConfigSource, ReviewTargetResult } from "../../review/types/review-workflow.ts";
+import type { Central, ConfigSource } from "../../review/types/review-workflow.ts";
 import { McpTrust } from "../McpTrust.ts";
 import { ReviewSetup } from "../ReviewSetup.ts";
 import { configAttributes, mergeRequestAttributes, reviewMode } from "../review-command-utils.ts";
-import type { ChosenConfig } from "../types/review-command.ts";
-import type { ReviewSetupStep } from "./ReviewSetupStep.ts";
+import type { BaseText, ChosenConfig, OverCentral } from "../types/review-command.ts";
+import type { CentralSettingsStep } from "./CentralSettingsStep.ts";
 
 @Service()
 export class ReviewConfigStep {
@@ -39,7 +40,7 @@ export class ReviewConfigStep {
   @Use(Git)
   private readonly git!: Git;
 
-  public async execute(state: After<typeof ReviewSetupStep> & ReviewTargetResult, context: StepContext) {
+  public async execute(state: After<typeof CentralSettingsStep>, context: StepContext) {
     const { log } = state;
     const { mergeRequest } = state.target;
 
@@ -47,7 +48,12 @@ export class ReviewConfigStep {
       this.telemetry.describe(mergeRequestAttributes(mergeRequest, await this.origin.project()));
     }
 
-    const chosen = await this.chosen(state.changeConfig, state.target.targetSha);
+    const { targetSha } = state.target;
+
+    const chosen =
+      state.central === undefined
+        ? await this.chosen(state.changeConfig, targetSha)
+        : await this.merged(state.central, state.changeText, targetSha);
 
     if (!chosen.ok) return this.stop(chosen.problems, context);
 
@@ -75,6 +81,7 @@ export class ReviewConfigStep {
       profile: reviewer.profile,
       config_hash: hash,
       config_from: source.from,
+      organization: source.organization?.mode,
       judge_provider: judge.provider,
       judge_model: judge.model,
       judge_effort: judge.effort,
@@ -113,14 +120,79 @@ export class ReviewConfigStep {
     };
   }
 
-  /** A git that cannot read the commit throws and is never taken for a missing file. */
+  /**
+   * The settings of the organization with those of the repository over them. The file of the change counts only when
+   * the base commit has one that cannot be used.
+   */
+  private async merged(central: Central, change: string | undefined, targetSha: string): Promise<ChosenConfig> {
+    const base = await this.baseText(targetSha);
+    const missing = !base.ok && base.missing;
+    const ofBase = base.ok || missing ? this.over(central, base.ok ? base.text : undefined) : undefined;
+    const ofChange = this.over(central, change);
+    const together = `the settings of the organization with ${ConfigLoader.CONFIG_FILE}`;
+
+    if (ofBase?.config.ok === true) {
+      const { config, hash } = ofBase.config;
+      const changed = !ofChange.config.ok || ofChange.config.hash !== hash;
+      const from = missing ? "organization" : "base";
+
+      return { ok: true, config, hash, source: { from, targetSha, changed, organization: ofBase.organization } };
+    }
+
+    const errors = ofBase === undefined ? (base.ok ? [] : base.errors) : ofBase.config.ok ? [] : ofBase.config.errors;
+
+    if (!missing && change !== undefined && ofChange.config.ok) {
+      const { config, hash } = ofChange.config;
+      const { organization } = ofChange;
+
+      return {
+        ok: true,
+        config,
+        hash,
+        source: { from: "change", targetSha, changed: true, reason: errors.join("; "), organization },
+      };
+    }
+
+    return {
+      ok: false,
+      problems: errors.map((problem) => `invalid configuration, ${together} at ${targetSha}: ${problem}`),
+    };
+  }
+
+  private over(central: Central, text: string | undefined): OverCentral {
+    const { config, enforcement_mode: mode, locked_paths: locked } = central;
+    const organization = { mode, ignored: [] };
+
+    if (mode === "backend_only" || text === undefined) return { config: this.loader.checked(config), organization };
+
+    const own = this.loader.data(text);
+
+    if (!own.ok) return { config: own, organization };
+
+    const { data, ignored } = mergedSettings({ config, locked }, own.data);
+
+    return { config: this.loader.checked(data), organization: { mode, ignored } };
+  }
+
   private async baseConfig(targetSha: string): Promise<ConfigResult> {
+    const base = await this.baseText(targetSha);
+
+    if (!base.ok) return base;
+
+    const parsed = this.loader.parse(base.text);
+    const path = `${targetSha}:${ConfigLoader.CONFIG_FILE}`;
+
+    return parsed.ok ? parsed : { ok: false, errors: parsed.errors.map((error) => `${path}: ${error}`) };
+  }
+
+  /** A git that cannot read the commit throws and is never taken for a missing file. */
+  private async baseText(targetSha: string): Promise<BaseText> {
     const file = ConfigLoader.CONFIG_FILE;
     const path = `${targetSha}:${file}`;
     const entry = await this.git.treeEntry(targetSha, file);
 
-    if (entry === undefined) return { ok: false, errors: [`${path}: not found`] };
-    if (entry.kind !== "file") return { ok: false, errors: [`${path}: not a regular file`] };
+    if (entry === undefined) return { ok: false, missing: true, errors: [`${path}: not found`] };
+    if (entry.kind !== "file") return { ok: false, missing: false, errors: [`${path}: not a regular file`] };
 
     const blob = await this.git.readBlob(targetSha, file, ConfigLoader.MAX_CONFIG_BYTES);
 
@@ -131,20 +203,21 @@ export class ReviewConfigStep {
     }
 
     if (blob.kind === "too_large") {
-      return { ok: false, errors: [`${path}: larger than ${ConfigLoader.MAX_CONFIG_BYTES} bytes`] };
+      return { ok: false, missing: false, errors: [`${path}: larger than ${ConfigLoader.MAX_CONFIG_BYTES} bytes`] };
     }
 
     const text = utf8Text(blob.bytes);
 
-    if (text === undefined) return { ok: false, errors: [`${path}: not UTF-8`] };
-
-    const parsed = this.loader.parse(text);
-
-    return parsed.ok ? parsed : { ok: false, errors: parsed.errors.map((error) => `${path}: ${error}`) };
+    return text === undefined ? { ok: false, missing: false, errors: [`${path}: not UTF-8`] } : { ok: true, text };
   }
 
   private logSource(log: Logger, source: ConfigSource): void {
     const file = ConfigLoader.CONFIG_FILE;
+    const ignored = source.organization?.ignored ?? [];
+
+    if (ignored.length > 0) {
+      log.warn("settings locked by the organization", { file, ignored: ignored.join(", ") });
+    }
 
     if (source.from === "change") {
       log.warn("configuration taken from the change", { file, base: source.targetSha, reason: source.reason });

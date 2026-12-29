@@ -7,6 +7,7 @@ import { ReviewTargetWorkflow } from "../review/ReviewTargetWorkflow.ts";
 import { ReviewWorkflow } from "../review/ReviewWorkflow.ts";
 import type { ReviewedMergeRequest, ReviewResult } from "../review/types/review-workflow.ts";
 import { planFailureMessage } from "../workflow-utils.ts";
+import { CentralSettingsStep } from "./step/CentralSettingsStep.ts";
 import { ReviewConfigStep } from "./step/ReviewConfigStep.ts";
 import { ReviewFlagStep } from "./step/ReviewFlagStep.ts";
 import { ReviewOutcomeStep } from "./step/ReviewOutcomeStep.ts";
@@ -20,6 +21,7 @@ export function reviewCommandFlow() {
     .step(ReviewFlagStep)
     .step(ReviewSetupStep)
     .step(ReviewTargetWorkflow)
+    .step(CentralSettingsStep)
     .step(ReviewConfigStep)
     .step(ReviewWorkflow)
     .step(ReviewOutcomeStep)

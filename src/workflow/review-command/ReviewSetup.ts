@@ -12,6 +12,7 @@ import type { KerpetenConfig, ModelConfig } from "../../capability/config/types/
 import { GitRoot } from "../../capability/git/GitRoot.ts";
 import { GitTimeoutError } from "../../capability/git/GitTimeoutError.ts";
 import { RipgrepSearch } from "../../capability/repo/RipgrepSearch.ts";
+import { readText } from "../../files/files-utils.ts";
 import type { PromptRole, ProviderLlm } from "../../harnesses/types/harnesses.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { planFailureMessage } from "../workflow-utils.ts";
@@ -53,11 +54,15 @@ export class ReviewSetup {
       return { ok: false, problems: [errorMessage(error)] };
     }
 
+    const path = join(repo, ConfigLoader.CONFIG_FILE);
+    const file = readText(path, ConfigLoader.MAX_CONFIG_BYTES);
+
     return {
       ok: true,
       repo,
       pathEnv: this.env.PATH ?? RipgrepSearch.FALLBACK_PATH,
-      changeConfig: this.configLoader.load(join(repo, ConfigLoader.CONFIG_FILE)),
+      changeConfig: this.configLoader.load(path),
+      ...(file.ok ? { changeText: file.text } : {}),
     };
   }
 

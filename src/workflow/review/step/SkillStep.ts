@@ -30,7 +30,7 @@ export class SkillStep {
       else log.warn("mcp server left out", { server: server.name, reason: server.reason });
     }
 
-    await skills.open(change.targetSha, paths, this.servers.skillSources());
+    await skills.open(change.targetSha, paths, this.servers.skillSources(), state.central);
 
     log.info("skills listed", { skills: skills.entries.length, base: change.targetSha });
 

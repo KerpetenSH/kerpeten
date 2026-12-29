@@ -31,4 +31,8 @@ export type ConfigResult =
   | { readonly ok: true; readonly config: KerpetenConfig; readonly hash: string }
   | { readonly ok: false; readonly errors: readonly string[]; readonly platform?: ConfiguredPlatform };
 
+export type ConfigData =
+  | { readonly ok: true; readonly data: Readonly<Record<string, unknown>> }
+  | { readonly ok: false; readonly errors: readonly string[] };
+
 export type ConfiguredPlatform = NonNullable<KerpetenConfig["platform"]>;

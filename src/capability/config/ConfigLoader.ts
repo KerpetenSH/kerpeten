@@ -4,7 +4,7 @@ import { errorMessage } from "../../text/text-utils.ts";
 import { issueMessages } from "../../validation/validation-utils.ts";
 import { configuredPlatform } from "./config-utils.ts";
 import { configSchema } from "./schemas/config-schema.ts";
-import type { ConfigResult, KerpetenConfig } from "./types/config.ts";
+import type { ConfigData, ConfigResult, KerpetenConfig } from "./types/config.ts";
 
 @Capability({
   name: "config-file",
@@ -18,6 +18,13 @@ export class ConfigLoader {
   public static readonly LOOPBACK_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
 
   public parse(text: string): ConfigResult {
+    const read = this.data(text);
+
+    return read.ok ? this.checked(read.data) : read;
+  }
+
+  /** The settings in `text` as plain data, not yet checked against the schema. */
+  public data(text: string): ConfigData {
     let parsed: unknown;
 
     try {
@@ -33,14 +40,15 @@ export class ConfigLoader {
       };
     }
 
-    let data: object;
-
     try {
-      data = JSON.parse(JSON.stringify(parsed));
+      return { ok: true, data: JSON.parse(JSON.stringify(parsed)) };
     } catch (error) {
       return { ok: false, errors: [`/: not plain data (${errorMessage(error)})`] };
     }
+  }
 
+  /** Checks plain settings against the schema and applies the defaults. */
+  public checked(data: object): ConfigResult {
     const parsedConfig = configSchema.safeParse(data);
 
     if (!parsedConfig.success) {
