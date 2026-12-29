@@ -6,24 +6,27 @@ import { errorMessage } from "../../text/text-utils.ts";
 import type { PlatformProject } from "../platform/types/platform.ts";
 import { BackendTimer } from "./BackendTimer.ts";
 import { answerOf, answerText, shownAnswer } from "./backend-utils.ts";
-import { contextAnswer, pendingAnswer } from "./schemas/backend-schema.ts";
+import { centralAnswer, contextAnswer, pendingAnswer, skillAnswer, skillFileAnswer } from "./schemas/backend-schema.ts";
 import type {
   AnswerOf,
   BackendAccess,
   BackendAnswer,
   BackendRequest,
+  CentralSettings,
   ContextOutcome,
   FailedAnswer,
   GivenAnswer,
   PendingMergeRequest,
   PendingOutcome,
   SendOutcome,
+  SkillFileText,
+  SkillText,
 } from "./types/backend.ts";
 
 @Capability({
   name: "backend",
   description:
-    "Talks to the Kerpeten backend the user set, with that backend's token: sends the records of finished reviews and of merge requests that ended, and reads the known findings of the project and the merge requests that still need a record. No model can reach it.",
+    "Talks to the Kerpeten backend the user set, with that backend's token: sends the records of finished reviews and of merge requests that ended, and reads the settings, rules and skills of the organization, the known findings of the project and the merge requests that still need a record. A model reaches it only to read a listed skill.",
 })
 export class Backend {
   public static readonly MAX_BODY_BYTES = 5_000_000;
@@ -35,6 +38,10 @@ export class Backend {
   private static readonly CLOSINGS = "/v1/closings";
 
   private static readonly PENDING = "/v1/pending-closings";
+
+  private static readonly BUNDLE = "/v1/review-bundle";
+
+  private static readonly SKILLS = "/v1/skills";
 
   private static readonly CREATED = 201;
 
@@ -63,6 +70,28 @@ export class Backend {
     const read = this.read(access, answer, contextAnswer, "list of known findings");
 
     return read.ok ? { ok: true, ...read.value } : read;
+  }
+
+  /** What the organization sets for the project; a project the backend does not know gets the organization's own. */
+  public async central(access: BackendAccess, project: PlatformProject): Promise<AnswerOf<CentralSettings>> {
+    const { kind, host, id } = project;
+    const asked = { platform_kind: kind, platform_host: host, external_project_id: id };
+    const answer = await this.tried(access, { method: "POST", path: Backend.BUNDLE, body: JSON.stringify(asked) });
+
+    return this.read(access, answer, centralAnswer, "settings of an organization");
+  }
+
+  public async skill(access: BackendAccess, id: string): Promise<AnswerOf<SkillText>> {
+    const answer = await this.tried(access, { method: "GET", path: `${Backend.SKILLS}/${id}` });
+
+    return this.read(access, answer, skillAnswer, "skill");
+  }
+
+  public async skillFile(access: BackendAccess, id: string, path: string): Promise<AnswerOf<SkillFileText>> {
+    const encoded = path.split("/").map(encodeURIComponent).join("/");
+    const answer = await this.tried(access, { method: "GET", path: `${Backend.SKILLS}/${id}/files/${encoded}` });
+
+    return this.read(access, answer, skillFileAnswer, "file of a skill");
   }
 
   /** Every merge request of `project` that still needs a closing record, page by page. */

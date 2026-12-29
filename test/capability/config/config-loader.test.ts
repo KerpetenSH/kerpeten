@@ -821,11 +821,11 @@ describe("ConfigLoader.load", () => {
 
   test("reads a file", () => {
     writeFileSync(join(dir, ".kerpeten.yml"), MODELS);
-    expect(new ConfigLoader().load(join(dir, ".kerpeten.yml")).ok).toBe(true);
+    expect(new ConfigLoader().load(join(dir, ".kerpeten.yml")).config.ok).toBe(true);
   });
 
   test("treats a missing file as invalid, since there is no default model", () => {
-    const result = new ConfigLoader().load(join(dir, ".kerpeten.yml"));
+    const result = new ConfigLoader().load(join(dir, ".kerpeten.yml")).config;
 
     expect(result.ok).toBe(false);
 
@@ -834,15 +834,15 @@ describe("ConfigLoader.load", () => {
 
   test("refuses a directory, a file that is not UTF-8 and an oversized file", () => {
     mkdirSync(join(dir, "d"));
-    expect(new ConfigLoader().load(join(dir, "d")).ok).toBe(false);
+    expect(new ConfigLoader().load(join(dir, "d")).config.ok).toBe(false);
     writeFileSync(join(dir, "bad.yml"), new Uint8Array([0x6d, 0x3a, 0x20, 0xff, 0xfe]));
-    expect(new ConfigLoader().load(join(dir, "bad.yml")).ok).toBe(false);
+    expect(new ConfigLoader().load(join(dir, "bad.yml")).config.ok).toBe(false);
     writeFileSync(join(dir, "big.yml"), `${MODELS}${" ".repeat(1_048_576)}\n`);
-    expect(new ConfigLoader().load(join(dir, "big.yml")).ok).toBe(false);
+    expect(new ConfigLoader().load(join(dir, "big.yml")).config.ok).toBe(false);
   });
 
   function errorsOf(path: string): string {
-    const result = new ConfigLoader().load(path);
+    const result = new ConfigLoader().load(path).config;
 
     expect(result.ok).toBe(false);
 

@@ -203,6 +203,7 @@ export class ReviewPrinter {
       base_commit: config.targetSha,
       change_differs: config.changed,
       ...(config.reason === undefined ? {} : { reason: config.reason }),
+      ...(config.organization === undefined ? {} : { organization: config.organization }),
     };
   }
 

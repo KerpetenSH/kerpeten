@@ -1123,9 +1123,29 @@
   },
   "components" : {
     "schemas" : {
+      "BundleSkillFile" : {
+        "type" : "object",
+        "properties" : {
+          "content_hash" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "content_hash", "path", "size" ]
+      },
       "BundleSkillSummary" : {
         "type" : "object",
         "properties" : {
+          "body_size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "content_hash" : {
             "type" : "string"
           },
@@ -1135,7 +1155,7 @@
           "files" : {
             "type" : "array",
             "items" : {
-              "type" : "string"
+              "$ref" : "#/components/schemas/BundleSkillFile"
             }
           },
           "id" : {
@@ -1154,7 +1174,7 @@
             "enum" : [ "org", "group", "project" ]
           }
         },
-        "required" : [ "content_hash", "description", "files", "id", "name", "scope_id", "scope_type" ]
+        "required" : [ "body_size", "content_hash", "description", "files", "id", "name", "scope_id", "scope_type" ]
       },
       "ClosingAck" : {
         "type" : "object",

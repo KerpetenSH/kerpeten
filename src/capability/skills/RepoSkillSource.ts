@@ -31,12 +31,13 @@ export class RepoSkillSource implements SkillSource {
 
   private place: RepoSkillPlace | undefined;
 
-  public at(commit: string, folders: readonly string[]): void {
-    this.place = { commit, folders: [...folders] };
+  /** A skill whose name is in `taken` is left out: the one of the organization holds. */
+  public at(commit: string, folders: readonly string[], taken: ReadonlySet<string> = new Set()): void {
+    this.place = { commit, folders: [...folders], taken };
   }
 
   public async list(): Promise<SkillListing> {
-    const { commit, folders } = this.expectPlace();
+    const { commit, folders, taken } = this.expectPlace();
     const listed: RepoListedSkill[] = [];
     const skipped: SkippedSkill[] = [];
 
@@ -46,6 +47,12 @@ export class RepoSkillSource implements SkillSource {
         const manifest = entries.find((entry) => entry.path === `${root}/${SkillLibrary.MANIFEST}`);
 
         if (manifest === undefined) continue;
+
+        if (taken.has(name)) {
+          skipped.push({ origin: this.origin, path: name, reason: "the organization has a skill of this name" });
+
+          continue;
+        }
 
         const read = await this.skill(commit, root, name, manifest, entries);
 

@@ -50,6 +50,12 @@ export interface RuleFile {
   readonly text: string;
 }
 
+/** The review rules the organization set in the backend. */
+export interface CentralRules {
+  readonly text: string | undefined;
+  readonly alone: boolean;
+}
+
 export interface SkippedRuleFile {
   readonly name: string;
   readonly reason: string;

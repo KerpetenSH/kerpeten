@@ -1,6 +1,7 @@
 import { SkillLibrary, Tool, ToolError, Use } from "@kerpetensh/harness-kit";
 import { McpServers } from "../../capability/mcp/McpServers.ts";
 import { Permission } from "../../capability/Permission.ts";
+import { BackendSkillSource } from "../../capability/skills/BackendSkillSource.ts";
 import { RepoSkillSource } from "../../capability/skills/RepoSkillSource.ts";
 import { Skills } from "../../capability/skills/Skills.ts";
 import { LineSplitter } from "../../text/LineSplitter.ts";
@@ -15,6 +16,8 @@ import type { ReadSkillInput } from "./types/read-skill.ts";
   input: readSkillInput,
 })
 export class ReadSkillTool {
+  private static readonly OWN: readonly string[] = [RepoSkillSource.ORIGIN, BackendSkillSource.ORIGIN];
+
   @Use(Skills)
   private readonly skills!: Skills;
 
@@ -24,7 +27,7 @@ export class ReadSkillTool {
   public async execute(args: ReadSkillInput): Promise<unknown> {
     const origin = this.skills.origin(args.skill);
 
-    if (origin !== undefined && origin !== RepoSkillSource.ORIGIN && this.servers === undefined) {
+    if (origin !== undefined && !ReadSkillTool.OWN.includes(origin) && this.servers === undefined) {
       throw new ToolError(`reading a skill of an MCP server needs the permission ${Permission.MCP_SERVERS_READ}`);
     }
 

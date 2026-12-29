@@ -1,5 +1,6 @@
 import type { SkillCatalog, ToolSpec, UsageTotals } from "@kerpetensh/harness-kit";
 import { z } from "zod";
+import { BackendSkillSource } from "../capability/skills/BackendSkillSource.ts";
 import { RepoSkillSource } from "../capability/skills/RepoSkillSource.ts";
 import type { Deadlines, RunProvider, UsageEntry } from "./types/harnesses.ts";
 
@@ -43,11 +44,18 @@ export function skillListHeading(catalog: SkillCatalog): string {
   const total = catalog.listed.length + catalog.leftOut;
   const shown = catalog.leftOut > 0 ? `first ${catalog.listed.length} of ${total}; ` : "";
 
+  const has = (origin: string) => catalog.listed.some((id) => id.startsWith(`${origin}:`));
+  const own = [RepoSkillSource.ORIGIN, BackendSkillSource.ORIGIN];
   const repoOnly = catalog.listed.every((id) => id.startsWith(`${RepoSkillSource.ORIGIN}:`));
+  const served = catalog.listed.some((id) => own.every((origin) => !id.startsWith(`${origin}:`)));
 
   const from = repoOnly
     ? "as on the branch the change goes into"
-    : `${RepoSkillSource.ORIGIN}: skills as on the branch the change goes into, the others from the MCP server their id starts with`;
+    : [
+        `${RepoSkillSource.ORIGIN}: skills as on the branch the change goes into`,
+        ...(has(BackendSkillSource.ORIGIN) ? [`${BackendSkillSource.ORIGIN}: skills set by the organization`] : []),
+        ...(served ? ["the others from the MCP server their id starts with"] : []),
+      ].join(", ");
 
   return `Skills of the project (${shown}${from}; each line is the id of a skill and what it is about; read a skill with read_skill):`;
 }

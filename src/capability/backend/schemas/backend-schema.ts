@@ -1,5 +1,11 @@
 import { z } from "zod";
-import type { ContextPackResponse, PendingClosingsResponse } from "../../../api/types/api.generated.ts";
+import type {
+  ContextPackResponse,
+  PendingClosingsResponse,
+  ReviewBundleResponse,
+  SkillDetailResponse,
+  SkillFileContentResponse,
+} from "../../../api/types/api.generated.ts";
 
 const ORGANIZATION_TOKEN = /^kpt_[A-Za-z0-9_-]+$/;
 
@@ -43,3 +49,33 @@ export const pendingAnswer = z.object({
   items: z.array(z.object({ identity: z.object({ mr: z.int().positive() }), posted: z.array(posted) })),
   next_cursor: z.string().optional(),
 });
+
+const centralSkill = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string(),
+  content_hash: z.string(),
+  body_size: z.int().nonnegative(),
+  files: z.array(z.object({ path: z.string(), size: z.int().nonnegative(), content_hash: z.string() })),
+}) satisfies z.ZodType<Omit<ReviewBundleResponse["skills"][number], "scope_id" | "scope_type">>;
+
+export const centralAnswer = z.object({
+  config: z.record(z.string(), z.unknown()),
+  enforcement_mode: z.enum(["backend_only", "allow_repo_override"]),
+  locked_paths: z.array(z.string()),
+  review_md: z.string().exactOptional(),
+  skills: z
+    .array(centralSkill)
+    .refine(
+      (skills) => new Set(skills.map(({ name }) => name)).size === skills.length,
+      "two skills have the same name",
+    ),
+});
+
+export const skillAnswer = z.object({ body: z.string(), content_hash: z.string() }) satisfies z.ZodType<
+  Pick<SkillDetailResponse, "body" | "content_hash">
+>;
+
+export const skillFileAnswer = z.object({ content: z.string() }) satisfies z.ZodType<
+  Pick<SkillFileContentResponse, "content">
+>;

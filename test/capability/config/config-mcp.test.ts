@@ -78,6 +78,11 @@ describe("config: mcp", () => {
       "/mcp/0/name: repo is the origin of the repository's skills; give the server another name",
     ],
     [
+      "the name org",
+      servers('{ name: org, url: "https://a.example" }'),
+      "/mcp/0/name: org is the origin of the skills in the backend; give the server another name",
+    ],
+    [
       "a name two servers have",
       servers('{ name: acme, url: "https://a.example" }', '{ name: acme, url: "https://b.example" }'),
       "/mcp/1/name: two servers are named acme; a name is unique",

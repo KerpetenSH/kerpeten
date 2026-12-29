@@ -4,7 +4,7 @@ import { errorMessage } from "../../text/text-utils.ts";
 import { issueMessages } from "../../validation/validation-utils.ts";
 import { configuredPlatform } from "./config-utils.ts";
 import { configSchema } from "./schemas/config-schema.ts";
-import type { ConfigResult, KerpetenConfig } from "./types/config.ts";
+import type { ConfigData, ConfigResult, KerpetenConfig, LoadedConfig } from "./types/config.ts";
 
 @Capability({
   name: "config-file",
@@ -18,6 +18,13 @@ export class ConfigLoader {
   public static readonly LOOPBACK_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
 
   public parse(text: string): ConfigResult {
+    const read = this.data(text);
+
+    return read.ok ? this.checked(read.data) : read;
+  }
+
+  /** The settings in `text` as plain data, not yet checked against the schema. */
+  public data(text: string): ConfigData {
     let parsed: unknown;
 
     try {
@@ -33,14 +40,15 @@ export class ConfigLoader {
       };
     }
 
-    let data: object;
-
     try {
-      data = JSON.parse(JSON.stringify(parsed));
+      return { ok: true, data: JSON.parse(JSON.stringify(parsed)) };
     } catch (error) {
       return { ok: false, errors: [`/: not plain data (${errorMessage(error)})`] };
     }
+  }
 
+  /** Checks plain settings against the schema and applies the defaults. */
+  public checked(data: object): ConfigResult {
     const parsedConfig = configSchema.safeParse(data);
 
     if (!parsedConfig.success) {
@@ -55,20 +63,25 @@ export class ConfigLoader {
     return { ok: true, config, hash: this.hash(config) };
   }
 
-  public load(path: string): ConfigResult {
+  public load(path: string): LoadedConfig {
     const file = readText(path, ConfigLoader.MAX_CONFIG_BYTES);
 
     if (!file.ok) {
       if (file.reason === "missing") {
-        return { ok: false, errors: [`${path}: not found; models.reviewer and models.judge must be configured`] };
+        const error = `${path}: not found; models.reviewer and models.judge must be configured`;
+
+        return { config: { ok: false, errors: [error] } };
       }
 
-      return { ok: false, errors: [file.error] };
+      return { config: { ok: false, errors: [file.error] } };
     }
 
-    const result = this.parse(file.text);
+    const { text } = file;
+    const result = this.parse(text);
 
-    return result.ok ? result : { ...result, errors: result.errors.map((error) => `${path}: ${error}`) };
+    if (result.ok) return { config: result, text };
+
+    return { config: { ...result, errors: result.errors.map((error) => `${path}: ${error}`) }, text };
   }
 
   private refused(errors: readonly string[], data: object): ConfigResult {

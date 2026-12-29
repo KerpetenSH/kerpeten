@@ -1,5 +1,5 @@
 import type { SkillCatalog, SkillUse, SkippedSkill, ToolClass, UnlistedSource } from "@kerpetensh/harness-kit";
-import type { RememberedFinding } from "../../../capability/backend/types/backend.ts";
+import type { BackendAccess, CentralSettings, RememberedFinding } from "../../../capability/backend/types/backend.ts";
 import type { ChatGptPlan } from "../../../capability/chatgpt/ChatGptPlan.ts";
 import type { ExtraReview, KerpetenConfig } from "../../../capability/config/types/config.ts";
 import type { ChangedFile } from "../../../capability/git/types/git.ts";
@@ -49,6 +49,8 @@ export interface ReviewInput {
   readonly pathEnv: string;
   readonly config: KerpetenConfig;
   readonly configSource: ConfigSource;
+  /** There when a backend is set. */
+  readonly central?: Central | undefined;
   readonly reviewerClient: ProviderLlm;
   readonly judgeClient: ProviderLlm;
   /** There when the guide is on: the model of `models.guide`, or the reviewer's. */
@@ -88,13 +90,26 @@ export interface ReviewTargetResult {
 
 /**
  * `from` is `base` for the `.kerpeten.yml` of `targetSha` and `change` when the review took the file of the change;
- * `changed` says whether the change sets something other than that commit.
+ * `organization` when only the backend gave settings; `changed` says whether the change sets something other than that
+ * commit.
  */
 export interface ConfigSource {
-  readonly from: "base" | "change";
+  readonly from: "base" | "change" | "organization";
   readonly targetSha: string;
   readonly changed: boolean;
   readonly reason?: string;
+  readonly organization?: OrganizationSettings;
+}
+
+/** How the backend took part in the settings; `ignored` are the paths of the repository that it has locked. */
+export interface OrganizationSettings {
+  readonly mode: CentralSettings["enforcement_mode"];
+  readonly ignored: readonly string[];
+}
+
+/** What the organization sets, with the backend its skills are read from. */
+export interface Central extends CentralSettings {
+  readonly access: BackendAccess;
 }
 
 export interface ReviewedMergeRequest extends MergeRequest {
@@ -280,6 +295,7 @@ export interface ReviewScopeNeeds {
 }
 
 export interface SkillStepNeeds {
+  readonly central?: Central | undefined;
   readonly change: ReviewChange;
   readonly config: KerpetenConfig;
   readonly log: Logger;
@@ -292,6 +308,7 @@ export interface McpToolStepNeeds {
 }
 
 export interface ReviewerStepNeeds {
+  readonly central?: Central | undefined;
   readonly config: KerpetenConfig;
   readonly reviewerClient: ProviderLlm;
   readonly judgeClient: ProviderLlm;

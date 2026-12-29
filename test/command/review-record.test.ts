@@ -1,151 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ExitCode } from "@kerpetensh/harness-kit";
-import { runKerpeten } from "../../src/app/app-utils.ts";
 import { FindingFingerprint } from "../../src/layer/finding/FindingFingerprint.ts";
-import { commit, sh, tempRepo, write } from "../capability/git/git-utils.ts";
-import { fakeCli, fakeGitHub, GITHUB_ORIGIN, gitHub, pullJson } from "../capability/platform/platform-utils.ts";
 import { component } from "../harnesses/harnesses-utils.ts";
-import { mockClient, mockReviewer, promptText, readKnown, savedFindings, submittedVerdict } from "../test-utils.ts";
+import { readKnown, savedFindings } from "../test-utils.ts";
 import { contractProblems } from "../workflow/run-record/run-record-utils.ts";
-
-const TOKEN = "kpt_secret-token";
-
-const CONFIG = `models:
-  reviewer: { provider: anthropic, model: some-reviewer }
-  judge: { provider: anthropic, model: some-judge }
-`;
-
-const finding = {
-  file: "src/a.ts",
-  start_line: 2,
-  end_line: 2,
-  category: "bug",
-  title: "Division by zero",
-  body: "y can be 0",
-  fix: "Throw when y is 0.",
-  evidence: [{ location: "src/a.ts:2", note: "no guard" }],
-};
-
-const JUDGED = submittedVerdict({
-  impact: "broken_core",
-  trigger: "normal",
-  fix_effort: "easy",
-  verdict: "verified",
-  origin: "introduced",
-  rationale: "y is never checked",
-  evidence: [{ location: "src/a.ts:2" }],
-});
-
-const DIV = "export const div = (x: number, y: number) => x / y;";
+import { backend, cleanUp, DIV, finding, REVIEW, reported, review, TOKEN, tempDir } from "./command-utils.ts";
 
 const PRINT = (await component(FindingFingerprint, [FindingFingerprint])).of("src/a.ts", "bug", [DIV]);
 
-const cleanups: (() => void)[] = [];
-
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
-});
-
-function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "kerpeten-cli-record-"));
-
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
-
-  return dir;
-}
-
-const NO_MEMORY = { status: 200, body: { known: [], truncated: false } };
-
-/** `requests` holds the run records it got, `contexts` what it was asked for the known findings. */
-function backend(status: number, memory: { readonly status: number; readonly body: unknown } = NO_MEMORY) {
-  const requests: { authorization: string | null; body: string }[] = [];
-  const contexts: unknown[] = [];
-
-  const made = Bun.serve({
-    port: 0,
-    hostname: "127.0.0.1",
-    fetch: async (request) => {
-      if (new URL(request.url).pathname === "/v1/context") {
-        contexts.push(await request.json());
-
-        return Response.json(memory.body, { status: memory.status });
-      }
-
-      requests.push({ authorization: request.headers.get("authorization"), body: await request.text() });
-
-      return Response.json({ code: "invalid_payload" }, { status });
-    },
-  });
-
-  cleanups.push(() => void made.stop(true));
-
-  return { url: `http://127.0.0.1:${made.port}`, requests, contexts };
-}
-
-async function review(
-  argv: readonly string[],
-  env: Record<string, string> = {},
-  script: Parameters<typeof mockReviewer>[0] = savedFindings([finding]),
-) {
-  const dir = tempRepo("kerpeten-cli-record-repo-");
-  const bin = tempDir();
-  const home = tempDir();
-  const out: string[] = [];
-  const err: string[] = [];
-  const reviewer = mockReviewer(script);
-  const judge = mockClient(JUDGED);
-  let created = 0;
-
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
-  sh(dir, ["remote", "add", "origin", GITHUB_ORIGIN]);
-  write(dir, { "src/a.ts": "export const a = 1;\n", ".kerpeten.yml": CONFIG });
-
-  const base = commit(dir, "base");
-
-  sh(dir, ["checkout", "-q", "-b", "feature", base]);
-  write(dir, { "src/a.ts": `export const a = 1;\n${DIV}\n` });
-
-  const head = commit(dir, "add div");
-
-  fakeGitHub(bin, { pull: pullJson({ headSha: head, baseSha: base }) });
-  fakeCli(bin, "glab", {});
-
-  const code = await runKerpeten(
-    {
-      io: { out: (line) => out.push(line), err: (line) => err.push(line) },
-      env: { ANTHROPIC_API_KEY: "sk-test", HOME: home, ...env, PATH: `${bin}:${process.env.PATH ?? ""}` },
-      cwd: dir,
-      createClient: () => (created++ === 0 ? reviewer.client : judge.client),
-    },
-    argv,
-  );
-
-  const runs = join(home, ".config", "kerpeten", "runs");
-  const files = existsSync(runs) ? readdirSync(runs).map((name) => join(runs, name)) : [];
-
-  return {
-    code,
-    base,
-    head,
-    files,
-    out: out.join("\n"),
-    err: err.join("\n"),
-    comments: gitHub(bin).lineComments.length,
-    judgeCalls: judge.calls.length,
-    reviewerPrompts: reviewer.calls.map((call) => promptText(call)),
-    prompts: [...reviewer.calls, ...judge.calls].map((call) => promptText(call)).join("\n"),
-    status: sh(dir, ["status", "--porcelain"]),
-  };
-}
-
-const REVIEW = ["review", "--mr", "12"];
-
-function reported(err: string): string[] {
-  return err.split("\n").filter((line) => line.startsWith("kerpeten review: "));
-}
+afterEach(cleanUp);
 
 describe("the record of a review that writes its comments", () => {
   test("is kept in the user's config directory, also without a backend, and fits the contract", async () => {

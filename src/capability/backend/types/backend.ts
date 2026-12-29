@@ -1,4 +1,10 @@
-import type { KnownFindingDto, PostedFindingDto } from "../../../api/types/api.generated.ts";
+import type {
+  KnownFindingDto,
+  PostedFindingDto,
+  ReviewBundleResponse,
+  SkillDetailResponse,
+  SkillFileContentResponse,
+} from "../../../api/types/api.generated.ts";
 
 export interface BackendAccess {
   readonly url: string;
@@ -37,6 +43,21 @@ export interface GivenAnswer {
 export type BackendAnswer = GivenAnswer | FailedAnswer;
 
 export type AnswerOf<T> = { readonly ok: true; readonly value: T } | FailedAnswer;
+
+/** What the organization sets for the project: its settings, review rules and skills. */
+export type CentralSettings = Pick<
+  ReviewBundleResponse,
+  "config" | "enforcement_mode" | "locked_paths" | "review_md"
+> & { readonly skills: readonly CentralSkill[] };
+
+export type CentralSkill = Pick<
+  ReviewBundleResponse["skills"][number],
+  "id" | "name" | "description" | "content_hash" | "body_size" | "files"
+>;
+
+export type SkillText = Pick<SkillDetailResponse, "body" | "content_hash">;
+
+export type SkillFileText = Pick<SkillFileContentResponse, "content">;
 
 /** A finding that a review wrote to a merge request, with the commit and the lines it was written on. */
 export type PostedFinding = Pick<

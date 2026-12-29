@@ -68,6 +68,9 @@ const MCP_SERVER_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
 const MCP_TOOL_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 
+/** `BackendSkillSource.ORIGIN`, which cannot be imported here: it reaches this schema itself. */
+const ORGANIZATION = "org";
+
 const mcpServer = z.strictObject({
   name: z
     .string()
@@ -78,6 +81,10 @@ const mcpServer = z.strictObject({
     .refine(
       (name) => name !== RepoSkillSource.ORIGIN,
       `${RepoSkillSource.ORIGIN} is the origin of the repository's skills; give the server another name`,
+    )
+    .refine(
+      (name) => name !== ORGANIZATION,
+      `${ORGANIZATION} is the origin of the skills in the backend; give the server another name`,
     ),
   url: httpUrl,
   token_env: z

@@ -17,12 +17,13 @@ export class ReviewSetupStep {
       return context.end(ExitCode.USAGE);
     }
 
-    const { repo, pathEnv, changeConfig } = located;
+    const { repo, pathEnv, changeConfig, changeText } = located;
 
     return {
       repo,
       pathEnv,
       changeConfig,
+      changeText,
       platform: changeConfig.ok ? changeConfig.config.platform : changeConfig.platform,
     };
   }

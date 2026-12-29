@@ -53,11 +53,14 @@ export class ReviewSetup {
       return { ok: false, problems: [errorMessage(error)] };
     }
 
+    const { config, text } = this.configLoader.load(join(repo, ConfigLoader.CONFIG_FILE));
+
     return {
       ok: true,
       repo,
       pathEnv: this.env.PATH ?? RipgrepSearch.FALLBACK_PATH,
-      changeConfig: this.configLoader.load(join(repo, ConfigLoader.CONFIG_FILE)),
+      changeConfig: config,
+      ...(text === undefined ? {} : { changeText: text }),
     };
   }
 

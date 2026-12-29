@@ -11,6 +11,7 @@ import type {
   ConfigSource,
   ExtraClients,
   FullFallbackReason,
+  OrganizationSettings,
   ReviewScope,
 } from "../../review/types/review-workflow.ts";
 
@@ -135,9 +136,10 @@ export interface ExtraReviewJson {
 
 export interface ConfigJson {
   readonly file: string;
-  readonly from: "base" | "change";
+  readonly from: ConfigSource["from"];
   readonly base_commit: string;
   readonly change_differs: boolean;
+  readonly organization?: OrganizationSettings;
   readonly reason?: string;
 }
 
@@ -182,6 +184,8 @@ export type ReviewLocation =
       readonly repo: string;
       readonly pathEnv: string;
       readonly changeConfig: ConfigResult;
+      /** The text of the `.kerpeten.yml` in the working copy; missing when there is none that can be read. */
+      readonly changeText?: string;
     }
   | { readonly ok: false; readonly problems: readonly string[] };
 
@@ -202,3 +206,19 @@ export type ModelPreparation =
 export type ChosenConfig =
   | { readonly ok: true; readonly config: KerpetenConfig; readonly hash: string; readonly source: ConfigSource }
   | { readonly ok: false; readonly problems: readonly string[] };
+
+/** The `.kerpeten.yml` of the working copy; without `changeText` it could not be read and `changeConfig` says why. */
+export interface ChangeSettings {
+  readonly changeConfig: ConfigResult;
+  readonly changeText: string | undefined;
+}
+
+/** The `.kerpeten.yml` of a commit as text; `missing` says that the commit has none. */
+export type BaseText =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly missing: boolean; readonly errors: readonly string[] };
+
+export interface OverCentral {
+  readonly config: ConfigResult;
+  readonly organization: OrganizationSettings;
+}

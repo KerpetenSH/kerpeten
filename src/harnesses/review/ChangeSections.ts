@@ -288,17 +288,27 @@ export class ChangeSections {
     const lines = splitLines(text.text).map((line, index) => `${index + 1}\t${line}`);
 
     const review = file.name === RuleFiles.REVIEW;
+    const organization = file.name === RuleFiles.ORGANIZATION;
 
     const details = [
+      ...(organization
+        ? [
+            "set by the organization for all its projects; it counts as a base REVIEW.md and holds where another rule file disagrees",
+          ]
+        : []),
       ...(review ? ["as on the branch the change goes into"] : []),
       ...(file.sameText.length === 0 ? [] : [`${file.sameText.join(" and ")} has the same text`]),
       "each line starts with its number and a tab",
       ...(text.cut
-        ? [review ? `cut at ${max} characters` : `cut at ${max} characters; read the rest with read_file`]
+        ? [
+            review || organization
+              ? `cut at ${max} characters`
+              : `cut at ${max} characters; read the rest with read_file`,
+          ]
         : []),
     ];
 
-    const kind = review ? "Project review instructions" : "Project rule file";
+    const kind = review || organization ? "Project review instructions" : "Project rule file";
 
     return [
       `${kind} ${file.name} (${details.join("; ")}):`,

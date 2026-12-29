@@ -44,11 +44,18 @@ export class ReviewerStep {
 
     log.info("permission group", { group: grant.group, permissions: permissions.join(", ") });
 
-    const rules = await this.ruleFiles.read(change.targetSha, ReviewerContext.SPEC.MAX_RULE_FILE_CHARS);
+    const rules = await this.ruleFiles.read(change.targetSha, ReviewerContext.SPEC.MAX_RULE_FILE_CHARS, {
+      text: state.central?.review_md,
+      alone: state.central?.enforcement_mode === "backend_only",
+    });
 
     for (const skipped of rules.skipped) log.warn("rule file not read", { file: skipped.name, reason: skipped.reason });
 
     for (const file of rules.files) {
+      if (file.name === RuleFiles.ORGANIZATION) {
+        log.info("review instructions of the organization read", { chars: file.text.length });
+      }
+
       if (file.name !== RuleFiles.REVIEW) continue;
 
       log.info("review instructions read", { file: file.name, base: change.targetSha, chars: file.text.length });
