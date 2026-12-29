@@ -20,7 +20,7 @@ export class KnownFindings {
   private readonly files: ReadonlyMap<string, readonly DiscussedFinding[]>;
   private readonly fence: DataFence;
   private readonly given = new Map<string, number>();
-  private readonly everGiven = new Set<string>();
+  private readonly leftOut = new Map<string, number>();
   private endedSteps = 0;
 
   public constructor(known: readonly DiscussedFinding[], nonce: string) {
@@ -35,7 +35,12 @@ export class KnownFindings {
 
   /** The number of files whose list the model was given at least once. */
   public get filesGiven(): number {
-    return this.everGiven.size;
+    return this.leftOut.size;
+  }
+
+  /** The number of known findings that had no room in the lists the model was given. */
+  public get omitted(): number {
+    return [...this.leftOut.values()].reduce((sum, count) => sum + count, 0);
   }
 
   /** The model steps that have ended. */
@@ -76,9 +81,10 @@ export class KnownFindings {
 
     if (!this.given.has(path)) this.given.set(path, this.endedSteps);
 
-    this.everGiven.add(path);
-
     const block = discussedBlock(known);
+
+    this.leftOut.set(path, block.omitted);
+
     const shown = known.length - block.omitted;
 
     return this.fence.render([

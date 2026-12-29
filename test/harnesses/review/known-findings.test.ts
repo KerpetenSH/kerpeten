@@ -137,6 +137,18 @@ describe("the known findings of a reviewer session", () => {
     expect(none.summary).toBeUndefined();
   });
 
+  test("a list that is too long says so to the model, and a warning says so to the user", async () => {
+    const max = ReviewerContext.SPEC.MAX_DISCUSSED_ITEMS;
+    const known = Array.from({ length: max + 4 }, () => KNOWN);
+    const result = await review([readKnown("src/a.ts"), DONE], {}, { known });
+
+    expect(result.prompt(1)).toContain(`(the first ${max} of ${max + 4}):`);
+
+    expect(result.captured.lines.filter((line) => line.level === "warn").map((line) => line.fields)).toEqual([
+      { known_findings_left_out: 4 },
+    ]);
+  });
+
   test("a list asked for on a file without known findings is an error the model reads", async () => {
     const result = await review([readKnown("src/b.ts"), DONE]);
 
@@ -263,5 +275,8 @@ describe("the notebook of a reviewer session", () => {
 
     expect(() => notes.write("cart", finding)).toThrow("not saved");
     expect(notes.values()).toEqual([elsewhere]);
+    expect(notes.keepUnanswered()).toBe(1);
+    expect(notes.values()).toEqual([elsewhere, finding]);
+    expect(notes.keys()).toEqual(["cart", "cart-2"]);
   });
 });

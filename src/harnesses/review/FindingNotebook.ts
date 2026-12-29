@@ -39,15 +39,23 @@ export class FindingNotebook extends Notebook<ReviewerFinding> {
 
   /**
    * Saves the findings refused in the last step, for a session that ends or is compacted before the model could answer
-   * the refusal: they must not be lost. Gives how many it saved.
+   * the refusal: they must not be lost, and neither must a note under the same key. Gives how many it saved.
    */
   public keepUnanswered(): number {
     const open = [...this.refused].filter(([, { step }]) => step >= this.known.step - 1);
 
-    for (const [key, { finding }] of open) super.write(key, finding);
+    for (const [key, { finding }] of open) super.write(this.freeKey(key), finding);
 
     this.refused.clear();
 
     return open.length;
+  }
+
+  private freeKey(key: string): string {
+    let free = key;
+
+    for (let next = 2; this.has(free); next++) free = `${key}-${next}`;
+
+    return free;
   }
 }

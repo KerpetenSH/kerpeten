@@ -175,6 +175,8 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
 
     if (known.size > 0) {
       options.log.info("known findings", { files: known.size, lists_given: known.filesGiven, refused: refusals });
+
+      if (known.omitted > 0) options.log.warn("reviewer input shortened", { known_findings_left_out: known.omitted });
     }
 
     if (result.totals.unknownCounts > 0) {
