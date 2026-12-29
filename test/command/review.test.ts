@@ -840,7 +840,7 @@ describe("kerpeten review --dry-run", () => {
         io: { out: (line) => out.push(line), err: (line) => err.push(line) },
         env: { ...TRUSTED, KIMI_API_KEY: SECRET, PATH: process.env.PATH ?? "" },
         cwd: dir,
-        now: () => (clock++ === 0 ? 0 : 1_000_000_000_000),
+        now: () => (clock++ < 2 ? 0 : 1_000_000_000_000),
         createClient: () => reviewer.client,
       },
       ["review", "--dry-run", "--base", "main", "--json"],

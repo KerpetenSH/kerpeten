@@ -146,8 +146,6 @@ export class ConfigLoader {
       }
     }
 
-    problems.push(...this.urlProblems("/backend/url", config.backend?.url, ["https:", "http:"]));
-
     for (const [index, server] of config.mcp.entries()) {
       problems.push(...this.serverUrlProblems(`/mcp/${index}/url`, server.url));
     }

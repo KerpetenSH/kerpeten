@@ -27,6 +27,9 @@ describe("capabilities", () => {
 
     expect(out.filter((line) => !line.startsWith(" "))).toEqual([
       "answer-reader",
+      "backend",
+      "backend-settings",
+      "backend-timer",
       "chatgpt-auth-file",
       "chatgpt-oauth",
       "chatgpt-sign-in",
@@ -46,6 +49,7 @@ describe("capabilities", () => {
       "mcp-tools (permission: mcp-servers:call)",
       "repo-jail (permission: repo:read)",
       "ripgrep (permission: repo:search)",
+      "run-record-file",
       "search-timer (permission: repo:read)",
       "skills (permission: skills:read)",
       "telemetry",
@@ -84,6 +88,9 @@ describe("capabilities", () => {
 
     expect(permissions).toEqual({
       "answer-reader": undefined,
+      backend: undefined,
+      "backend-settings": undefined,
+      "backend-timer": undefined,
       "chatgpt-auth-file": undefined,
       "chatgpt-oauth": undefined,
       "chatgpt-sign-in": undefined,
@@ -103,6 +110,7 @@ describe("capabilities", () => {
       "mcp-tools": "mcp-servers:call",
       "repo-jail": "repo:read",
       ripgrep: "repo:search",
+      "run-record-file": undefined,
       "search-timer": "repo:read",
       skills: "skills:read",
       telemetry: undefined,
@@ -114,7 +122,7 @@ describe("capabilities", () => {
       /^@Capability\(/m.test(readFileSync(join(root, path), "utf8")),
     );
 
-    expect(marked.length).toBe(23);
+    expect(marked.length).toBe(27);
     expect((await registered()).length).toBe(marked.length);
   });
 });

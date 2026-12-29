@@ -1,4 +1,6 @@
 import { lstatSync, readFileSync, type Stats, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import type { Env } from "../app/types/app.ts";
 import { errorMessage } from "../text/text-utils.ts";
 import type { ErrnoLike, JsonFileResult, TextFileResult } from "./types/files.ts";
 
@@ -75,4 +77,13 @@ export function exists(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Kerpeten's own directory for the user, or `undefined` when the environment names no absolute place for it. */
+export function userConfigDir(env: Env): string | undefined {
+  const { XDG_CONFIG_HOME: xdg = "", HOME: home = "" } = env;
+
+  if (isAbsolute(xdg)) return join(xdg, "kerpeten");
+
+  return isAbsolute(home) ? join(home, ".config", "kerpeten") : undefined;
 }

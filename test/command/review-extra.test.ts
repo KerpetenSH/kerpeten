@@ -136,7 +136,7 @@ async function run(dir: string, options: ExtraRunOptions = {}) {
   const code = await runKerpeten(
     {
       io: { out: (line) => out.push(line), err: (line) => err.push(line) },
-      env: { ANTHROPIC_API_KEY: KEY, PATH: `${options.bin ?? ""}:${process.env.PATH ?? ""}` },
+      env: { ANTHROPIC_API_KEY: KEY, HOME: options.bin ?? "", PATH: `${options.bin ?? ""}:${process.env.PATH ?? ""}` },
       cwd: dir,
       now: options.now ?? (() => 0),
       createClient: () => {

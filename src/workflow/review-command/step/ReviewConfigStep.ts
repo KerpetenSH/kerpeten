@@ -1,5 +1,7 @@
 import { Inject, Service } from "@asenajs/ioc";
 import { type After, ExitCode, type StepContext, Use } from "@kerpetensh/harness-kit";
+import { Names } from "../../../app/Names.ts";
+import type { Instances } from "../../../app/types/app.ts";
 import { ConfigLoader } from "../../../capability/config/ConfigLoader.ts";
 import type { ConfigResult } from "../../../capability/config/types/config.ts";
 import { Git } from "../../../capability/git/Git.ts";
@@ -16,6 +18,9 @@ import type { ReviewSetupStep } from "./ReviewSetupStep.ts";
 
 @Service()
 export class ReviewConfigStep {
+  @Inject(Names.NOW)
+  private readonly now!: Instances[Names.NOW];
+
   @Inject(ConfigLoader)
   private readonly loader!: ConfigLoader;
 
@@ -78,7 +83,7 @@ export class ReviewConfigStep {
         : { guide_provider: prepared.models.guideClient.provider, guide_model: prepared.models.guideClient.model }),
     });
 
-    return { config, configHash: hash, configSource: source, ...prepared.models };
+    return { config, configHash: hash, configSource: source, startedAt: this.now(), ...prepared.models };
   }
 
   private stop(problems: readonly string[], context: StepContext) {
