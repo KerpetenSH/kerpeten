@@ -738,9 +738,15 @@ export interface components {
             review_scope: "full" | "incremental";
             reviewed_from_sha?: string;
             run_id: string;
+            skills?: components["schemas"]["RunSkill"][];
             /** Format: date-time */
             started_at: string;
             usage: components["schemas"]["Usage"][];
+        };
+        RunSkill: {
+            digest?: string;
+            id: string;
+            read: boolean;
         };
         ScopeConfigResponse: {
             config: {
@@ -947,6 +953,7 @@ export type ReviewSectionSummary = components['schemas']['ReviewSectionSummary']
 export type ReviewerModel = components['schemas']['ReviewerModel'];
 export type RunAck = components['schemas']['RunAck'];
 export type RunRecord = components['schemas']['RunRecord'];
+export type RunSkill = components['schemas']['RunSkill'];
 export type ScopeConfigResponse = components['schemas']['ScopeConfigResponse'];
 export type ScopeReviewRuleResponse = components['schemas']['ScopeReviewRuleResponse'];
 export type ScopeSkillResponse = components['schemas']['ScopeSkillResponse'];
