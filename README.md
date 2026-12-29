@@ -56,6 +56,7 @@ That's it. Nothing is written anywhere with `--dry-run`.
 | `kerpeten review --dry-run` | Reviews your branch and prints the findings |
 | `kerpeten review --mr 12` | Reviews PR/MR #12 and posts comments on it |
 | `kerpeten review --mr 12 --full` | Reviews the whole PR again, not only new commits |
+| `kerpeten collect --pending` | Tells your Kerpeten backend how the reviewed PRs ended |
 | `kerpeten auth login` | Signs in with your ChatGPT plan |
 
 Posting comments uses the GitHub CLI (`gh`) or the GitLab CLI (`glab`).
@@ -103,6 +104,14 @@ In CI, set both as secrets. On your own machine you can write them into `~/.conf
 ```
 
 Kerpeten also asks the backend what your team turned down with a 👎 on earlier merge requests of the project, and does not write it again.
+
+For that the backend has to know how each merge request ended. Run this on a schedule, for example once an hour in CI:
+
+```sh
+kerpeten collect --pending
+```
+
+It reads the merged and closed ones, and sends which findings were fixed and which your team turned down. `--mr 12` does it for one. A run record that could not be sent goes later with `kerpeten send-run --file <path>`.
 
 Both always come from the same place, and never from the repository. If the backend cannot be reached, the review ends as usual and the record stays in its file.
 

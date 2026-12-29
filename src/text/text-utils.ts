@@ -70,3 +70,14 @@ export function splitLines(text: string): string[] {
 
   return [...splitter.push(text), ...splitter.end()].map((line) => line.text);
 }
+
+/** The database of the backend holds no U+0000 and no lone surrogate, and the backend refuses a text with one. */
+export function storable<T>(value: T): T {
+  if (typeof value === "string") return value.toWellFormed().replaceAll("\u0000", "\uFFFD") as T;
+
+  if (Array.isArray(value)) return value.map((item) => storable(item)) as T;
+
+  if (typeof value !== "object" || value === null) return value;
+
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, storable(item)])) as T;
+}

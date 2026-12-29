@@ -10,12 +10,17 @@ import type {
 } from "../../../capability/platform/types/platform.ts";
 import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
 import type { ReviewComment } from "../../../harnesses/review/types/review.ts";
-import { CommentWords } from "../../../layer/comment/CommentWords.ts";
 import { readCommentMarker } from "../../../layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
-import { isOwnComment, mergeRequestReadError, reviewComments } from "../review-utils.ts";
+import {
+  findingThread,
+  isOwnComment,
+  mergeRequestReadError,
+  ownLineComments,
+  reviewComments,
+} from "../review-utils.ts";
 import type {
   OwnLineComment,
   ReviewedMergeRequest,
@@ -26,10 +31,6 @@ import type {
 
 @Service()
 export class WrittenCommentStep {
-  private static readonly TITLE = /^\*\*(.+)\*\*$/;
-
-  private static readonly REPLY_SEPARATOR = " / ";
-
   @Use(PlatformChoice)
   private readonly platforms!: PlatformChoice;
 
@@ -76,21 +77,13 @@ export class WrittenCommentStep {
     return { written, comments, thumbsDowns };
   }
 
-  private ownLineComments(comments: readonly PlatformComment[]): OwnLineComment[] {
-    return comments.flatMap((comment) => {
-      const mark = readCommentMarker(comment.body)?.mark;
-
-      return comment.kind === "line" && mark?.kind === "finding" ? [{ comment, mark }] : [];
-    });
-  }
-
   /** A read of the 👎 that fails, whole or in part, is a warning: the comments it could not read stay unread. */
   private async thumbsDowns(
     mergeRequest: ReviewedMergeRequest,
     comments: readonly PlatformComment[],
     log: Logger,
   ): Promise<ThumbsDownRead> {
-    const own = this.ownLineComments(comments);
+    const own = ownLineComments(comments);
 
     if (own.length === 0) return { thumbed: [], unread: 0 };
 
@@ -144,22 +137,11 @@ export class WrittenCommentStep {
   ): ThumbedComment {
     const { comment, mark } = item;
 
-    const replies = comments
-      .filter((reply) => reply.replyTo === comment.id && readCommentMarker(reply.body) === undefined)
-      .map((reply) => reply.body.trim())
-      .filter((body) => body !== "");
-
-    const title = comment.body
-      .split("\n")
-      .map((line) => WrittenCommentStep.TITLE.exec(line.trim())?.[1])
-      .find((found) => found !== undefined);
-
     return {
       ref: comment.ref,
       file: mark.file,
       ...(mark.fingerprint === undefined ? {} : { fingerprint: mark.fingerprint }),
-      title: title ?? CommentWords.ENGLISH.untitled,
-      ...(replies.length === 0 ? {} : { reason: replies.join(WrittenCommentStep.REPLY_SEPARATOR) }),
+      ...findingThread(comment, comments),
       reactions,
     };
   }

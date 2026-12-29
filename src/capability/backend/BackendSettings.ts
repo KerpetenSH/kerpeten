@@ -23,6 +23,9 @@ export class BackendSettings {
 
   public static readonly FILE = "backend.json";
 
+  public static readonly NOT_SET =
+    "no backend is set: set KERPETEN_BACKEND_URL and KERPETEN_BACKEND_TOKEN, or write both into backend.json under the config directory";
+
   private static readonly MAX_BYTES = 16_384;
 
   private static readonly OPEN_TO_OTHERS = 0o077;

@@ -69,7 +69,7 @@ export class FakeGitHub {
   }
 
   private static request(argv: readonly string[], input: string | undefined): FakeGitHubRequest {
-    const valued = ["--method", "--hostname", "--input"];
+    const valued = ["--method", "--hostname", "--input", "--header", "--raw-field", "--field"];
     const words: string[] = [];
     let method = "GET";
 
@@ -86,6 +86,7 @@ export class FakeGitHub {
       method,
       path: (words[0] ?? "").replace(/^repos\/[^/]+\/[^/]+\//, "").replace(/\?.*$/, ""),
       slurp: argv.includes("--slurp"),
+      ref: /\?ref=(.*)$/.exec(words[0] ?? "")?.[1] ?? "",
       input,
     };
   }
@@ -100,7 +101,13 @@ export class FakeGitHub {
       stdout: JSON.stringify(request.slurp ? [items] : items),
     });
 
+    if (path.startsWith("contents/")) return this.file(request.ref, decodeURIComponent(path.slice("contents/".length)));
+
     switch (route) {
+      case "GET repos/Acme/Shop":
+        return { stdout: JSON.stringify({ id: 4242, html_url: "https://github.com/Acme/Shop" }) };
+      case "GET graphql":
+        return state.ending?.threads ?? this.threads();
       case "GET user":
         return state.rules.account ?? { stdout: JSON.stringify({ login: state.user, id: 1 }) };
       case "GET pulls/N":
@@ -124,6 +131,32 @@ export class FakeGitHub {
       default:
         return { stderr: `the fake gh has no answer for: ${route}\n`, exitCode: FakeGitHub.UNKNOWN_EXIT };
     }
+  }
+
+  private file(sha: string, path: string): CliAnswer {
+    const files = this.state.ending?.files ?? {};
+    const text = files[`${sha}:${path}`];
+
+    if (text !== undefined) return { stdout: text };
+
+    const known = Object.keys(files).some((key) => key.startsWith(`${sha}:`));
+
+    return FakeGitHub.refusal(404, known ? "Not Found" : `No commit found for the ref ${sha}`);
+  }
+
+  private threads(): CliAnswer {
+    const nodes = this.state.lineComments
+      .filter((comment) => comment.in_reply_to_id === undefined)
+      .map((comment) => ({
+        isResolved: this.state.ending?.resolved.includes(comment.id) ?? false,
+        comments: { nodes: [{ fullDatabaseId: String(comment.id) }] },
+      }));
+
+    const pageInfo = { hasNextPage: false, endCursor: null };
+
+    return {
+      stdout: JSON.stringify([{ data: { repository: { pullRequest: { reviewThreads: { nodes, pageInfo } } } } }]),
+    };
   }
 
   private counted(comment: FakeLineComment): FakeLineComment {

@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CapabilityUses, capabilitySpec, harnessSpec } from "@kerpetensh/harness-kit";
+import { GitHubClosing } from "../../src/capability/platform/GitHubClosing.ts";
 import { GitHubCommentWriter } from "../../src/capability/platform/GitHubCommentWriter.ts";
 import { GitHubPlatform } from "../../src/capability/platform/GitHubPlatform.ts";
+import { GitLabClosing } from "../../src/capability/platform/GitLabClosing.ts";
 import { GitLabCommentWriter } from "../../src/capability/platform/GitLabCommentWriter.ts";
 import { GitLabPlatform } from "../../src/capability/platform/GitLabPlatform.ts";
 import { OriginProject } from "../../src/capability/platform/OriginProject.ts";
@@ -21,7 +23,7 @@ const PLATFORM = "src/capability/platform/";
 const IMPORT =
   /\b(?:import|export)\b[^;]*from\s*["'][^"']*capability\/platform\/[^"']*["']|\bimport\s*\(\s*["'][^"']*capability\/platform\//;
 
-const READERS = ["src/app/RunKeys.ts", "src/workflow/review/", "src/workflow/review-command/"];
+const READERS = ["src/app/RunKeys.ts", "src/workflow/review/", "src/workflow/review-command/", "src/workflow/collect/"];
 
 const PLATFORMS = [
   {
@@ -36,6 +38,11 @@ const PLATFORMS = [
   },
 ];
 
+const CLOSINGS = [
+  { capability: GitHubClosing, file: "GitHubClosing.ts" },
+  { capability: GitLabClosing, file: "GitLabClosing.ts" },
+];
+
 const WRITER = { capability: GitHubCommentWriter, file: "GitHubCommentWriter.ts" };
 
 const GITLAB_WRITER = { capability: GitLabCommentWriter, file: "GitLabCommentWriter.ts" };
@@ -46,7 +53,8 @@ const GITHUB_CLI = "GitHubCli.ts";
 
 const GITLAB_CLI = "GitLabCli.ts";
 
-const CONCRETE = /\bfrom\s*["'][^"']*capability\/platform\/Git(?:Hub|Lab)(?:Platform|CommentWriter|Cli)\.ts["']/;
+const CONCRETE =
+  /\bfrom\s*["'][^"']*capability\/platform\/Git(?:Hub|Lab)(?:Platform|Closing|CommentWriter|Cli)\.ts["']/;
 
 const WRITES = /\b(?:POST|PATCH|PUT|DELETE)\b|--input|--field|--raw-field|"-[fFX]"/;
 
@@ -119,7 +127,7 @@ test("the platform capabilities, the writers among them, declare no permission, 
   expect(reached).not.toContain(PlatformChoice);
   expect(reached).not.toContain(OriginProject);
 
-  for (const { capability } of [...PLATFORMS, ...WRITERS]) {
+  for (const { capability } of [...PLATFORMS, ...CLOSINGS, ...WRITERS]) {
     expect(capabilitySpec(capability).permission).toBeUndefined();
     expect(reached).not.toContain(capability);
   }
@@ -161,6 +169,25 @@ test("the GitLab reader starts glab only through the shared GET: neither it nor 
   expect(shared.match(/this\.(?:stream|collect)\(/g)).toEqual(["this.stream("]);
   expect(shared).toContain('const read = [...GitLabCli.READ, "--hostname", project.host, ...args];');
   expect(published({ prototype: Object.getPrototypeOf(GitLabPlatform.prototype) }, GITLAB_CLI)).toEqual([]);
+});
+
+test("the readers of a merge request that ended have three typed reads; the one request of GitHub that is no GET is a fixed GraphQL query, never a mutation", () => {
+  for (const { capability, file } of CLOSINGS) {
+    const source = platformSource(file);
+
+    expect(published(capability, file)).toEqual(["file", "project", "resolved"]);
+    expect(source).not.toMatch(/^ {2}public (?:async )?\w+\([^)]*(?:args|string\[\])/m);
+    expect(source).not.toMatch(/\b(?:POST|PATCH|PUT|DELETE)\b|--input|--method|"-[fFX]"|mutation/);
+  }
+
+  const github = platformSource("GitHubClosing.ts");
+
+  expect(github.match(/this\.(?:stream|collect)\(/g)).toEqual(["this.stream("]);
+  expect(github.match(/graphql/g)).toEqual(["graphql"]);
+
+  expect([...github.matchAll(/`query=\$\{([\w.]+)\}`/g)].map((match) => match[1])).toEqual(["GitHubClosing.THREADS"]);
+  expect(github).toMatch(/private static readonly THREADS =\s+"query\(/);
+  expect(platformSource("GitLabClosing.ts")).not.toMatch(/this\.(?:stream|collect)\(/);
 });
 
 test("the GitHub writer has three typed methods and makes three fixed requests, with the text on standard input", () => {

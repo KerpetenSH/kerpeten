@@ -2,13 +2,15 @@ import { Scope, Service } from "@asenajs/ioc";
 import { Use } from "@kerpetensh/harness-kit";
 import { RunKeys } from "../../app/RunKeys.ts";
 import { ConfigLoader } from "../config/ConfigLoader.ts";
+import { GitHubClosing } from "./GitHubClosing.ts";
 import { GitHubCommentWriter } from "./GitHubCommentWriter.ts";
 import { GitHubPlatform } from "./GitHubPlatform.ts";
+import { GitLabClosing } from "./GitLabClosing.ts";
 import { GitLabCommentWriter } from "./GitLabCommentWriter.ts";
 import { GitLabPlatform } from "./GitLabPlatform.ts";
 import { OriginProject } from "./OriginProject.ts";
 import { PlatformChoiceError } from "./PlatformChoiceError.ts";
-import type { Platform, PlatformKind, PlatformWriter } from "./types/platform.ts";
+import type { Platform, PlatformClosing, PlatformKind, PlatformWriter } from "./types/platform.ts";
 
 @Service({ name: "kerpeten:platform-choice", scope: Scope.PROTOTYPE })
 export class PlatformChoice {
@@ -34,6 +36,12 @@ export class PlatformChoice {
   @Use(GitLabCommentWriter)
   private readonly gitlabWriter!: GitLabCommentWriter;
 
+  @Use(GitHubClosing)
+  private readonly githubClosing!: GitHubClosing;
+
+  @Use(GitLabClosing)
+  private readonly gitlabClosing!: GitLabClosing;
+
   @Use(RunKeys.PLATFORM)
   private readonly configured!: PlatformKind | undefined;
 
@@ -58,6 +66,10 @@ export class PlatformChoice {
     };
 
     return writers[await this.kind()];
+  }
+
+  public async closing(): Promise<PlatformClosing> {
+    return (await this.kind()) === "github" ? this.githubClosing : this.gitlabClosing;
   }
 
   public async account(): Promise<string> {

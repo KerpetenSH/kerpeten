@@ -224,7 +224,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
   public async blocked(number: number, own: OwnText): Promise<string | undefined> {
     this.assertNumber(number);
 
-    const target: GitLabWriteTarget = { project: await this.project(), number };
+    const target: GitLabWriteTarget = { project: await this.repository(), number };
     const foreign = (await this.pending(target)).filter((draft) => !own(draft.note)).length;
 
     return foreign === 0 ? undefined : this.held(target, foreign);
@@ -250,7 +250,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
     let account: string;
 
     try {
-      const project = await this.project();
+      const project = await this.repository();
       const refs = await this.diffRefs({ project, number }, headSha);
 
       account = await this.signedIn(project);
@@ -310,7 +310,7 @@ export class GitLabCommentWriter extends GitLabCli implements PlatformWriter {
     let target: GitLabWriteTarget;
 
     try {
-      target = { project: await this.project(), number };
+      target = { project: await this.repository(), number };
     } catch (error) {
       return this.unsent(error);
     }

@@ -56,6 +56,13 @@ export interface FakeGitHubRules {
   readonly reactions?: CliAnswer;
 }
 
+/** `files` holds the text of a file under `<commit>:<path>`; a commit no entry names is one the platform does not have. */
+export interface FakeEnding {
+  readonly files: Readonly<Record<string, string>>;
+  readonly resolved: readonly number[];
+  readonly threads?: CliAnswer;
+}
+
 export interface FakeGitHubCall {
   readonly args: readonly string[];
   readonly input?: string;
@@ -71,6 +78,7 @@ export interface FakeGitHubState {
   readonly conversation: FakeIssueComment[];
   readonly reactions: Record<string, FakeReaction[]>;
   readonly rules: FakeGitHubRules;
+  readonly ending?: FakeEnding;
   readonly calls: FakeGitHubCall[];
 }
 
@@ -99,5 +107,6 @@ export interface FakeGitHubRequest {
   readonly method: string;
   readonly path: string;
   readonly slurp: boolean;
+  readonly ref: string;
   readonly input: string | undefined;
 }

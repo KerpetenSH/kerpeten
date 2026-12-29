@@ -143,6 +143,7 @@ describe("GitLab platform: the merge request", () => {
       headSha: SHA_A,
       baseSha: SHA_B,
       baseRef: "main",
+      closedAt: null,
     });
 
     expect(glabCalls(dir)).toEqual([[...READ, "projects/acme%2Fshop/merge_requests/12"]]);

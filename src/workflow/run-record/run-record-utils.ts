@@ -1,11 +1,8 @@
 import type { Finding, RunRecord } from "../../api/types/api.generated.ts";
 import type { PlannedFinding } from "../../layer/comment/types/comment.ts";
+import { storable } from "../../text/text-utils.ts";
 import type { ReviewResult } from "../review/types/review-workflow.ts";
 import type { RunFacts } from "./types/run-record.ts";
-
-const UNSTORABLE = "\u0000";
-
-const REPLACEMENT = "\uFFFD";
 
 /** The record of a review of a merge request, as the contract of the backend has it. */
 export function runRecord(result: ReviewResult, facts: RunFacts): RunRecord {
@@ -127,15 +124,4 @@ function postedRef(finding: PlannedFinding): string {
   throw new Error(
     `the finding on ${finding.file}:${finding.start_line} counts as ${finding.action} and has no comment`,
   );
-}
-
-/** The database of the backend holds no U+0000 and no lone surrogate, and the backend refuses a text with one. */
-export function storable<T>(value: T): T {
-  if (typeof value === "string") return value.toWellFormed().replaceAll(UNSTORABLE, REPLACEMENT) as T;
-
-  if (Array.isArray(value)) return value.map((item) => storable(item)) as T;
-
-  if (typeof value !== "object" || value === null) return value;
-
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, storable(item)])) as T;
 }

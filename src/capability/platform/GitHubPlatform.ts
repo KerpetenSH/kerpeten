@@ -204,6 +204,7 @@ export class GitHubPlatform extends GitHubCli implements Platform {
       headSha: pull.head.sha,
       baseSha: pull.base.sha,
       baseRef: pull.base.ref,
+      closedAt: pull.closed_at ?? null,
     };
   }
 

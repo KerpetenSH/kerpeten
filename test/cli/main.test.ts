@@ -52,8 +52,10 @@ describe("cli", () => {
     expect(usage).toContain("      Review the change between the base branch and HEAD");
     expect(usage).toContain("      Check this build without the network");
     expect(usage).toContain("  kerpeten init\n");
+    expect(usage).toContain("  kerpeten collect --pending | --mr <n>\n");
+    expect(usage).toContain("  kerpeten send-run --file <path>\n");
     expect(usage).toContain("      Ask for the provider and model of the reviewer and of the judge");
-    expect(usage).not.toMatch(/\b(eval|collect|submit)\b|--out/);
+    expect(usage).not.toMatch(/\b(eval|submit)\b|--out/);
   });
 
   const usageErrors: [string, string[]][] = [
@@ -66,7 +68,8 @@ describe("cli", () => {
     ["a range as base", ["review", "--base", "a..b"]],
     ["a boolean option given a value", ["review", "--dry-run=yes"]],
     ["the removed eval command", ["eval", "--repeat", "3"]],
-    ["the removed collect command", ["collect", "--mr", "7"]],
+    ["collect without a choice of merge requests", ["collect"]],
+    ["send-run without a file", ["send-run"]],
     ["the removed submit command", ["submit", "run.json"]],
     ["the removed review --out option", ["review", "--dry-run", "--out", "run.json"]],
     ["two permission group flags", ["review", "--dry-run", "--all", "--read"]],

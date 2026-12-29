@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ContextPackResponse } from "../../../api/types/api.generated.ts";
+import type { ContextPackResponse, PendingClosingsResponse } from "../../../api/types/api.generated.ts";
 
 const ORGANIZATION_TOKEN = /^kpt_[A-Za-z0-9_-]+$/;
 
@@ -29,3 +29,17 @@ const remembered = z.object({
 }) satisfies z.ZodType<Omit<ContextPackResponse["known"][number], "marked_at" | "marked_by" | "source">>;
 
 export const contextAnswer = z.object({ known: z.array(remembered), truncated: z.boolean() });
+
+const posted = z.object({
+  fingerprint: z.string(),
+  comment_ref: z.string(),
+  file: z.string(),
+  start_line: z.int(),
+  end_line: z.int(),
+  head_sha: z.string(),
+}) satisfies z.ZodType<Omit<PendingClosingsResponse["items"][number]["posted"][number], "action" | "title">>;
+
+export const pendingAnswer = z.object({
+  items: z.array(z.object({ identity: z.object({ mr: z.int().positive() }), posted: z.array(posted) })),
+  next_cursor: z.string().optional(),
+});

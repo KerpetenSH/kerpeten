@@ -64,6 +64,7 @@ async function scope(
     headSha: head,
     baseSha,
     baseRef: "main",
+    closedAt: null,
     tenant: "default",
   };
 
