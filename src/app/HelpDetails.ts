@@ -13,13 +13,13 @@ export class HelpDetails {
       "What happens: the reviewer model finds defects, the judge model checks each one, and the scorer gives it a score, a priority and a place.",
       "Both models read the repository and call the tools of the MCP servers .kerpeten.yml names under tools, which do whatever their server lets them do.",
       "--mr <n>: reviews pull request n on GitHub (read with gh) or merge request n on GitLab (read with glab) of the origin remote. HEAD must be its last commit.",
-      "--full: reviews the whole change. Without it a second review covers only the commits after the last reviewed one.",
+      "--full: reviews the whole change. Without it a second review covers only the commits after the last reviewed one, or the whole change again when it cannot tell which came after; it says so.",
       "--base <rev>: reviews HEAD against this branch or commit instead of a pull request or merge request.",
       "--dry-run: writes nothing and shows the comments. Without it the review writes one comment on the lines of each finding that earns one, and one summary comment, from the account gh or glab is signed in with.",
       "--context-file <path>: findings the reviewer already knows of. --extra-context <path or ->: more text for the models, from a file or stdin.",
       "--json: prints the result as JSON.",
-      "In CI: without --mr and --base a pull_request job of GitHub Actions or a merge request pipeline of GitLab reviews its own change. Any other review without --mr needs --dry-run.",
-      "guide: { enabled: true } in .kerpeten.yml: a review of the whole change also writes a comment with the order in which to read the files.",
+      "In CI: without --mr and --base a pull_request or pull_request_target job of GitHub Actions or a merge request pipeline of GitLab reviews its own change. Any other review without --mr needs --dry-run.",
+      "guide: { enabled: true } in .kerpeten.yml: a review of the whole change, done in one part, also writes a comment with the order in which to read the files.",
       "extra_reviews in .kerpeten.yml: each one reviews the change once more with your prompt, has no score and costs about as much as another review.",
       "On GitLab all draft comments of the account are published together, so a draft of your own stops the review before it starts.",
     ],
@@ -42,6 +42,9 @@ export class HelpDetails {
     auth: [
       "login: opens the sign-in in your browser, so that models with provider chatgpt use your ChatGPT plan.",
       "status: shows the sign-in; --models also lists the models of your plan. logout: signs out on this machine.",
+    ],
+    "self-check": [
+      "Prints the versions of the prompts in this build and runs one scripted round trip with a model that is not real.",
     ],
     capabilities: [
       "Capabilities are the parts that reach git, the file system and other processes. Each is listed with what it does and the permission it needs.",

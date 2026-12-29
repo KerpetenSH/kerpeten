@@ -71,6 +71,10 @@ describe("cli", () => {
     expect(short.out).toEndWith("more about each command: kerpeten --help --detailed");
     expect(detailed.code).toBe(ExitCode.OK);
 
+    const named = [...short.out.matchAll(/^ {2}kerpeten ([a-z][a-z-]*)/gm)].map((match) => match[1] ?? "");
+
+    expect(Object.keys(HelpDetails.ALL).sort()).toEqual(named.sort());
+
     for (const [command, details] of Object.entries(HelpDetails.ALL)) {
       const [, block = ""] = detailed.out.split(`\n  kerpeten ${command}`);
       const [, , ...rest] = block.split("\n");
