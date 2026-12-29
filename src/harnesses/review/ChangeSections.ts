@@ -292,7 +292,9 @@ export class ChangeSections {
 
     const details = [
       ...(organization
-        ? ["set by the organization for all its projects; it holds where another rule file disagrees"]
+        ? [
+            "set by the organization for all its projects; beside written rules it says what to emphasize, always report or leave out, and it holds where another rule file disagrees",
+          ]
         : []),
       ...(review ? ["as on the branch the change goes into"] : []),
       ...(file.sameText.length === 0 ? [] : [`${file.sameText.join(" and ")} has the same text`]),

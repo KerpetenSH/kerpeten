@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { ExitCode } from "@kerpetensh/harness-kit";
+import { ConfigLoader } from "../../src/capability/config/ConfigLoader.ts";
 import { skillText } from "../capability/skills/skills-utils.ts";
 import { savedFindings } from "../test-utils.ts";
 import { backend, CONFIG, cleanUp, finding, REVIEW, reported, review, TOKEN } from "./command-utils.ts";
@@ -114,6 +115,12 @@ describe("the settings of the organization", () => {
     expect(result.code).toBe(ExitCode.USAGE);
     expect(result.err).toContain("with .kerpeten.yml of the change: ");
     expect(result.err).toContain(`with .kerpeten.yml at ${result.base}: `);
+
+    const large = { ".kerpeten.yml": `${CONFIG}#${"x".repeat(ConfigLoader.MAX_CONFIG_BYTES)}\n` };
+    const unread = await review(DRY, env, undefined, { ".kerpeten.yml": undefined }, large);
+
+    expect(unread.code).toBe(ExitCode.USAGE);
+    expect(unread.err).toContain("larger than");
   });
 
   test("are enough for a repository without a file of its own", async () => {
@@ -153,7 +160,10 @@ describe("the review rules of the organization", () => {
     const { env } = set({ review_md: RULES });
     const [prompt = ""] = (await review(DRY, env, undefined, REPO)).reviewerPrompts;
 
-    expect(prompt).toContain("Project review instructions org:REVIEW.md (set by the organization");
+    expect(prompt).toContain(
+      "Project review instructions org:REVIEW.md (set by the organization for all its projects; beside written rules it says what to emphasize",
+    );
+
     expect(prompt.indexOf("Never pass a query")).toBeLessThan(prompt.indexOf("Look at the names."));
 
     const [agents = ""] = (await review(DRY, env, undefined, { "AGENTS.md": "Use tabs.\n" })).reviewerPrompts;

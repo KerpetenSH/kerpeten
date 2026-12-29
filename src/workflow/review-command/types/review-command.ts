@@ -207,6 +207,12 @@ export type ChosenConfig =
   | { readonly ok: true; readonly config: KerpetenConfig; readonly hash: string; readonly source: ConfigSource }
   | { readonly ok: false; readonly problems: readonly string[] };
 
+/** The `.kerpeten.yml` of the working copy; without `changeText` it could not be read and `changeConfig` says why. */
+export interface ChangeSettings {
+  readonly changeConfig: ConfigResult;
+  readonly changeText: string | undefined;
+}
+
 /** The `.kerpeten.yml` of a commit as text; `missing` says that the commit has none. */
 export type BaseText =
   | { readonly ok: true; readonly text: string }

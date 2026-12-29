@@ -14,7 +14,7 @@ import type { Central, ConfigSource } from "../../review/types/review-workflow.t
 import { McpTrust } from "../McpTrust.ts";
 import { ReviewSetup } from "../ReviewSetup.ts";
 import { configAttributes, mergeRequestAttributes, reviewMode } from "../review-command-utils.ts";
-import type { BaseText, ChosenConfig, OverCentral } from "../types/review-command.ts";
+import type { BaseText, ChangeSettings, ChosenConfig, OverCentral } from "../types/review-command.ts";
 import type { CentralSettingsStep } from "./CentralSettingsStep.ts";
 
 @Service()
@@ -53,7 +53,7 @@ export class ReviewConfigStep {
     const chosen =
       state.central === undefined
         ? await this.chosen(state.changeConfig, targetSha)
-        : await this.merged(state.central, state.changeText, targetSha);
+        : await this.merged(state.central, state, targetSha);
 
     if (!chosen.ok) return this.stop(chosen.problems, context);
 
@@ -124,13 +124,14 @@ export class ReviewConfigStep {
    * The settings of the organization with those of the repository over them. As without a backend, the file of the
    * change counts only when the base commit has none that can be used.
    */
-  private async merged(central: Central, change: string | undefined, targetSha: string): Promise<ChosenConfig> {
+  private async merged(central: Central, change: ChangeSettings, targetSha: string): Promise<ChosenConfig> {
     if (central.enforcement_mode === "backend_only") return this.organizationOnly(central, targetSha);
 
     const base = await this.baseText(targetSha);
     const missing = !base.ok && base.missing;
     const ofBase = base.ok || missing ? this.over(central, base.ok ? base.text : undefined) : undefined;
-    const ofChange = this.over(central, change);
+    const { changeText, changeConfig } = change;
+    const ofChange = this.over(central, changeText);
 
     if (ofBase?.config.ok === true) {
       const { config, hash } = ofBase.config;
@@ -143,7 +144,7 @@ export class ReviewConfigStep {
     const errors = this.errorsOf(ofBase?.config ?? base);
     const conflict = base.ok && this.loader.parse(base.text).ok;
 
-    if (!conflict && change !== undefined && ofChange.config.ok) {
+    if (!conflict && changeText !== undefined && ofChange.config.ok) {
       const { config, hash } = ofChange.config;
       const reason = errors.join("; ");
       const { organization } = ofChange;
@@ -152,11 +153,13 @@ export class ReviewConfigStep {
     }
 
     const together = `invalid configuration, the settings of the organization with ${ConfigLoader.CONFIG_FILE}`;
-    const ofFile = conflict || change === undefined ? [] : this.errorsOf(ofChange.config);
+    const unread = conflict || changeText !== undefined ? [] : this.errorsOf(changeConfig);
+    const ofFile = conflict || changeText === undefined ? [] : this.errorsOf(ofChange.config);
 
     return {
       ok: false,
       problems: [
+        ...unread.map((problem) => `invalid configuration: ${problem}`),
         ...ofFile.map((problem) => `${together} of the change: ${problem}`),
         ...errors.map((problem) => `${together} at ${targetSha}: ${problem}`),
       ],
