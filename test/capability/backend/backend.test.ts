@@ -117,6 +117,23 @@ describe("sending a run record", () => {
     });
   });
 
+  test("an answer that is no problem document is shown as it came, on one line, and says when it was cut", async () => {
+    const proxy = server([new Response("<h1>Forbidden</h1>\nby the proxy", { status: 403 })]);
+
+    expect(await backend.sendRun({ url: proxy.url, token: TOKEN }, "{}")).toEqual({
+      ok: false,
+      reason: "HTTP 403: <h1>Forbidden</h1> by the proxy",
+    });
+
+    const long = server([problem(400, { detail: "x".repeat(5_000) })]);
+    const sent = await backend.sendRun({ url: long.url, token: TOKEN }, "{}");
+
+    expect(sent).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/^HTTP 400: x+ \[cut at 1000 characters\]$/),
+    });
+  });
+
   test("a redirect is not followed, so the token stays with the address the user set", async () => {
     const other = server([problem(201, {})]);
     const { url } = server([new Response(null, { status: 307, headers: { location: `${other.url}/v1/runs` } })]);
@@ -217,6 +234,23 @@ describe("the address and the token of the backend", () => {
       problem: expect.stringContaining("backend.json: token is missing"),
     });
 
-    expect(await settings({ XDG_CONFIG_HOME: home("{") })).toMatchObject({ kind: "invalid" });
+    expect(await settings({ XDG_CONFIG_HOME: home("{") })).toMatchObject({
+      kind: "invalid",
+      problem: expect.stringContaining("not valid JSON"),
+    });
+  });
+
+  test("a config directory that cannot be entered is a problem, not a missing setting", async () => {
+    const dir = home(access);
+
+    chmodSync(join(dir, "kerpeten"), 0o000);
+
+    const read = await settings({ XDG_CONFIG_HOME: dir });
+
+    chmodSync(join(dir, "kerpeten"), 0o700);
+
+    if (process.getuid?.() !== 0) {
+      expect(read).toEqual({ kind: "invalid", problem: `${dir}/kerpeten/backend.json: cannot be read (EACCES)` });
+    }
   });
 });

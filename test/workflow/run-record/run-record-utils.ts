@@ -24,15 +24,26 @@ const {
   ...others
 } = strict(openapi.components.schemas) as Record<string, Record<string, unknown>>;
 
-const project = { ...Project, properties: { id: { type: "string", minLength: 1 }, path: { type: "string" } } };
+const { pattern: idPattern, ...id } = openapi.components.schemas.Project.properties.id;
+
+const PROJECT_ID = new RegExp(idPattern, "u");
+
+const project = { ...Project, properties: { id, path: { type: "string" } } };
 
 const schema = z.fromJSONSchema({ ...RunRecord, $defs: { ...others, Project: project } } as Parameters<
   typeof z.fromJSONSchema
 >[0]);
 
-/** What the contract in openapi.json says against `record`; a field it does not name is a problem too. */
+/**
+ * What the contract in openapi.json says against `record`; a field it does not name is a problem too. The pattern of
+ * the project id needs a Unicode expression, which the schema reader does not make, so it is checked here.
+ */
 export function contractProblems(record: unknown): string[] {
   const parsed = schema.safeParse(record);
 
-  return parsed.success ? [] : parsed.error.issues.map((issue) => `${issue.path.join("/")}: ${issue.message}`);
+  if (!parsed.success) return parsed.error.issues.map((issue) => `${issue.path.join("/")}: ${issue.message}`);
+
+  const { identity } = parsed.data as { identity: { project: { id: string } } };
+
+  return PROJECT_ID.test(identity.project.id) ? [] : ["identity/project/id: does not match the pattern"];
 }

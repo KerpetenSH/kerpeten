@@ -1,8 +1,8 @@
 import { Inject } from "@asenajs/ioc";
 import { Capability } from "@kerpetensh/harness-kit";
-import { cut, errorMessage, terminalLine } from "../../text/text-utils.ts";
+import { errorMessage } from "../../text/text-utils.ts";
 import { BackendTimer } from "./BackendTimer.ts";
-import { problemBody } from "./schemas/backend-schema.ts";
+import { answerText, shownAnswer } from "./backend-utils.ts";
 import type { BackendAccess, SendAttempt, SendOutcome } from "./types/backend.ts";
 
 @Capability({
@@ -22,10 +22,6 @@ export class Backend {
   private static readonly TOO_MANY = 429;
 
   private static readonly SERVER_ERROR = 500;
-
-  private static readonly MAX_ANSWER_CHARS = 1_000;
-
-  private static readonly SHOWN_ERRORS = 5;
 
   @Inject(BackendTimer)
   private readonly timer!: BackendTimer;
@@ -69,7 +65,7 @@ export class Backend {
 
       text = await response.text();
     } catch (error) {
-      return { ok: false, reason: this.shown(access, `no answer: ${errorMessage(error)}`), again: true };
+      return { ok: false, reason: shownAnswer(`no answer: ${errorMessage(error)}`, access.token), again: true };
     }
 
     const { status } = response;
@@ -78,33 +74,8 @@ export class Backend {
 
     return {
       ok: false,
-      reason: this.shown(access, `HTTP ${status}${this.problem(text)}`),
+      reason: shownAnswer(answerText(status, text), access.token),
       again: status === Backend.TOO_MANY || status >= Backend.SERVER_ERROR,
     };
-  }
-
-  private problem(text: string): string {
-    let value: unknown;
-
-    try {
-      value = JSON.parse(text);
-    } catch {
-      return "";
-    }
-
-    const parsed = problemBody.safeParse(value);
-
-    if (!parsed.success) return "";
-
-    const { code, detail, errors = [] } = parsed.data;
-    const listed = errors.slice(0, Backend.SHOWN_ERRORS).map((error) => `${error.path} ${error.message}`);
-    const more = errors.length > listed.length ? [`and ${errors.length - listed.length} more`] : [];
-    const parts = [code, detail, [...listed, ...more].join("; ")].filter((part) => part !== undefined && part !== "");
-
-    return parts.map((part) => `: ${part}`).join("");
-  }
-
-  private shown(access: BackendAccess, text: string): string {
-    return terminalLine(cut(text.replaceAll(access.token, "[token]"), Backend.MAX_ANSWER_CHARS).text);
   }
 }

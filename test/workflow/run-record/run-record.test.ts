@@ -218,5 +218,11 @@ describe("the record of a run", () => {
     expect(contractProblems(missing)).not.toEqual([]);
     expect(contractProblems({ ...runRecord(result, facts), review_scope: "half" })).not.toEqual([]);
     expect(contractProblems({ ...runRecord(result, facts), outcome: "fixed" })).not.toEqual([]);
+
+    for (const id of ["", " ", "48213\u00a0", "1".repeat(257)]) {
+      const { identity, ...rest } = runRecord(result, facts);
+
+      expect(contractProblems({ ...rest, identity: { ...identity, project: { id } } })).not.toEqual([]);
+    }
   });
 });

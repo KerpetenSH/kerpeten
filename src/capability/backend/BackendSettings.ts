@@ -1,16 +1,15 @@
-import { statSync } from "node:fs";
 import { join } from "node:path";
 import { Inject } from "@asenajs/ioc";
 import { Capability } from "@kerpetensh/harness-kit";
 import { Names } from "../../app/Names.ts";
 import type { Instances } from "../../app/types/app.ts";
-import { exists, readJson, userConfigDir } from "../../files/files-utils.ts";
-import { backendAccess } from "./schemas/backend-schema.ts";
+import { readText, regularFile, userConfigDir } from "../../files/files-utils.ts";
+import { accessFromFile, checkedAccess } from "./backend-utils.ts";
 import type { BackendSettingsResult } from "./types/backend.ts";
 
 /**
  * The address and the token always come from the same place, so an address from one place never gets the token of the
- * other. A repository cannot set either.
+ * other.
  */
 @Capability({
   name: "backend-settings",
@@ -46,7 +45,9 @@ export class BackendSettings {
       return { kind: "invalid", problem: `${given} is set without ${missing}; set both or none` };
     }
 
-    return this.checked({ url, token }, (key) => (key === "url" ? BackendSettings.URL_ENV : BackendSettings.TOKEN_ENV));
+    return checkedAccess({ url, token }, (key) =>
+      key === "url" ? BackendSettings.URL_ENV : BackendSettings.TOKEN_ENV,
+    );
   }
 
   private fromFile(): BackendSettingsResult {
@@ -56,26 +57,18 @@ export class BackendSettings {
 
     const path = join(dir, BackendSettings.FILE);
 
-    if (!exists(path)) return { kind: "none" };
+    const file = readText(path, BackendSettings.MAX_BYTES);
 
-    const file = readJson(path, BackendSettings.MAX_BYTES);
+    if (!file.ok) return file.reason === "missing" ? { kind: "none" } : { kind: "invalid", problem: file.error };
 
-    if (!file.ok) return { kind: "invalid", problem: file.error };
+    const mode = regularFile(path)?.mode;
 
-    if ((statSync(path).mode & BackendSettings.OPEN_TO_OTHERS) !== 0) {
+    if (mode === undefined) return { kind: "invalid", problem: `${path}: cannot be read` };
+
+    if ((mode & BackendSettings.OPEN_TO_OTHERS) !== 0) {
       return { kind: "invalid", problem: `${path} can be read by other users; run \`chmod 600 ${path}\`` };
     }
 
-    return this.checked(file.value, (key) => (key === "" ? path : `${path}: ${key}`));
-  }
-
-  private checked(value: unknown, name: (key: string) => string): BackendSettingsResult {
-    const parsed = backendAccess.safeParse(value);
-
-    if (parsed.success) return { kind: "set", access: parsed.data };
-
-    const problem = parsed.error.issues.map((issue) => `${name(issue.path.join("."))} ${issue.message}`).join("; ");
-
-    return { kind: "invalid", problem };
+    return accessFromFile(file.text, path);
   }
 }
