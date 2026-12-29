@@ -12,6 +12,8 @@ import { OriginProject } from "../../src/capability/platform/OriginProject.ts";
 import { PlatformChoice } from "../../src/capability/platform/PlatformChoice.ts";
 import { RepoJail } from "../../src/capability/repo/RepoJail.ts";
 import { Harnesses } from "../../src/harnesses/Harnesses.ts";
+import { ReplayWriteStep } from "../../src/workflow/replay/step/ReplayWriteStep.ts";
+import { CommentPublisher } from "../../src/workflow/review/CommentPublisher.ts";
 import { CommentWriteStep } from "../../src/workflow/review/step/CommentWriteStep.ts";
 import { MergeRequestStep } from "../../src/workflow/review/step/MergeRequestStep.ts";
 import { ReviewScopeStep } from "../../src/workflow/review/step/ReviewScopeStep.ts";
@@ -23,7 +25,13 @@ const PLATFORM = "src/capability/platform/";
 const IMPORT =
   /\b(?:import|export)\b[^;]*from\s*["'][^"']*capability\/platform\/[^"']*["']|\bimport\s*\(\s*["'][^"']*capability\/platform\//;
 
-const READERS = ["src/app/RunKeys.ts", "src/workflow/review/", "src/workflow/review-command/", "src/workflow/collect/"];
+const READERS = [
+  "src/app/RunKeys.ts",
+  "src/workflow/review/",
+  "src/workflow/review-command/",
+  "src/workflow/collect/",
+  "src/workflow/replay/",
+];
 
 const PLATFORMS = [
   {
@@ -78,7 +86,7 @@ test("only the review workflows and the composition root import the platform cap
   expect(importing).toContain("src/app/RunKeys.ts");
   expect(importing).toContain("src/workflow/review/step/MergeRequestStep.ts");
   expect(importing).toContain("src/workflow/review/step/WrittenCommentStep.ts");
-  expect(importing).toContain("src/workflow/review/step/CommentWriteStep.ts");
+  expect(importing).toContain("src/workflow/review/CommentPublisher.ts");
   expect(importing).toContain("src/workflow/review/step/ReviewScopeStep.ts");
   expect(importing.filter((path) => !READERS.some((reader) => path.startsWith(reader)))).toEqual([]);
 });
@@ -96,7 +104,9 @@ test("no workflow names a platform capability: the flow steps take the platform 
 
   expect(CapabilityUses.of(MergeRequestStep).map((use) => use.capability)).toEqual([PlatformChoice]);
   expect(CapabilityUses.of(WrittenCommentStep).map((use) => use.capability)).toEqual([PlatformChoice]);
-  expect(CapabilityUses.of(CommentWriteStep).map((use) => use.capability)).toEqual([PlatformChoice]);
+  expect(CapabilityUses.of(CommentPublisher).map((use) => use.capability)).toEqual([PlatformChoice]);
+  expect(CapabilityUses.of(CommentWriteStep).map((use) => use.capability)).toEqual([CommentPublisher]);
+  expect(CapabilityUses.of(ReplayWriteStep).map((use) => use.capability)).toEqual([OriginProject, CommentPublisher]);
   expect(CapabilityUses.of(ReviewScopeStep).map((use) => use.capability)).toContain(PlatformChoice);
 
   for (const { capability } of PLATFORMS) {

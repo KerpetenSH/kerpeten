@@ -2,8 +2,8 @@ import type { SkillUse } from "@kerpetensh/harness-kit";
 import type { Finding, RunRecord, RunSkill } from "../../api/types/api.generated.ts";
 import type { PlannedFinding } from "../../layer/comment/types/comment.ts";
 import { storable } from "../../text/text-utils.ts";
-import type { ReviewResult } from "../review/types/review-workflow.ts";
-import type { RunFacts } from "./types/run-record.ts";
+import type { ReviewedMergeRequest, ReviewResult } from "../review/types/review-workflow.ts";
+import type { ReplayFacts, RunFacts } from "./types/run-record.ts";
 
 /** The record of a review of a merge request, as the contract of the backend has it. */
 export function runRecord(result: ReviewResult, facts: RunFacts): RunRecord {
@@ -17,11 +17,7 @@ export function runRecord(result: ReviewResult, facts: RunFacts): RunRecord {
 
   return storable({
     run_id: facts.runId,
-    identity: {
-      platform: { kind: mergeRequest.kind, host: mergeRequest.host.toLowerCase() },
-      project: { id: mergeRequest.projectId, path: facts.projectPath },
-      mr: mergeRequest.number,
-    },
+    identity: identity(mergeRequest, facts.projectPath),
     base_sha: result.baseSha,
     head_sha: result.headSha,
     review_scope: scope.kind,
@@ -54,6 +50,30 @@ export function runRecord(result: ReviewResult, facts: RunFacts): RunRecord {
     findings: result.findings.map((finding) => recordFinding(finding)),
     ...(result.skills === undefined ? {} : { skills: result.skills.uses.map((use) => recordSkill(use)) }),
   });
+}
+
+/** The record of a replay: the run `record` with the comments of another merge request, and without a model call. */
+export function replayRecord(record: RunRecord, facts: ReplayFacts): RunRecord {
+  return storable({
+    ...record,
+    run_id: facts.runId,
+    identity: identity(facts.mergeRequest, facts.projectPath),
+    started_at: new Date(facts.startedAt).toISOString(),
+    finished_at: new Date(facts.finishedAt).toISOString(),
+    duration_ms: Math.max(0, Math.round(facts.finishedAt - facts.startedAt)),
+    harness_version: facts.version,
+    usage: [],
+    findings: facts.findings.map((finding) => recordFinding(finding)),
+    replay_of: record.run_id,
+  });
+}
+
+function identity(mergeRequest: ReviewedMergeRequest, path: string): RunRecord["identity"] {
+  return {
+    platform: { kind: mergeRequest.kind, host: mergeRequest.host.toLowerCase() },
+    project: { id: mergeRequest.projectId, path },
+    mr: mergeRequest.number,
+  };
 }
 
 function recordModel(model: RunFacts["config"]["models"]["judge"]): RunRecord["models"]["judge"] {

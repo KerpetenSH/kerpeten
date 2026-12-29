@@ -1,14 +1,13 @@
 import { Inject, Service } from "@asenajs/ioc";
 import { type StepContext, Use } from "@kerpetensh/harness-kit";
 import pkg from "../../../../package.json" with { type: "json" };
+import type { RunRecord } from "../../../api/types/api.generated.ts";
 import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
-import { Backend } from "../../../capability/backend/Backend.ts";
-import { BackendSettings } from "../../../capability/backend/BackendSettings.ts";
 import { OriginProject } from "../../../capability/platform/OriginProject.ts";
-import { RunRecordFile } from "../../../capability/run-record/RunRecordFile.ts";
 import { Prompts } from "../../../harnesses/Prompts.ts";
 import { errorMessage } from "../../../text/text-utils.ts";
+import { RunRecordDelivery } from "../../run-record/RunRecordDelivery.ts";
 import { runRecord } from "../../run-record/run-record-utils.ts";
 import type { RunRecordNeeds } from "../../run-record/types/run-record.ts";
 
@@ -24,14 +23,8 @@ export class RunRecordStep {
   @Inject(Prompts)
   private readonly prompts!: Prompts;
 
-  @Inject(RunRecordFile)
-  private readonly file!: RunRecordFile;
-
-  @Inject(BackendSettings)
-  private readonly settings!: BackendSettings;
-
-  @Inject(Backend)
-  private readonly backend!: Backend;
+  @Inject(RunRecordDelivery)
+  private readonly delivery!: RunRecordDelivery;
 
   @Use(OriginProject)
   private readonly origin!: OriginProject;
@@ -40,7 +33,7 @@ export class RunRecordStep {
     if (state.dryRun || state.mergeRequest === undefined || state.parts.length === 0) return {};
 
     const runId = Bun.randomUUIDv7();
-    let record: string;
+    let record: RunRecord;
 
     try {
       record = await this.record(state, runId);
@@ -50,18 +43,16 @@ export class RunRecordStep {
       return {};
     }
 
-    this.keep(state, context, runId, record);
-
-    await this.send(state, context, runId, record);
+    await this.delivery.deliver(record, context, state.log);
 
     return {};
   }
 
-  private async record(state: RunRecordNeeds, runId: string): Promise<string> {
+  private async record(state: RunRecordNeeds, runId: string): Promise<RunRecord> {
     const { current } = this.prompts;
     const { path } = await this.origin.project();
 
-    const record = runRecord(state, {
+    return runRecord(state, {
       runId,
       projectPath: path,
       startedAt: state.startedAt,
@@ -71,41 +62,5 @@ export class RunRecordStep {
       config: state.config,
       configHash: state.configHash,
     });
-
-    return `${JSON.stringify(record, null, 2)}\n`;
-  }
-
-  private keep(state: RunRecordNeeds, context: StepContext, runId: string, record: string): void {
-    try {
-      state.log.info("run record written", { run_id: runId, file: this.file.write(runId, record) });
-    } catch (error) {
-      context.command.report(`the run record was not written to a file: ${errorMessage(error)}`);
-    }
-  }
-
-  private async send(state: RunRecordNeeds, context: StepContext, runId: string, record: string): Promise<void> {
-    const settings = this.settings.read();
-
-    if (settings.kind === "none") {
-      state.log.info("run record not sent", { run_id: runId, reason: "no backend is set" });
-
-      return;
-    }
-
-    if (settings.kind === "invalid") {
-      context.command.report(`the run record was not sent to the backend: ${settings.problem}`);
-
-      return;
-    }
-
-    const sent = await this.backend.sendRun(settings.access, record);
-
-    if (!sent.ok) {
-      context.command.report(`the run record ${runId} was not sent to the backend: ${sent.reason}`);
-
-      return;
-    }
-
-    state.log.info("run record sent", { run_id: runId, backend: settings.access.url, duplicate: sent.duplicate });
   }
 }

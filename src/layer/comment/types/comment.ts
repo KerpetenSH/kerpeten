@@ -87,7 +87,7 @@ export interface ExtraReviewFacts {
 
 export interface JudgedExtraReview {
   readonly report: ExtraReviewReport;
-  readonly findings: readonly JudgedExtraFinding[];
+  readonly findings: readonly (JudgedExtraFinding | PlaceableExtraFinding)[];
   readonly known: readonly KnownExtraFinding[];
 }
 
@@ -197,6 +197,13 @@ export interface ConfigNotice {
   readonly targetSha: string;
 }
 
+/** The run whose findings are written again: when it ended and the merge request it was of. */
+export interface ReplayNotice {
+  readonly runId: string;
+  readonly finishedAt: string;
+  readonly mergeRequest: string;
+}
+
 /** `lines` are the lines of the whole change, also when the run reviewed only its last commits. */
 export interface CommentPlanInput {
   readonly findings: readonly JudgedFinding[];
@@ -211,6 +218,7 @@ export interface CommentPlanInput {
   readonly partialReason?: string;
   readonly notReviewed?: number;
   readonly config?: ConfigNotice;
+  readonly replay?: ReplayNotice;
 }
 
 export interface LineComment {
@@ -259,6 +267,7 @@ export interface LineWriteInput {
   readonly partialReason?: string;
   readonly notReviewed?: number;
   readonly config?: ConfigNotice;
+  readonly replay?: ReplayNotice;
 }
 
 export interface SummaryFacts {
@@ -271,6 +280,7 @@ export interface SummaryFacts {
   readonly partialReason?: string;
   readonly notReviewed?: number;
   readonly config?: ConfigNotice;
+  readonly replay?: ReplayNotice;
   readonly extras?: readonly ExtraReviewFacts[];
 }
 
@@ -297,6 +307,7 @@ export interface CommentWordSet {
   notReviewed(count: number): string;
   configNotInForce(commit: string): string;
   configFromChange(commit: string): string;
+  replayed(notice: ReplayNotice): string;
   omitted(count: number): string;
   summaryLimited(count: number): string;
 }

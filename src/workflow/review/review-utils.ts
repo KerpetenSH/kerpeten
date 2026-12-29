@@ -314,10 +314,6 @@ function ownCommentText(body: string): string {
   return shown.endsWith(CommentTexts.RULE) ? shown.slice(0, -CommentTexts.RULE.length).trimEnd() : shown;
 }
 
-export function isOwnComment(text: string): boolean {
-  return readCommentMarker(text) !== undefined;
-}
-
 export function reviewedCommits(reviewed: ReviewedChange): ReviewedCommits {
   return { fromSha: reviewed.fromSha, incremental: reviewed.scope.kind === "incremental" };
 }

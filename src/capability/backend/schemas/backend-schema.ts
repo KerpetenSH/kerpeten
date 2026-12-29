@@ -3,6 +3,7 @@ import type {
   ContextPackResponse,
   PendingClosingsResponse,
   ReviewBundleResponse,
+  RunRecord,
   SkillDetailResponse,
   SkillFileContentResponse,
 } from "../../../api/types/api.generated.ts";
@@ -49,6 +50,32 @@ export const pendingAnswer = z.object({
   items: z.array(z.object({ identity: z.object({ mr: z.int().positive() }), posted: z.array(posted) })),
   next_cursor: z.string().optional(),
 });
+
+const storedRun = z.looseObject({
+  run_id: z.string(),
+  identity: z.looseObject({ platform: z.looseObject({ kind: z.enum(["github", "gitlab"]) }), mr: z.int().positive() }),
+  base_sha: z.string(),
+  head_sha: z.string(),
+  review_scope: z.enum(["full", "incremental"]),
+  finished_at: z.string(),
+  partial: z.boolean(),
+  findings: z.array(
+    z.looseObject({
+      fingerprint: z.string(),
+      file: z.string(),
+      start_line: z.int().positive(),
+      end_line: z.int().positive(),
+      category: z.string(),
+      title: z.string(),
+      body: z.string(),
+      evidence: z.array(z.looseObject({ location: z.string() })),
+      action: z.enum(["inline", "summary", "stored", "suppressed_known", "suppressed_duplicate"]),
+    }),
+  ),
+});
+
+/** Checks what a replay reads of the record; the backend checked the rest when it took it. */
+export const runAnswer = z.custom<RunRecord>((value) => storedRun.safeParse(value).success, "a field is wrong");
 
 const centralSkill = z.object({
   id: z.uuid(),

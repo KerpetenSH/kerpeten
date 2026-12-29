@@ -550,6 +550,44 @@
         "tags" : [ "project-controller" ]
       }
     },
+    "/v1/projects/{projectId}/move" : {
+      "post" : {
+        "description" : "Gives the project the identity it has on another platform. Its runs, closings and known findings stay with it, and a run or closing that still arrives under the old identity goes to it too.",
+        "operationId" : "moveProject",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "projectId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MoveProjectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProjectResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "project-controller" ]
+      }
+    },
     "/v1/review-bundle" : {
       "post" : {
         "operationId" : "resolveReviewBundle",
@@ -579,6 +617,71 @@
       }
     },
     "/v1/runs" : {
+      "get" : {
+        "operationId" : "listRuns",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "platform_kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "gitlab", "github" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "platform_host",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "project_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "mr",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 100,
+            "maximum" : 500,
+            "minimum" : 1
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "run-controller" ]
+      },
       "post" : {
         "operationId" : "createRun",
         "requestBody" : {
@@ -611,6 +714,33 @@
               }
             },
             "description" : "The run is stored"
+          }
+        },
+        "tags" : [ "run-controller" ]
+      }
+    },
+    "/v1/runs/{runId}" : {
+      "get" : {
+        "operationId" : "getRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "runId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunRecord"
+                }
+              }
+            },
+            "description" : "OK"
           }
         },
         "tags" : [ "run-controller" ]
@@ -1861,6 +1991,28 @@
         },
         "required" : [ "judge", "reviewer" ]
       },
+      "MoveProjectRequest" : {
+        "type" : "object",
+        "properties" : {
+          "external_project_id" : {
+            "type" : "string",
+            "maxLength" : 256,
+            "minLength" : 1,
+            "pattern" : "^[^\\s\\p{Z}](?:[\\s\\S]*[^\\s\\p{Z}])?$"
+          },
+          "platform_host" : {
+            "type" : "string",
+            "maxLength" : 259,
+            "minLength" : 0,
+            "pattern" : "^[a-z0-9.-]+(:[0-9]{1,5})?$"
+          },
+          "platform_kind" : {
+            "type" : "string",
+            "enum" : [ "gitlab", "github" ]
+          }
+        },
+        "required" : [ "external_project_id", "platform_host", "platform_kind" ]
+      },
       "PendingClosingItem" : {
         "type" : "object",
         "properties" : {
@@ -2163,7 +2315,7 @@
       },
       "RunRecord" : {
         "type" : "object",
-        "description" : "A review run. Conditional rules: review_scope incremental requires reviewed_from_sha; partial true requires partial_reason; a finding with judge_error has action stored; inline, summary and stored findings without judge_error carry verdict, priority, fix_effort, rationale, score, impact, trigger and origin; with extra_review such a finding carries only verdict and rationale, and its verdict is valid or not_valid, which no other finding has; not_valid has action stored; cosmetic impact requires n/a trigger and fix_effort when present; unusual or extreme trigger requires non-blank trigger_condition; comment_ref is required for inline and summary, allowed for suppressed_known and absent otherwise.",
+        "description" : "A review run. Conditional rules: review_scope incremental requires reviewed_from_sha; partial true requires partial_reason; a finding with judge_error has action stored; inline, summary and stored findings without judge_error carry verdict, priority, fix_effort, rationale, score, impact, trigger and origin; with extra_review such a finding carries only verdict and rationale, and its verdict is valid or not_valid, which no other finding has; not_valid has action stored; cosmetic impact requires n/a trigger and fix_effort when present; unusual or extreme trigger requires non-blank trigger_condition; comment_ref is required for inline and summary, allowed for suppressed_known and absent otherwise; replay_of is the run whose findings were written again without a model.",
         "properties" : {
           "base_sha" : {
             "type" : "string",
@@ -2212,6 +2364,10 @@
           "prompt_versions" : {
             "$ref" : "#/components/schemas/PromptVersions"
           },
+          "replay_of" : {
+            "type" : "string",
+            "pattern" : "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
           "review_scope" : {
             "type" : "string",
             "enum" : [ "full", "incremental" ]
@@ -2258,6 +2414,53 @@
           }
         },
         "required" : [ "id", "read" ]
+      },
+      "RunSummary" : {
+        "type" : "object",
+        "properties" : {
+          "base_sha" : {
+            "type" : "string"
+          },
+          "finished_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "head_sha" : {
+            "type" : "string"
+          },
+          "identity" : {
+            "$ref" : "#/components/schemas/Identity"
+          },
+          "partial" : {
+            "type" : "boolean"
+          },
+          "replay_of" : {
+            "type" : "string"
+          },
+          "review_scope" : {
+            "type" : "string",
+            "enum" : [ "full", "incremental" ]
+          },
+          "run_id" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "base_sha", "finished_at", "head_sha", "identity", "partial", "review_scope", "run_id" ]
+      },
+      "RunsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RunSummary"
+            }
+          },
+          "next_cursor" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "items" ]
       },
       "ScopeConfigResponse" : {
         "type" : "object",

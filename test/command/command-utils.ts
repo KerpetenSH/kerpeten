@@ -153,6 +153,8 @@ export async function review(
 
   return {
     code,
+    dir,
+    bin,
     base,
     head,
     files,

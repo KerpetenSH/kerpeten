@@ -10,17 +10,11 @@ import type {
 } from "../../../capability/platform/types/platform.ts";
 import { ReviewInputError } from "../../../harnesses/review/ReviewInputError.ts";
 import type { ReviewComment } from "../../../harnesses/review/types/review.ts";
-import { readCommentMarker } from "../../../layer/comment/comment-utils.ts";
+import { isOwnComment, readCommentMarker } from "../../../layer/comment/comment-utils.ts";
 import type { WrittenComment } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
 import { terminalLine } from "../../../text/text-utils.ts";
-import {
-  findingThread,
-  isOwnComment,
-  mergeRequestReadError,
-  ownLineComments,
-  reviewComments,
-} from "../review-utils.ts";
+import { findingThread, mergeRequestReadError, ownLineComments, reviewComments } from "../review-utils.ts";
 import type {
   OwnLineComment,
   ReviewedMergeRequest,

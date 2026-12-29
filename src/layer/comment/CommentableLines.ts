@@ -6,11 +6,12 @@ export class CommentableLines {
 
   private readonly hunks: ReadonlyMap<string, readonly LineRange[]>;
 
-  public constructor(patch: string) {
+  /** `except` are files whose lines are no longer those of the reviewed commit, so none of them holds. */
+  public constructor(patch: string, except: ReadonlySet<string> = new Set()) {
     const hunks = new Map<string, LineRange[]>();
 
     for (const section of new Patch(patch).sections()) {
-      const ranges = this.ranges(section.text);
+      const ranges = except.has(section.path) ? [] : this.ranges(section.text);
 
       if (ranges.length > 0) hunks.set(section.path, [...(hunks.get(section.path) ?? []), ...ranges]);
     }
