@@ -315,7 +315,7 @@ describe("the known findings of the project", () => {
     expect(failing.requests).toEqual([]);
 
     expect(reported(refused.err)).toEqual([
-      `kerpeten review: the backend at ${failing.url} cannot be used, so the review did not start and no model was called: HTTP 403: forbidden`,
+      `kerpeten review: the backend at ${failing.url} cannot be used, so the review did not start and no model was called: HTTP 403: forbidden; check its address and token and run again, or unset both to review without a backend`,
     ]);
 
     const odd = await review(REVIEW, env(backend(201, { status: 200, body: { known: [{ title: 1 }] } }).url));

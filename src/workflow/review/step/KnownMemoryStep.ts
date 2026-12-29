@@ -35,7 +35,7 @@ export class KnownMemoryStep {
 
     if (!read.ok) {
       throw new Error(
-        `the backend at ${settings.access.url} cannot be used, so the review did not start and no model was called: ${read.reason}`,
+        `the backend at ${settings.access.url} cannot be used, so the review did not start and no model was called: ${read.reason}; check its address and token and run again, or unset both to review without a backend`,
       );
     }
 
