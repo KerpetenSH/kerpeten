@@ -113,7 +113,7 @@ kerpeten collect --pending
 
 It reads the merged and closed ones, and sends which findings were fixed and which your team turned down. `--mr 12` does it for one. A run record that could not be sent goes later with `kerpeten send-run --file <path>`.
 
-Both always come from the same place, and never from the repository. If the backend cannot be reached, the review ends as usual and the record stays in its file.
+Both always come from the same place, and never from the repository. A backend that is set has to answer: when it cannot be reached, the review does not start, so no model is paid for a result that would be lost. If it goes away during the review, the record stays in its file.
 
 ## Extra reviews
 

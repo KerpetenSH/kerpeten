@@ -161,7 +161,7 @@ export interface OwnLineComment {
   readonly mark: FindingMark;
 }
 
-/** The findings the team turned down on earlier merge requests; `problem` says why some or all are missing. */
+/** The findings the team turned down on earlier merge requests; `problem` says that the backend left some out. */
 export interface KnownMemory {
   readonly known: readonly RememberedFinding[];
   readonly problem?: string;

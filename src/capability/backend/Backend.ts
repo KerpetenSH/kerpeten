@@ -57,10 +57,9 @@ export class Backend {
     return this.send(access, Backend.CLOSINGS, record);
   }
 
-  /** The known findings of the project of `request`. It is asked once and never throws for a backend that fails. */
+  /** The known findings of the project of `request`. It never throws for a backend that fails. */
   public async context(access: BackendAccess, request: ContextRequest): Promise<ContextOutcome> {
-    const asked: BackendRequest = { method: "POST", path: Backend.CONTEXT, body: JSON.stringify(request) };
-    const answer = await this.ask(access, asked, this.timer.contextTimeoutMs);
+    const answer = await this.tried(access, { method: "POST", path: Backend.CONTEXT, body: JSON.stringify(request) });
     const read = this.read(access, answer, contextAnswer, "list of known findings");
 
     return read.ok ? { ok: true, ...read.value } : read;
@@ -131,20 +130,20 @@ export class Backend {
 
   /** Asks again after no answer, 429 and 5xx, with a longer wait each time. */
   private async tried(access: BackendAccess, request: BackendRequest): Promise<BackendAnswer> {
-    let last = await this.ask(access, request, this.timer.timeoutMs);
+    let last = await this.ask(access, request);
 
     for (const wait of this.timer.waitsMs) {
       if (last.ok && last.status !== Backend.TOO_MANY && last.status < Backend.SERVER_ERROR) break;
 
       await Bun.sleep(wait);
 
-      last = await this.ask(access, request, this.timer.timeoutMs);
+      last = await this.ask(access, request);
     }
 
     return last;
   }
 
-  private async ask(access: BackendAccess, request: BackendRequest, timeoutMs: number): Promise<BackendAnswer> {
+  private async ask(access: BackendAccess, request: BackendRequest): Promise<BackendAnswer> {
     const { method, path, body } = request;
 
     try {
@@ -156,7 +155,7 @@ export class Backend {
         },
         ...(body === undefined ? {} : { body }),
         redirect: "manual",
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(this.timer.timeoutMs),
       });
 
       return { ok: true, status: response.status, body: await response.text() };
