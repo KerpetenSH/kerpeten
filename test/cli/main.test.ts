@@ -3,6 +3,7 @@ import type { Class } from "@asenajs/ioc";
 import { ExitCode, harnessSpec } from "@kerpetensh/harness-kit";
 import pkg from "../../package.json" with { type: "json" };
 import { runKerpeten, startKerpeten } from "../../src/app/app-utils.ts";
+import { HelpDetails } from "../../src/app/HelpDetails.ts";
 import { KerpetenApp } from "../../src/app/KerpetenApp.ts";
 import { PermissionGroups } from "../../src/capability/PermissionGroups.ts";
 import { JudgeHarness } from "../../src/harnesses/judge/JudgeHarness.ts";
@@ -49,13 +50,35 @@ describe("cli", () => {
     );
 
     expect(usage).toContain("review permission group: at most one of --all, --read; --all when none is given");
-    expect(usage).toContain("      Review the change between the base branch and HEAD");
+    expect(usage).toContain("      Review a pull request, a merge request or a local change");
     expect(usage).toContain("      Check this build without the network");
     expect(usage).toContain("  kerpeten init\n");
     expect(usage).toContain("  kerpeten collect --pending | --mr <n>\n");
     expect(usage).toContain("  kerpeten send-run --file <path>\n");
-    expect(usage).toContain("      Ask for the provider and model of the reviewer and of the judge");
+    expect(usage).toContain("      Write .kerpeten.yml for this repository");
     expect(usage).not.toMatch(/\b(eval|submit)\b|--out/);
+  });
+
+  test("the help says one short line of each command, and --detailed gives the rest under it", async () => {
+    const short = await run("--help");
+    const detailed = await run("--help", "--detailed");
+    const lines = short.out.split("\n").filter((line) => line.startsWith("      "));
+
+    expect(lines).toHaveLength(KerpetenApp.COMMANDS.length);
+
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(100);
+
+    expect(short.out).toEndWith("more about each command: kerpeten --help --detailed");
+    expect(detailed.code).toBe(ExitCode.OK);
+
+    for (const [command, details] of Object.entries(HelpDetails.ALL)) {
+      const [, block = ""] = detailed.out.split(`\n  kerpeten ${command}`);
+      const [, , ...rest] = block.split("\n");
+
+      expect(rest.slice(0, details.length)).toEqual(details.map((detail) => `      - ${detail}`));
+    }
+
+    expect((await run("deploy", "--detailed")).err).not.toContain("      - ");
   });
 
   const usageErrors: [string, string[]][] = [

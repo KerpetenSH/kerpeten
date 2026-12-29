@@ -4,8 +4,7 @@ import type { SendRunInput } from "./types/send-run.ts";
 
 @Workflow({
   name: "send-run",
-  description:
-    "Send the record of an earlier review to the backend, from the file the review kept in runs/ under the config directory. Use it when the backend could not be reached during the review. A record the backend already has is not stored twice, and the file is never changed.",
+  description: "Send the kept record of a review that could not reach the backend.",
   flow: sendRunFlow(),
   command: { name: "send-run", usage: "--file <path>", options: { file: { type: "string" } } },
 })

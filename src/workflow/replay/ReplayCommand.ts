@@ -7,8 +7,7 @@ import type { ReplayInput } from "./types/replay.ts";
 
 @Workflow({
   name: "replay",
-  description:
-    "Write the comments of an earlier review to a pull request or merge request again, from the run record the backend holds. No model is called. Use it when a project moved to another platform, or when the comments of a review were lost. HEAD must be the last commit of the merge request, and it must contain the commit the run reviewed. A finding that already has a comment there is not written again. The replay is sent to the backend as a run of its own, so collect works for its comments. With --dry-run it writes nothing and shows the comments it would write.",
+  description: "Write the comments of an earlier review again from the backend, without a model.",
   flow: replayCommandFlow(),
   command: {
     name: "replay",

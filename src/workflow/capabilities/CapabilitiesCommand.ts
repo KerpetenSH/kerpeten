@@ -3,8 +3,7 @@ import { capabilitiesFlow } from "./capabilities-utils.ts";
 
 @Workflow({
   name: "capabilities",
-  description:
-    "List the capabilities of this build, the parts that reach git, the file system and other processes, with what each one does and the permission it needs, then the permission groups a review can be given and the permissions each harness lists.",
+  description: "List what this build can reach and the permissions for it.",
   flow: capabilitiesFlow(),
   command: { name: "capabilities", usage: "", options: {} },
 })
