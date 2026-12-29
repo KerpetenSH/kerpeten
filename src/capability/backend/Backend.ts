@@ -1,12 +1,19 @@
 import { Inject } from "@asenajs/ioc";
 import { Capability } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
-import type { ContextRequest } from "../../api/types/api.generated.ts";
+import type { ContextRequest, RunRecord } from "../../api/types/api.generated.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import type { PlatformProject } from "../platform/types/platform.ts";
 import { BackendTimer } from "./BackendTimer.ts";
 import { answerOf, answerText, shownAnswer } from "./backend-utils.ts";
-import { centralAnswer, contextAnswer, pendingAnswer, skillAnswer, skillFileAnswer } from "./schemas/backend-schema.ts";
+import {
+  centralAnswer,
+  contextAnswer,
+  pendingAnswer,
+  runAnswer,
+  skillAnswer,
+  skillFileAnswer,
+} from "./schemas/backend-schema.ts";
 import type {
   AnswerOf,
   BackendAccess,
@@ -26,7 +33,7 @@ import type {
 @Capability({
   name: "backend",
   description:
-    "Talks to the Kerpeten backend the user set, with that backend's token: sends the records of finished reviews and of merge requests that ended, and reads the settings, rules and skills of the organization, the known findings of the project and the merge requests that still need a record. A model reaches it only to read a listed skill.",
+    "Talks to the Kerpeten backend the user set, with that backend's token: sends the records of finished reviews and of merge requests that ended, and reads the settings, rules and skills of the organization, the known findings of the project, a stored run and the merge requests that still need a record. A model reaches it only to read a listed skill.",
 })
 export class Backend {
   public static readonly MAX_BODY_BYTES = 5_000_000;
@@ -57,6 +64,13 @@ export class Backend {
   /** Sends the JSON text of a run record. It never throws for a backend that fails: the outcome says what happened. */
   public sendRun(access: BackendAccess, record: string): Promise<SendOutcome> {
     return this.send(access, Backend.RUNS, record);
+  }
+
+  /** The record of a stored run, as it was sent. */
+  public async run(access: BackendAccess, id: string): Promise<AnswerOf<RunRecord>> {
+    const answer = await this.tried(access, { method: "GET", path: `${Backend.RUNS}/${id}` });
+
+    return this.read(access, answer, runAnswer, "run record");
   }
 
   /** Sends the JSON text of a closing record, as `sendRun` does. */

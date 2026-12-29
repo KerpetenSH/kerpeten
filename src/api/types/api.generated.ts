@@ -180,6 +180,23 @@ export interface paths {
         patch: operations["updateProject"];
         trace?: never;
     };
+    "/v1/projects/{projectId}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Gives the project the identity it has on another platform. Its runs, closings and known findings stay with it, and a run or closing that still arrives under the old identity goes to it too. */
+        post: operations["moveProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/review-bundle": {
         parameters: {
             query?: never;
@@ -203,9 +220,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["listRuns"];
         put?: never;
         post: operations["createRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRun"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -612,6 +645,12 @@ export interface components {
             judge: components["schemas"]["Model"];
             reviewer: components["schemas"]["ReviewerModel"];
         };
+        MoveProjectRequest: {
+            external_project_id: string;
+            platform_host: string;
+            /** @enum {string} */
+            platform_kind: "gitlab" | "github";
+        };
         PendingClosingItem: {
             identity: components["schemas"]["Identity"];
             last_head_sha: string;
@@ -717,7 +756,7 @@ export interface components {
             /** @enum {string} */
             status: "created" | "duplicate";
         };
-        /** @description A review run. Conditional rules: review_scope incremental requires reviewed_from_sha; partial true requires partial_reason; a finding with judge_error has action stored; inline, summary and stored findings without judge_error carry verdict, priority, fix_effort, rationale, score, impact, trigger and origin; with extra_review such a finding carries only verdict and rationale, and its verdict is valid or not_valid, which no other finding has; not_valid has action stored; cosmetic impact requires n/a trigger and fix_effort when present; unusual or extreme trigger requires non-blank trigger_condition; comment_ref is required for inline and summary, allowed for suppressed_known and absent otherwise. */
+        /** @description A review run. Conditional rules: review_scope incremental requires reviewed_from_sha; partial true requires partial_reason; a finding with judge_error has action stored; inline, summary and stored findings without judge_error carry verdict, priority, fix_effort, rationale, score, impact, trigger and origin; with extra_review such a finding carries only verdict and rationale, and its verdict is valid or not_valid, which no other finding has; not_valid has action stored; cosmetic impact requires n/a trigger and fix_effort when present; unusual or extreme trigger requires non-blank trigger_condition; comment_ref is required for inline and summary, allowed for suppressed_known and absent otherwise; replay_of is the run whose findings were written again without a model. */
         RunRecord: {
             base_sha: string;
             config_hash: string;
@@ -734,6 +773,7 @@ export interface components {
             partial: boolean;
             partial_reason?: string;
             prompt_versions: components["schemas"]["PromptVersions"];
+            replay_of?: string;
             /** @enum {string} */
             review_scope: "full" | "incremental";
             reviewed_from_sha?: string;
@@ -747,6 +787,22 @@ export interface components {
             digest?: string;
             id: string;
             read: boolean;
+        };
+        RunSummary: {
+            base_sha: string;
+            /** Format: date-time */
+            finished_at: string;
+            head_sha: string;
+            identity: components["schemas"]["Identity"];
+            partial: boolean;
+            replay_of?: string;
+            /** @enum {string} */
+            review_scope: "full" | "incremental";
+            run_id: string;
+        };
+        RunsResponse: {
+            items: components["schemas"]["RunSummary"][];
+            next_cursor?: string;
         };
         ScopeConfigResponse: {
             config: {
@@ -939,6 +995,7 @@ export type KnownSourceDto = components['schemas']['KnownSourceDto'];
 export type LineageNodeResponse = components['schemas']['LineageNodeResponse'];
 export type Model = components['schemas']['Model'];
 export type Models = components['schemas']['Models'];
+export type MoveProjectRequest = components['schemas']['MoveProjectRequest'];
 export type PendingClosingItem = components['schemas']['PendingClosingItem'];
 export type PendingClosingsResponse = components['schemas']['PendingClosingsResponse'];
 export type Platform = components['schemas']['Platform'];
@@ -954,6 +1011,8 @@ export type ReviewerModel = components['schemas']['ReviewerModel'];
 export type RunAck = components['schemas']['RunAck'];
 export type RunRecord = components['schemas']['RunRecord'];
 export type RunSkill = components['schemas']['RunSkill'];
+export type RunSummary = components['schemas']['RunSummary'];
+export type RunsResponse = components['schemas']['RunsResponse'];
 export type ScopeConfigResponse = components['schemas']['ScopeConfigResponse'];
 export type ScopeReviewRuleResponse = components['schemas']['ScopeReviewRuleResponse'];
 export type ScopeSkillResponse = components['schemas']['ScopeSkillResponse'];
@@ -1416,6 +1475,32 @@ export interface operations {
             };
         };
     };
+    moveProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+        };
+    };
     resolveReviewBundle: {
         parameters: {
             query?: never;
@@ -1436,6 +1521,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewBundleResponse"];
+                };
+            };
+        };
+    };
+    listRuns: {
+        parameters: {
+            query: {
+                platform_kind: "gitlab" | "github";
+                platform_host: string;
+                project_id: string;
+                mr?: number;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsResponse"];
                 };
             };
         };
@@ -1469,6 +1581,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunAck"];
+                };
+            };
+        };
+    };
+    getRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRecord"];
                 };
             };
         };

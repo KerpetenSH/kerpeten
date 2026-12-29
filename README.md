@@ -57,6 +57,7 @@ That's it. Nothing is written anywhere with `--dry-run`.
 | `kerpeten review --mr 12` | Reviews PR/MR #12 and posts comments on it |
 | `kerpeten review --mr 12 --full` | Reviews the whole PR again, not only new commits |
 | `kerpeten collect --pending` | Tells your Kerpeten backend how the reviewed PRs ended |
+| `kerpeten replay --run <id> --mr 12` | Writes the comments of an earlier review again, without a model |
 | `kerpeten auth login` | Signs in with your ChatGPT plan |
 
 Posting comments uses the GitHub CLI (`gh`) or the GitLab CLI (`glab`).
@@ -112,6 +113,12 @@ kerpeten collect --pending
 ```
 
 It reads the merged and closed ones, and sends which findings were fixed and which your team turned down. `--mr 12` does it for one. A run record that could not be sent goes later with `kerpeten send-run --file <path>`.
+
+When a project moves to another platform, for example from GitHub to GitLab, give it its new identity in the backend. Its history and the findings your team turned down go with it. A review can then be written again to the merge request of the same commits, without a model:
+
+```sh
+kerpeten replay --run <run id> --mr 12
+```
 
 Your organization can also set the configuration, review rules and skills of all its projects in the backend:
 

@@ -72,6 +72,7 @@ export class CommentPlanner {
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
         ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
         ...(input.config === undefined ? {} : { config: input.config }),
+        ...(input.replay === undefined ? {} : { replay: input.replay }),
         ...(reports === undefined ? {} : { extras: this.extraFacts(planned, reports) }),
       }),
       counts: {
@@ -162,6 +163,7 @@ export class CommentPlanner {
         ...(input.partialReason === undefined ? {} : { partialReason: input.partialReason }),
         ...(input.notReviewed === undefined || input.notReviewed === 0 ? {} : { notReviewed: input.notReviewed }),
         ...(input.config === undefined ? {} : { config: input.config }),
+        ...(input.replay === undefined ? {} : { replay: input.replay }),
         ...(plan.extraReviews === undefined ? {} : { extras: this.extraFacts(findings, plan.extraReviews) }),
       }),
       counts: {

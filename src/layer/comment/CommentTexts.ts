@@ -121,6 +121,7 @@ export class CommentTexts {
       words.heading,
       words.reviewed(this.headSha, facts.lineComments, facts.alreadyWritten, known),
       ...(reviewed.incremental ? [words.since(reviewed.fromSha.slice(0, CommentTexts.SHORT_COMMIT))] : []),
+      ...(facts.replay === undefined ? [] : [words.replayed(facts.replay)]),
       ...(facts.config === undefined ? [] : [this.configLine(facts.config)]),
       ...(unwritten > 0 ? [words.unwritten(unwritten)] : []),
       ...(unjudged > 0 ? [words.unjudged(unjudged)] : []),

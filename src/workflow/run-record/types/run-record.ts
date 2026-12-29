@@ -1,6 +1,8 @@
+import type { RunRecord } from "../../../api/types/api.generated.ts";
 import type { KerpetenConfig } from "../../../capability/config/types/config.ts";
+import type { PlannedFinding } from "../../../layer/comment/types/comment.ts";
 import type { Logger } from "../../../log/Logger.ts";
-import type { ReviewResult } from "../../review/types/review-workflow.ts";
+import type { ReviewedMergeRequest, ReviewResult } from "../../review/types/review-workflow.ts";
 
 export interface RunRecordNeeds extends ReviewResult {
   readonly dryRun: boolean;
@@ -20,4 +22,12 @@ export interface RunFacts {
   readonly prompts: { readonly judge: string; readonly guide: string };
   readonly config: Pick<KerpetenConfig, "models">;
   readonly configHash: string;
+}
+
+export type DeliveredRecord = Pick<RunRecord, "run_id">;
+
+/** What a replay says of itself; the rest of its record is that of the run it repeats. */
+export interface ReplayFacts extends Pick<RunFacts, "runId" | "projectPath" | "startedAt" | "finishedAt" | "version"> {
+  readonly mergeRequest: ReviewedMergeRequest;
+  readonly findings: readonly PlannedFinding[];
 }

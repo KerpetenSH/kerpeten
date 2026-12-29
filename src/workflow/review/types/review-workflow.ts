@@ -32,6 +32,7 @@ import type {
   JudgedExtraReview,
   JudgedExtraReviews,
   KnownFinding,
+  LineWriteInput,
   PlannedFinding,
   WrittenComment,
 } from "../../../layer/comment/types/comment.ts";
@@ -230,6 +231,21 @@ export interface CommentWrite {
   readonly plan: CommentPlan | undefined;
   readonly failures: readonly string[];
   readonly guideRef?: string;
+}
+
+/**
+ * `commit` is the last commit of the merge request; `basis.headSha` is the commit the plan is of. `summaries` and
+ * `guides` are the comments of these kinds that are there already.
+ */
+export interface CommentPublication {
+  readonly plan: CommentPlan;
+  readonly basis: Omit<LineWriteInput, "plan" | "results">;
+  readonly mergeRequest: ReviewedMergeRequest;
+  readonly commit: string;
+  readonly summaries: readonly string[];
+  readonly guides: readonly string[];
+  readonly guide?: GuideOutcome | undefined;
+  readonly log: Logger;
 }
 
 /** A basis without `scope` is of the whole change. */

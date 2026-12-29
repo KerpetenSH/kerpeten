@@ -44,6 +44,8 @@ export class CommentWords {
       `⚠️ This change edits \`.kerpeten.yml\`. Its settings are not in force: the review used the file of the base commit ${commit}.`,
     configFromChange: (commit) =>
       `⚠️ The base commit ${commit} has no usable \`.kerpeten.yml\`, so the review used the file of this change.`,
+    replayed: ({ runId, finishedAt, mergeRequest }) =>
+      `↩️ This is a replay of run ${runId}, which reviewed ${mergeRequest} on ${finishedAt.slice(0, 10)}. No model was called.`,
     omitted: (count) => `Findings not shown here, because the comment would be too long: ${count}.`,
     summaryLimited: (count) => `Findings left out of the summary by the summary comment limit: ${count}.`,
   };
