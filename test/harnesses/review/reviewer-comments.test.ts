@@ -81,12 +81,12 @@ function blockLines(text: string, name: string, nonce: string): string[] {
 }
 
 describe("the comments of the merge request in the reviewer's input", () => {
-  test("they sit in a data block after the discussed findings, as threads: Kerpeten's comment, the reply under it, then a person's comment", () => {
+  test("they sit in a data block after the changed files, as threads: Kerpeten's comment, the reply under it, then a person's comment", () => {
     const { text, notes } = reviewerInput({ ...request, comments: [general, reply, own] }, "N");
 
     expect(text).toContain(
       [
-        "=== END DATA discussed N ===",
+        "=== END DATA changed-files N ===",
         "",
         'Comments on the merge request (each reply stands under the comment it answers; "by Kerpeten" marks a comment this tool wrote in an earlier review, every other comment is by a person):',
         "=== BEGIN DATA comments N ===",

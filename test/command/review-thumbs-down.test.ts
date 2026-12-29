@@ -26,7 +26,7 @@ import {
 } from "../capability/platform/platform-utils.ts";
 import type { CliName } from "../capability/platform/types/platform.ts";
 import { component } from "../harnesses/harnesses-utils.ts";
-import { mockClient, mockReviewer, promptText, savedFindings, submittedVerdict } from "../test-utils.ts";
+import { mockClient, mockReviewer, promptText, readKnown, savedFindings, submittedVerdict } from "../test-utils.ts";
 
 const KIMI_URL = "https://api.kimi.com/coding/v1";
 
@@ -107,10 +107,10 @@ function fakes(cli: CliName, head: string, base: string): string {
   return bin;
 }
 
-async function run(cwd: string, bin: string, argv: string[]) {
+async function run(cwd: string, bin: string, argv: string[], known = false) {
   const out: string[] = [];
   const err: string[] = [];
-  const reviewerMock = mockReviewer(savedFindings([finding]));
+  const reviewerMock = mockReviewer([...(known ? [readKnown("src/a.ts")] : []), ...savedFindings([finding])]);
   const judgeMock = mockClient(JUDGED);
   let created = 0;
 
@@ -129,7 +129,7 @@ async function run(cwd: string, bin: string, argv: string[]) {
     code,
     out: out.join("\n"),
     err: err.join("\n"),
-    prompt: reviewerMock.calls[0] === undefined ? "" : promptText(reviewerMock.calls[0]),
+    prompt: reviewerMock.calls[0] === undefined ? "" : promptText(reviewerMock.calls[known ? 1 : 0]),
     judgeCalls: judgeMock.calls.length,
   };
 }
@@ -159,7 +159,7 @@ describe("kerpeten review --mr: a 👎 on a line comment of Kerpeten on GitHub",
     replyOnGitHub(bin, 9002, REASON, "bob");
     replyOnGitHub(bin, 9002, "and the form refuses 0", "ada");
 
-    const second = await run(dir, bin, ["review", "--mr", "12", "--full"]);
+    const second = await run(dir, bin, ["review", "--mr", "12", "--full"], true);
 
     expect(second.code).toBe(ExitCode.OK);
     expect(second.out).toContain(plan(1, 0));
@@ -167,6 +167,7 @@ describe("kerpeten review --mr: a 👎 on a line comment of Kerpeten on GitHub",
     expect(second.out).toContain("  not judged, action suppressed_known, comment_ref github:review_comment/9002");
 
     expect(second.judgeCalls).toBe(0);
+    expect(second.err).toContain('"known findings" command=review part=1/1 files=1 lists_given=1 refused=0');
     expect(second.prompt).toContain(`${KNOWN_LINE.slice(0, -1)} / and the form refuses 0)`);
     expect(githubLineComments(bin)).toBe(1);
     expect(gitHub(bin).conversation[0]?.body).not.toContain("Division by zero");
@@ -183,7 +184,7 @@ describe("kerpeten review --mr: a 👎 on a line comment of Kerpeten on GitHub",
 
     expect(second.err).toContain('"findings known from a thumbs-down" command=review known=1');
 
-    const json = await run(dir, bin, ["review", "--dry-run", "--mr", "12", "--full", "--json"]);
+    const json = await run(dir, bin, ["review", "--dry-run", "--mr", "12", "--full", "--json"], true);
     const [known] = JSON.parse(json.out).findings;
 
     expect(known).toEqual({
@@ -202,7 +203,7 @@ describe("kerpeten review --mr: a 👎 on a line comment of Kerpeten on GitHub",
     await run(dir, bin, ["review", "--mr", "12"]);
     thumbsDownOnGitHub(bin, 9002, "bob");
 
-    expect((await run(dir, bin, ["review", "--dry-run", "--mr", "12", "--full"])).out).toContain(plan(1, 0));
+    expect((await run(dir, bin, ["review", "--dry-run", "--mr", "12", "--full"], true)).out).toContain(plan(1, 0));
 
     thumbsDownOnGitHub(bin, 9002);
 
@@ -264,7 +265,7 @@ describe("kerpeten review --mr: a 👎 on a line comment of Kerpeten on GitHub",
     thumbsDownOnGitHub(bin, 9002, "bob");
     replyOnGitHub(bin, 9002, REASON, "bob");
 
-    const result = await run(dir, bin, ["review", "--mr", "12", "--full"]);
+    const result = await run(dir, bin, ["review", "--mr", "12", "--full"], true);
 
     expect(result.out).toContain(plan(0, 1));
     expect(result.prompt).toContain(KNOWN_LINE);
@@ -284,7 +285,7 @@ describe("kerpeten review --mr: a 👎 on a line comment of Kerpeten on GitLab",
     awardOnGitLab(bin, 3002, "bob", "thumbsdown_tone2");
     replyOnGitLab(bin, 3002, REASON, "bob");
 
-    const second = await run(dir, bin, ["review", "--mr", "12", "--full"]);
+    const second = await run(dir, bin, ["review", "--mr", "12", "--full"], true);
 
     expect(second.code).toBe(ExitCode.OK);
     expect(second.out).toContain(plan(1, 0));

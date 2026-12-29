@@ -6,6 +6,7 @@ import type { Usage } from "../../../src/api/types/api.generated.ts";
 import { usageEntry } from "../../../src/harnesses/harnesses-utils.ts";
 import { RecordingLlm } from "../../../src/harnesses/judge/RecordingLlm.ts";
 import { Prompts } from "../../../src/harnesses/Prompts.ts";
+import { KnownFindings } from "../../../src/harnesses/review/KnownFindings.ts";
 import { ReviewerContext } from "../../../src/harnesses/review/ReviewerContext.ts";
 import { ReviewerFollowUp } from "../../../src/harnesses/review/ReviewerFollowUp.ts";
 import { ReviewGaps } from "../../../src/harnesses/review/ReviewGaps.ts";
@@ -317,8 +318,8 @@ describe("reviewer input", () => {
     );
 
     expect(text).toContain("=== BEGIN DATA diff NONCE ===");
-    expect(text).toContain("- known: src/b.ts: Old finding (marked as not a defect: intended)");
-    expect(text.indexOf("BEGIN DATA discussed")).toBeLessThan(text.indexOf("BEGIN DATA diff"));
+    expect(text).not.toContain("Old finding");
+    expect(text.indexOf("BEGIN DATA known-files")).toBeLessThan(text.indexOf("BEGIN DATA diff"));
   });
 
   test("the list of skills sits in a data block after the rule files, and a request without a skill gets no block", () => {
@@ -393,9 +394,9 @@ describe("reviewer input", () => {
       reviewerSpec.MAX_DISCUSSED_CHARS,
     );
 
-    const { notes } = reviewerInput({ ...request, known }, "N");
+    const shown = 150 - block.omitted;
 
-    expect(notes).toContain(`${block.omitted} known findings left out`);
+    expect(new KnownFindings(known, "N").read("f")).toContain(`Known findings on f (the first ${shown} of 150):`);
   });
 
   test("a long title or description is cut and the cut is noted", () => {
@@ -436,7 +437,6 @@ describe("reviewer input", () => {
         { patch: `${"+".repeat(reviewerSpec.MAX_PATCH_CHARS - 1)}${emoji}x` },
         "+".repeat(reviewerSpec.MAX_PATCH_CHARS - 1),
       ],
-      [{ known: [{ title: `${"k".repeat(499)}${emoji}`, file: `${"f".repeat(499)}${emoji}` }] }, "k".repeat(499)],
     ];
 
     for (const [change, kept] of cases) {
@@ -445,6 +445,12 @@ describe("reviewer input", () => {
       expect(LONE_SURROGATE.test(text)).toBe(false);
       expect(text).toContain(`${kept}\n=== END DATA`);
     }
+
+    const file = `${"f".repeat(499)}${emoji}`;
+    const list = new KnownFindings([{ title: `${"k".repeat(499)}${emoji}`, file }], "N").read(file);
+
+    expect(LONE_SURROGATE.test(list)).toBe(false);
+    expect(list).toContain(`${"k".repeat(499)}\n=== END DATA`);
 
     const whole = reviewerInput({ ...request, title: `${"T".repeat(reviewerSpec.MAX_TEXT_CHARS - 2)}${emoji}` }, "N");
 
@@ -712,10 +718,11 @@ describe("reviewer input", () => {
       "src/a.ts",
       "=== END DATA changed-files N ===",
       "",
-      "Already discussed or known findings (do not report these again):",
-      "=== BEGIN DATA discussed N ===",
-      "- known: src/b.ts: Old finding (marked as not a defect: intended)",
-      "=== END DATA discussed N ===",
+      "Known findings (each line is a changed file and how many findings on it the team marked as not wanted; 1 more file has known findings):",
+      "=== BEGIN DATA known-files N ===",
+      "(none)",
+      "=== END DATA known-files N ===",
+      "Before you write a finding on a file with known findings, read them with read_known_findings: write_note refuses the finding until then. Do not report a known finding again, also not in other words or on other lines. Another defect in the same file is still a finding.",
       "",
       "Project rule files (AGENTS.md and CLAUDE.md in the repository root):",
       "=== BEGIN DATA rules N ===",
@@ -758,7 +765,7 @@ describe("reviewer input", () => {
 
     const { text, notes } = reviewerInput({ ...request, skippedFiles }, "N");
 
-    expect(text).toContain(`=== END DATA changed-files N ===\n\n${block}Already discussed`);
+    expect(text).toContain(`=== END DATA changed-files N ===\n\n${block}Known findings`);
     expect(text.replace(block, "")).toBe(reviewerInput(request, "N").text);
     expect(notes).toEqual([]);
   });
@@ -1197,6 +1204,7 @@ describe("reviewer notebook", () => {
 
     expect(mock.calls[0]?.tools?.map((tool) => tool.name)).toEqual([
       "read_file",
+      "read_known_findings",
       "write_note",
       "list_notes",
       "remove_note",

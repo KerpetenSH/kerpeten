@@ -3,6 +3,7 @@ import { harnessSpec, Notebook, type PermissionGrant, type StepContext, toolSpec
 import { McpTools } from "../../../capability/mcp/McpTools.ts";
 import { Permission } from "../../../capability/Permission.ts";
 import { JudgeHarness } from "../../../harnesses/judge/JudgeHarness.ts";
+import { KnownFindings } from "../../../harnesses/review/KnownFindings.ts";
 import { ReviewerHarness } from "../../../harnesses/review/ReviewerHarness.ts";
 import type { ConfigSource, McpToolStepNeeds } from "../types/review-workflow.ts";
 
@@ -54,7 +55,7 @@ export class McpToolStep {
       harnessSpec(harness).tools.map((tool) => toolSpec(tool).name),
     );
 
-    const names = [...own, Notebook.WRITE, Notebook.LIST, Notebook.REMOVE];
+    const names = [...own, KnownFindings.TOOL, Notebook.WRITE, Notebook.LIST, Notebook.REMOVE];
 
     return new Map(names.map((name) => [name, "a tool of Kerpeten"]));
   }

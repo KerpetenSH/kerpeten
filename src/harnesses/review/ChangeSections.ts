@@ -2,13 +2,21 @@ import { cut, splitLines } from "../../text/text-utils.ts";
 import { ToolLimits } from "../../tools/ToolLimits.ts";
 import { skillListHeading } from "../harnesses-utils.ts";
 import { RuleFiles } from "./RuleFiles.ts";
-import { changedFilesBlock, commentsBlock, discussedBlock, skippedFilesBlock } from "./review-utils.ts";
+import {
+  changedFilesBlock,
+  commentsBlock,
+  discussedBlock,
+  knownByFile,
+  knownFilesBlock,
+  skippedFilesBlock,
+} from "./review-utils.ts";
 import type {
   ChangeHead,
   ChangeInput,
   ChangeReader,
   ChangeSplit,
   DataBlock,
+  DiscussedFinding,
   PartCut,
   ReviewComment,
   ReviewedSince,
@@ -43,10 +51,6 @@ export class ChangeSections {
     const description = cut(request.description, this.spec.MAX_TEXT_CHARS);
 
     if (title.cut || description.cut) notes.push("merge request text cut");
-
-    const discussed = discussedBlock(request.known);
-
-    if (discussed.omitted > 0) notes.push(`${discussed.omitted} known findings left out`);
 
     const changed = changedFilesBlock(request.changedFiles);
 
@@ -96,11 +100,8 @@ export class ChangeSections {
             this.dataBlock("skipped-files", skipped.text),
             "",
           ]),
-      this.reader === "reviewer"
-        ? "Already discussed or known findings (do not report these again):"
-        : "Already discussed or known findings:",
-      this.dataBlock("discussed", discussed.text),
-      "",
+      ...this.knownBlock(request, notes),
+      ...this.writtenBlock(request.written ?? [], notes),
       ...(this.reader === "reviewer" && request.comments !== undefined
         ? this.commentsBlock(request.comments, notes)
         : []),
@@ -213,6 +214,48 @@ export class ChangeSections {
       "",
       "Messages of the commits since the last review:",
       this.dataBlock("commits-since-last-review", messages.text.trim() === "" ? "(none)" : messages.text),
+      "",
+    ];
+  }
+
+  /** The judge gets the known findings of a file with the finding on it, so its first message holds none. */
+  private knownBlock(request: ChangeHead, notes: string[]): readonly string[] {
+    if (this.reader === "judge") return [];
+
+    if (this.reader === "guide") {
+      const discussed = discussedBlock(request.known);
+
+      if (discussed.omitted > 0) notes.push(`${discussed.omitted} known findings left out`);
+
+      return ["Already discussed or known findings:", this.dataBlock("discussed", discussed.text), ""];
+    }
+
+    if (request.known.length === 0) return [];
+
+    const listed = knownFilesBlock(request.known, request.changedFiles);
+    const files = knownByFile(request.known);
+    const others = files.size - request.changedFiles.filter((file) => files.has(file)).length + listed.omitted;
+
+    if (listed.omitted > 0) notes.push(`${listed.omitted} changed files with known findings not listed`);
+
+    return [
+      `Known findings (each line is a changed file and how many findings on it the team marked as not wanted${others === 0 ? "" : `; ${others} more ${others === 1 ? "file has" : "files have"} known findings`}):`,
+      this.dataBlock("known-files", listed.text),
+      "Before you write a finding on a file with known findings, read them with read_known_findings: write_note refuses the finding until then. Do not report a known finding again, also not in other words or on other lines. Another defect in the same file is still a finding.",
+      "",
+    ];
+  }
+
+  private writtenBlock(written: readonly DiscussedFinding[], notes: string[]): readonly string[] {
+    if (written.length === 0) return [];
+
+    const block = discussedBlock(written);
+
+    if (block.omitted > 0) notes.push(`${block.omitted} findings of an earlier session left out`);
+
+    return [
+      "Findings an earlier session of this review wrote (do not report these again):",
+      this.dataBlock("written", block.text),
       "",
     ];
   }

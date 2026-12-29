@@ -129,6 +129,37 @@ describe("reviewer flow step: what the sessions of a review share", () => {
     expect(new Set(one.contexts.map(head)).size).toBe(1);
   });
 
+  test("a list one parallel session was given does not count as read in another", async () => {
+    const known = [{ file: "src/a.ts", title: "Known" }];
+    const captured = capturingLogger();
+    const late = { count: 0 };
+
+    const llm = byPart({
+      1: { findings: [finding("src/a.ts")] },
+      2: {
+        findings: [finding("src/a.ts")],
+        delayMs: 20,
+        onRun: () => {
+          late.count = captured.lines.filter((line) => line.message === "known findings").length;
+        },
+      },
+    });
+
+    const stage = await RunScope.enter(noRun(), () =>
+      pool.review(
+        { base: { ...base, known }, groups: [group(["src/a.ts"]), group(["src/b.ts"])] },
+        options(llm, { parallel: 2 }, { followUp: false }, captured.log),
+      ),
+    );
+
+    expect(late.count).toBe(1);
+    expect(stage.findings).toEqual([]);
+
+    expect(
+      captured.lines.filter((line) => line.message === "known findings").map((line) => line.fields.refused),
+    ).toEqual([1, 1]);
+  });
+
   test("a session gets its diff and then the line that tells it to review it, each in a message of its own", async () => {
     const llm = byPart({});
 

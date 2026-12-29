@@ -22,7 +22,7 @@ import { commit, sh, tempRepo, write } from "../../capability/git/git-utils.ts";
 import { log } from "../../harnesses/harnesses-utils.ts";
 import { FakeJudgeLlm } from "../../harnesses/judge/FakeJudgeLlm.ts";
 import type { FakeJudgeAnswer } from "../../harnesses/types/harnesses.ts";
-import { mockClient, mockReviewer, promptText, savedFindings, saveFinding } from "../../test-utils.ts";
+import { mockClient, mockReviewer, promptText, readKnown, savedFindings, saveFinding } from "../../test-utils.ts";
 import { branchReview, reviewComponent } from "./review-utils.ts";
 
 const workflow = await reviewComponent(ReviewWorkflow);
@@ -443,7 +443,7 @@ describe("local review", () => {
 
   test("known findings from a context file reach the reviewer", async () => {
     const { repo } = repoWithBranch();
-    const mock = mockReviewer(savedFindings([]));
+    const mock = mockReviewer([readKnown(pack.known[0]?.file ?? ""), ...savedFindings([])]);
 
     await workflow.run({
       dryRun: true,
@@ -457,7 +457,8 @@ describe("local review", () => {
       pathEnv: "",
     });
 
-    expect(promptText(mock.calls[0])).toContain("Cart total races with checkout");
+    expect(promptText(mock.calls[0])).not.toContain("Cart total races with checkout");
+    expect(promptText(mock.calls[1])).toContain("Cart total races with checkout");
   });
 
   test("the permission group decides the tools; an unknown group is refused before git or the model is used", async () => {

@@ -1,5 +1,5 @@
 import { Inject } from "@asenajs/ioc";
-import { Harness, HarnessBase, Notebook, type PartialReason, RunScope, toolSpec } from "@kerpetensh/harness-kit";
+import { Harness, HarnessBase, type HarnessRun, type PartialReason, RunScope, toolSpec } from "@kerpetensh/harness-kit";
 import { Permission } from "../../capability/Permission.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
@@ -10,11 +10,12 @@ import { ReadSkillTool } from "../../tools/read-skill/ReadSkillTool.ts";
 import { toolChars, usageEntry } from "../harnesses-utils.ts";
 import { Prompts } from "../Prompts.ts";
 import type { RoleHarnessOptions } from "../types/harnesses.ts";
+import { FindingNotebook } from "./FindingNotebook.ts";
+import { KnownFindings } from "./KnownFindings.ts";
 import { ReviewerCheckpoint } from "./ReviewerCheckpoint.ts";
 import { ReviewerContext } from "./ReviewerContext.ts";
 import { ReviewerFollowUp } from "./ReviewerFollowUp.ts";
 import { reviewerDiffCutAt } from "./review-utils.ts";
-import { reviewerFinding } from "./schemas/reviewer-output-schema.ts";
 import type {
   ChangeSplit,
   ReviewerFinding,
@@ -65,12 +66,12 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
    * message, and tool schemas. The parts of a diff are sized by what this leaves of the context window.
    */
   public startChars(request: ReviewerSessionRequest): number {
-    const head = new ReviewerContext(
-      { kind: "change", change: request, split: this.split(request) },
-      crypto.randomUUID(),
-    );
+    const nonce = crypto.randomUUID();
+    const head = new ReviewerContext({ kind: "change", change: request, split: this.split(request) }, nonce);
+    const known = new KnownFindings(request.known, nonce);
+    const knownChars = toolChars(known.tools.map((tool) => toolSpec(tool)));
 
-    return this.instructions(request).length + head.text.length + this.toolChars();
+    return this.instructions(request).length + head.text.length + this.toolChars() + knownChars;
   }
 
   /** Reviews a change whose diff is one message: the whole diff, or the one part this session is given. */
@@ -92,10 +93,18 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
   ): Promise<ReviewerSessionRun> {
     if (request.parts.length === 0) throw new Error("a reviewer session got no part of the diff");
 
-    const notes = this.notebook();
+    const { filesRead, followUp, session: current, events, tools, ...rest } = options;
+    const nonce = options.nonce ?? crypto.randomUUID();
+    const known = new KnownFindings(request.known, nonce);
+    const notes = new FindingNotebook(known);
 
-    const { filesRead, followUp, session: current, ...rest } = options;
-    const session = { ...rest, nonce: options.nonce ?? crypto.randomUUID() };
+    const session = {
+      ...rest,
+      nonce,
+      tools: [...(tools ?? []), ...known.tools],
+      events: [known.events, ...(events === undefined ? [] : [events].flat())],
+    };
+
     const split = this.split(request);
     const { parts, commentLanguage: _language, promptVersion: _version, extraReview: _extra, ...change } = request;
 
@@ -105,9 +114,16 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
       ...(split.oneSession ? { log: { part: `${part.part?.number ?? index + 1}/${split.parts}` } } : {}),
     }));
 
-    const compaction = new ReviewerCheckpoint(split.oneSession, () => notes.list(), filesRead);
-    const first = await this.runWithNotes(request, { ...session, assignments, compaction }, notes);
+    const compaction = new ReviewerCheckpoint(
+      split.oneSession,
+      () => this.compacted(known, [notes], options),
+      filesRead,
+    );
+
+    const ran = await this.runWithNotes(request, { ...session, assignments, compaction }, notes);
+    const first = this.withUnanswered(ran, notes, options);
     let result = first;
+    let refusals = notes.refusalCount;
     const live = current?.();
 
     if (live && followUp !== false && first.partialReason === undefined) {
@@ -118,11 +134,11 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
         const pass = new ReviewerFollowUp(options.log, session.nonce);
         const tasks = pass.tasks(request, notes.values());
 
-        const extra = this.notebook();
+        const extra = new FindingNotebook(known);
 
         const checkpoint = new ReviewerCheckpoint(
           split.oneSession,
-          () => `${notes.list()}\n${extra.list()}`,
+          () => this.compacted(known, [notes, extra], options),
           filesRead,
         );
 
@@ -139,7 +155,8 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
             extra,
           );
 
-          result = pass.combine(first, after);
+          result = pass.combine(first, this.withUnanswered(after, extra, options));
+          refusals += extra.refusalCount;
         } catch (failure) {
           RunScope.find()?.throwFailure();
 
@@ -156,9 +173,18 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     const followUpFailed = first.partialReason === undefined && result.partialReason !== undefined;
     const usage = usageEntry("reviewer", options.llm.provider, options.llm.model, result.totals);
 
+    if (known.size > 0) {
+      options.log.info("known findings", { files: known.size, lists_given: known.filesGiven, refused: refusals });
+
+      if (known.omitted > 0) options.log.warn("reviewer input shortened", { known_findings_left_out: known.omitted });
+    }
+
     if (result.totals.unknownCounts > 0) {
       options.log.warn("model usage without token counts", { calls: result.totals.unknownCounts });
     }
+
+    const assigned = new Set(result.assignments.flatMap((given) => given.keys));
+    const unassigned = notes.keys().flatMap((key) => (assigned.has(key) ? [] : (notes.get(key) ?? [])));
 
     return {
       completed: !unanswered,
@@ -176,7 +202,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
         ...(followUpFailed ? { followUpFailed: true as const } : {}),
         findings: [
           ...given.keys.flatMap((key) => notes.get(key) ?? []),
-          ...(index === parts.length - 1 ? findings.slice(notes.size) : []),
+          ...(index === result.assignments.length - 1 ? [...unassigned, ...findings.slice(notes.size)] : []),
         ],
         toolCalls: given.toolCalls + (index === parts.length - 1 ? result.toolCalls - first.toolCalls : 0),
         steps: given.steps + (index === parts.length - 1 ? result.steps - first.steps : 0),
@@ -184,18 +210,42 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     };
   }
 
-  private notebook(): Notebook<ReviewerFinding> {
-    return new Notebook({
-      entry: reviewerFinding,
-      holds: "one finding you suspect, with the fields the instructions describe for a finding",
-      label: (finding) => `${finding.file}:${finding.start_line}-${finding.end_line} ${finding.title}`,
-    });
+  /** The findings for the checkpoint of a compaction, after which the lists of known findings count as unread. */
+  private compacted(
+    known: KnownFindings,
+    notebooks: readonly FindingNotebook[],
+    options: ReviewerHarnessOptions,
+  ): string {
+    for (const notes of notebooks) this.keepUnanswered(notes, options, "session compacted");
+
+    known.forget();
+
+    return notebooks.map((notes) => notes.list()).join("\n");
+  }
+
+  private withUnanswered(
+    run: HarnessRun<ReviewerFinding[]>,
+    notes: FindingNotebook,
+    options: ReviewerHarnessOptions,
+  ): HarnessRun<ReviewerFinding[]> {
+    return this.keepUnanswered(notes, options, "session ended") === 0 ? run : { ...run, value: notes.values() };
+  }
+
+  private keepUnanswered(notes: FindingNotebook, options: ReviewerHarnessOptions, reason: string): number {
+    const kept = notes.keepUnanswered();
+
+    if (kept > 0) options.log.warn("findings kept without a look at the known findings", { findings: kept, reason });
+
+    return kept;
   }
 
   private toolChars(): number {
     if (this.cachedToolChars !== undefined) return this.cachedToolChars;
 
-    const specs = [...this.spec.tools.map((tool) => toolSpec(tool)), ...this.notebook().tools];
+    const specs = [
+      ...this.spec.tools.map((tool) => toolSpec(tool)),
+      ...new FindingNotebook(new KnownFindings([], "")).tools,
+    ];
 
     this.cachedToolChars = toolChars(specs);
 

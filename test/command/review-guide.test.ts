@@ -15,7 +15,7 @@ import {
   pushToGitHub,
   thumbsDownOnGitHub,
 } from "../capability/platform/platform-utils.ts";
-import { mockClient, mockReviewer, promptText, savedFindings, submittedVerdict } from "../test-utils.ts";
+import { mockClient, mockReviewer, promptText, readKnown, savedFindings, submittedVerdict } from "../test-utils.ts";
 
 const KIMI_URL = "https://api.kimi.com/coding/v1";
 
@@ -306,7 +306,7 @@ describe("kerpeten review --mr with the guide on", () => {
 
     const second = await run(dir, ["review", "--mr", "12", "--full", "--json"], {
       bin: first.bin,
-      review: savedFindings([finding, route]),
+      review: [readKnown("src/a.ts"), ...savedFindings([finding, route])],
     });
 
     expect(second.code).toBe(ExitCode.OK);
