@@ -1,7 +1,7 @@
 import { oneLine, wholePath } from "../../text/text-utils.ts";
 import { CommentMarker } from "./CommentMarker.ts";
 import { SafeMarkdown } from "./SafeMarkdown.ts";
-import type { CodeFence } from "./types/comment.ts";
+import type { CodeFence, ExtraReviewCounts, PlannedExtraFinding, PlannedFinding } from "./types/comment.ts";
 
 export function findingCommentMarker(
   headSha: string,
@@ -78,6 +78,40 @@ function decodedMarkerPath(encoded: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** What came of the findings of the extra review `name` among `findings`. */
+export function extraReviewCounts(findings: readonly PlannedFinding[], name: string): ExtraReviewCounts {
+  const counts: Record<keyof ExtraReviewCounts, number> = {
+    inline: 0,
+    summary: 0,
+    already_written: 0,
+    known: 0,
+    same_defect: 0,
+    not_valid: 0,
+    unjudged: 0,
+    not_written: 0,
+  };
+
+  for (const finding of findings) {
+    if ("extra_review" in finding && finding.extra_review === name) counts[extraOutcome(finding)]++;
+  }
+
+  return counts;
+}
+
+function extraOutcome(finding: PlannedExtraFinding): keyof ExtraReviewCounts {
+  if ("judge_error" in finding) return "unjudged";
+
+  if (finding.action === "suppressed_known") return "known";
+
+  if (finding.verdict === "not_valid") return "not_valid";
+
+  if (finding.duplicate_of !== undefined) return "same_defect";
+
+  if (finding.action === "suppressed_duplicate") return "already_written";
+
+  return finding.action === "stored" ? "not_written" : finding.action;
 }
 
 export function safeBlock(text: string): string {

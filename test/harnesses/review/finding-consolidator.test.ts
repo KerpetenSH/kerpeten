@@ -261,3 +261,40 @@ describe("finding consolidator", () => {
     });
   });
 });
+
+describe("same defects", () => {
+  test("gives the groups as places in the list, asks the model as for a merge and changes no finding", async () => {
+    const answer = { groups: [{ keep: 3, merge: [1], title: "T", body: "B", fix: "F" }] };
+    const same = mockClient([{ text: JSON.stringify(answer) }]);
+    const merging = mockClient([{ text: JSON.stringify(answer) }]);
+    const { log } = capturingLogger();
+    const change = { title: "Resize", description: "d", commentLanguage: "en" };
+    const options = { deadlineMs: 1000, now: () => 0, log, nonce: "N" };
+
+    const result = await consolidator.sameDefects(
+      { ...change, findings: [first, second, third] },
+      { ...options, llm: same.client },
+    );
+
+    await consolidator.consolidate(
+      { ...change, candidates: makeCandidates([first, second, third]) },
+      { ...options, llm: merging.client },
+    );
+
+    expect(result.groups).toEqual([[0, 2]]);
+    expect(result.usage).toHaveLength(1);
+    expect(promptText(same.calls[0])).toBe(promptText(merging.calls[0]));
+  });
+
+  test("a failed call and a single finding give no group", async () => {
+    const { log, lines } = capturingLogger();
+    const failing = mockClient([{ error: new Error("away") }]);
+    const change = { title: "Resize", description: "d", commentLanguage: "en" };
+    const options = { llm: failing.client, deadlineMs: 1000, now: () => 0, log };
+
+    expect((await consolidator.sameDefects({ ...change, findings: [first] }, options)).groups).toEqual([]);
+    expect(failing.calls).toHaveLength(0);
+    expect((await consolidator.sameDefects({ ...change, findings: [first, second] }, options)).groups).toEqual([]);
+    expect(lines.map((line) => line.message)).toContain("finding consolidation skipped");
+  });
+});

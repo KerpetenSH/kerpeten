@@ -3,7 +3,7 @@ import { Names } from "../../../app/Names.ts";
 import type { Instances } from "../../../app/types/app.ts";
 import { Telemetry } from "../../../capability/telemetry/Telemetry.ts";
 import { JudgePool } from "../../../harnesses/judge/JudgePool.ts";
-import type { ChangeInput, ReviewerStage } from "../../../harnesses/review/types/review.ts";
+import { judgeStepOptions, partInput } from "../review-utils.ts";
 import type { JudgeStepNeeds } from "../types/review-workflow.ts";
 
 /** With no kept finding `judged` is undefined. */
@@ -30,37 +30,22 @@ export class JudgeStep {
       this.judges.judge(
         {
           findings: candidates.kept.map(({ fingerprint: _, ...finding }) => finding),
-          changes: candidates.parts.map((part) => this.input(review, part)),
+          changes: candidates.parts.map((part) => partInput(review, part)),
           commentLanguage: config.comment_language,
           promptVersion: change.judgePromptVersion,
         },
-        {
-          llm: judgeClient,
-          limits: {
-            parallel: config.limits.max_judge_parallel,
-            ...(config.limits.max_judge_tool_calls === undefined
-              ? {}
-              : { maxToolCalls: config.limits.max_judge_tool_calls }),
-            durationMinutes: config.limits.max_judge_duration_minutes,
-          },
-          now: this.now,
+        judgeStepOptions({
+          config,
           log,
+          judgeWindow,
+          mcpTools,
+          llm: judgeClient,
+          now: this.now,
           ...(plan === undefined ? {} : { stop: () => plan.adapter.failure }),
-          contextWindow: judgeWindow,
-          ...(mcpTools.length === 0 ? {} : { tools: mcpTools }),
-        },
+        }),
       ),
     );
 
     return { judged, judgeDeadline };
-  }
-
-  private input(review: ReviewerStage, part: number): ChangeInput {
-    const input = review.inputs[part - 1];
-
-    if (input === undefined)
-      throw new Error(`a finding comes from part ${part}, which the reviewer flow step did not run`);
-
-    return input;
   }
 }

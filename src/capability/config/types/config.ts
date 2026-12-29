@@ -19,6 +19,12 @@ export type KeyModelConfig = Exclude<ModelConfig, { readonly provider: "chatgpt"
 
 export type McpServerConfig = KerpetenConfig["mcp"][number];
 
+/** An entry of `extra_reviews`; `prompt` is the text of the user, never changed. */
+export interface ExtraReview {
+  readonly name: string;
+  readonly prompt: string;
+}
+
 export type ChatGptModelConfig = Extract<ModelConfig, { readonly provider: "chatgpt" }>;
 
 export type ConfigResult =

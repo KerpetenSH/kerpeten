@@ -437,11 +437,13 @@ export class ReviewerPool {
     jobs: readonly ReviewerJob[],
   ): AgentCall {
     const only = jobs.length === 1 ? jobs[0] : undefined;
+    const { extraReview, promptVersion } = request.base;
 
     return {
       name: "reviewer",
       model: options.llm.model,
-      promptVersion: request.base.promptVersion,
+      promptVersion,
+      ...(extraReview === undefined ? {} : { extraReview: extraReview.name }),
       parts: count,
       files: jobs.flatMap((job) => this.paths(job.group)),
       ...(only === undefined ? {} : { part: only.number }),

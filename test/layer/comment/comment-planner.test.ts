@@ -7,6 +7,8 @@ import { component } from "../../harnesses/harnesses-utils.ts";
 import {
   actions,
   BASE,
+  extraFinding,
+  extraReviewsOf,
   finding,
   findingMarker,
   HEAD,
@@ -1052,5 +1054,123 @@ describe("comment planner: the last reviewed commit in the marker of the summary
     expect(partial.summary.body).toEndWith(SINCE_MARKER);
     expect(failed.summary.body).toEndWith(SINCE_MARKER);
     expect(failed.summary.body).toContain(NOTE_SINCE);
+  });
+});
+
+describe("comment planner: extra reviews", () => {
+  const outside = { file: "src/a.ts", start_line: 90, end_line: 90 };
+
+  test("a normal finding pushed out by a limit is not shown, so the extra finding of the same defect is written", () => {
+    const shown = finding({ ...outside, title: "First", score: 80, action: "summary" });
+    const pushedOut = finding({ ...outside, title: "Second", score: 40, action: "summary" });
+
+    const extras = extraReviewsOf(
+      [extraFinding({ title: "First too" }), extraFinding({ title: "Second too" })],
+      [
+        [0, 2],
+        [1, 3],
+      ],
+    );
+
+    const plan = planner.plan(planInput([shown, pushedOut], { maxSummaryComments: 1, extras }));
+
+    expect(actions(plan.findings)).toEqual([
+      "First: summary",
+      "Second: stored",
+      "First too: stored",
+      "Second too: inline",
+    ]);
+
+    expect(plan.findings[2]).toMatchObject({ duplicate_of: { title: "First", start_line: 90 } });
+  });
+
+  test("a normal finding whose comment is already there counts as shown", () => {
+    const normal = finding({ title: "Old" });
+
+    const plan = planner.plan(
+      planInput([normal], {
+        written: [writtenLine("src/a.ts", 6, 6)],
+        extras: extraReviewsOf(
+          [extraFinding({ title: "Old too", fingerprint: OTHER_PRINT, start_line: 7, end_line: 7 })],
+          [[0, 1]],
+        ),
+      }),
+    );
+
+    expect(actions(plan.findings)).toEqual(["Old: suppressed_duplicate", "Old too: stored"]);
+  });
+
+  test("the normal findings are the same with and without extra findings, and come first in the summary", () => {
+    const normal = [
+      finding({ ...outside, title: "Low", score: 31, action: "summary" }),
+      finding({ title: "High" }),
+      unjudged({ title: "Unjudged" }),
+    ];
+
+    const alone = planner.plan(planInput(normal));
+
+    const plan = planner.plan(
+      planInput(normal, { extras: extraReviewsOf([extraFinding({ ...outside, title: "Extra" })], [[0, 1, 3]]) }),
+    );
+
+    expect(plan.findings.slice(0, 3)).toEqual([...alone.findings]);
+    expect(plan.lineComments).toEqual([...alone.lineComments]);
+
+    const kept = planner.plan(
+      planInput(normal, { extras: extraReviewsOf([extraFinding({ ...outside, title: "Extra" })]) }),
+    );
+
+    expect([...kept.summary.body.matchAll(/^### .* · (.*)$/gm)].map((match) => match[1])).toEqual(["Low", "Extra"]);
+  });
+
+  test("the line of an extra review counts only the findings that fit in the summary", () => {
+    const outside = { start_line: 900, end_line: 900, body: "word ".repeat(1_900) };
+    const found = Array.from({ length: 10 }, (_, index) => extraFinding({ ...outside, title: `Extra ${index + 1}` }));
+    const { summary } = planner.plan(planInput([], { extras: extraReviewsOf(found) }));
+    const shown = [...summary.body.matchAll(/^### performance · /gm)].length;
+
+    expect(summary.omitted).toBe(10 - shown);
+    expect(shown).toBeGreaterThan(0);
+    expect(summary.omitted).toBeGreaterThan(0);
+
+    expect(summary.body).toContain(
+      `Extra review \`performance\`: ${shown} in this summary, ${10 - shown} not written.`,
+    );
+  });
+
+  test("two findings of one extra review that name the same defect are written once", () => {
+    const extras = extraReviewsOf([extraFinding({ title: "A" }), extraFinding({ title: "B" })], [[0, 1]]);
+
+    expect(actions(planner.plan(planInput([], { extras })).findings)).toEqual(["A: inline", "B: stored"]);
+  });
+
+  test("a report that is not completed holds the reviewed mark, also after the line comments", () => {
+    const extras = extraReviewsOf([extraFinding()], [], { status: "partial", reviewerReason: "time_budget" });
+    const plan = planner.plan(planInput([], { extras }));
+
+    expect(plan.summary.body).toEndWith(HELD_MARKER);
+
+    const after = planner.afterLineComments({
+      plan,
+      results: [{ kind: "written", ref: REF }],
+      headSha: HEAD,
+      reviewed: WHOLE_CHANGE,
+    });
+
+    expect(after.summary.body).toEndWith(HELD_MARKER);
+    expect(after.summary.body).toContain("Extra review `performance`: 1 line comment.");
+    expect(after.extraReviews).toEqual(plan.extraReviews ?? []);
+  });
+
+  test("a review that found nothing says so for the whole and for each extra review", () => {
+    expect(planner.plan(planInput([], { extras: extraReviewsOf([]) })).summary.body).toBe(
+      [
+        "## Kerpeten review",
+        `Reviewed commit ${HEAD}. Line comments in this run: 0.`,
+        "The review found nothing to report.",
+        "Extra review `performance`: found nothing to report.",
+        SUMMARY_MARKER,
+      ].join("\n\n"),
+    );
   });
 });

@@ -19,6 +19,6 @@ export type ScopedState = ChangedState & AddsOf<typeof ReviewScopeStep>;
 export type SkilledState = ScopedState & AddsOf<typeof SkillStep> & AddsOf<typeof McpToolStep>;
 
 export type ConsolidatedState = SkilledState &
-  AddsOf<typeof ReviewerStep> &
+  Omit<AddsOf<typeof ReviewerStep>, "reviewerCall"> &
   AddsOf<typeof CandidateStep> &
   AddsOf<typeof ConsolidateStep>;

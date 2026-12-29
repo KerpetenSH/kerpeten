@@ -10,6 +10,24 @@ export class CommentWords {
     nothing: "The review found nothing to report.",
     untitled: "(no title)",
     cut: "_This text was cut: it is too long for one comment._",
+    extraOutcomes: {
+      inline: (count) => (count === 1 ? "1 line comment" : `${count} line comments`),
+      summary: (count) => `${count} in this summary`,
+      already_written: (count) => `${count} that already had a line comment`,
+      known: (count) => `${count} left out because an earlier line comment has a 👎`,
+      same_defect: (count) => `${count} left out because another finding names the same defect`,
+      not_valid: (count) => `${count} checked and left out as not valid`,
+      unjudged: (count) => `${count} that could not be checked`,
+      not_written: (count) => `${count} not written`,
+    },
+    extraNothing: "found nothing to report",
+    extraReview: (name, outcome) => `Extra review ${name}: ${outcome}.`,
+    extraFailed: (name, reason) =>
+      `⚠️ **Partial review:** the extra review ${name} failed (${reason}), so its findings are missing.`,
+    extraPartial: (name, reason) =>
+      `⚠️ **Partial review:** the extra review ${name} was not complete (${reason}), so it may have missed findings.`,
+    extraUnjudged: (name, count, reason) =>
+      `⚠️ **Partial review:** findings of the extra review ${name} that could not be checked, so they are not written here: ${count} (${reason}). The output of the review run lists them.`,
     reviewed: (commit, lineComments, alreadyWritten, known) =>
       `Reviewed commit ${commit}. Line comments in this run: ${lineComments}.${
         alreadyWritten > 0 ? ` Findings that already had a line comment: ${alreadyWritten}.` : ""

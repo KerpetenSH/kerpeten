@@ -8,6 +8,7 @@ import type {
 } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { Finding } from "../../../api/types/api.generated.ts";
+import type { ExtraReview } from "../../../capability/config/types/config.ts";
 import type { SkippedFile } from "../../../layer/change/types/change.ts";
 import type { DiffGroup, GroupFit } from "../../../layer/change/types/group.ts";
 import type {
@@ -111,7 +112,8 @@ export interface ReviewComment {
 
 /**
  * With `part` the review is split and `patch` is the diff of that part alone, while `changedFiles` still lists every
- * reviewed file. `comments` is there for a review of a merge request; only the reviewer is given them.
+ * reviewed file. `comments` is there for a merge request, for the reviewer only; `extraReview` replaces the normal
+ * review.
  */
 export interface ReviewerRequest {
   readonly title: string;
@@ -128,12 +130,13 @@ export interface ReviewerRequest {
   readonly commentLanguage: string;
   readonly promptVersion: string;
   readonly part?: ReviewerPart;
+  readonly extraReview?: ExtraReview;
 }
 
 export type ReviewerStageBase = Omit<ReviewerRequest, "patch" | "part">;
 
 /** What a model is given about the change: the reviewer of a part, and the judge of a finding of that part. */
-export type ChangeInput = Omit<ReviewerRequest, "commentLanguage" | "promptVersion">;
+export type ChangeInput = Omit<ReviewerRequest, "commentLanguage" | "promptVersion" | "extraReview">;
 
 export type ChangeReader = "reviewer" | "judge" | "guide";
 

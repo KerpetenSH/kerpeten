@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigLoader } from "../../../src/capability/config/ConfigLoader.ts";
+import { extraReviews } from "../../../src/capability/config/config-utils.ts";
 import type { KerpetenConfig } from "../../../src/capability/config/types/config.ts";
 
 const MODELS = `models:
@@ -896,5 +897,52 @@ describe("ConfigLoader.load", () => {
 
     symlinkSync("nowhere.yml", path);
     expect(errorsOf(path)).toContain("not found");
+  });
+});
+
+describe("extra reviews", () => {
+  const review = (name: string, prompt = "Look for queries inside loops.") => `  ${name}: { prompt: "${prompt}" }\n`;
+
+  test("are absent by default and then change neither the configuration nor its hash", () => {
+    const config = ok(MODELS);
+
+    expect(config).not.toHaveProperty("extra_reviews");
+    expect(extraReviews(config)).toEqual([]);
+    expect(config.hash).toBe("df8b57ebe25ec6d5740dc40851a08f6eaedca23f36c62c943b285acb74428465");
+  });
+
+  test("keep their order and the text of the user, and are part of the hash", () => {
+    const config = ok(`${MODELS}extra_reviews:\n${review("tenant-isolation", " Keep {{x}} \\n")}${review("api-2")}`);
+
+    expect(extraReviews(config)).toEqual([
+      { name: "tenant-isolation", prompt: " Keep {{x}} \n" },
+      { name: "api-2", prompt: "Look for queries inside loops." },
+    ]);
+
+    expect(config.hash).not.toBe(ok(MODELS).hash);
+  });
+
+  const NAME =
+    "the name of an extra review must be a lowercase word of at most 32 letters, digits and hyphens that starts with a letter";
+
+  test.each([
+    [
+      `${review("a")}${review("b")}${review("c")}${review("d")}`,
+      "/extra_reviews: at most 3 extra reviews can be set, not 4",
+    ],
+    [review("Performance"), `/extra_reviews/Performance: ${NAME}`],
+    [review("2fast"), `/extra_reviews/2fast: ${NAME}`],
+    [review("a_b"), `/extra_reviews/a_b: ${NAME}`],
+    [review("a".repeat(33)), `/extra_reviews/${"a".repeat(33)}: ${NAME}`],
+    [review("speed", "  "), "/extra_reviews/speed/prompt: must not be blank; write what this review looks for"],
+    [review("speed", "x".repeat(20_001)), "/extra_reviews/speed/prompt: Too big"],
+    ["  speed: {}\n", '/extra_reviews/speed: missing required key "prompt"'],
+    ['  speed: { prompt: "x", model: m }\n', '/extra_reviews/speed: unknown key "model"'],
+  ])("refuses %#", (text, message) => {
+    expect(errors(`${MODELS}extra_reviews:\n${text}`)).toContain(message);
+  });
+
+  test("takes a prompt of 20,000 characters and a name of 32", () => {
+    expect(extraReviews(ok(`${MODELS}extra_reviews:\n${review("a".repeat(32), "x".repeat(20_000))}`))).toHaveLength(1);
   });
 });

@@ -44,3 +44,18 @@ export interface AppliedConsolidation {
 export interface ConsolidatedCandidates extends AppliedConsolidation {
   readonly usage: readonly CallUsage[];
 }
+
+export interface SameDefectRequest extends Omit<ConsolidateRequest, "candidates"> {
+  readonly findings: readonly ReviewerFinding[];
+}
+
+/** Each group holds places in the list of findings, counted from 0 and in their order; the others are alone. */
+export interface SameDefects {
+  readonly groups: readonly (readonly number[])[];
+  readonly usage: readonly CallUsage[];
+}
+
+export interface GroupedFindings {
+  readonly groups: readonly MergeGroup[];
+  readonly usage: readonly CallUsage[];
+}

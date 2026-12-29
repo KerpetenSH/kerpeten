@@ -50,6 +50,19 @@ export class ReviewOutcomeStep {
         `${state.notReviewed.length} changed ${state.notReviewed.length === 1 ? "file was" : "files were"} not reviewed; the output lists them`,
       );
 
+    for (const { name, status, reviewerReason, judgeReason, error } of state.extraReviews ?? []) {
+      if (status === "completed") continue;
+
+      const reasons = [
+        ...(reviewerReason === undefined ? [] : [reviewerReason]),
+        ...(judgeReason === undefined ? [] : [`judge: ${judgeReason}`]),
+      ];
+
+      const detail = error === undefined ? "" : `: ${terminalLine(error)}`;
+
+      context.command.report(`${status} extra review ${name} (${reasons.join(", ")})${detail}`);
+    }
+
     for (const failure of state.unwritten ?? []) context.command.report(failure);
 
     return {};

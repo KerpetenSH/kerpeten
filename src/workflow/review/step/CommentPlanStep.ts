@@ -28,6 +28,7 @@ export class CommentPlanStep {
     const commentPlan = this.planner.plan({
       findings: state.findings,
       known: state.known,
+      ...(state.extras === undefined ? {} : { extras: state.extras.extraReviews }),
       lines: new CommentableLines(change.patch),
       written,
       headSha: change.headSha,

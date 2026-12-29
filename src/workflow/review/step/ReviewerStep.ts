@@ -12,7 +12,7 @@ import { RuleFiles } from "../../../harnesses/review/RuleFiles.ts";
 import { ChangeGrouper } from "../../../layer/change/ChangeGrouper.ts";
 import { ChangeGroupLimits } from "../../../layer/change/ChangeGroupLimits.ts";
 import { SessionDiffLimits } from "../../../layer/change/SessionDiffLimits.ts";
-import type { ReviewerStepNeeds } from "../types/review-workflow.ts";
+import type { ReviewerCall, ReviewerStepNeeds } from "../types/review-workflow.ts";
 
 /** A `REVIEW.md` longer than the reviewer's input stops the review; it is never cut. */
 @Service()
@@ -120,25 +120,27 @@ export class ReviewerStep {
 
     const maxToolCalls = config.limits.max_tool_calls ?? (heavy ? undefined : ReviewerStep.NORMAL_MAX_TOOL_CALLS);
 
-    const review = await this.telemetry.span("review.reviewer", { "kerpeten.part.count": groups.length }, () =>
-      this.reviewers.review(
-        { base, groups, patchLimit: limits.limitChars },
-        {
-          llm: reviewerClient,
-          limits: {
-            parallel: config.limits.max_reviewer_parallel,
-            ...(maxToolCalls === undefined ? {} : { maxToolCalls }),
-            durationMinutes: config.limits.max_duration_minutes,
-            start: change.start,
-          },
-          ...(heavy ? {} : { followUp: false }),
-          now: this.now,
-          log,
-          ...(plan === undefined ? {} : { stop: () => plan.adapter.failure }),
-          contextWindow,
-          ...(mcpTools.length === 0 ? {} : { tools: mcpTools }),
+    const reviewerCall: ReviewerCall = {
+      request: { base, groups, patchLimit: limits.limitChars },
+      options: {
+        llm: reviewerClient,
+        limits: {
+          parallel: config.limits.max_reviewer_parallel,
+          ...(maxToolCalls === undefined ? {} : { maxToolCalls }),
+          durationMinutes: config.limits.max_duration_minutes,
+          start: change.start,
         },
-      ),
+        ...(heavy ? {} : { followUp: false }),
+        now: this.now,
+        log,
+        ...(plan === undefined ? {} : { stop: () => plan.adapter.failure }),
+        contextWindow,
+        ...(mcpTools.length === 0 ? {} : { tools: mcpTools }),
+      },
+    };
+
+    const review = await this.telemetry.span("review.reviewer", { "kerpeten.part.count": groups.length }, () =>
+      this.reviewers.review(reviewerCall.request, reviewerCall.options),
     );
 
     log.info("reviewer ended", {
@@ -153,6 +155,6 @@ export class ReviewerStep {
       not_reviewed: review.notReviewed.length === 0 ? undefined : review.notReviewed.length,
     });
 
-    return { review, judgeWindow };
+    return { review, reviewerCall, judgeWindow };
   }
 }

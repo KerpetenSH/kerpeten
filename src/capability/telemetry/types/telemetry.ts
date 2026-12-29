@@ -55,11 +55,15 @@ export interface SignalPipeline {
   readonly provider: { shutdown(): Promise<void> };
 }
 
-/** `part` is there for a session of one part, `finding` for a session of one finding, both counted from 1. */
+/**
+ * `part` is there for a session of one part, `finding` for a session of one finding, both counted from 1;
+ * `extraReview` is the name of the extra review a session works for.
+ */
 export interface AgentCall {
   readonly name: "reviewer" | "judge" | "guide" | "publication_audit" | "consolidator";
   readonly model: string;
   readonly promptVersion?: string;
+  readonly extraReview?: string;
   readonly part?: number;
   readonly parts?: number;
   readonly files?: readonly string[];
@@ -78,6 +82,7 @@ export interface AgentResult {
 }
 
 export interface ReportedFinding {
+  readonly extra_review?: string;
   readonly category: string;
   readonly action: string;
   readonly priority?: string;

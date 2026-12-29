@@ -913,6 +913,10 @@ describe("local review", () => {
       "ConsolidateStep",
       "JudgeStep",
       "ScoreStep",
+      "ExtraReviewerStep",
+      "CandidateStep",
+      "ExtraJudgeStep",
+      "ExtraDuplicateStep",
       "GuideStep",
       "CommentPlanStep",
       "CommentWriteStep",
@@ -921,6 +925,8 @@ describe("local review", () => {
 
     expect(printed).toContain("when has mergeRequest");
     expect(printed).toContain("when has kept findings");
+    expect(printed).toContain("when extra reviews on");
+    expect(printed).toContain("use extra-reviews");
     expect(printed).toContain("when guide on");
     expect(printed).toContain("when has mergeRequest & written");
     expect(printed).toContain("use comment-pipeline");

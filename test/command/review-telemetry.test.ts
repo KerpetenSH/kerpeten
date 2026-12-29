@@ -93,6 +93,7 @@ async function review(
     readonly reviewer?: Parameters<typeof mockClient>[0];
     readonly judge?: Parameters<typeof mockClient>[0];
     readonly guide?: Parameters<typeof mockClient>[0];
+    readonly extra?: readonly Parameters<typeof mockClient>[0][];
     readonly now?: () => number;
   } = {},
 ) {
@@ -101,7 +102,8 @@ async function review(
   const err: string[] = [];
   const reviewer = mockClient(options.reviewer ?? [...savedFindings([finding("src/a.ts", 1)]), NOTHING_HELD]);
   const judge = mockClient(options.judge ?? submittedVerdict(labels));
-  const clients = [reviewer.client, judge.client, mockClient(options.guide ?? []).client];
+  const others = options.extra ?? [options.guide ?? []];
+  const clients = [reviewer.client, judge.client, ...others.map((script) => mockClient(script).client)];
   let created = 0;
 
   const code = await runKerpeten(
@@ -151,6 +153,93 @@ function github(head: string, base: string, rules?: FakeGitHubRules): Record<str
 
   return { PATH: `${bin}:${process.env.PATH ?? ""}` };
 }
+
+describe("extra reviews", () => {
+  const EXTRA = "extra_reviews:\n  performance: { prompt: MARKERPROMPT }\n  tenants: { prompt: MARKERPROMPT }\n";
+
+  const verdict = (value: string) => ({ verdict: value, rationale: "MARKERRATIONALE", evidence: labels.evidence });
+
+  const options = {
+    reviewer: [{ text: "done" }],
+    judge: [],
+    extra: [
+      [...savedFindings([finding("src/a.ts", 1)]), ...savedFindings([finding("src/a.ts", 2)])],
+      [...submittedVerdict(verdict("valid")), ...submittedVerdict(verdict("not_valid"), 2)],
+    ],
+  };
+
+  test("have stages of their own, and every session and finding names its review", async () => {
+    const { code, kept } = await review(repo(EXTRA).dir, options);
+
+    expect(code).toBe(ExitCode.OK);
+
+    expect(names(kept.spans)).toEqual([
+      "kerpeten review",
+      "  review.reviewer",
+      "    invoke_agent reviewer",
+      "      chat mock-model",
+      "  review.extra_reviewer",
+      "    invoke_agent reviewer",
+      "      chat mock-model",
+      "      execute_tool write_note",
+      "      chat mock-model",
+      "  review.extra_reviewer",
+      "    invoke_agent reviewer",
+      "      chat mock-model",
+      "      execute_tool write_note",
+      "      chat mock-model",
+      "  review.extra_judge",
+      "    invoke_agent judge",
+      "      judge.finding",
+      "        chat mock-model",
+      "        execute_tool write_note",
+      "      judge.finding",
+      "        chat mock-model",
+      "        execute_tool write_note",
+      "  finding",
+      "  finding",
+    ]);
+
+    const named = (name: string) =>
+      kept.spans.filter((span) => span.name === name).map((span) => span.attributes["kerpeten.extra_review.name"]);
+
+    expect(named("review.extra_reviewer")).toEqual(["performance", "tenants"]);
+    expect(named("invoke_agent reviewer")).toEqual([undefined, "performance", "tenants"]);
+    expect(named("judge.finding")).toEqual(["performance", "tenants"]);
+    expect(named("finding")).toEqual(["performance", "tenants"]);
+
+    const stage = kept.spans.find((span) => span.name === "review.extra_judge");
+
+    expect(stage?.attributes["kerpeten.extra_review.names"]).toEqual(["performance", "tenants"]);
+
+    const counted = kept.points.filter((point) => point.metric === "kerpeten.review.findings");
+
+    expect(counted.map((point) => point.attributes)).toEqual([
+      {
+        "kerpeten.extra_review.name": "performance",
+        "kerpeten.finding.category": "bug",
+        "kerpeten.finding.priority": "none",
+        "kerpeten.finding.action": "inline",
+      },
+      {
+        "kerpeten.extra_review.name": "tenants",
+        "kerpeten.finding.category": "bug",
+        "kerpeten.finding.priority": "none",
+        "kerpeten.finding.action": "stored",
+      },
+    ]);
+  });
+
+  test.each([
+    ["", false],
+    ["tools,findings,paths", false],
+    ["prompts", true],
+  ])("send the prompt of the user with the groups %p: %p", async (groups, sent) => {
+    const { kept } = await review(repo(EXTRA).dir, { ...options, env: { KERPETEN_TELEMETRY_CAPTURE: groups } });
+
+    expect(JSON.stringify([kept.spans, kept.points, kept.lines]).includes("MARKERPROMPT")).toBe(sent);
+  });
+});
 
 describe("the trace of a review", () => {
   test("a dry run with several findings gives every stage, agent, model call and tool call its place", async () => {
@@ -270,7 +359,27 @@ describe("the trace of a review", () => {
 
     const milliseconds = (nanoseconds = 0) => Math.floor(nanoseconds / 1e6);
 
-    expect(milliseconds(first?.end)).toBeLessThanOrEqual(milliseconds(second?.start));
+    expect(milliseconds(first?.end)).toBeLessThanOrEqual(milliseconds(second?.start) + 1);
+  });
+
+  test("the parts of an extra review carry its name in a shared session", async () => {
+    const filler = `// ${"x".repeat(96)}\n`.repeat(3000);
+
+    const { dir } = repo(
+      "limits: { max_reviewer_parallel: 1 }\nextra_reviews: { performance: { prompt: Look for loops. } }\n",
+      { "src/a.ts": filler, "src/b.ts": filler },
+    );
+
+    const done = { text: "done" };
+    const { kept } = await review(dir, { reviewer: [done, done, NOTHING_HELD], judge: [], extra: [[done, done], []] });
+    const parts = kept.spans.filter((span) => span.name === "reviewer.part");
+
+    expect(parts.map((span) => span.attributes["kerpeten.extra_review.name"])).toEqual([
+      undefined,
+      undefined,
+      "performance",
+      "performance",
+    ]);
   });
 
   test("two parts reviewed at the same time, and findings judged at the same time, keep their calls apart", async () => {

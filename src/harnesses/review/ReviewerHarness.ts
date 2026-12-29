@@ -50,7 +50,10 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
   private cachedToolChars: number | undefined;
 
   protected instructions(request: ReviewerSessionRequest): string {
-    return this.prompts.render("reviewer", request.promptVersion, { comment_language: request.commentLanguage });
+    const { commentLanguage, extraReview, promptVersion } = request;
+    const own = this.prompts.render("reviewer", promptVersion, { comment_language: commentLanguage });
+
+    return extraReview === undefined ? own : `${extraReview.prompt}\n\n${own}`;
   }
 
   protected context(request: ReviewerSessionRequest, options: RoleHarnessOptions): string {
@@ -94,7 +97,7 @@ export class ReviewerHarness extends HarnessBase<ReviewerSessionRequest, never, 
     const { filesRead, followUp, session: current, ...rest } = options;
     const session = { ...rest, nonce: options.nonce ?? crypto.randomUUID() };
     const split = this.split(request);
-    const { parts, commentLanguage: _language, promptVersion: _version, ...change } = request;
+    const { parts, commentLanguage: _language, promptVersion: _version, extraReview: _extra, ...change } = request;
 
     const assignments = parts.map((part, index) => ({
       background: this.message({ kind: "diff", change: { ...change, ...part }, split }, session),

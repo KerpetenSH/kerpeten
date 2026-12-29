@@ -1,29 +1,43 @@
 import { type CallUsage, flow, fragment, UsageTally } from "@kerpetensh/harness-kit";
+import { extraReviews } from "../../capability/config/config-utils.ts";
 import { PlatformChoiceError } from "../../capability/platform/PlatformChoiceError.ts";
 import { PlatformError } from "../../capability/platform/PlatformError.ts";
 import { parseCommentRef } from "../../capability/platform/platform-utils.ts";
 import type { PlatformComment } from "../../capability/platform/types/platform.ts";
 import type { GuideOutcome } from "../../harnesses/guide/types/guide.ts";
 import { usageEntry } from "../../harnesses/harnesses-utils.ts";
+import type { JudgeError, JudgeStepOptions } from "../../harnesses/judge/types/judge.ts";
 import { ReviewInputError } from "../../harnesses/review/ReviewInputError.ts";
-import type { JudgedFinding, ReviewComment } from "../../harnesses/review/types/review.ts";
+import type {
+  Candidates,
+  ChangeInput,
+  DropReason,
+  JudgedFinding,
+  ReviewComment,
+  ReviewerStage,
+} from "../../harnesses/review/types/review.ts";
 import type { UsageEntry } from "../../harnesses/types/harnesses.ts";
 import { CommentMarker } from "../../layer/comment/CommentMarker.ts";
 import { CommentTexts } from "../../layer/comment/CommentTexts.ts";
 import { readCommentMarker } from "../../layer/comment/comment-utils.ts";
 import type {
   ConfigNotice,
+  ExtraReviewReport,
   ReviewedCommits,
   WrittenComment,
   WrittenGuide,
   WrittenSummary,
 } from "../../layer/comment/types/comment.ts";
+import { errorMessage } from "../../text/text-utils.ts";
 import { ReviewReport } from "./ReviewReport.ts";
 import { CandidateStep } from "./step/CandidateStep.ts";
 import { ChangeStep } from "./step/ChangeStep.ts";
 import { CommentPlanStep } from "./step/CommentPlanStep.ts";
 import { CommentWriteStep } from "./step/CommentWriteStep.ts";
 import { ConsolidateStep } from "./step/ConsolidateStep.ts";
+import { ExtraDuplicateStep } from "./step/ExtraDuplicateStep.ts";
+import { ExtraJudgeStep } from "./step/ExtraJudgeStep.ts";
+import { ExtraReviewerStep } from "./step/ExtraReviewerStep.ts";
 import { GuideStep } from "./step/GuideStep.ts";
 import { JudgeStep } from "./step/JudgeStep.ts";
 import { McpToolStep } from "./step/McpToolStep.ts";
@@ -38,6 +52,9 @@ import { WrittenCommentStep } from "./step/WrittenCommentStep.ts";
 import type {
   CommentPipelineNeeds,
   ConfigSource,
+  ExtraPipelineNeeds,
+  ExtraReviewRun,
+  JudgeStepOptionNeeds,
   ReportBasis,
   ReportedGuide,
   ReportHead,
@@ -67,6 +84,45 @@ export function commentPipeline() {
     );
 }
 
+/** Runs each extra review after the normal one: whatever fails in it is part of its report and stops nothing else. */
+export function extraReviewPipeline() {
+  return fragment<ExtraPipelineNeeds, ReviewResult>("extra-reviews")
+    .forEach("extra review", {
+      items: (state) => extraReviews(state.config),
+      concurrency: 1,
+      body: (branch) =>
+        branch.try(
+          "its reviewer",
+          (step) =>
+            step.step(ExtraReviewerStep).step(CandidateStep, {
+              input: ({ item, stage, thumbsDowns, log }) => ({
+                review: stage,
+                thumbsDowns,
+                log: log.child({ extra_review: item.name }),
+              }),
+              as: "filtered",
+            }),
+          {
+            catch: (error, { item, log }) => {
+              log.warn("extra review failed", { extra_review: item.name, error: errorMessage(error) });
+
+              return { failure: errorMessage(error) };
+            },
+          },
+        ),
+      collect: ({ item, stage, filtered, failure }): ExtraReviewRun => ({
+        review: item,
+        stage,
+        candidates: filtered?.candidates,
+        known: filtered?.known,
+        error: failure,
+      }),
+      as: "extraRuns",
+    })
+    .step(ExtraJudgeStep)
+    .step(ExtraDuplicateStep);
+}
+
 export function reviewFlow() {
   return flow<ReviewInput, ReviewResult>()
     .step(ChangeStep)
@@ -84,6 +140,12 @@ export function reviewFlow() {
     )
     .step(ScoreStep)
     .when(
+      "extra reviews on",
+      (state) =>
+        extraReviews(state.config).length > 0 && state.review.completed && state.plan?.adapter.failure === undefined,
+      (branch) => branch.use(extraReviewPipeline(), { as: "extras" }),
+    )
+    .when(
       "guide on",
       (state) => state.config.guide.enabled,
       (branch) => branch.step(GuideStep),
@@ -91,6 +153,56 @@ export function reviewFlow() {
     .whenHas(["mergeRequest", "written"], (branch) => branch.use(commentPipeline()))
     .step(SkillReportStep)
     .finish((state) => reviewReport(reportBasis(state.change, state.reviewed), state));
+}
+
+/** What the reviewer of `part`, counted from 1, was given about the change. */
+export function partInput(review: ReviewerStage, part: number): ChangeInput {
+  const input = review.inputs[part - 1];
+
+  if (input === undefined)
+    throw new Error(`a finding comes from part ${part}, which the reviewer flow step did not run`);
+
+  return input;
+}
+
+export function judgeStepOptions(needs: JudgeStepOptionNeeds): JudgeStepOptions {
+  const { config, judgeWindow, llm, log, mcpTools, now, stop } = needs;
+  const { max_judge_parallel, max_judge_tool_calls, max_judge_duration_minutes } = config.limits;
+
+  return {
+    llm,
+    limits: {
+      parallel: max_judge_parallel,
+      ...(max_judge_tool_calls === undefined ? {} : { maxToolCalls: max_judge_tool_calls }),
+      durationMinutes: max_judge_duration_minutes,
+    },
+    now,
+    log,
+    ...(stop === undefined ? {} : { stop }),
+    contextWindow: judgeWindow,
+    ...(mcpTools.length === 0 ? {} : { tools: mcpTools }),
+  };
+}
+
+/** `unjudged` is why the judge left the first finding without a verdict that has none. */
+export function extraReviewReport(run: ExtraReviewRun, unjudged: JudgeError | undefined): ExtraReviewReport {
+  const { stage, error, review } = run;
+  const judge = unjudged === undefined ? {} : { judgeReason: unjudged.reason };
+  const { name } = review;
+
+  if (stage === undefined || error !== undefined)
+    return { name, status: "failed", reviewerReason: "harness_error", ...(error === undefined ? {} : { error }) };
+
+  const reviewerReason = stage.partialReason ?? stage.notReviewed[0]?.reason;
+  const stopped = stage.parts.find((part) => part.status === "failed" || part.status === "not_started")?.reason;
+  const detail = stage.error ?? stopped;
+  const why = detail === undefined ? {} : { error: detail };
+
+  if (!stage.completed) return { name, status: "failed", reviewerReason: reviewerReason ?? "model_error", ...why };
+
+  if (reviewerReason === undefined && unjudged === undefined) return { name, status: "completed" };
+
+  return { name, status: "partial", ...(reviewerReason === undefined ? {} : { reviewerReason }), ...judge, ...why };
 }
 
 export function judgedNothing(findings: readonly JudgedFinding[]): boolean {
@@ -204,21 +316,29 @@ export function emptyReport(basis: ReportBasis): ReviewResult {
 }
 
 export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): ReviewResult {
-  const { review, consolidated, judged, findings, commentWrite, skills, judgeClient } = outcome;
+  const { review, consolidated, judged, findings, commentWrite, skills, judgeClient, extras } = outcome;
   const commentPlan = commentWrite?.plan ?? outcome.commentPlan;
+  const extraReports = extras?.extraReviews.reviews.map((extra) => extra.report);
+  const extraStages = (extras?.extraRuns ?? []).flatMap((run) => (run.stage === undefined ? [] : [run.stage]));
+  const extraCandidates = (extras?.extraRuns ?? []).flatMap((run) => run.candidates ?? []);
+  const filtered = [consolidated.candidates, ...extraCandidates];
+  const extraJudgeUsage = combinedJudgeUsage(extras?.extraJudged?.usage, extras?.duplicateUsage ?? [], judgeClient);
 
   const partialReason = review.partialReason ?? judged?.partialReason;
   const judgeUsage = combinedJudgeUsage(judged?.usage, consolidated.usage, judgeClient);
 
   return {
     ...reportHead(basis),
-    findings: commentPlan?.findings ?? [...findings, ...(outcome.known ?? [])],
+    findings: commentPlan?.findings ?? [...findings, ...(outcome.known ?? []), ...(extras?.extraFindings ?? [])],
     ...(commentPlan === undefined ? {} : { commentPlan }),
     ...(outcome.thumbsDowns?.problem === undefined ? {} : { thumbsDownsUnread: outcome.thumbsDowns.problem }),
     ...(commentWrite === undefined ? {} : { unwritten: commentWrite.failures }),
-    dropped: consolidated.candidates.dropped,
-    clipped: consolidated.candidates.clipped,
-    partial: partialReason !== undefined || review.notReviewed.length > 0,
+    dropped: droppedTotals(filtered.map((candidates) => candidates.dropped)),
+    clipped: filtered.reduce((total, candidates) => total + candidates.clipped, 0),
+    partial:
+      partialReason !== undefined ||
+      review.notReviewed.length > 0 ||
+      (extraReports ?? []).some((report) => report.status !== "completed"),
     ...(partialReason === undefined ? {} : { partialReason }),
     ...(review.partialReason === undefined ? {} : { reviewerPartialReason: review.partialReason }),
     ...(judged?.partialReason === undefined ? {} : { judgePartialReason: judged.partialReason }),
@@ -230,12 +350,27 @@ export function reviewReport(basis: ReportBasis, outcome: ReviewOutcome): Review
       ...(judgeUsage === undefined ? [] : [judgeUsage]),
       ...(outcome.auditUsage === undefined ? [] : [outcome.auditUsage]),
       ...(outcome.guideUsage === undefined ? [] : [outcome.guideUsage]),
+      ...extraStages.map((stage) => stage.usage),
+      ...(extraJudgeUsage === undefined ? [] : [extraJudgeUsage]),
     ],
-    toolCalls: review.toolCalls,
-    judgeToolCalls: judged?.toolCalls ?? 0,
+    toolCalls: extraStages.reduce((total, stage) => total + stage.toolCalls, review.toolCalls),
+    judgeToolCalls: (judged?.toolCalls ?? 0) + (extras?.extraJudged?.toolCalls ?? 0),
+    ...(extraReports === undefined ? {} : { extraReviews: extraReports }),
     ...(reportsSkills(skills) ? { skills } : {}),
     ...(outcome.guide === undefined ? {} : { guide: reportedGuide(outcome.guide, commentWrite?.guideRef) }),
   };
+}
+
+function droppedTotals(parts: readonly Candidates["dropped"][]): Candidates["dropped"] {
+  const totals: Partial<Record<DropReason, number>> = {};
+
+  for (const part of parts) {
+    for (const [reason, count] of Object.entries(part) as [DropReason, number][]) {
+      totals[reason] = (totals[reason] ?? 0) + count;
+    }
+  }
+
+  return totals;
 }
 
 function reportedGuide(guide: GuideOutcome, commentRef: string | undefined): ReportedGuide {

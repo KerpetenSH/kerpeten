@@ -1,10 +1,15 @@
 import { platformSchema } from "./schemas/platform-schema.ts";
-import type { ConfiguredPlatform } from "./types/config.ts";
+import type { ConfiguredPlatform, ExtraReview, KerpetenConfig } from "./types/config.ts";
 
 export function configuredPlatform(data: object): ConfiguredPlatform | undefined {
   const platform = platformSchema.safeParse("platform" in data ? data.platform : undefined);
 
   return platform.success ? platform.data : undefined;
+}
+
+/** The extra reviews in the order of the configuration; empty without any. */
+export function extraReviews(config: Pick<KerpetenConfig, "extra_reviews">): ExtraReview[] {
+  return Object.entries(config.extra_reviews ?? {}).map(([name, { prompt }]) => ({ name, prompt }));
 }
 
 export function noControlCharacters(text: string): boolean {

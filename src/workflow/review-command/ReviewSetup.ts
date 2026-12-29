@@ -1,11 +1,13 @@
 import { join } from "node:path";
 import { Inject, Service } from "@asenajs/ioc";
 import { UsageError } from "@kerpetensh/harness-kit";
+import type { ChatGptAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 import { Names } from "../../app/Names.ts";
 import type { Instances } from "../../app/types/app.ts";
 import { ChatGptPlan } from "../../capability/chatgpt/ChatGptPlan.ts";
 import { ChatGptTokens } from "../../capability/chatgpt/ChatGptTokens.ts";
 import { ConfigLoader } from "../../capability/config/ConfigLoader.ts";
+import { extraReviews } from "../../capability/config/config-utils.ts";
 import type { KerpetenConfig, ModelConfig } from "../../capability/config/types/config.ts";
 import { GitRoot } from "../../capability/git/GitRoot.ts";
 import { GitTimeoutError } from "../../capability/git/GitTimeoutError.ts";
@@ -73,9 +75,19 @@ export class ReviewSetup {
       return {
         ok: true,
         models: {
-          reviewerClient: this.client("reviewer", reviewer, reviewerKey, zdr, plan),
-          judgeClient: this.client("judge", judge, judgeKey, zdr, plan),
-          ...(guide === undefined ? {} : { guideClient: this.client("guide", guide, guideKey, zdr, plan) }),
+          reviewerClient: this.client("reviewer", reviewer, reviewerKey, zdr, plan?.adapter),
+          judgeClient: this.client("judge", judge, judgeKey, zdr, plan?.adapter),
+          ...(guide === undefined
+            ? {}
+            : { guideClient: this.client("guide", guide, guideKey, zdr, plan?.guideAdapter) }),
+          ...(extraReviews(config).length === 0
+            ? {}
+            : {
+                extraClients: {
+                  reviewer: this.client("reviewer", reviewer, reviewerKey, zdr, plan?.extraAdapter),
+                  judge: this.client("judge", judge, judgeKey, zdr, plan?.extraAdapter),
+                },
+              }),
           plan,
         },
       };
@@ -103,11 +115,11 @@ export class ReviewSetup {
     model: ModelConfig,
     apiKey: string | undefined,
     zdr: boolean,
-    plan: ChatGptPlan | undefined,
+    adapter: ChatGptAdapter | undefined,
   ): ProviderLlm {
     try {
       if (model.provider === "chatgpt") {
-        if (plan === undefined) throw new Error("the ChatGPT sign-in is not loaded");
+        if (adapter === undefined) throw new Error("the ChatGPT sign-in is not loaded");
 
         return this.createClient(
           {
@@ -117,7 +129,7 @@ export class ReviewSetup {
             zdr,
             ...(model.effort === undefined ? {} : { effort: model.effort }),
           },
-          role === "guide" ? plan.guideAdapter : plan.adapter,
+          adapter,
         );
       }
 

@@ -1,6 +1,12 @@
 import type { Finding } from "../../../api/types/api.generated.ts";
 import type { GuideStage, GuideStop } from "../../../harnesses/guide/types/guide.ts";
 import type {
+  ExtraReviewFlag,
+  JudgedExtraFinding,
+  NotValidExtraFields,
+  ValidExtraFields,
+} from "../../../harnesses/review/types/extra-review.ts";
+import type {
   CandidateFinding,
   JudgedFinding,
   JudgeErrorFields,
@@ -24,12 +30,105 @@ export type KnownFinding = CandidateFinding & {
   readonly comment_ref: string;
 };
 
-export type PlannedFinding = JudgedPlannedFinding | KnownFinding;
+export type KnownExtraFinding = KnownFinding & ExtraReviewFlag;
 
-export type RankedFinding = JudgedFinding | JudgedPlannedFinding;
+/** The finding that is shown for the same defect; `extra_review` is missing when it is of the normal review. */
+export interface ShownDefect extends Pick<Finding, "file" | "start_line" | "end_line" | "title"> {
+  readonly extra_review?: string;
+}
+
+/** A valid finding with `duplicate_of` is stored, because that finding is shown for the same defect. */
+export type PlaceableExtraFinding = CandidateFinding &
+  ExtraReviewFlag &
+  Omit<ValidExtraFields, "action"> & {
+    readonly action: PlannedAction;
+    readonly comment_ref?: string;
+    readonly duplicate_of?: ShownDefect;
+  };
+
+export type NotValidExtraFinding = CandidateFinding & ExtraReviewFlag & NotValidExtraFields;
+
+export type JudgedPlannedExtraFinding =
+  | PlaceableExtraFinding
+  | NotValidExtraFinding
+  | (CandidateFinding & ExtraReviewFlag & JudgeErrorFields);
+
+export type PlannedExtraFinding = JudgedPlannedExtraFinding | KnownExtraFinding;
+
+export type PlannedFinding = JudgedPlannedFinding | KnownFinding | PlannedExtraFinding;
+
+/** A finding of the normal review with a score, or with a judge error in its place. */
+export type ScoredFinding = JudgedFinding | JudgedPlannedFinding;
+
+export type RankedFinding = ScoredFinding | JudgedPlannedExtraFinding;
+
+/** A finding whose place the planner chooses; one without a verdict and one that is not valid stay stored. */
+export type WritableFinding =
+  | (CandidateFinding & Omit<JudgeLabelFields, "action"> & { readonly action: PlannedAction })
+  | PlaceableExtraFinding;
+
+/**
+ * What came of an extra review. `reviewerReason` says why its reviewer failed or stopped early, `judgeReason` why the
+ * judge left findings of it without a verdict; `error` is the message behind either.
+ */
+export interface ExtraReviewReport {
+  readonly name: string;
+  readonly status: "completed" | "partial" | "failed";
+  readonly reviewerReason?: string;
+  readonly judgeReason?: string;
+  readonly error?: string;
+}
+
+/** The report of an extra review with what came of its findings. */
+export interface ExtraReviewFacts {
+  readonly report: ExtraReviewReport;
+  readonly counts: ExtraReviewCounts;
+}
+
+export interface JudgedExtraReview {
+  readonly report: ExtraReviewReport;
+  readonly findings: readonly JudgedExtraFinding[];
+  readonly known: readonly KnownExtraFinding[];
+}
+
+/**
+ * The extra reviews in the order of the configuration. `sameDefects` holds groups of places in one list: the findings
+ * of the normal review, then those of each extra review.
+ */
+export interface JudgedExtraReviews {
+  readonly reviews: readonly JudgedExtraReview[];
+  readonly sameDefects: readonly (readonly number[])[];
+}
+
+/** What came of the findings of one extra review; every finding is in one count. */
+export interface ExtraReviewCounts {
+  readonly inline: number;
+  readonly summary: number;
+  readonly not_valid: number;
+  readonly same_defect: number;
+  readonly already_written: number;
+  readonly known: number;
+  readonly unjudged: number;
+  readonly not_written: number;
+}
+
+export type PlaceableFinding = JudgedFinding | JudgedExtraFinding | JudgedPlannedExtraFinding;
+
+/** Where a finding goes before the limits, and the limits that hold for the findings of one review. */
+export interface PlaceRules {
+  readonly place: (finding: PlaceableFinding) => PlannedAction;
+  readonly maxInlineComments: number;
+  readonly maxSummaryComments: number;
+}
+
+/** `limited` counts the findings that the summary limit left out. */
+export interface PlacedFindings {
+  readonly findings: readonly PlannedFinding[];
+  readonly limited: number;
+}
 
 export interface IndexedFinding {
-  readonly finding: JudgedPlannedFinding;
+  readonly finding: JudgedPlannedFinding | JudgedPlannedExtraFinding;
   readonly index: number;
 }
 
@@ -104,6 +203,7 @@ export interface CommentPlanInput {
   readonly lines: CommentableLines;
   readonly written: readonly WrittenComment[];
   readonly known: readonly KnownFinding[];
+  readonly extras?: JudgedExtraReviews;
   readonly headSha: string;
   readonly reviewed: ReviewedCommits;
   readonly maxInlineComments: number;
@@ -142,6 +242,7 @@ export interface CommentPlan {
   readonly lineComments: readonly LineComment[];
   readonly summary: SummaryComment;
   readonly counts: CommentPlanCounts;
+  readonly extraReviews?: readonly ExtraReviewReport[];
 }
 
 export type LineCommentResult =
@@ -170,6 +271,7 @@ export interface SummaryFacts {
   readonly partialReason?: string;
   readonly notReviewed?: number;
   readonly config?: ConfigNotice;
+  readonly extras?: readonly ExtraReviewFacts[];
 }
 
 export interface CommentWordSet {
@@ -180,6 +282,13 @@ export interface CommentWordSet {
   readonly nothing: string;
   readonly untitled: string;
   readonly cut: string;
+  /** What came of the findings of an extra review, in the order the comment says it. */
+  readonly extraOutcomes: Readonly<Record<keyof ExtraReviewCounts, (count: number) => string>>;
+  readonly extraNothing: string;
+  extraReview(name: string, outcome: string): string;
+  extraFailed(name: string, reason: string): string;
+  extraPartial(name: string, reason: string): string;
+  extraUnjudged(name: string, count: number, reason: string): string;
   reviewed(commit: string, lineComments: number, alreadyWritten: number, known: number): string;
   since(commit: string): string;
   unwritten(count: number): string;

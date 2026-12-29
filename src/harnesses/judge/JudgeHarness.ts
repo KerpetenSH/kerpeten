@@ -9,6 +9,7 @@ import {
   type PartialReason,
   UsageTally,
 } from "@kerpetensh/harness-kit";
+import type { z } from "zod";
 import { Permission } from "../../capability/Permission.ts";
 import { errorMessage } from "../../text/text-utils.ts";
 import { GlobTool } from "../../tools/glob/GlobTool.ts";
@@ -25,7 +26,6 @@ import type { RoleHarnessOptions } from "../types/harnesses.ts";
 import { JudgeContext } from "./JudgeContext.ts";
 import { JudgeInputError } from "./JudgeInputError.ts";
 import { patchChangesFile } from "./judge-utils.ts";
-import { judgeOutput } from "./schemas/judge-output-schema.ts";
 import type {
   BuiltJudgeAssignment,
   JudgedItem,
@@ -33,7 +33,6 @@ import type {
   JudgeError,
   JudgeItem,
   JudgeMessage,
-  JudgeOutput,
   JudgeRequest,
   JudgeRun,
   JudgeSessionRequest,
@@ -89,10 +88,23 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     return this.message({ kind: "change", change: first.change, split: this.split(request) }, options, first.finding);
   }
 
-  /** A run that ends without a verdict gives a judge error; labels written before a budget ran out are kept. */
-  public async judge(request: JudgeRequest, options: RoleHarnessOptions): Promise<JudgeRun> {
-    const { finding, change, ...rest } = request;
-    const { items, ...counts } = await this.judgeAll({ ...rest, items: [{ finding, change }] }, options);
+  /**
+   * `answer` is what the judge must write for the finding. A run that ends without it gives a judge error; labels
+   * written before a budget ran out are kept.
+   */
+  public async judge<Labels>(
+    request: JudgeRequest,
+    options: RoleHarnessOptions,
+    answer: z.ZodType<Labels>,
+  ): Promise<JudgeRun<Labels>> {
+    const { commentLanguage, promptVersion, ...asked } = request;
+
+    const { items, ...counts } = await this.judgeAll(
+      { commentLanguage, promptVersion, items: [asked] },
+      options,
+      answer,
+    );
+
     const [item] = items;
 
     if (item === undefined) throw new Error("the judge session gave no entry for its finding");
@@ -111,7 +123,11 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
    * Labels the findings in one session. Each starts from the start of the session, so the model sees the change, the
    * diff and one finding, and reads the first two from the prompt cache. A finding without labels gets a judge error.
    */
-  public async judgeAll(request: JudgeSessionRequest, options: RoleHarnessOptions): Promise<JudgeSessionRun> {
+  public async judgeAll<Labels>(
+    request: JudgeSessionRequest,
+    options: RoleHarnessOptions,
+    answer: z.ZodType<Labels>,
+  ): Promise<JudgeSessionRun<Labels>> {
     this.prompts.template("judge", request.promptVersion);
 
     const invalid = new Map<number, JudgeError>();
@@ -139,11 +155,11 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     const assignments = built.map((entry) => entry.assignment);
 
     const notes = new Notebook({
-      entry: judgeOutput,
+      entry: answer,
       holds: "your labels for one finding, with the fields the instructions describe",
     });
 
-    let result: HarnessRun<JudgeOutput[]>;
+    let result: HarnessRun<Labels[]>;
 
     try {
       result = await this.runWithNotes(asked, { ...session, assignments, compaction: JudgeHarness.CHECKPOINT }, notes);
@@ -161,7 +177,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
       options.log.warn("model usage without token counts", { calls: result.totals.unknownCounts });
     }
 
-    const items: JudgedItem[] = request.items.map((item, index) => {
+    const items: JudgedItem<Labels>[] = request.items.map((item, index) => {
       const position = built.findIndex((entry) => entry.entry.index === index);
       const given = position === -1 ? undefined : result.assignments[position];
       const error = invalid.get(index);
@@ -244,7 +260,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     defaultLimit: number,
     options: RoleHarnessOptions,
   ): Assignment {
-    const { finding, change, number } = entry.item;
+    const { finding, change, extraReview, number } = entry.item;
     const limit = change.part?.cut?.limit ?? defaultLimit;
     const logFinding = number ?? entry.index + 1;
 
@@ -256,13 +272,16 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
           finding,
           key,
           diffShowsFile: this.diffShowsFile(change.patch.slice(0, limit), finding.file),
+          ...(extraReview === undefined ? {} : { extraReview }),
         },
         options,
         finding,
       ),
       key,
       fresh: true,
-      ...(several || number !== undefined ? { log: { finding: logFinding } } : {}),
+      ...(several || number !== undefined
+        ? { log: { finding: logFinding, ...(extraReview === undefined ? {} : { extra_review: extraReview.name }) } }
+        : {}),
     };
   }
 
@@ -300,7 +319,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     partialReason: PartialReason | undefined,
     toolCalls: number,
     reached: boolean,
-  ): JudgedItem {
+  ): JudgedItem<never> {
     options.log.warn("judge gave no result", { file: item.finding.file, reason: error.reason, error: error.message });
 
     return { outcome: { judgeError: error }, partialReason, toolCalls, reached };
@@ -311,7 +330,7 @@ export class JudgeHarness extends HarnessBase<JudgeSessionRequest, never, RoleHa
     request: JudgeSessionRequest,
     options: RoleHarnessOptions,
     error: (index: number) => JudgeError | undefined,
-  ): JudgeSessionRun {
+  ): JudgeSessionRun<never> {
     return {
       partialReason: undefined,
       usage: usageEntry("judge", options.llm.provider, options.llm.model, new UsageTally().totals),
