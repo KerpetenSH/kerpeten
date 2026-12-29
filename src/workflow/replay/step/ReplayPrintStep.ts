@@ -2,7 +2,7 @@ import { Inject, Service } from "@asenajs/ioc";
 import { ExitCode, type KitInstances, KitNames, type StepContext } from "@kerpetensh/harness-kit";
 import { platformWords } from "../../../capability/platform/platform-utils.ts";
 import type { CommentPlan, PlannedFinding } from "../../../layer/comment/types/comment.ts";
-import { terminalLine } from "../../../text/text-utils.ts";
+import { terminalLine, terminalLines } from "../../../text/text-utils.ts";
 import type { ReplayPrintNeeds } from "../types/replay.ts";
 
 @Service()
@@ -60,6 +60,6 @@ export class ReplayPrintStep {
     this.io.out("");
     this.io.out(`${title}:`);
 
-    for (const line of body.split("\n")) this.io.out(`  ${terminalLine(line)}`);
+    for (const line of terminalLines(body)) this.io.out(`  ${line}`);
   }
 }

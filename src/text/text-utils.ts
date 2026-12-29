@@ -16,11 +16,20 @@ export function oneLine(text: string): string {
 }
 
 export function terminalLine(text: string): string {
-  let line = "";
+  return withoutControls(oneLine(text));
+}
 
-  for (const char of oneLine(text)) line += isControl(char.charCodeAt(0)) ? "�" : char;
+/** The lines of `text` for the terminal, each with its spaces and tabs as they are. */
+export function terminalLines(text: string): string[] {
+  return text.split(/\r?\n/).map((line) => line.split("\t").map(withoutControls).join("\t"));
+}
 
-  return line;
+function withoutControls(text: string): string {
+  let shown = "";
+
+  for (const char of text) shown += isControl(char.charCodeAt(0)) ? "�" : char;
+
+  return shown;
 }
 
 /** `path` whole for one line of output: as it is, or as a JSON string when it holds a control character. */
