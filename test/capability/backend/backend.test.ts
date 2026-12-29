@@ -229,6 +229,12 @@ describe("the address and the token of the backend", () => {
         "KERPETEN_BACKEND_URL must be an http or https address without credentials and query; KERPETEN_BACKEND_TOKEN must be a token of an organization, which starts with kpt_",
     });
 
+    for (const token of ["other", 'kpt_a"b', "kpt_a\\b", "kpt_"]) {
+      expect(await settings({ KERPETEN_BACKEND_URL: access.url, KERPETEN_BACKEND_TOKEN: token })).toMatchObject({
+        kind: "invalid",
+      });
+    }
+
     const open = home(access, 0o644);
 
     expect(await settings({ XDG_CONFIG_HOME: open })).toEqual({
