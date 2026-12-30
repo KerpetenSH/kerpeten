@@ -1,5 +1,11 @@
 # kerpeten
 
+## 0.18.1
+
+### Patch Changes
+
+- 1c0af4a: `kerpeten --help` now says one short line for each command. `kerpeten --help --detailed` gives the rest, as a list under each command.
+
 ## 0.18.0
 
 ### Minor Changes
