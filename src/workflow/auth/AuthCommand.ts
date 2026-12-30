@@ -4,8 +4,7 @@ import type { AuthAction, AuthInput } from "./types/auth.ts";
 
 @Workflow({
   name: "auth",
-  description:
-    "Sign in with ChatGPT so that models with provider chatgpt use your ChatGPT plan. login opens the sign-in in your browser, status shows the sign-in (--models also lists the models of your plan), logout signs out on this machine.",
+  description: "Sign in with ChatGPT to use your ChatGPT plan for reviews.",
   flow: authFlow(),
   command: {
     name: "auth",

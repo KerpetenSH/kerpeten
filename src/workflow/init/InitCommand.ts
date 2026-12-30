@@ -5,8 +5,7 @@ import { initFlow } from "./init-utils.ts";
 /** Ends with 0 once `.kerpeten.yml` is written, also when the setup check finds something missing. */
 @Workflow({
   name: "init",
-  description:
-    "Ask for the provider and model of the reviewer and of the judge and the language of the review comments, write .kerpeten.yml to the root of this git repository and check the setup. An existing .kerpeten.yml is never changed.",
+  description: "Write .kerpeten.yml for this repository, after a few questions.",
   flow: initFlow(),
   command: { name: "init", usage: "", options: {} },
 })

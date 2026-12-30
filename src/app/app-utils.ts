@@ -5,10 +5,15 @@ import { ChatGptOAuth } from "../capability/chatgpt/ChatGptOAuth.ts";
 import { PermissionGroups } from "../capability/PermissionGroups.ts";
 import { otlpExporters } from "../capability/telemetry/telemetry-utils.ts";
 import type { CliOptions } from "../cli/types/cli.ts";
+import { HelpDetails } from "./HelpDetails.ts";
 import { KerpetenApp } from "./KerpetenApp.ts";
 import { Names } from "./Names.ts";
 import type { Instances, StartedApp } from "./types/app.ts";
 import { WiringLogger } from "./WiringLogger.ts";
+
+const HELP: readonly string[] = ["--help", "-h", "help"];
+
+const COMMAND_LINE = new RegExp(`^  ${KerpetenApp.NAME} ([a-z][a-z-]*)`);
 
 export async function runKerpeten(
   options: CliOptions,
@@ -28,7 +33,15 @@ export async function runKerpeten(
   const { app, cli } = started;
 
   try {
-    return await cli.run(argv);
+    const [first = ""] = argv;
+
+    if (!HELP.includes(first)) return await cli.run(argv);
+
+    options.io.out(
+      argv.includes(HelpDetails.OPTION) ? detailedUsage(cli.usage) : `${cli.usage}\n\n${HelpDetails.MORE}`,
+    );
+
+    return ExitCode.OK;
   } finally {
     const failed = await app.stop();
 
@@ -60,6 +73,22 @@ export async function startKerpeten(options: CliOptions, components?: readonly C
   await app.start();
 
   return { app, cli };
+}
+
+/** `usage` with the details of each command under its description, which is the line after the one that names it. */
+function detailedUsage(usage: string): string {
+  let command: string | undefined;
+
+  return usage
+    .split("\n")
+    .flatMap((line) => {
+      const details = command === undefined ? [] : (HelpDetails.ALL[command] ?? []);
+
+      command = COMMAND_LINE.exec(line)?.[1];
+
+      return [line, ...details.map((detail) => `      - ${detail}`)];
+    })
+    .join("\n");
 }
 
 function kerpetenInstances(options: CliOptions): Instances {

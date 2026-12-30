@@ -3,8 +3,7 @@ import { selfCheckFlow } from "./self-check-utils.ts";
 
 @Workflow({
   name: "self-check",
-  description:
-    "Check this build without the network: print the embedded prompt versions and run one scripted model round trip.",
+  description: "Check this build without the network.",
   flow: selfCheckFlow(),
   command: { name: "self-check", usage: "", options: {} },
 })
